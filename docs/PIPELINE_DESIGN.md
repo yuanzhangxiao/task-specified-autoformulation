@@ -12,6 +12,9 @@ rules that revise a fitted equation in response to training residuals.
 The [matched T2 experiment](PHASE_C_T2_MEAL_REVISION_POLICY.md) tests such a
 rule against restarts and prespecified families using insulin peak timing,
 post-meal rise, late recovery and three-target forecast NMSE.
+The [basal insulin comparison](PHASE_C_T2_BASAL_EQUILIBRIUM.md) isolates the
+effect of revising fasting production and gives a training-data bound on the
+post-meal decline that the revised equation can reproduce.
 
 The T2 worker visits all branches at each repair depth. A new result root can import authenticated first-wave responses and interrupted reservations. The same-name Slurm dependency serializes the upgrade with a previous job even when its submission acknowledgment was lost. [Protocol and ACES commands](PHASE_C_T2_BREADTH.md)
 

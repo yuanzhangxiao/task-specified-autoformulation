@@ -1,0 +1,23 @@
+{
+  "protocol": "matched-t2-basal-equilibrium-1",
+  "groups": {
+    "A": [1, 6, 9, 11],
+    "B": [3, 5, 10, 12],
+    "C": [2, 7, 13, 15],
+    "D": [0, 4, 8, 14]
+  },
+  "folds": [["A", "B", "C", "D"], ["C", "D", "A", "B"]],
+  "arms": {"parent": "recovery", "basal": "basal"},
+  "starts": [0, 1, 2],
+  "residual_evaluations_per_fit": 1200,
+  "fit_objective": "Three-target NMSE on whole fitting events using fitting-only variance",
+  "selection": "Equal weight to whole NMSE and squared normalized peak timing MAE, peak rise MAE, final-hour change MAE and fasting MAE, across four complete selection events",
+  "timing_scale_minutes": 60,
+  "rise_and_change_scale": "SD of insulin across fitting rows",
+  "fasting_scale": "Equal-event mean of observed insulin sampled after t0 through first intervention onset on fitting events with such samples",
+  "fasting_window": "From strictly after t0 through onset of first meal or infusion. On wholly untreated events, through the end. Sample-grid mean absolute error within event then equal average across contributing events",
+  "selection_tie": "Lowest start index",
+  "export": "For each arm fit all three starts on all 16 training events and retain lowest same composite on training events; abstain without a qualified start",
+  "forecast_inputs": "Time, declared forcings and supplied auxiliaries, observed Gp(0) and I(0)",
+  "qualification": "Every required event finite, nonnegative Gp,I,U to numerical tolerance 1e-8"
+}
