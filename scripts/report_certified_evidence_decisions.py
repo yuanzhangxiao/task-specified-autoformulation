@@ -7,8 +7,10 @@ import argparse
 from html import escape
 from os.path import relpath
 from pathlib import Path
+from statistics import mean
 
 from autoformalism.rebuttal.prefit_replay import sealed_read
+from scripts.calibrate_evidence_decisions import compare
 from scripts.report_hidden_form_forecasts import _table
 
 ROOT = Path(__file__).resolve().parents[1] / "output/decision-guarantees-20261129"
@@ -103,7 +105,58 @@ def _certificate(gate: dict, plan: dict) -> str:
 <p>The simultaneous confidence level is {1 - gate["delta"]:.0%} under independent tasks sampled from this synthetic population, frozen policies and bounded cost and loss. The calibration uses {gate["n_tasks"]:,} tasks. Both endpoint bounds apply throughout [{low:.2f}, {high:.2f}] because each unchanged policy's objective is affine in the price. Each fit reserves {plan["units_check_fit"][1]} units even if qualification fails immediately. A check uses {plan["units_check_fit"][0]} unit. Prices buy a full reserved fit equivalent and revalue the same decisions. This experiment does not measure the seconds those decisions save.</p></section>"""
 
 
-def _audit(study: dict, plan: dict) -> str:
+def _returned_forecast(root: Path, study: dict, plan: dict) -> tuple[int, dict]:
+    """Read sealed audit decisions and score the shared set of delivered forecasts."""
+    frozen = sealed_read(root / "frozen-policies.json")
+    audit = sealed_read(root / "audit/choices.json")
+    policy_id = study["frozen_policies"]
+    if (frozen["artifact_sha256"], frozen["plan"], audit["policy"]) != (
+        policy_id,
+        plan["artifact_sha256"],
+        policy_id,
+    ):
+        raise ValueError("Audit choices do not match the frozen study policy")
+    n = plan["counts"]["audit"]
+    batch_size = plan["batch"]
+    tasks = {}
+    for start, digest in zip(
+        range(0, n, batch_size), audit["batch_seals"], strict=True
+    ):
+        batch = sealed_read(root / "audit" / f"batch-{start:05}.json")
+        if (
+            batch["artifact_sha256"],
+            batch["plan"],
+            batch["split"],
+            batch["start"],
+            len(batch["tasks"]),
+        ) != (
+            digest,
+            plan["artifact_sha256"],
+            "audit",
+            start,
+            min(n - start, batch_size),
+        ):
+            raise ValueError("Audit batch does not match the registered choices")
+        tasks.update(
+            {f"audit-{start + i:05}": task for i, task in enumerate(batch["tasks"])}
+        )
+    choices = audit["choices"]
+    if len(choices) != n or {r["id"] for r in choices} != tasks.keys():
+        raise ValueError("Audit choices do not cover the registered tasks")
+    if compare(tasks, choices)[1] != study["reports"]["audit"]:
+        raise ValueError("Replayed choices differ from the sealed audit summary")
+    losses = {name: [] for name in plan["policies"]}
+    for row in choices:
+        selected = row["decisions"]
+        if all(selected[name]["model"] for name in losses):
+            for name, values in losses.items():
+                model = selected[name]["model"]
+                values.append(tasks[row["id"]]["fits"][model]["loss"])
+    common_count = len(next(iter(losses.values())))
+    return common_count, {name: mean(vals) for name, vals in losses.items() if vals}
+
+
+def _audit(study: dict, plan: dict, shared: tuple[int, dict]) -> str:
     rows = []
     outcomes = study["reports"]["audit"]
     for name, s in outcomes.items():
@@ -174,9 +227,19 @@ def _audit(study: dict, plan: dict) -> str:
     accuracy_leader = min(
         outcomes, key=lambda n: outcomes[n]["mean_capped_forecast_loss"]
     )
+    n, raw = shared
+    performance = (
+        f"On the <strong>{n:,} audit tasks</strong> where all policies returned a model, "
+        f"the mean uncapped forecast NMSE was <strong>{raw['screen_then_fit']:.8f}</strong> "
+        f"for the reference, <strong>{raw['pooled_dp']:.8f}</strong> for pooled decisions, "
+        f"and <strong>{raw['conditional_dp']:.8f}</strong> for conditional decisions."
+        if n
+        else "No audit task received a model from all three policies."
+    )
     return f"""<section><h2>Performance on separate synthetic audit tasks</h2>
 <p>The policies were developed on {plan["counts"]["development"]:,} tasks and audited on {plan["counts"]["audit"]:,} fresh tasks. Each task supplies three fitting events, four selection events, and four forecast events. The candidate equations are dx/dt = &minus;kx and dx/dt = &minus;kx<sup>3/2</sup>. The generating population also contains a five-quarters power. A shared nonnegative coefficient must satisfy the observation tolerance across the fitting events.</p>
 {policies}
+<p>{performance} This paired comparison averages the forecast NMSE across tasks, scored on four separate events per task. <a href="synthetic/audit/choices.json">Frozen choices by audit task</a></p>
 <p><strong>The lowest audit forecast loss came from the workflow “{NAMES[accuracy_leader]}”.</strong> The reference mean capped loss was {ref["mean_capped_forecast_loss"]:.5f}, compared with {conditional["mean_capped_forecast_loss"]:.5f} for the conditional policy. The reference requested {ref["fits"]:,} fits, compared with {conditional["fits"]:,} for the conditional policy. The pooled policy requested {pooled["fits"]:,} fits with a mean capped loss of {pooled["mean_capped_forecast_loss"]:.5f}. Conditioning on the training design changed the number of checks from {pooled["checks"]:,} to {conditional["checks"]:,}. The certificate compares each challenger with the reference.</p>
 <p>Forecast loss is the mean task-level NMSE capped at one. Abstention costs one. Loss + compute uses {plan["design_price"]:.3f} loss units per reserved fit equivalent. The two dynamic programs use identical actions and budget. Only the conditional program uses the observed spread of starting values to choose its decision tree.</p>
 <h3>Did observing the training design improve probability estimates?</h3>
@@ -202,7 +265,7 @@ def render(root: Path) -> Path:
     sections = (
         _costs(costs, screens, basin_times)
         + _certificate(gate, plan)
-        + _audit(study, plan)
+        + _audit(study, plan, _returned_forecast(root / "synthetic", study, plan))
     )
     source_links = " · ".join(
         f'<a href="{name}/summary.json">{escape(title)}</a>'
