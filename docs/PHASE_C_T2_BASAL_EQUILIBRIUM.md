@@ -63,9 +63,15 @@ In training event `train_009`, insulin starts above \(B\) and reaches
 21.12 pmol/L at minute 300. For this calibrated \(B\), **every** choice of the
 remaining coefficients misses that measurement by at least 4.46 pmol/L. This
 gives the search a reason to revise the equation before spending more fits on
-the same family. A next comparison can preserve a stable fasting equilibrium
-and allow a transient increase in clearance or suppression of production
-after meals. Peak timing and late decline should be scored separately.
+the same family. In eight of eleven meal training events, measured insulin fell
+more than 1 pmol/L below the equation's lower bound. An untreated training event,
+`train_011`, also fell from 25.59
+to 22.57 at minute 41 before returning to 25.71. A term activated only by meal
+input with zero initial activity would miss this second case. A next comparison
+can preserve a stable fasting equilibrium and allow a transient increase in
+clearance or suppression of production as the model's internal state changes.
+The two trajectories do not identify which mechanism causes the decline.
+Peak timing and late decline should be scored separately.
 
 ## Reproduce
 
