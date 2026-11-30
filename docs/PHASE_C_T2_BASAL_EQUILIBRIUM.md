@@ -17,6 +17,10 @@ time averages of its no-meal, no-infusion fitting events. Five such events gave
 
 ## Paired experiment
 
+Codex proposed this revision after inspecting the previous fasting error. The
+experiment config fixes these two families. The runtime estimates \(B\), fits
+coefficients and selects starts within each family. The 20B proposer had zero calls.
+
 Both families used the same three optimizer starts, a cap of 1,200 residual
 evaluations per start, and the same three-target fitting objective. Within the
 16 training events, each internal forecast used eight fitting events, four

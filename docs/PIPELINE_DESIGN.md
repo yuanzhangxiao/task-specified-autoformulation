@@ -15,6 +15,9 @@ post-meal rise, late recovery and three-target forecast NMSE.
 The [basal insulin comparison](PHASE_C_T2_BASAL_EQUILIBRIUM.md) isolates the
 effect of revising fasting production and gives a training-data bound on the
 post-meal decline that the revised equation can reproduce.
+The [insulin undershoot experiment](PHASE_C_T2_INSULIN_UNDERSHOOT.md) uses that
+bound to trigger a prespecified revision and compares two ways to select its
+strength on held-out events.
 
 The T2 worker visits all branches at each repair depth. A new result root can import authenticated first-wave responses and interrupted reservations. The same-name Slurm dependency serializes the upgrade with a previous job even when its submission acknowledgment was lost. [Protocol and ACES commands](PHASE_C_T2_BREADTH.md)
 

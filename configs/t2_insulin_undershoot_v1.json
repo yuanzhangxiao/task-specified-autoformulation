@@ -1,0 +1,22 @@
+{
+  "protocol": "matched-t2-insulin-undershoot-1",
+  "groups": {
+    "A": [1, 6, 9, 11],
+    "B": [3, 5, 10, 12],
+    "C": [2, 7, 13, 15],
+    "D": [0, 4, 8, 14]
+  },
+  "folds": [["A", "B", "C", "D"], ["C", "D", "A", "B"]],
+  "arms": {"parent": "basal", "revised": "glucose_suppression"},
+  "proposal_source": "One agent-designed equation, registered before fitting. No proposer calls.",
+  "trigger": "For this panel, test the registered revision if a fitting measurement is strictly below min(I(0), B) by more than the specified tolerance. Otherwise fit the basal parent only.",
+  "trigger_tolerance_pmol_L": 1.0,
+  "starts": [0, 1, 2],
+  "residual_evaluations_per_fit": 1200,
+  "fit_objective": "Whole-event three-target NMSE with fitting-only variance",
+  "selection": "Same five-component fasting, meal and trajectory score as the basal experiment, using all four selection events",
+  "selection_tie": "Lowest start index",
+  "export": "Repeat trigger on all 16 training events. Fit enrolled families with the same three starts and select each endpoint by the same five-component training score.",
+  "forecast_inputs": "Time, supplied forcings and auxiliaries, observed Gp(0) and I(0)",
+  "qualification": "Finite nonnegative forecasts of Gp,I,U on every required event to a numerical tolerance of 1e-8"
+}
