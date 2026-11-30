@@ -18,6 +18,8 @@ post-meal decline that the revised equation can reproduce.
 The [insulin undershoot experiment](PHASE_C_T2_INSULIN_UNDERSHOOT.md) uses that
 bound to trigger a prespecified revision and compares two ways to select its
 strength on held-out events.
+The [equilibrium revision family](PHASE_C_EQUILIBRIUM_REVISION.md) generalizes
+that edit and tests automatic nomination of a transient when an early rise is missed.
 
 The T2 worker visits all branches at each repair depth. A new result root can import authenticated first-wave responses and interrupted reservations. The same-name Slurm dependency serializes the upgrade with a previous job even when its submission acknowledgment was lost. [Protocol and ACES commands](PHASE_C_T2_BREADTH.md)
 
