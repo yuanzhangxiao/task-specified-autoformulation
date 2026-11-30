@@ -100,3 +100,5 @@ python -m scripts.report_evidence_decisions
 ~~~
 
 [Results and decision traces](../output/evidence-decisions-20261126/REPORT.html) · [Frozen decisions](../output/evidence-decisions-20261126/choices.json) · [Official validation results](../output/evidence-decisions-20261126/results.json)
+
+[Follow-up experiment with measured costs, conditional probability estimates, and a finite-sample policy adoption guarantee](PHASE_C_CERTIFIED_COMPUTATION_POLICY.md)
