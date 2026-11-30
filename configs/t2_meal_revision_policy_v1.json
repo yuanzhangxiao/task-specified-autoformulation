@@ -1,0 +1,21 @@
+{
+  "protocol": "t2-meal-revision-policy-v1",
+  "groups": {
+    "A": [1, 6, 9, 11],
+    "B": [3, 5, 10, 12],
+    "C": [2, 7, 13, 15],
+    "D": [0, 4, 8, 14]
+  },
+  "folds": [["A", "B", "C", "D"], ["C", "D", "A", "B"]],
+  "fits_per_arm_per_fold": 3,
+  "residual_evaluations_per_fit": 1200,
+  "fixed": ["delay", "recovery"],
+  "timing": ["delay", "delay2"],
+  "recovery": ["recovery"],
+  "amplitude": ["saturation"],
+  "metric": "equal weight to whole-event NMSE and squared normalized MAEs for postmeal peak time, peak rise and final 60-minute change",
+  "rank": "mean early-only peak-time error / 60, absolute late-change error / fitting insulin SD, absolute rise error / fitting insulin SD; sort descending; deterministic ties timing then recovery then amplitude",
+  "nomination_evidence": "incumbent with best four-component score on fitting events only; ties keep earliest trial; first untried child per error type; if all incumbents fail, follow fixed sequence",
+  "qualification": "finite Gp,I,U >= -1e-8 at every forecast sampling time, plus fit-engine training qualification",
+  "eligible_source": "public T2-easy training events only"
+}

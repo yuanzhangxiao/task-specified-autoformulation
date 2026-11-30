@@ -7,6 +7,11 @@ The [T2 disposal experiment](PHASE_C_BALANCED_DISPOSAL.md) tests these decisions
 on a component reconstructed from the observations.
 The [accuracy-constrained stopping experiment](PHASE_C_ACCURACY_CONSTRAINED_STOPPING.md)
 tests when the constructor can skip a fit while preserving forecast accuracy and model coverage.
+The [multiple-family guarantee](PHASE_C_MULTIFAMILY_GUARANTEE.md) also covers
+rules that revise a fitted equation in response to training residuals.
+The [matched T2 experiment](PHASE_C_T2_MEAL_REVISION_POLICY.md) tests such a
+rule against restarts and prespecified families using insulin peak timing,
+post-meal rise, late recovery and three-target forecast NMSE.
 
 The T2 worker visits all branches at each repair depth. A new result root can import authenticated first-wave responses and interrupted reservations. The same-name Slurm dependency serializes the upgrade with a previous job even when its submission acknowledgment was lost. [Protocol and ACES commands](PHASE_C_T2_BREADTH.md)
 
