@@ -5,6 +5,8 @@ specifies how reconstruction, contradiction checks, fitting and whole-event
 forecasts can guide graph and equation choice under a shared budget.
 The [T2 disposal experiment](PHASE_C_BALANCED_DISPOSAL.md) tests these decisions
 on a component reconstructed from the observations.
+The [accuracy-constrained stopping experiment](PHASE_C_ACCURACY_CONSTRAINED_STOPPING.md)
+tests when the constructor can skip a fit while preserving forecast accuracy and model coverage.
 
 The T2 worker visits all branches at each repair depth. A new result root can import authenticated first-wave responses and interrupted reservations. The same-name Slurm dependency serializes the upgrade with a previous job even when its submission acknowledgment was lost. [Protocol and ACES commands](PHASE_C_T2_BREADTH.md)
 

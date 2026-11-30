@@ -1,0 +1,21 @@
+{
+  "protocol": "accuracy-constrained-ode-stopping-1",
+  "population": "independent-synthetic-recessions-v1",
+  "split_seeds": {"development": 2048100000, "calibration": 2049100000, "audit": 2050100000},
+  "counts": {"development": 2048, "calibration": 524288, "audit": 8192},
+  "batch_size": 2048,
+  "reference": "fit_all",
+  "first_when_both_open": "extended",
+  "selection_score_edges": [0.0005, 0.001, 0.003, 0.01, 0.03, 0.2],
+  "minimum_development_tasks_per_cell": 16,
+  "gain_cutoffs": {"gain_00025": 0.00025, "gain_001": 0.001, "gain_003": 0.003, "gain_01": 0.01, "gain_075": 0.075},
+  "comparators": {"score_001": 0.001, "first_survivor": "always_stop_after_first_fit"},
+  "primary_margin": 0.001,
+  "margins": [0, 0.00025, 0.001, 0.0025, 0.005, 0.01],
+  "confidence": 0.95,
+  "raw_nmse_limit_for_proof": 32,
+  "forecasts": "mean_uncapped_nmse_conditional_on_returning_a_model",
+  "resource": "fit_requests_per_task_including_abstentions",
+  "coverage": "return_iff_any_family_survives_and_qualifies",
+  "compute_prices": "no_price_in_adoption_objective"
+}

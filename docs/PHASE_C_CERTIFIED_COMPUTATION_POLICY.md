@@ -72,3 +72,5 @@ python -m scripts.report_certified_evidence_decisions
 ~~~
 
 [Review report](../output/decision-guarantees-20261129/REPORT.html) · [Synthetic receipts and summary](../output/decision-guarantees-20261129/synthetic/summary.json)
+
+The [accuracy-constrained comparison](PHASE_C_ACCURACY_CONSTRAINED_STOPPING.md) tests how many fits can be saved at an explicitly bounded increase in uncapped mean forecast NMSE.
