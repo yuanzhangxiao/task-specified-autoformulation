@@ -105,3 +105,35 @@ export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1
 .venv/bin/python -m scripts.audit_t2_matched_infusion_contrast --pruned-source output/t2-meal-incumbent-pruning-20261201
 .venv/bin/python -m scripts.report_t2_compact_meal
 ```
+
+## Revising the eight omitted meal responses
+
+The starting forecasts come from the per-fold models refitted on 12 schedules. The earlier 174-weight export serves a different purpose. It records a single descriptive fit to the entire training set, including the infused event. It uses 87 localized Gaussian functions of eight coordinates derived from the supplied meal, tissue glucose and glucose production, and simulated plasma glucose. Each function has one insulin weight and one disposal weight. The parent equations, center locations, scales and width are additional parts of the model. These shared response functions give it substantial statistical flexibility for eleven training meals.
+
+The strict outcome requires five insulin features on each meal. The dominant peak must fall within ten minutes of the measured one. Rise must be within the larger of 5 pmol/L and 10% of the measured rise. Final level and the change over the last 60 minutes each have a tolerance of 5 pmol/L. All interior peaks with prominence at least 10 pmol/L must match in number and timing. On the baseline's eight failing omitted meal-only schedules, seven missed the final level or final-hour change. One missed dominant peak timing, one missed rise and two missed the list of peaks. A meal may miss several checks.
+
+Each rotation diagnoses the baseline on its eight fitting and four selection events. Peak failures nominate fast causal filters (5 and 20 minutes), recovery failures nominate slow filters (35 and 90 minutes) and a combination nominates both families. The filters describe recent changes in the glucose sources and the meal input. Two shared regularized fits calibrate insulin response and then disposal on the eight fitting events. Selection prioritizes complete meal-only profiles, then fewer failed checks, then meal-only NMSE. The target-error guards and unchanged baseline are retained. Each selected family is refitted on all twelve development events. All four choices and model digests are stored before any omitted forecast is scored.
+
+| Omitted meal-only outcomes, ten schedules | Baseline | Revised filters | Refit existing weights only |
+| --- | ---: | ---: | ---: |
+| All five features pass | 2 | 4 | 2 |
+| Mean three-target NMSE | 0.02042 | 0.01737 | 0.02262 |
+| Mean absolute dominant peak timing error (min) | 6.4 | 7.4 | 6.5 |
+| Mean absolute final insulin level error (pmol/L) | 7.77 | 3.70 | 7.67 |
+| Mean absolute final-hour change error (pmol/L) | 6.24 | 5.17 | 6.21 |
+
+Both newly complete schedules belonged to fold 2, which selected a combination of short and long filters. For the 60 g single meal (`train_002`), final-hour change error fell from +8.38 to −0.16 pmol/L. For the split meal (`train_010`), final level and final-hour change errors fell inside their tolerances. The earlier passes (`003`, `008`) remained complete. The model kept the baseline in fold 0 and chose slow filters in folds 1 and 3. The selected revisions added 0, 74, 134 and 74 response weights respectively. The fold 2 revision replaced the earlier localized insulin correction and retained the earlier disposal correction.
+
+The 150 g schedule accounted for the overall NMSE improvement (0.09887 to 0.06794 on that schedule). The other nine averaged 0.01171 before revision and 0.01175 after it. The 150 g forecast still missed the first peak and acquired a dominant peak timing error of −14 minutes. The sole meal-plus-infusion schedule was scored separately, with NMSE 0.95952 under both policies. A replay with frozen coefficients at 0.125-minute integration steps, down from 0.5 minutes, confirmed every individual checklist verdict in both arms. These rotations have been used for method development, and both additional complete forecasts come from one rotation. Official validation and test data were kept closed.
+
+The control preserves the input dependencies, basis centers and number of coefficients. It fits the existing weights against errors in concentration, peak contrasts and/or late recovery. It allows at most 10% relative NMSE growth per target on the fitting and selection events. It uses the same folds and unchanged-model option. The two policies have different search budgets and guards, so the comparison establishes the outcome for each complete procedure.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1
+.venv/bin/python -m scripts.run_t2_meal_feature_weights
+.venv/bin/python -m scripts.run_t2_meal_feature_revision
+.venv/bin/python -m scripts.check_t2_meal_feature_grid
+.venv/bin/python -m scripts.report_t2_meal_feature_revision
+```
+
+The illustrated per-schedule audit is `output/t2-meal-feature-revision-20261201/REPORT.html`. Each fold's selected model is saved in its `models` subdirectory.
