@@ -147,3 +147,62 @@ export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1
 ```
 
 The illustrated per-schedule audit is `output/t2-meal-feature-revision-20261201/REPORT.html`. Each fold's selected model is saved in its `models` subdirectory.
+
+## Can a small model explain when insulin peaks relative to glucose?
+
+The observed dominant insulin peak follows glucose by 30–35 minutes in each of the seven uninfused single meals. In the three uninfused split schedules it comes 6, 12 and 21 minutes earlier. These are differences between maxima over a whole schedule. On a split meal each maximum may correspond to a different pulse. Three of the seven single meals are time-shifted copies of the same 90 g intervention.
+
+The pulse-free parent has four states: filtered meal input \(M\), plasma glucose, insulin and delayed insulin action. Let \(r\) be ingestion rate, let \(z\) be standardized plasma glucose, and write \(M=L_m(r)\) for the parent's first-order meal filter. We fitted four small equations with the same time-aware objective and allowance of 1,200 residual evaluations each. All use the same positive insulin drive, known infusion, algebraic disposal balance and causal initial values. The two controls refit the original four-state model and change which meal signal drives insulin. The latter control is also the common limit obtained by bypassing the fifth state in either hypothesis.
+
+| Family | Meal signal in glucose equation | Meal and glucose stimulation in insulin equation |
+| --- | --- | --- |
+| Four states, original | \(M\) | \(a r + b z\) |
+| Four states, shared meal appearance | \(M\) | \(a M + b z\) |
+| Five states, absorption delay | \(A=L_a(M)\) | \(a A + b z\) |
+| Five states, secretion delay | \(M\) | \(S=L_s(aM+bz)\) |
+
+The two five-state models each optimize 18 shared coefficients including time constants, one more than either control. All arms use the archived training-event scales and fasting levels from the same fold. In the absorption hypothesis, swapping the two time constants in the series of meal filters gives the same output from zero initial conditions. These data cannot label which of those time constants belongs to the earlier compartment.
+
+The four historical rotations use eight fitting events, four selection events and four omitted events. All hypotheses have independent retention decisions. Selection requires both peak times and their signed difference to fall within ten minutes on each informative meal, preserves the five existing insulin features on every meal and limits each target's NMSE to 110% of the archived parent's on the selection events. We report partial successes as counts. The ten uninfused omitted meals are the primary comparison. The five fasting schedules and single infused schedule are reported separately. These are all public training events previously used for method development.
+
+| On ten omitted meals without infusion | Glucose peak within 10 min | Insulin peak within 10 min | Both peaks and lag within 10 min | Timing and all insulin features | Mean three-target NMSE |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Archived four-state parent | 10 | 0 | 0 | 0 | 0.05041 |
+| Same four-state equations, timing-aware refit | 10 | 6 | 5 | 0 | 0.07352 |
+| Four states, shared meal appearance | 10 | 2 | 1 | 0 | 0.07237 |
+| Five states, absorption delay | 9 | 2 | 0 | 0 | 0.06715 |
+| Five states, secretion delay | 10 | 4 | 3 | 1 | 0.07023 |
+
+Neither hypothesis qualified on a complete selection fold. The secretion model reproduced the insulin features and met the timing tolerance on one omitted split meal. Its predicted lag there was +3 minutes, compared with −6 minutes observed. On the other two split schedules both delay models merged the two prominent insulin peaks into one and missed the early dominant peak. In `train_010`, insulin peaked at minutes 151 and 205, with the first peak higher, and glucose peaked at 172. The secretion model placed glucose at 171 and produced a single insulin peak at 199. A strictly positive delay in a physiological equation is compatible with a negative difference between the dominant peaks of two multipeak signals.
+
+Bypassing each new lag at the frozen coefficients shows what the fitted model uses. Bypassing secretion left every glucose forecast identical and increased mean absolute lag error on omitted meals from 18.8 to 26.9 minutes. Bypassing absorption reduced that timing error from 20.2 to 16.3 minutes while increasing mean three-target NMSE from 0.06715 to 0.09582. Fourfold finer integration preserved every scored timing and insulin-feature verdict in both hypotheses.
+
+To reproduce the matched experiment, run the following after the archived meal-history fits.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+.venv/bin/python -m scripts.run_t2_paired_peak_delays
+.venv/bin/python -m scripts.check_t2_paired_peak_delays
+.venv/bin/python -m scripts.report_t2_paired_peak_delays
+```
+
+### Fitting the relative heights of competing peaks
+
+The primary comparison exposed a failure to separate two measured insulin peaks. In an exploratory follow-up on the same training rotations, we kept each equation and its starting parameter vector. One continuation kept the original fitting objective. A second added insulin contrasts from the fitting events: differences between prominent peaks, their neighboring valleys and shoulders, and penalties for reversals along an observed rise or fall. The contrasts affect coefficient estimation only. Both objectives received up to 600 additional residual evaluations per fold and family.
+
+Both delay equations recovered two prominent peaks at **150 and 202 minutes** on the omitted 30 g meal followed 120 minutes later by 60 g (`train_010`). The observations peaked at **151 and 205 minutes**, with the first peak higher. Insulin's dominant peak preceded glucose by 21 minutes in the data, 16 minutes under delayed absorption, and 18 minutes under delayed secretion. Both fits also met the insulin-rise tolerance on this schedule. Both underestimated the final insulin level and the final-hour change. On the omitted 45 g + 45 g meal spaced 60 minutes apart (`train_009`), the measured insulin peaks were at 89 and 131 minutes. Both equations still produced only one prominent peak, at 126 or 128 minutes. Fourfold finer integration preserved the peak pairs on `train_010` and every meal-feature verdict across the two hypotheses.
+
+| Ten omitted meals | Joint timing on original vs. peak-contrast continuation | Mean absolute lag error (min) | Mean three-target NMSE | All insulin features and joint timing |
+| --- | --- | --- | --- | --- |
+| Absorption delay | 0/10 → 2/10 | 20.2 → 15.9 | 0.06715 → 0.09684 | 0/10 → 0/10 |
+| Secretion delay | 3/10 → 3/10 | 18.8 → 13.7 | 0.07023 → 0.09711 | 1/10 → 1/10 |
+
+Neither continuation qualified on a whole selection fold. One failure is already visible in the **selection data**, before forecasting the omitted schedule. In fold 2, the 30 g single meal (`train_001`) raises observed insulin by **70.63 pmol/L** over the first 120 minutes. The two fitted models stay at about **25.59 pmol/L**. Their insulin drives take the larger of a glucose-dependent basal level and a stimulus. At every integration point in this interval, the stimulus lies below the basal level. Even its closest approach is 55.1 pmol/L below basal in the absorption model and 63.4 below in the secretion model. The omitted `train_010` begins with the same 30 g meal and shares this error before the second dose. Both placements can therefore reproduce the two later peak times while missing most of the response to the first meal. This is a property of these fitted equations and coefficients. A small model could instead allow modest stimulation to add to basal secretion, while retaining the glucose-dependent fasting response.
+
+```bash
+.venv/bin/python -m scripts.run_t2_peak_order_continuation
+.venv/bin/python -m scripts.check_t2_paired_peak_delays --source output/t2-paired-peak-order-v1 --peak-order
+.venv/bin/python -m scripts.report_t2_paired_peak_delays --continuation output/t2-paired-peak-order-v1
+```
+
+The experiments use public training data throughout. The results compare the fitted alternatives and leave identification of a physiological delay open. The report includes the individual schedules, both fitting objectives, and the outcomes on fitting, selection and omitted events. [Illustrated comparison](../output/t2-paired-peak-delays-v1/REPORT.html)
