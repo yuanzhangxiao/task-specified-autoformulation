@@ -303,3 +303,42 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 .venv/bin/python -m scripts.check_t2_peak_revision_glucose_input
 .venv/bin/python -m scripts.report_t2_meal_peak_revision
 ```
+
+### Can the same insulin equation reproduce both split-meal peaks?
+
+We separated the question of optimizer convergence from the choice of objective. The compact-model peak experiment used bounded SciPy least squares from a single starting vector per model and fold. It minimized a weighted combination of all three targets' trajectory errors with meal-response, timing and fasting residuals. The complete numerical qualification workflow used by Orion for other submitted models was a separate implementation. The fourfold grid replay, sign constraints and acceptance checks each test a different property. The omission of a peak can trigger rejection even when the fit satisfies the solver's local stopping criterion.
+
+**Repeating the original problem.** For each of four routed-secretion folds we restarted the exact joint fit at its saved vector and at half and twice both insulin time constants (within their registered bounds). All 12 starts had the original allowance of 1,200 residual evaluations. A separate replay at the unchanged vector reproduced its stored objective. In fold 3 the doubled-time start reduced loss from 0.199790 to 0.187893, a 5.95% improvement; continuation and the halved-time start returned 0.199790. The best reductions in folds 0, 1 and 2 were at most 0.014%. All 12 fits reported convergence. Choosing on fitting loss changed mean three-target NMSE on ten omitted meal-only schedules from 0.16878 to 0.16241. The two difficult omitted peak lists still failed. This experiment isolates numerical improvement under the original problem.
+
+**Changing the question.** We then froze glucose dynamics, meal appearance, downstream action and disposal. We refitted the two insulin time constants and five insulin gains/offsets, fixing the infusion gain if all eight fitting events had zero infusion. We compared using interpolated measured glucose and using the original simulated glucose as the input to the insulin equation. Both arms used the same insulin trajectory and feature loss, three starting vectors and 1,200 residual evaluations per start. The fit retained the lowest fitting loss including the archived incumbent. Across 24 fits SciPy reported convergence in every case and used 4,034 residual evaluations. Conditional use of recorded glucose throughout a trajectory is a diagnostic; all actual forecasts compute their own glucose. Every fold retained the original eight fitting, four selection and four omitted public training trajectories.
+
+| Coefficients used for autonomous forecasts | Insulin NMSE, ten omitted meal-only events | Mean three-target NMSE | Both prominent peaks within 10 min on the two difficult omitted splits |
+| --- | ---: | ---: | ---: |
+| Original routed secretion coefficients | 0.26212 | 0.16878 | 0/2 |
+| Insulin-only fit, simulated glucose | 0.13681 | 0.10486 | 0/2 |
+| Insulin-only fit, measured glucose | 0.15722 | 0.11641 | 1/2 |
+
+For the omitted 30 g + 60 g schedule, the measured-glucose refit produced peaks at 139 and 204 minutes with recorded glucose and 143 and 204 with autonomous glucose, against 151 and 205 observed. The omitted 45 g + 45 g schedule still had one peak at 129 or 130 minutes against 89 and 131 observed. The fits for the two omitted schedules used different folds. A separate audit of all twelve measured-glucose refit vectors found one autonomous vector matching both lists simultaneously, but one event was used in fitting and one in selection; it also reversed which peak was dominant on both events. None of the eight fold/source winners passed full autonomous selection. The study reused development schedules throughout.
+
+**Direct test of what the equation can express.** We also deliberately fitted the two split schedules *together*, using their measured glucose and the fold 0 training inputs. With selected time constants and a fixed background insulin drive, the sampled insulin trajectory is affine in the meal and excess-glucose gains. This lets us search bounded gains with linear programming, imposing peak-to-shoulder and peak-to-valley inequalities and verifying the actual local maxima against the original simulator. Of 7,560 attempted profiles, 200 returned the correct count and timing on both schedules; different profiles can return the same coefficients. This is an in-sample existence test. The illustrative vector produced peaks at 82 and 127 minutes on 45 g + 45 g, and 145 and 204 minutes on 30 g + 60 g. Its insulin RMSE was 69.3 and 42.3 pmol/L, respectively. The profile with the smallest normalized worst curve error had RMSEs of 18.1 and 12.7 but lost the required peak pattern. These comparisons show why scoring an entire trajectory and imposing peak constraints can lead to substantially different coefficients.
+
+A subsequent bounded search adjusted four insulin coefficients around the timing solution, holding its time constants fixed. A single vector with a positive stimulated-glucose gain of 0.165 met the ordered peak count, timing (10 min) and individual height tolerances on **both** fitting schedules. We measured heights at each predicted maximum, allowing the greater of 5 pmol/L and 10% of the observed overall insulin rise on that event. This individual-height check is an additional diagnostic. Both the original grid and a fourfold finer integration gave the same times.
+
+| Schedule used for this search | Observed peak times (min) | Model peak times (min) | Observed peak levels (pmol/L) | Model peak levels (pmol/L) | Final insulin error (pmol/L) |
+| --- | --- | --- | --- | --- | ---: |
+| 45 g + 45 g | 89, 131 | 84, 121 | 306.5, 295.5 | 278.6, 270.9 | +53.1 |
+| 30 g + 60 g | 151, 205 | 147, 196 | 231.8, 224.0 | 230.0, 231.5 | +46.6 |
+
+Insulin RMSE remained 37.3 and 27.4 pmol/L. The early response profile failed on both, and the second schedule's later peak was slightly higher than its first, reversing the observed ordering. Another shared vector, with a stimulated-glucose gain of 0.15, also met both peak-count, time and height checks. Its peaks occurred at 83 and 121 minutes and at 147 and 196 minutes. It correctly made the earlier peak dominant on both schedules, with glucose-to-insulin lags of −18 and −25 minutes versus −12 and −21 observed. Its final insulin levels were still too high by 60.8 and 52.8 pmol/L. The pair of admissible vectors resolves the narrow question about attainable peaks. The broader question is whether the same vector can satisfy peak and recovery requirements across the fitting events and then forecast separate schedules. A test of that question can explicitly constrain the peaks and terminal insulin level while minimizing whole-curve error. A bounded failure would still leave global feasibility open.
+
+[Plots, per-fold objectives and peak lists](../output/t2-conditional-insulin-fit-v1/REPORT.html)
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+.venv/bin/python -m scripts.run_t2_conditional_insulin_fit
+.venv/bin/python -m scripts.check_t2_original_fit_restarts
+.venv/bin/python -m scripts.check_t2_conditional_peak_restarts
+.venv/bin/python -m scripts.check_t2_split_peak_capacity
+.venv/bin/python -m scripts.refine_t2_split_peak_capacity
+.venv/bin/python -m scripts.report_t2_conditional_insulin_fit
+```
