@@ -234,3 +234,35 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 .venv/bin/python -m scripts.check_t2_additive_meal_drive
 .venv/bin/python -m scripts.report_t2_additive_meal_drive
 ```
+
+### Do the early and sustained responses both contribute?
+
+The original and revised insulin forecasts in the previous experiment appeared complementary on the isolated 30 g meal. We added their departures from the observed initial concentration, counting that initial value once. This slightly improved insulin NMSE over both component curves on that schedule, the only such case among ten omitted meal-only schedules for either delay hypothesis. At minute 111 measured insulin was 96.2 pmol/L and the two delayed-absorption forecasts were 87.1 and 38.4. With initial insulin 25.6, the sum gave 99.9. On the 30 g + 60 g schedule the same arithmetic at minute 151 gave 488.1 against 231.8 observed. Both models already responded to the second meal.
+
+| Insulin output, ten omitted meals | Absorption delay NMSE | Secretion delay NMSE |
+| --- | ---: | ---: |
+| Original | 0.1211 | 0.1056 |
+| Revised | 0.1299 | 0.1457 |
+| Sum above initial insulin | 2.7900 | 2.6824 |
+| Sum of meal-attributed increases above one background trajectory | 0.9688 | 0.8743 |
+| Nonnegative weights fitted to both curves | 0.1195 | 0.1081 |
+| One weight fitted to the original curve | 0.1174 | 0.1076 |
+
+Weights were estimated separately on each fold's eight fitting events. Across the eight fold/hypothesis fits, the two excursion vectors had cosines of 0.951 to 0.9998 and four fits assigned a zero weight to one curve. The curves share enough information that the weights give little evidence for distinct physiological mechanisms.
+
+We then tested a sustained glucose contribution inside a five-state model. Let B be glucose-dependent basal stimulation, H the original stimulated drive, J the existing nonnegative meal term and K a positive coefficient times the excess of simulated glucose over its initial value. J and K reuse their corresponding gains in H. The original drive, the previous meal revision, a glucose revision, the two together, and completely simultaneous stimulation were all specified before the comparison. Their production targets were `max(B,H)`, `max(B+J,H)`, `max(B+K,H)`, `max(B+J+K,H)`, and `max(B,H)+J`. In the last equation the entire original drive remains available while J acts. All 40 fits used the same first-window phase loss, previous trajectory and timing losses, a paired starting vector within each delay family, and an allowance of 1,200 residual evaluations. Thirty-nine fits reported numerical convergence. The fitting fold with zero insulin administration retained its inherited infusion gain. Formal selection also required the correct insulin changes at the four quarter points of the first response and the correct first-window peak size and time. Fourfold finer integration preserved all recorded feature verdicts on 160 omitted forecasts.
+
+The delayed-secretion model with both terms predicted the single 30 g insulin increase of 70.6 pmol/L at minute 109 against 70.6 at minute 111 observed. Insulin increases at 30, 60, 90 and 120 minutes were 49.7, 56.4, 67.7 and 69.4, against 48.0, 54.7, 66.1 and 69.8 observed. Turning off J at the fitted parameters gave the same rise. Turning off K reduced it to zero. For the separately omitted 30 g + 60 g schedule it predicted the first rise as 69.0 at minute 104 and missed the later peak at minute 151. The two schedules share their first 120 minutes and were forecast using different fold fits. The absorption model with both terms also matched the single meal's rise (73.2) and peak time (116). There J contributed 26.0 pmol/L at minute 30 and less than 0.1 at minute 120. These fitted explanations show complementary early and late contributions can work, while the single meal is insufficient to establish that both are required.
+
+Across ten omitted meal-only events the absorption model using K without basal J lowered mean three-target NMSE from 0.08393 to 0.06720 relative to its matched original. First rises within tolerance increased from five to seven, and joint timing from one to four. The secretion model with both terms matched four full first-window profiles versus zero for its control, while reproducing only one of ten whole-meal glucose/insulin peak pairs and their lag within tolerance. On the single 30 g meal it put the glucose peak at 105 minutes against 81 observed, giving a four-minute insulin lag against 30 observed. On the 45 g + 45 g schedule it produced one insulin peak at 109 minutes against measured peaks at 89 and 131. No model met all selection criteria in any fold. On both delay hypotheses, allowing the original drive and J to operate simultaneously gave higher ten-meal insulin NMSE than the respective original.
+
+A fixed-coefficient diagnostic showed why the glucose threshold matters outside meals. On an omitted no-meal event, plasma glucose recovered from 155.3 toward its fasting level of 172.6 mg/kg. Using the higher of initial and shared fasting glucose as K's activation threshold reduced the delayed-absorption model's final-hour insulin RMSE from 25.58 to 0.59 pmol/L on that event. Across all five omitted fasting schedules pooled RMSE fell from 11.46 to 0.73, and ten-meal three-target NMSE remained 0.0672. The delayed-secretion model with both terms still underestimated fasting glucose and insulin on two omitted events. This diagnostic used the existing coefficients after reviewing the matched fits and did not alter any selection decision. The evidence motivates protecting the simulated glucose trajectory and its fasting level while testing the relative glucose/insulin peak timing. All results use previously studied public training rotations. [Curves, equation comparisons and per-schedule results](../output/t2-sustained-glucose-drive-v1/REPORT.html)
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+.venv/bin/python -m scripts.audit_t2_superposed_insulin
+.venv/bin/python -m scripts.run_t2_sustained_glucose_drive --workers 4
+.venv/bin/python -m scripts.check_t2_sustained_glucose_drive
+.venv/bin/python -m scripts.check_t2_fasting_glucose_anchor
+.venv/bin/python -m scripts.report_t2_sustained_glucose_drive
+```
