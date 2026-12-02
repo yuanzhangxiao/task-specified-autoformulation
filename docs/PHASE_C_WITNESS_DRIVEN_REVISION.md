@@ -29,3 +29,5 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 ```
 
 [Forecast report, equations and plots](../output/t2-witness-revision-v1/REPORT.html)
+
+[Follow-up experiment on reserving exploratory fits and readiness for testing](PHASE_C_EXPLORATORY_FITS.md)
