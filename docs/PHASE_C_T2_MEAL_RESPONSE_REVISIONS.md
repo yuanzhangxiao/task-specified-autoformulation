@@ -386,3 +386,48 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 .venv/bin/python -m scripts.check_t2_peak_recovery_grid
 .venv/bin/python -m scripts.report_t2_peak_recovery_fit
 ```
+
+### Who decides which equation to revise?
+
+We registered one nested edit to a nonnegative linear contribution,
+
+\[
+a x \quad\longrightarrow\quad \frac{a x}{1+b x},\qquad 0\leq b\leq 16.
+\]
+
+The scientific hypothesis and the operator library came from the investigators. The algorithm decided whether to try an edit, which term to edit, and whether to advance the resulting fit. This experiment supplied two eligible terms in the five-state model: the meal-appearance term and the positive excess-glucose term before its secretion delay. Each alternative added one shared coefficient and retained the original ODE at \(b=0\). The T2 adapter supplies these terms and integrates the equation. The nomination rule itself takes named candidate edits and their event errors and has no glucose, insulin, meal or benchmark identifiers.
+
+| Step | Evidence available | Reproducible decision |
+| --- | --- | --- |
+| Nominate | Eight fitting events and the frozen parent | For each term and each fitting event, choose a gain and curvature on the other seven, then compare insulin MSE on the excluded event against profiling the linear gain alone. Permit an edit if it improves a majority of informative events (at least two), its mean paired gain exceeds one descriptive standard error, and overall MSE improves on the frozen parent. Rank surviving edits by mean event MSE; register ties and retain linear when none survive. |
+| Fit | Same eight events | Fit the nominated response with the previous trajectory and feature objective. Run both possible edits and the linear control for the matched experiment. Each receives the same three starts and 1,200 residual-evaluation ceiling per start. |
+| Select | Four separate selection events | Compare the nominated fit against the linear control. Require reduced mean insulin NMSE, preservation of the joint peak-and-recovery event count and any full qualification, and no increase in mean three-target NMSE. Retain linear if any condition fails. Report full acceptance separately. |
+| Assess | Four omitted events per fold | Lock decisions across all folds first. Forecast glucose, insulin and disposal from the supplied inputs, auxiliaries and available initials. Each of the 16 public training events is omitted in one fold. |
+
+The gain/curvature comparisons condition on a parent previously fitted to all eight fitting events. The standard-error rule describes the spread across fitting schedules; it supplies no calibrated guarantee. The four selection and four omitted schedules in each fold played no part in its nomination or numerical fitting. All 16 development trajectories have been studied in earlier experiments. Official validation and test data stayed closed for this study.
+
+| Autonomous forecasts on ten omitted meal-only schedules | Mean insulin NMSE | Mean three-target NMSE | Correct prominent peak lists | Both recovery checks | Joint peak and recovery |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Linear | 0.13681 | 0.10486 | 5/10 | 3/10 | 0/10 |
+| Always saturate meal response | 0.16182 | 0.11960 | 5/10 | 3/10 | 0/10 |
+| Always saturate glucose response | 0.15907 | 0.12799 | 7/10 | 0/10 | 0/10 |
+| Automatic nomination and selection | 0.13681 | 0.10486 | 5/10 | 3/10 | 0/10 |
+
+Three folds retained linear at nomination. In the fourth (fold 1), both edits improved on their respective gain-only comparisons on four of five informative fitting events. The rule gave the one fit slot to the meal term (mean profiled insulin MSE 2,059 versus 2,174 for glucose). Its fitted curvature returned to approximately zero and selection insulin NMSE stayed at 0.386. The automatic policy retained linear. The matched glucose edit, evaluated as a separate comparison, reached selection insulin NMSE 0.294 and three-target NMSE 0.170 versus 0.215 for linear. It still missed joint peak and recovery. This example motivates giving more than one supported edit a fitting slot when the budget permits. All 36 matched fits converged. Fourfold refinement of integration preserved all automatic selection decisions and omitted feature verdicts.
+
+**Why the nominated curvature disappeared.** An additional diagnostic took the best trajectory-MSE profile on all eight fold-1 fitting events as a positive-curvature starting point. At the same meal gain, curvature 0.25 reduced fitting insulin MSE from 2,071 to 2,046 relative to its linear profile. It raised the full trajectory-plus-feature objective from 0.737 to 0.890; the original archived vector achieved 0.646. On four selection events the two profiled vectors achieved insulin NMSE of 0.324 (linear) and 0.305 (saturated), and neither passed the joint peak-and-recovery criterion on any event. A full continuation from the curved start again retained the linear incumbent at 0.646. This exposes a difference between the nomination score and the fitting objective, even when the suggested curvature is used to initialize the fit. The diagnostic used fitting and selection events only and did not alter the locked choices.
+
+**Two-schedule capacity.** Separately, we fitted both known split-meal trajectories together with their recorded glucose throughout. Each of the two forms received 60,000 two-event evaluations across three seeds and two search objectives. Neither form yielded a coefficient vector satisfying the entire peak and recovery criterion. The best fits protecting the two expected peaks reduced the worst extra prominence from 24.50 to 15.25 pmol/L in both arms. Both still produced an extra peak at minute 16, above the 10 pmol/L prominence cutoff. The saturating fit's curvature was approximately \(10^{-10}\). This bounded calculation gives evidence against spending more on this particular edit. It leaves global feasibility open.
+
+**Synthetic controls.** With independent input variation, fixed filter dynamics, additive output noise and a known in-library change, the same nomination rule chose the correct saturating term in 23 of 24 generated cases and abstained in one. It retained the linear equation in all 12 linear cases. With identical driver histories, it reported both terms tied in ten cases and abstained twice. These small controls test the rule's ability to distinguish named edits in this setting; their success rate does not estimate T2 performance.
+
+[Report, paired trajectories and experiment receipts](../output/t2-saturating-meal-v1/REPORT.html)
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+.venv/bin/python -m scripts.run_t2_saturating_meal --workers 4
+.venv/bin/python -m scripts.check_t2_saturating_meal_capacity
+.venv/bin/python -m scripts.check_equation_shape_nomination
+.venv/bin/python -m scripts.check_t2_saturation_profile_start
+.venv/bin/python -m scripts.report_t2_saturating_meal
+```
