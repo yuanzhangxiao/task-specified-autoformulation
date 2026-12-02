@@ -206,3 +206,31 @@ Neither continuation qualified on a whole selection fold. One failure is already
 ```
 
 The experiments use public training data throughout. The results compare the fitted alternatives and leave identification of a physiological delay open. The report includes the individual schedules, both fitting objectives, and the outcomes on fitting, selection and omitted events. [Illustrated comparison](../output/t2-paired-peak-delays-v1/REPORT.html)
+
+### A graded response to small meals
+
+In the previous fold 2 models the insulin production target was `max(B,H)`, where `B` is glucose-dependent basal production and `H` is the stimulated production target. A 30 g meal left `H` below `B`, so insulin stayed flat. We compared that equation to one predefined revision, `tau_I * dI/dt = max(B + J, H) - I`. The meal term `J` reuses the existing nonnegative meal coefficient. In the absorption model it acts through the delayed absorption state. In the secretion model it acts through meal appearance while the other stimulus still passes through the secretion delay. Each hypothesis keeps five ODE states and 18 fitted coefficients.
+
+To isolate the effect of the equation, we first applied the edit with the coefficients from the previous peak-order experiment held fixed. On the fold 2 selection meal, the insulin rise increased from zero to **38.89 pmol/L** with delayed absorption and **47.41 pmol/L** with delayed secretion. The observed rise was **70.63 pmol/L**. At identical coefficients the edit preserved all forecasts on the five meal-free schedules. With no meal history, `J = 0`. The single 30 g meal and the 30 g + 60 g schedule have the same early input and response up to the second meal.
+
+The matched refits started each drive law at the same archived primary coefficients within each family and fold. Both laws were fitted against the same trajectory, peak-order, recovery, and first-rise residuals. Each fit had an allowance of 1,200 residual evaluations. The first rise is the largest insulin increase from the first meal onset until the second meal, 120 minutes, or the end of the record, whichever comes first. Its tolerance is the larger of 5 pmol/L and 10% of the observed rise. Selection also required the previous peak, insulin-shape and three-target NMSE criteria and a final-hour insulin RMSE of at most 5 pmol/L on each fasting selection event. Folds without a fasting selection event report that check as unassessed. All decisions were recorded before scoring the omitted events.
+
+| Ten omitted meals without insulin infusion | First rises within tolerance | Glucose peak, insulin peak and their lag all within 10 min | Mean absolute lag error (min) | Mean three-target NMSE |
+| --- | ---: | ---: | ---: | ---: |
+| Absorption delay, original | 4/10 | 1/10 | 16.0 | 0.08536 |
+| Absorption delay, revised | 4/10 | 1/10 | 30.4 | 0.09075 |
+| Secretion delay, original | 4/10 | 2/10 | 19.5 | 0.07825 |
+| Secretion delay, revised | 6/10 | 1/10 | 31.2 | 0.09946 |
+
+On the omitted **30 g single meal**, the revised absorption and secretion models predicted rises of **73.21 and 64.05 pmol/L**. Both met the tolerance, but peaked at **minutes 26 and 14**. Observed glucose peaked at minute 81 and insulin at **111**. The original matched-budget models placed insulin's peak at minutes 108 and 110. At minute 14 the observed rise was only 6.1 pmol/L. Removing the new meal term at the revised coefficients eliminated both premature prominent peaks. On the separately omitted **30 g + 60 g** schedule, the same initial 30 g exposure was forecast by models from a different fold. The edit raised their first responses from zero under the matched controls to 27.67 and 26.76 pmol/L. Both fell short of 70.63.
+
+All four refit arms passed the final-hour fasting criterion on all five omitted fasting events. Neither revised model passed all selection criteria in any fold. One omitted schedule included insulin infusion. Its fitting fold contained no administered insulin, leaving the infusion coefficient unconstrained by those eight fitting events. The illustrated report lists this forecast separately. Fourfold finer integration preserved all individual feature pass/fail decisions over the 64 omitted event/model combinations.
+
+The first-rise metric rewards a correctly sized increase even when it occurs early. In the 30 g selection trajectory in fold 2, observed insulin continued rising after glucose peaked. One next comparison would sustain meal-stimulated secretion through the existing glucose state and measure the early and late portions of the rise separately. The single-meal fitting events also give a dose constraint. Across 30, 60, 90, 120 and 150 g at time zero, observed rise per gram increased from 2.35 to 2.72, 3.06, 3.39 and 3.72 pmol/L per gram. Each fold contained at least two of these doses among its eight fitting events and showed the same ordering. Several combinations of nonlinear glucose response and meal absorption could produce that pattern. Both biological hypotheses remain candidates for that comparison. These results use rotations of the public training set previously used to develop the model. [Trajectories and per-event results](../output/t2-additive-meal-drive-v1/REPORT.html)
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+.venv/bin/python -m scripts.run_t2_additive_meal_drive --workers 4
+.venv/bin/python -m scripts.check_t2_additive_meal_drive
+.venv/bin/python -m scripts.report_t2_additive_meal_drive
+```
