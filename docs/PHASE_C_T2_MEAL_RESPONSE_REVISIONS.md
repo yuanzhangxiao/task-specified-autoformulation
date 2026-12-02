@@ -266,3 +266,40 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 .venv/bin/python -m scripts.check_t2_fasting_glucose_anchor
 .venv/bin/python -m scripts.report_t2_sustained_glucose_drive
 ```
+
+### Relative peak timing and the insulin response to a second meal
+
+The previous selection forecasts identified two different errors. On a 30 g meal the glucose peak was late, even when the insulin peak occurred close to the measured time. On a 45 g + 45 g meal the model merged two measured insulin peaks. We continued the five-state meal-plus-glucose models from their own coefficients in each fold. Each delay hypothesis received four matched fits: continuation with the original objective, additional glucose/insulin peak and fasting residuals, the same residuals with stimulation above the greater of initial and fasting glucose, and a change to which signal passes through the existing delay. In the revised absorption model, glucose receives the earlier meal signal while insulin receives delayed meal appearance. In the revised secretion model the meal signal can act immediately and the rise in simulated glucose passes through the secretion delay. Each model still has 18 coefficients. The added fitting residuals compare observed peaks with their ten-minute shoulders and intervening minima and track glucose and insulin over the final hour of fasting. These measurements come from the eight fitting events in each fold.
+
+**Acceptance in this experiment.** We register a decision for each fitted model on four separate selection events, before evaluating the four omitted events. All folds rotate the 16 previously studied public training events. The thresholds below are development criteria.
+
+| Check | Required for acceptance |
+| --- | --- |
+| Whole trajectories | Mean event NMSE on the four selection events for each of glucose, insulin and disposal must be at most 1.10 times that target's NMSE for the archived four-state reference fitted on the same fold. |
+| Postmeal timing | When both measured dominant peaks are unique and interior, predicted peaks must also be unique and interior. Glucose peak time, insulin peak time and their signed time difference must each be within 10 min. At least one meal must supply this comparison. |
+| Insulin peaks, rise and recovery | On every meal, dominant peak time within 10 min, peak rise within the larger of 5 pmol/L and 10% of observed rise, final insulin level and final-hour change each within 5 pmol/L. Match the number of peaks of prominence at least 10 pmol/L and their ordered times within 10 min. |
+| First meal response | End the window at the next meal, 120 min, or the last observation, whichever comes first. Match insulin rise above onset at each quarter of the window and the maximum rise within the larger of 5 pmol/L and 10% of the measured first-window rise. The first-window maximum must occur within 10 min of the measured time. |
+| Fasting | On every selection event with neither food nor infused insulin, final-hour insulin RMSE must be at most 5 pmol/L. A fold without such an event leaves fasting unassessed and cannot establish full acceptance. |
+
+The revised secretion pathway predicted the 30 g meal's glucose and insulin peaks at minutes 77 and 106, compared with 81 and 111 observed. Its 29-minute lag passed. Insulin rose by 79.0 pmol/L against 70.6 observed, outside the 7.1 pmol/L first-rise tolerance. On the 30 g + 60 g meal both observed insulin peaks (151 and 205 min) had counterparts at 151 and 203. The equation also produced a peak at minute 24 and made the later peak dominant. On 45 g + 45 g it predicted one peak at 120 min against 89 and 131 observed.
+
+| Ten omitted meal-only schedules | Original secretion model, continued | Revised secretion pathway |
+| --- | ---: | ---: |
+| Glucose peak, insulin peak and lag all within 10 min | 1/10 | 6/10 |
+| Glucose peak alone within 10 min | 8/10 | 10/10 |
+| Complete first-window insulin response | 4/10 | 3/10 |
+| Complete prominent peak list on split schedules | 1/3 | 1/3 |
+| Final-hour insulin change within 5 pmol/L | 3/10 | 0/10 |
+| Mean three-target NMSE | 0.0804 | 0.1688 |
+
+All 32 model/fold comparisons were evaluated; 31 converged and one reached its 1,200-evaluation ceiling. No fit passed all selection criteria. A fourfold finer solver preserved all 32 retention decisions and all meal-only event verdicts. Three individual first-quarter checks changed across selection and omitted forecasts, all on the meal with administered insulin.
+
+A separate fixed-coefficient diagnostic supplied measured glucose to each fitted insulin equation on the 30 g single meal and both split schedules. On the omitted 45 g + 45 g schedule all four tested models still produced only one insulin peak. On 30 g + 60 g the revised secretion equation with measured glucose produced only the later peak, at 202 minutes. These replays locate a remaining discrepancy in the fitted insulin response even with the true glucose trajectory supplied. They do not establish whether other coefficients in the same equation could recover the split peaks. A useful next comparison is to fit that equation conditionally on measured glucose using fitting events, test it on separate selection events, and then restore simulated glucose for forecasting. A persistent conditional discrepancy would motivate testing whether the size of the fast meal response depends on the glucose level when the meal arrives. [Paired trajectories, equation variants and decisions](../output/t2-meal-peak-revision-v1/REPORT.html)
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+.venv/bin/python -m scripts.run_t2_meal_peak_revision --workers 4
+.venv/bin/python -m scripts.check_t2_meal_peak_revision
+.venv/bin/python -m scripts.check_t2_peak_revision_glucose_input
+.venv/bin/python -m scripts.report_t2_meal_peak_revision
+```
