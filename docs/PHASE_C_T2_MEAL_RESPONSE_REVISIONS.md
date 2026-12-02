@@ -431,3 +431,13 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 .venv/bin/python -m scripts.check_t2_saturation_profile_start
 .venv/bin/python -m scripts.report_t2_saturating_meal
 ```
+
+## Generating an equation extension when peak discrepancies persist
+
+The controller profiled saturation of each of the two insulin drives, then generated both directional interactions in every fold. Each of the 16 profiles was screened using the fold's eight fitting events. Zero passed the preliminary screen. All four selections retained the original model. On ten omitted meal-only schedules its prominent peak timing passed in five cases and both recovery checks passed in three. Zero schedules passed the combined peak, height, lag and recovery criteria. Mean three-target NMSE was 0.10486. These schedules belong to the public training data.
+
+The independent two-meal capacity experiment supplies a useful distinction. With recorded glucose and jointly fitted coefficients, **two five-state equations met the five specified peak, lag and recovery checks on both schedules**. Saturating the glucose drive reduced the largest extra insulin peak's prominence from 15.25 to 2.97 pmol/L. Letting glucose amplify the meal drive reduced it to 2.86 pmol/L. Both remained below the 10 pmol/L criterion on a fourfold-finer integration grid. Both equations still rose early and missed the separate first-meal profile criterion on both events. Those two trajectories support keeping both hypotheses. The experiment used recorded future glucose throughout and fitted the two schedules directly. Autonomous forecasts across other schedules are a separate requirement.
+
+A subsequent audit fitted all 16 screened-out alternatives with the same per-fit allowance. Two interactions beat both the frozen parent and the refitted linear control on their four respective selection events while preserving all measured guards. Both findings survived fourfold integration refinement. The mean three-target selection NMSE changed from 0.2150 to 0.2000 on fold 1 and from 0.01103 to 0.00972 on fold 2. The original choices stayed locked, and the audit scored zero omitted events. A cheap negative profile can therefore miss a useful full refit. This evidence motivates reserving exploratory fits even when a finite profile is inconclusive.
+
+[Revision algorithm, assumptions and reproduction commands](PHASE_C_WITNESS_DRIVEN_REVISION.md) · [Report and plots](../output/t2-witness-revision-v1/REPORT.html)

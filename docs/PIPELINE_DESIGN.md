@@ -23,6 +23,9 @@ that edit and tests automatic nomination of a transient when an early rise is mi
 The [T2 meal-response experiments](PHASE_C_T2_MEAL_RESPONSE_REVISIONS.md) compare
 causal pulse and state-dependent equations and test whether training constraints can
 recover peak timing, magnitude and late recovery across meal schedules.
+The [peak-directed revision controller](PHASE_C_WITNESS_DRIVEN_REVISION.md)
+uses unresolved discrepancies to expand the family of equations, then tests
+the proposed edits with whole-event forecasts in T2 and a synthetic sensor.
 
 The T2 worker visits all branches at each repair depth. A new result root can import authenticated first-wave responses and interrupted reservations. The same-name Slurm dependency serializes the upgrade with a previous job even when its submission acknowledgment was lost. [Protocol and ACES commands](PHASE_C_T2_BREADTH.md)
 
