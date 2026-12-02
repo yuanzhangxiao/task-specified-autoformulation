@@ -342,3 +342,47 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 .venv/bin/python -m scripts.refine_t2_split_peak_capacity
 .venv/bin/python -m scripts.report_t2_conditional_insulin_fit
 ```
+
+### Can the same coefficients reproduce both peaks and subsequent recovery?
+
+We kept the five-state meal-plus-glucose ODE and its parameter bounds. Recovery has two separate measurements in pmol/L. One is the final insulin concentration. The other is the change between 60 minutes before the end and the end. A forecast can finish at the right level after returning too early or too late. The tolerance for each error is 5 pmol/L.
+
+**Forecast experiment.** We repeated the four public-training folds (eight fitting, four selection and four omitted schedules apiece). For each source of glucose we started both arms from the same archived insulin fit and the same two alternative starts. Both could adjust the two insulin time constants and the insulin gains and offset. The infusion gain stayed fixed in folds without an administered infusion during fitting. The control continued the previous trajectory and feature objective. The targeted arm added residuals for recovery, rise, and differences between peaks and their neighboring troughs or shoulders. It preferred fitting iterates with fewer meals failing the peak-list, rise or recovery checks. Both arms had up to 1,200 residual evaluations per start. All 48 fits converged, using 8,992 evaluations altogether. The model used neither test nor official validation outcomes for this experiment.
+
+| Autonomous forecast using the simulated-glucose fits | Continued control | Targeted fit |
+| --- | ---: | ---: |
+| Both recovery checks on fitting meal-only schedules (20 fold-event appearances) | 1/20 | 10/20 |
+| Joint peak and recovery check on the same fitting appearances | 0/20 | 6/20 |
+| Joint check on selection meal-only schedules | 0/10 | 0/10 |
+| Both recovery checks on omitted meal-only schedules | 3/10 | 3/10 |
+| Complete prominent-peak timing list on those omitted schedules | 5/10 | 0/10 |
+| Joint check on those omitted schedules | 0/10 | 0/10 |
+| Mean omitted insulin NMSE | 0.13681 | 0.23045 |
+| Mean omitted three-target NMSE | 0.10486 | 0.16987 |
+
+The joint check requires the prominent peak count and ordered times, individual peak levels, timing of the dominant glucose and insulin peaks and their lag, the final insulin level, and the final-hour change. It is assessed for meals with observable dominant peaks. The existing full selection criteria also cover disposal, first-meal response and fasting. None of the four targeted simulated-glucose fits passed the full selection criteria. Fitting instead with measured glucose and restoring simulated glucose for forecasts gave omitted meal-only insulin NMSE of 0.15722 for the control and 0.19212 for the targeted fit. Finer integration preserved all selection decisions and all omitted peak and recovery verdicts. Each meal was omitted once. The 20 fitting appearances include repeated schedules across folds. These are development comparisons on previously studied training data.
+
+**What the equation can express with measured glucose.** We deliberately used both split-meal schedules as fitting evidence for a separate existence test. For a fixed insulin time constant, secretion delay and basal background, insulin is affine in the meal and excess-glucose gains. We therefore imposed the two final levels and final-hour changes as four simultaneous linear constraints with tolerance bands. Of 1,541 profiles of the remaining coefficients, 173 admitted gains satisfying all four. We checked actual extrema after bounded optimization and replayed the vectors at fourfold finer integration. The profile count concerns the sampled backgrounds. It does not establish feasibility or infeasibility over the continuous parameter space.
+
+One shared vector gave the following results with measured glucose. An early extra peak is included in each forecast list. For a local peak between two valleys, prominence measures its height above the higher of its two bases; the event scorer counts local peaks with a prominence of at least 10 pmol/L.
+
+| Schedule used for this search | Measured insulin peaks (min) | Modeled peaks (min) | Extra peak prominence (pmol/L) | Final level error (pmol/L) | Final-hour change error (pmol/L) |
+| --- | --- | --- | ---: | ---: | ---: |
+| 45 g + 45 g | 89, 131 | **24**, 88, 123 | 11.8 | +2.3 | +4.3 |
+| 30 g + 60 g | 151, 205 | **24**, 151, 198 | 24.5 | −2.8 | −4.6 |
+
+Both expected peaks matched their respective time and individual height tolerances and the dominant glucose–insulin timing criterion on both schedules. On 30 + 60 g the modeled first main peak exceeded the second by only 0.014 pmol/L on the finer grid, versus 7.74 measured. The extra peak at minute 24 failed the peak-count criterion. This narrows the earlier discrepancy from terminal errors of approximately 53–61 pmol/L to a specific distortion of the early insulin response. The vector was tuned using the two events in this table and measured glucose throughout. Its scores cannot be substituted for the autonomous forecasts in the preceding table.
+
+The coefficients reveal why that early peak appears. From minute 24 to the next trough at minute 61 on 45 + 45 g, the meal contribution fell 39.2 pmol/L, the glucose contribution rose 27.4, and background changed by less than 0.001. Insulin fell 11.8 while measured insulin rose 29.4. From minute 24 to minute 121 on 30 + 60 g, the corresponding changes were −42.4 and +17.9. Insulin fell 24.5 while measured insulin rose 31.8. These components sum to the original simulated trajectory. This identifies an issue with the balance between the fast meal drive and the delayed glucose drive in this fitted example.
+
+Across the 48 fold-specific stored restart vectors, none passed the joint check on either difficult split, with either measured or simulated glucose. For each split, 24 of those fits used it during fitting, 12 had it in selection, and 12 omitted it. Choosing a different stored restart would still have left at least one discrepancy.
+
+[Measured and simulated trajectories, coefficients and scores](../output/t2-peak-recovery-fit-v1/REPORT.html)
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+.venv/bin/python -m scripts.run_t2_peak_recovery_fit --workers 4
+.venv/bin/python -m scripts.check_t2_peak_recovery_capacity
+.venv/bin/python -m scripts.check_t2_peak_recovery_grid
+.venv/bin/python -m scripts.report_t2_peak_recovery_fit
+```
