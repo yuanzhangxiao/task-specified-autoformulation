@@ -1,5 +1,9 @@
 # Phase 1 Pipeline Design
 
+The [bounded two-task rehearsal](PHASE_C_BOUNDED_REHEARSAL.md) freezes training-only
+choices, retains competing mechanistic hypotheses when the events favor different
+equations, and reports validation forecasts for every retained hypothesis.
+
 The [ODE construction decision framework](PHASE_C_MODEL_CONSTRUCTION_DECISIONS.md)
 specifies how reconstruction, contradiction checks, fitting and whole-event
 forecasts can guide graph and equation choice under a shared budget.
