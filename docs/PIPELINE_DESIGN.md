@@ -1,5 +1,9 @@
 # Phase 1 Pipeline Design
 
+The [from-scratch CSTR experiment](PHASE_C_PUBLIC_CSTR_DISCOVERY.md) constructs
+equations from public channel roles, units and training trajectories and tests
+whether protected revision retains the same mechanism.
+
 The [CSTR trajectory-shape revision](PHASE_C_CSTR_SHAPE_REVISION.md) detects recurring
 errors on whole training events and confirms candidate equation changes while
 protecting earlier successful predictions.

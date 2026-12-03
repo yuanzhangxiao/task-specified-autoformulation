@@ -62,11 +62,13 @@ def perform(endpoint: str, body: dict) -> dict:
         return json.load(response)
 
 
-def run(root: Path, endpoint: str, transport=perform) -> None:
+def run(
+    root: Path, endpoint: str, transport=perform, *, read_manifest=load_manifest
+) -> None:
     """Never repeat an acknowledged or previously reserved generation request."""
     if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]{1,5}", endpoint):
         raise ValueError("Expected a loopback serving endpoint")
-    manifest = load_manifest(root)
+    manifest = read_manifest(root)
     folder = root / "generate-responses"
     folder.mkdir(exist_ok=True)
     with (folder / ".lock").open("a") as lock:
