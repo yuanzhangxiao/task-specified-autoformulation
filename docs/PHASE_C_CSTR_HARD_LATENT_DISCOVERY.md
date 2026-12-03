@@ -114,3 +114,54 @@ not establish a unique hidden reactor mechanism.
 
 [All 20B equations and trajectories](../output/cstr-hard-20b-forecast-fits-v1/REPORT.html)
 · [Reply-bound transcriptions](../output/cstr-hard-public-proposals-20b-v1/transcriptions.json)
+
+## Why the training rule selected seed 100
+
+The two linear proposals (100 and 101) have the same temperature equation on
+their fitted parameter ranges. Their maximum forecast difference across four
+development events was 0.0000069 K. The current-value interpretation of seed
+103 has a fitted latent concentration time constant of 0.169 public time units.
+Its forecast differs from 100 by 0.074 K RMS, with a largest difference of 0.543 K.
+
+The original eight fitting events included a sustained feed concentration decrease
+and an oscillation. The sustained 25% increase first appeared in selection.
+On this event, train_001, the observed peak was 376.96 K. The eight-event fit of
+100 predicted 370.93 K and 102 predicted 389.18 K. On train_005 the observed
+feed-temperature response reached 372.43 K, while those same fits gave 366.90 K
+and 373.89 K at the end of the pulse. Under the registered four-event mean
+NMSE rule, the first error dominated. After refitting on twelve events the
+Arrhenius temperature sensitivity E/R decreased from 2590 to 2130, giving
+378.83 K near the end of the train_001 pulse that now formed part of the fit.
+On four separate training confirmation events, 102 had the lower mean NMSE.
+
+For the retrospective training-only comparison, all four unambiguous equations
+were frozen. Every fit retained the eight training events whose excerpts had
+been shown to the proposer. Each remaining event generated one out-of-fit
+forecast in each comparison. Numerical starts, fitting budget and model
+constraints came from the earlier experiment. All folds fitted shared parameters
+from scratch. The score equally weights events, with each event NMSE scaled by
+the temperature variance of its own fitting fold. The already known development
+outcomes motivated this audit. They did not enter any fold or score.
+
+| Fitting and scoring events | Seed 100 | Seed 101 | Seed 102 | Seed 104 |
+|---|---:|---:|---:|---:|
+| Original eight fit, four selection | 0.35424 | 0.35424 | 0.55077 | 0.42580 |
+| Fifteen fit, one training event held out at a time | 0.14450 | 0.14450 | 0.04618 | 0.17872 |
+| Twelve fit, four held out, then swap halves | 0.17434 | 0.17434 | 0.11944 | 0.21021 |
+| Hold out schedules with matching active inputs and directions together | 0.15382 | 0.15382 | 0.05626 | 0.19035 |
+
+Seed 102 wins all three retrospective rotations on mean NMSE. In the
+leave-one-event-out comparison it has lower error than 100 on six of eight
+events, and passes all shape checks on two events versus three for 100. The
+selection objective and the ability to extrapolate to new interventions remain
+distinct questions.
+
+```bash
+.venv/bin/python -m scripts.audit_cstr_hard_training_selection
+.venv/bin/python -m scripts.audit_cstr_hard_grouped_selection
+.venv/bin/python -m scripts.plot_cstr_training_selection
+```
+
+[Training pulse forecasts](../output/cstr-hard-training-selection-cv/training-pulses.png)
+· [Per-event scores](../output/cstr-hard-training-selection-cv/summary.json)
+· [Grouped intervention scores](../output/cstr-hard-training-selection-grouped/summary.json)
