@@ -86,3 +86,41 @@ The separate GPT-OSS-20B generation experiment sends the public task and aligned
 .venv/bin/python -m scripts.cstr_public_proposals status
 .venv/bin/python -m scripts.cstr_public_proposals fetch
 ```
+
+## Fitted forecasts of the five 20B proposals
+
+The earlier researcher-supplied option bundled a concentration balance. The later scalar constructor made both of its ingredients available separately. It considered differences between **any** two same-unit channels and the change in **any** supplied channel. The winning combination had two thermal exchange terms and the following reaction-heat contribution to the temperature derivative.
+
+```text
+q = 80.41859 (Cf - C) - 80.01710 dC/dt
+```
+
+For a well-mixed tank with feed exchange rate D and disappearance rate r, the reactant balance is dC/dt = D(Cf - C) - r. Multiplying the inferred r by the heat released per unit concentration explains the two fitted coefficients of q. Rapid accumulation leaves less reactant disappearance to attribute to reaction. The constructor represents the concentration change using the transformed state Z = T + 80.01710 C, so a forecast uses current supplied C and an ODE for Z. The 20B requests contained neither a menu of terms nor this transformation.
+
+We fitted every declared temperature equation using the public CSTR-easy training set. Seeds 101 and 103 have identical equations and parameter signs, so they share a fit. For seed 100 we retained the negative sign it called exothermic and its positive-sign alternative. For seed 102 we fitted the literal equation, which freezes all RHS arguments at their initial values, and the time-varying equation in the other record. We fixed those interpretations by matching each archived response to a reviewed numerical transcription. All candidates use one shared parameter vector across events, measured initial temperature and the supplied trajectories. No target temperatures after initialization enter a forecast.
+
+Each interpretation used three deterministic starts and up to 30 whole-trajectory least-squares evaluations per start, plus training-only initialization and Jacobian evaluations. The confirmation fit used 12 training events and forecast the remaining four. The final fit used all 16 training events. We froze all coefficients before scoring the four public development-validation events. Fitting minimizes the equally weighted mean of event MSEs, scaled by the pooled training temperature variance. The prior algorithmic fits used per-event scaling during optimization. All rows below use identical validation events and scoring. Temperature RMSE is the arithmetic mean of the four event RMSEs.
+
+| Equation interpretation | Seeds | Confirmation NMSE | Validation NMSE | Validation RMSE (K) | Validation events passing all shape checks |
+|---|---|---:|---:|---:|---:|
+| Positive heat proportional to C | 101, 103 | 0.31084 | 0.53802 | 4.228 | 0/4 |
+| Signed heat proportional to C | 104 | 0.31084 | 0.53802 | 4.228 | 0/4 |
+| Positive Arrhenius heat using current values | 102 and seed 100 positive-sign alternative | 0.33282 | 0.53802 | 4.228 | 0/4 |
+| Negative Arrhenius heat using current values | 100, stated exothermic sign | 0.29640 | 0.46213 | 3.965 | 0/4 |
+| Initial values on the entire Arrhenius RHS | 102, literal differential record | 0.30273 | 0.41164 | 3.779 | 0/4 |
+| Archived algorithm, levels and differences | — | 0.001918 | 0.001192 | 0.214 | 4/4 |
+| Archived algorithm, levels, differences and increments | — | 8.22 × 10⁻⁸ | 2.83 × 10⁻⁸ | 0.000836 | 4/4 |
+
+On the two-peak schedule, `val_002`, observed temperature spanned 12.03 K. The fitted 20B models spanned 0.09–2.21 K, while the reactant-balance model reproduced a 12.03 K excursion. Allowing a signed linear heat coefficient selected the same positive gain, and the positive Arrhenius fit on all 16 events reached effectively zero temperature sensitivity. The three validation forecasts consequently coincide to plotting resolution. A training start with a stronger Arrhenius dependence fit measured increments closely and produced unstable free rollouts. The fitted results do not establish global optimality.
+
+Two interpretations also have parameter-independent error bounds on these validation events. With negative reaction heat, a positive-temperature forecast cannot exceed the greatest initial, feed or jacket temperature reached so far when concentration is nonnegative. On `val_003` the largest violation of that upper bound is 7.68 K. Even granting the literal initial-value equation a separate optimal slope on every validation event, its straight lines cannot reproduce the observed turning points. The resulting lower bounds on mean NMSE are 0.33238 for negative heat and 0.31443 for those independently chosen lines. In fact, all four validation events have identical initial arguments. Shared coefficients force the same line on all four, which strengthens the literal equation’s lower bound to 0.38572. Independent integration reproduced every frozen validation curve within 10⁻¹⁰ K.
+
+[Forecast plots and per-event scores](../output/cstr-20b-forecast-fits-v1/REPORT.html) · [Fitted parameters](../output/cstr-20b-forecast-fits-v1/frozen.json) · [Independent numerical audit](../output/cstr-20b-forecast-fits-v1/audit.json)
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+.venv/bin/python -m scripts.fit_cstr_20b_forecasts --training-only
+.venv/bin/python -m scripts.fit_cstr_20b_forecasts
+.venv/bin/python -m scripts.audit_cstr_20b_forecasts
+.venv/bin/python -m scripts.report_cstr_20b_forecasts
+```
