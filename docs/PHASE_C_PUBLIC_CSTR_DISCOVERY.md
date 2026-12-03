@@ -52,6 +52,22 @@ An independent DOP853 integration of the direct temperature equation agreed with
 
 [Per-event curves and structural audit](../output/cstr-public-discovery-final/REPORT.html) · [Frozen decisions](../output/cstr-public-discovery-final/frozen.json)
 
+## Independent 20B proposals
+
+ACES job `2459075` completed in 3 minutes 43 seconds. The five independent seeds received the same public prompt and 14 aligned measurements from each of the eight fitting events. All five replies ended normally, passed JSON schema validation, and matched their saved request and response digests. Total reported use was 36,690 tokens.
+
+All five proposals distinguished feed transport, reaction heat and jacket exchange in the stated temperature balance. **Zero of five** inferred reaction heat from measured reactant inflow minus accumulation. **Zero of five** evolved reactant concentration through a forward equation sharing a reaction rate with the temperature equation.
+
+| Seeds | Proposed reaction heat | Equation-level finding |
+|---|---|---|
+| 101, 103, 104 | Proportional to supplied concentration, $hC$ | Seeds 101 and 103 specified positive heat release. Seed 104 allowed either sign. |
+| 100 | Arrhenius rate times supplied concentration | Its stated exothermic sign makes the written reaction term cool the reactor. It also included an empty differential-state record. |
+| 102 | Arrhenius rate times supplied concentration in the model explanation | Its differential equation evaluates every input and state at the initial time. The algebraic record instead gives a temperature equation driven by current values. These imply different forecasts. |
+
+The public task permits kinetics based on supplied concentration. The more specific recovery question asks whether the proposer discovers the temperature contribution $c(C_f-C)-k\dot C$. Five draws from this prompt support a statement about the observed generation yield. The study did not fit these five replies or use their validation performance for selection. The algorithmic comparison above used every fitting interval.
+
+[Five proposals, their exact equations and the per-seed audit](../output/cstr-public-proposals-20b-v1/REPORT.html)
+
 ## Reproduce
 
 From the checkout, run the following.
