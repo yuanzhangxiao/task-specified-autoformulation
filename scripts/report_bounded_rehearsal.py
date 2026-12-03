@@ -545,6 +545,20 @@ def render(root: Path) -> Path:
         + link("summary.json", "Scored results")
         + "</nav>",
     ]
+    for name, (_, d, s, _, _) in data.items():
+        selected = s["portfolio"]
+        title = escape(TASKS.get(name, name))
+        names = ", ".join(escape(k) for k in selected) or "none"
+        count = len(selected)
+        model_word = "equation" if count == 1 else "equations"
+        msg = f"<b>{title} retained {count} fitted {model_word}.</b> {names}."
+        comparisons = d["selection"]["pairs"]
+        if d["selection"]["aliases"]:
+            n = len(d["selection"]["aliases"])
+            msg += f" {n} alternative forms produced the same fitted model."
+        elif comparisons and all(p["relation"] == "tradeoff" for p in comparisons):
+            msg += " Each pair gained on different training events or features."
+        parts.append("<p>" + msg + "</p>")
     overview = []
     for name, (_, d, s, _, _) in data.items():
         for key in dict.fromkeys([s["representative"], s["control"]]):
@@ -569,7 +583,7 @@ def render(root: Path) -> Path:
                 "Role from training",
                 "Mean event NMSE",
                 "Feature passes",
-                "Joint meal events / both reactor checks",
+                "Joint passes",
             ],
             overview,
         )
