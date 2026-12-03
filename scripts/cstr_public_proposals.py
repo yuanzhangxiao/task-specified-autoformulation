@@ -23,6 +23,7 @@ REPO = Path(__file__).resolve().parents[1]
 BENCHMARK = "phase_c_cstr_controlled_reactor_mechanism_canonical_named_easy_reset_v1"
 PUBLIC = REPO / "artifacts/phase-c-development-final-v2/public" / BENCHMARK
 DEFAULT = REPO / "output/cstr-public-proposals-20b-v1"
+HARD_BENCHMARK = BENCHMARK.replace("_easy_", "_hard_")
 FITTING_IDS = tuple(f"train_{i:03d}" for i in range(0, 16, 2))
 GROUP = "/scratch/group/p.nairr260351.000/u.yx126462"
 INSTRUCTION = (
@@ -94,10 +95,14 @@ def measurements(rows: list[dict], ids=FITTING_IDS) -> list[dict]:
     return panels
 
 
-def prepare(root: Path) -> dict:
+def prepare(root: Path, difficulty: str = "easy") -> dict:
     """Freeze all requests and deployment files before sending or inspecting replies."""
-    public_task = (PUBLIC / "proposer_prompt.txt").read_text()
-    train = read_seal(PUBLIC / "train.json")
+    if difficulty not in {"easy", "hard"}:
+        raise ValueError("Expected CSTR easy or hard")
+    benchmark = BENCHMARK if difficulty == "easy" else HARD_BENCHMARK
+    packet = PUBLIC if difficulty == "easy" else PUBLIC.with_name(benchmark)
+    public_task = (packet / "proposer_prompt.txt").read_text()
+    train = read_seal(packet / "train.json")
     if train["name"] != "train":
         raise ValueError("Unexpected release split")
     evidence = measurements(train["rows"])
@@ -134,14 +139,20 @@ def prepare(root: Path) -> dict:
     }
     plan = {
         "protocol": worker.PROTOCOL,
-        "benchmark": BENCHMARK,
+        "benchmark": benchmark,
         "requests": requests,
         "revision": worker.transport.REVISION,
         "sha256": digest(requests),
         "worker_sha256": {
             k: hashlib.sha256(p.read_bytes()).hexdigest() for k, p in files.items()
         },
-        "audit_rule_off_prompt": AUDIT_RULE,
+        "audit_rule_off_prompt": AUDIT_RULE
+        if difficulty == "easy"
+        else (
+            "Record which latent states and equations were proposed, whether they "
+            "are closed under the supplied inputs, and which three public heat "
+            "contributions the generated temperature equation implements."
+        ),
         "fit_events": FITTING_IDS,
         "evidence_sha256": digest(evidence),
         "public_task_sha256": hashlib.sha256(public_task.encode()).hexdigest(),
@@ -273,12 +284,19 @@ def main() -> None:
     parser.add_argument(
         "action", choices=("prepare", "submit", "fetch", "status", "summarize")
     )
-    parser.add_argument("--root", type=Path, default=DEFAULT)
+    parser.add_argument("--difficulty", choices=("easy", "hard"), default="easy")
+    parser.add_argument("--root", type=Path)
     args = parser.parse_args()
+    if args.root is None:
+        args.root = (
+            DEFAULT
+            if args.difficulty == "easy"
+            else (REPO / "output/cstr-hard-public-proposals-20b-v1")
+        )
     if args.action == "summarize":
         result = summarize(args.root)
     else:
-        plan = prepare(args.root)
+        plan = prepare(args.root, args.difficulty)
         result = {
             "five_seeds": list(worker.SEEDS),
             "sha256": plan["sha256"],

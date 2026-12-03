@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from html import escape
 from pathlib import Path
 
@@ -41,7 +42,7 @@ def latent_equations(model: dict) -> str:
     return "\n".join(lines)
 
 
-def render(root: Path) -> Path:
+def render(root: Path, proposals: Path | None = None) -> Path:
     """Read frozen results and draw all validation events on their observed scales."""
     frozen_record = sealed_read(root / "frozen.json")
     frozen = frozen_record["result"]
@@ -54,6 +55,29 @@ def render(root: Path) -> Path:
     if result["frozen"] != content_hash(frozen):
         raise ValueError("frozen model differs from the evaluated model")
     panel = result["curves"]
+    proposal_scores = []
+    proposal_link = ""
+    if proposals is not None:
+        evaluated = sealed_read(proposals / "evaluation.json")
+        chosen = sealed_read(proposals / "frozen.json")["result"]
+        seed = chosen["selected"]
+        if evaluated["frozen"] != content_hash(chosen) or evaluated["selected"] != seed:
+            raise ValueError("proposal forecasts differ from training selection")
+        if set(panel) != set(evaluated["curves"]):
+            raise ValueError("proposal event sets differ")
+        proposal_scores = [
+            (
+                f"20B {seed}",
+                chosen["refits"][seed]["confirmation"],
+                evaluated["validation"][seed],
+            )
+        ]
+        report = escape(os.path.relpath(proposals / "REPORT.html", root), quote=True)
+        proposal_link = (
+            f'<p><a href="{report}">Five independent 20B proposals, equations '
+            "and forecasts</a>. The training selection used the lowest mean "
+            "discovery NMSE among eligible proposals.</p>"
+        )
     if set(panel) != set(baseline):
         raise ValueError("forecast event sets differ")
     fig = Figure(figsize=(10.6, 6.4), layout="constrained")
@@ -73,6 +97,23 @@ def render(root: Path) -> Path:
             ],
             ax.plot(t, pred, c="#007d75", ls="--", lw=1.8, label="Latent search")[0],
         ]
+        if proposals is not None:
+            entry = evaluated["curves"][key]
+            if entry["time"] != row["time"] or entry["observed"] != row["observed"]:
+                raise ValueError("proposal forecast grid or observation differs")
+            forecast = entry["predictions"][seed]
+            if "values" not in forecast:
+                raise ValueError(f"No complete selected proposal forecast on {key}")
+            lines.append(
+                ax.plot(
+                    t,
+                    forecast["values"],
+                    c="#9051a5",
+                    ls="-.",
+                    lw=1.6,
+                    label=f"20B {seed}",
+                )[0]
+            )
         ax.set(title=key, ylabel="Temperature (K)", xlabel="Time (public grid)")
         ax.spines[["top", "right"]].set_visible(False)
         ax.grid(axis="y", alpha=0.15)
@@ -93,8 +134,11 @@ def render(root: Path) -> Path:
         )
     for ax in list(axes.flat)[len(panel) :]:
         ax.set_visible(False)
-    fig.legend(handles=lines, loc="outside upper center", ncols=3, frameon=False)
-    fig.savefig(root / "validation.png", dpi=155)
+    fig.legend(
+        handles=lines, loc="outside upper center", ncols=len(lines), frameon=False
+    )
+    figure_name = "selected-validation.png" if proposals else "validation.png"
+    fig.savefig(root / figure_name, dpi=155)
     scores = _table(
         [
             "Event",
@@ -129,9 +173,9 @@ def render(root: Path) -> Path:
         [
             [
                 name,
-                f"{c['joint_passes']}/{c['n']}",
+                f"{c['joint_passes']}/{c.get('n', c.get('count'))}",
                 f"{c['mean_nmse']:.5g}",
-                f"{v['joint_passes']}/{v['n']}",
+                f"{v['joint_passes']}/{v.get('n', v.get('count'))}",
                 f"{v['mean_nmse']:.5g}",
             ]
             for name, c, v in [
@@ -142,6 +186,7 @@ def render(root: Path) -> Path:
                     audit["control_validation"],
                 ),
                 ("Automatic latent", frozen["confirmation"], result["validation"]),
+                *proposal_scores,
             ]
         ],
     )
@@ -152,11 +197,12 @@ def render(root: Path) -> Path:
 <p>Forecast reactor temperature from its initial value and the scheduled inputs
 Cf, Tf and Tjf. Reactor concentration and jacket temperature are hidden.</p>
 {details}
+{proposal_link}
 <p>The zero-state comparison was specified after selection. It uses the same
 latent-search fitter, all direct input terms, the same events and the same
 optimization budget. Its validation error isolates the gain from adding memory
 within this equation family.</p>
-<h2>Development validation</h2><img src="validation.png"
+<h2>Development validation</h2><img src="{figure_name}"
 alt="Observed and forecast validation temperatures" style="width:100%">
 {scores}
 <p>Timing errors are predicted minus observed, in public time units.
@@ -194,4 +240,6 @@ The final test remained closed.</p>
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=OUTPUT)
-    print(render(parser.parse_args().root))
+    parser.add_argument("--proposals", type=Path)
+    args = parser.parse_args()
+    print(render(args.root, args.proposals))

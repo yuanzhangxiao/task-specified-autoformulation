@@ -51,6 +51,34 @@ def test_identical_neutral_prompts_and_held_out_event_boundary(packet):
         study.worker.load_manifest(root)
 
 
+def test_hard_packet_uses_only_its_public_task_and_training(tmp_path, monkeypatch):
+    public = tmp_path / "public"
+    hard = public / study.HARD_BENCHMARK
+    hard.mkdir(parents=True)
+    (hard / "proposer_prompt.txt").write_text("Hard task. Supplied auxiliaries: none.")
+    monkeypatch.setattr(study, "PUBLIC", public / study.BENCHMARK)
+    reads = []
+
+    def read(path):
+        reads.append(path)
+        rows = fake_rows()
+        for row in rows:
+            row["auxiliaries"] = {}
+        return {"name": "train", "rows": rows}
+
+    monkeypatch.setattr(study, "read_seal", read)
+    root = tmp_path / "run"
+    plan = study.prepare(root, "hard")
+    assert reads == [hard / "train.json"]
+    assert plan["benchmark"] == study.HARD_BENCHMARK
+    message = plan["requests"]["seed-100"]["messages"][1]["content"]
+    assert message.startswith("Hard task. Supplied auxiliaries: none.")
+    assert '["time","X","B"]' in message
+    assert "val_000" not in message
+    with pytest.raises(ValueError, match="easy or hard"):
+        study.prepare(root, "unknown")
+
+
 def test_receipts_exactly_once_and_parse_failure_is_separate(packet):
     root, _ = packet
     calls = []
