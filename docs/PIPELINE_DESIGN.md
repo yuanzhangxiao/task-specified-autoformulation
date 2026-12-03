@@ -1,5 +1,9 @@
 # Phase 1 Pipeline Design
 
+The [CSTR trajectory-shape revision](PHASE_C_CSTR_SHAPE_REVISION.md) detects recurring
+errors on whole training events and confirms candidate equation changes while
+protecting earlier successful predictions.
+
 The [bounded two-task rehearsal](PHASE_C_BOUNDED_REHEARSAL.md) freezes training-only
 choices, retains competing mechanistic hypotheses when the events favor different
 equations, and reports validation forecasts for every retained hypothesis.
