@@ -1,0 +1,181 @@
+% Standalone preview: pdflatex PHASE_C_PIPELINE_FREEZE_REVIEW.tex (twice).
+% The two algorithm environments may also be copied into a paper using
+% algorithm, algorithmic, amsmath and amssymb. No custom commands inside them.
+\documentclass[10pt,letterpaper]{article}
+\usepackage[margin=0.84in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype,amsmath,amssymb,algorithm,algorithmic,booktabs,tabularx}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\textfloatsep}{6pt}
+\setlength{\intextsep}{5pt}
+\definecolor{ink}{HTML}{203D4A}
+\newcommand{\heading}[2]{\textcolor{ink}{\small\bfseries #1}\par
+  {\LARGE\bfseries #2}\par}
+\newcommand{\codefile}[1]{{\footnotesize\texttt{\detokenize{#1}}}}
+\begin{document}
+\heading{Phase C \enspace / \enspace method review}{What produced the CSTR-hard forecasts?}
+One event is one complete trajectory. The study used 16 training events and four separate
+development validation events. The split inside training served an earlier question about whether training alone could select an equation.
+
+\begin{algorithm}[H]
+\caption{Executed CSTR-hard search and evaluation at code revision \texttt{a88edef}}
+\label{alg:phasec-run}
+\begin{algorithmic}[1]
+\REQUIRE Public task $P$, observed target $y$, allowed input and auxiliary trajectories $u$,
+         training events $D$, separate validation events $V$.
+\ENSURE Fitted equations and a validation forecast for each retained interpretation.
+\STATE Sort the 16 training events by ID. Use alternating events for fitting ($F$, eight).
+       Alternate the remaining events between selection ($S$, four) and confirmation ($C$, four).
+\STATE \textbf{Scalar equations.} Enumerate sums of up to four terms from a constant, signal
+       levels and same-unit differences. Search a second vocabulary that also permits changes
+       in supplied signals. Shortlist six supports per vocabulary by error on interval changes
+       in $y$, then fit by whole-event rollout on $F$.
+\STATE Select the ordinary scalar parent on $F$. On $S$, identify repeated errors in excursion,
+       extrema or recovery. Nominate up to two alternatives per vocabulary. Refit on
+       $F\cup S$ and check on $C$ whether they repair the error and preserve earlier successes.
+       Recheck the repair after the final training fit. Also evaluate starting with the expanded vocabulary.
+\STATE \textbf{Latent equations.} Enumerate zero, one or two latent states and all assignments
+       of one supplied signal to each. For centers $v,m$ estimated on $F$, fit
+       \[
+       \dot z_j=-\lambda_j z_j+g_j(u_{s_j}-v_{s_j}),\qquad
+       \dot y=b-p(y-m)+a^\top(u-v)+\textstyle\sum_j z_j .
+       \]
+       Require $p,\lambda_j>0$. Estimate a shared initial value for each $z_j$.
+       Choose the assignment passing all shape and error checks on the most events in $S$,
+       breaking ties by mean NMSE, state count and driver names. Refit on $F\cup S$ and forecast $C$.
+\STATE \textbf{20B equations.} Give GPT-OSS-20B $P$ and sampled observations from $F$.
+       Generate five independent proposals. Use the audited transcriptions, numerical bounds
+       and starts to fit them on $F$. Among unambiguous proposals with complete forecasts,
+       select by mean NMSE on $S$, then by seed. Refit on $F\cup S$ and forecast $C$.
+\STATE Fit retained structures on all 16 training events. Save the equations and parameters.
+       Forecast each event in $V$ using its observed $y(0)$ and allowed $u(t)$.
+       Report validation NMSE and shape checks separately for each model.
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{What the data decided.} In the latent arm the data chose the number of states,
+their drivers and continuous parameters. A stable linear response to one driver per latent
+was supplied in advance. In the scalar arm the data chose terms from the supplied vocabulary.
+The 20B arm could propose other equations. Its fitter read a human-reviewed model file.
+
+\textbf{What validation decided in this run.} The original selections were made within each
+arm using training events. The four validation curves allowed comparisons afterward.
+A single winner across all three arms was never selected under one predeclared validation rule.
+
+\newpage
+\heading{Proposed freeze \enspace / \enspace for review}{How would we select one model for test?}
+This is a proposal for a single reproducible entry point. It starts with the one-target
+case supported above. For another task, the public specification must identify the observations
+available at forecast time and any allowed hidden-state initialization.
+
+\begin{algorithm}[H]
+\caption{Proposed construction and selection protocol for a blind forecast}
+\label{alg:phasec-freeze}
+\begin{algorithmic}[1]
+\REQUIRE Public specification $P$, complete training events $D$, validation events $V$,
+       fixed constructor and selection settings $K$.
+\ENSURE One fitted model with its selection record, or an explicit failure.
+\STATE Before a selection run, record the supported task types, allowed measurements,
+       initialization rules, vocabularies, enabled constructors, proposal seeds, search and
+       fitting budgets, numerical tolerances, score and tie rule in $K$.
+\STATE Read target, supplied signals, units, forecast-time covariates, initial observations
+       and explicit constraints from $P$. If a required feature has no implementation, return
+       \emph{unsupported} and identify the feature.
+\STATE Use $D$ to construct candidates. For the scalar protocol, pool the training shortlist
+       from each scalar vocabulary, every allowed latent driver assignment, and each
+       unambiguous 20B proposal. Apply any budgeted shape-driven revisions using $D$ only.
+       Save this roster before scoring on $V$.
+\FORALL{candidates $h$ in the roster}
+    \STATE Compile the declared equations and initials into the restricted grammar. Apply
+          deterministic role, unit and domain checks where implemented. Record any unresolved
+          mechanism claim. Reject invalid equations or ambiguous interpretations.
+    \STATE Fit the parameters on all of $D$ under the recorded budget and bounds. Save the
+          fitted model. Forecast every event $e\in V$ using only permitted observations.
+          Record a failure if any required forecast is incomplete or violates a hard constraint.
+\ENDFOR
+\STATE Among candidates with complete, eligible forecasts, select the smallest mean event
+       NMSE on $V$. For an exact tie, select fewer fitted parameters and then the stable
+       candidate ID. Report shape errors and mechanism evidence alongside the score.
+       Return \emph{no model} if none qualifies.
+\STATE Seal the selected equations, parameter vector, initialization, preprocessing, solver,
+       score, data release and software versions. An independent evaluator saves predictions
+       on the test inputs before comparing them with the test targets. Report the fixed model's
+       scores on every test event, including forecast failures.
+\end{algorithmic}
+\end{algorithm}
+
+For a scalar target let $s_D^2$ be its pooled training variance. Each validation trajectory
+gets equal weight regardless of its length.
+\[
+ L_V(h)=\frac1{|V|}\sum_{e\in V}
+             \frac{1}{n_e s_D^2}\sum_{i=1}^{n_e}
+             \bigl(\widehat y_{e,i}(h)-y_{e,i}\bigr)^2 .
+\]
+A constant target needs a prespecified scale. The tie rule and roster above are proposed
+choices. Model selection uses validation forecasts once the roster is fixed. The same
+validation events have already been inspected during development, so the blind test is
+the independent evaluation on new events. Test outcomes never enter equation generation
+or the choice of the reported model.
+
+\newpage
+\heading{Provenance \enspace / \enspace readiness}{What knowledge entered the result?}
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.23\linewidth}X@{}}
+\toprule
+Source & Use in the CSTR-hard run and implication for a freeze \\
+\midrule
+Public specification and training trajectories &
+The numerical constructors used channel roles, units and allowed trajectories.
+20B received the public task text and up to 14 sampled time points per fitting event.
+This is where task-specific scientific information was available to the proposer. \\
+Pretrained proposer &
+Five draws used GPT-OSS-20B, seeds 100--104. The proposal call supplied no simulator
+equations, private states, retrieved papers or external measurements.
+Scientific knowledge in the model weights is a prior. \\
+Constructor design &
+People chose the levels, differences and increments while developing on CSTR and added
+the decaying latent family for the hard case. The final latent search enumerated all
+drivers automatically. Earlier CSTR work also tested an explicit reactant-balance option.
+That hand-built option was outside the hard-run latent family. \\
+Proposal interpretation &
+The 20B fitting run used reviewed equations, per-proposal bounds and starts. For example,
+one transcription set the numerical range and start for an activation parameter.
+One of the five proposals admitted competing interpretations. Keep it as a diagnostic.
+For an autonomous method, obtain a machine-readable proposal, compile unambiguous
+operations, and apply a fixed parameter-domain and initialization policy. \\
+Access during evaluation &
+The forecast received the observed initial temperature and allowed supplied trajectories.
+Validation target values after initialization were used for scoring. A blind evaluator must
+enforce these roles including any permitted observation prefix on a different task. \\
+Scope of evidence &
+The runnable adapter expects one target, a particular public unit format, and 16 training
+events. Earlier T2 studies used fitted parents and targeted edits. Shared mathematical
+notation alone cannot establish transfer of the entire pipeline to T2 or the basin. \\
+\bottomrule
+\end{tabularx}
+\normalsize
+\vspace{5pt}
+
+\textbf{Ready to freeze a fitted forecast.} An archived CSTR-hard model can be evaluated
+as a named model once its identity, training-fitted parameters, inputs and scoring rule
+are signed off. This scope permits the documented development choices.
+
+\textbf{Before testing the proposed automatic pipeline.} Implement the common selector
+and automatic proposal interface (or declare a separate assisted arm). Run the full
+selection procedure on public training and validation, verify reproducibility from the
+saved configuration, and freeze the winner and evaluator. For a claim across benchmarks,
+replay the evaluator on validation as a mock test and run the same construction entry point
+on a task with different input or target roles.
+
+\textbf{Implementation references at \texttt{a88edef}}\par
+\codefile{scripts/run_public_cstr_discovery.py}\quad
+\codefile{scripts/run_public_latent_discovery.py}\\
+\codefile{scripts/cstr_public_proposals.py}\quad
+\codefile{scripts/fit_hard_public_proposals.py}\\
+\codefile{src/autoformalism/research/public_signal_equations.py}\\
+\codefile{src/autoformalism/research/public_latent_equations.py}
+\end{document}
