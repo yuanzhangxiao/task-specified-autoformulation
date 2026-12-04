@@ -1,5 +1,5 @@
 % Standalone preview: pdflatex PHASE_C_PIPELINE_FREEZE_REVIEW.tex (twice).
-% The two algorithm environments may also be copied into a paper using
+% The algorithm environments may also be copied into a paper using
 % algorithm, algorithmic, amsmath and amssymb. No custom commands inside them.
 \documentclass[10pt,letterpaper]{article}
 \usepackage[margin=0.84in]{geometry}
@@ -44,7 +44,7 @@ development validation events. The split inside training served an earlier quest
        \dot y=b-p(y-m)+a^\top(u-v)+\textstyle\sum_j z_j .
        \]
        Require $p,\lambda_j>0$. Estimate a shared initial value for each $z_j$.
-       Choose the assignment passing all shape and error checks on the most events in $S$,
+       Choose the assignment passing all applicable shape checks on the most events in $S$,
        breaking ties by mean NMSE, state count and driver names. Refit on $F\cup S$ and forecast $C$.
 \STATE \textbf{20B equations.} Give GPT-OSS-20B $P$ and sampled observations from $F$.
        Generate five independent proposals. Use the audited transcriptions, numerical bounds
@@ -56,7 +56,7 @@ development validation events. The split inside training served an earlier quest
 \end{algorithmic}
 \end{algorithm}
 
-\textbf{What the data decided.} In the latent arm the data chose the number of states,
+\textbf{Who made the choice?} In the latent arm the deterministic search chose the number of states,
 their drivers and continuous parameters. A stable linear response to one driver per latent
 was supplied in advance. In the scalar arm the data chose terms from the supplied vocabulary.
 The 20B arm could propose other equations. Its fitter read a human-reviewed model file.
@@ -66,7 +66,7 @@ arm using training events. The four validation curves allowed comparisons afterw
 A single winner across all three arms was never selected under one predeclared validation rule.
 
 \newpage
-\heading{Proposed freeze \enspace / \enspace for review}{How would we select one model for test?}
+\heading{Proposed freeze \enspace / \enspace for review}{What would be frozen for the blind test?}
 This is a proposal for a single reproducible entry point. It starts with the one-target
 case supported above. For another task, the public specification must identify the observations
 available at forecast time and any allowed hidden-state initialization.
@@ -77,17 +77,16 @@ available at forecast time and any allowed hidden-state initialization.
 \begin{algorithmic}[1]
 \REQUIRE Public specification $P$, complete training events $D$, validation events $V$,
        fixed constructor and selection settings $K$.
-\ENSURE One fitted model with its selection record, or an explicit failure.
+\ENSURE A primary fitted model, an optional set of competing hypotheses, or an explicit failure.
 \STATE Before a selection run, record the supported task types, allowed measurements,
        initialization rules, vocabularies, enabled constructors, proposal seeds, search and
        fitting budgets, numerical tolerances, score and tie rule in $K$.
 \STATE Read target, supplied signals, units, forecast-time covariates, initial observations
        and explicit constraints from $P$. If a required feature has no implementation, return
        \emph{unsupported} and identify the feature.
-\STATE Use $D$ to construct candidates. For the scalar protocol, pool the training shortlist
-       from each scalar vocabulary, every allowed latent driver assignment, and each
-       unambiguous 20B proposal. Apply any budgeted shape-driven revisions using $D$ only.
-       Save this roster before scoring on $V$.
+\STATE Construct and revise models on $D$ using Algorithm~\ref{alg:hybrid-detail}.
+       Save the candidate roster and its origins before scoring on $V$. Algorithms~\ref{alg:construction-detail}
+       and~\ref{alg:revision-detail} specify the CSTR implementations that can be reused.
 \FORALL{candidates $h$ in the roster}
     \STATE Compile the declared equations and initials into the restricted grammar. Apply
           deterministic role, unit and domain checks where implemented. Record any unresolved
@@ -98,12 +97,12 @@ available at forecast time and any allowed hidden-state initialization.
 \ENDFOR
 \STATE Among candidates with complete, eligible forecasts, select the smallest mean event
        NMSE on $V$. For an exact tie, select fewer fitted parameters and then the stable
-       candidate ID. Report shape errors and mechanism evidence alongside the score.
-       Return \emph{no model} if none qualifies.
+       candidate ID. When requested, also retain distinct hypotheses on the Pareto frontier
+       defined on page~\pageref{alg:hybrid-detail}. Return \emph{no model} if none qualifies.
 \STATE Seal the selected equations, parameter vector, initialization, preprocessing, solver,
-       score, data release and software versions. An independent evaluator saves predictions
-       on the test inputs before comparing them with the test targets. Report the fixed model's
-       scores on every test event, including forecast failures.
+       primary ID, any additional models, their hypotheses, score, data release and software
+       versions. An independent evaluator saves predictions on the test inputs before scoring
+       all frozen models. Report every test event, including forecast failures.
 \end{algorithmic}
 \end{algorithm}
 
@@ -119,6 +118,172 @@ choices. Model selection uses validation forecasts once the roster is fixed. The
 validation events have already been inspected during development, so the blind test is
 the independent evaluation on new events. Test outcomes never enter equation generation
 or the choice of the reported model.
+
+\newpage
+\heading{Construction detail \enspace / \enspace executed}{Who specified the latent states and equations?}
+The two numerical searches and the 20B proposals ran independently. The CSTR-hard public
+task supplied feed concentration $C_f$, feed temperature $T_f$ and jacket-feed temperature
+$T_{jf}$. The measured target was reactor temperature $T$.
+
+\begin{algorithm}[H]
+\caption{Executed construction from eight training events $F$}
+\label{alg:construction-detail}
+\begin{algorithmic}[1]
+\REQUIRE Measured target $y$, permitted signals $u$, units, time grids and public task text.
+\ENSURE Two deterministic shortlists, ten trial latent structures, and five raw 20B replies.
+\STATE For each interval of duration $h$, form the measured change $\Delta y$.
+       Build columns $h$, trapezoidal integrals of signal levels, and trapezoidal integrals
+       of differences between same-unit signals. In the expanded vocabulary add $\Delta u_k$
+       for each supplied signal. This supplies a term vocabulary without naming a reactor mechanism.
+\STATE Enumerate sets of one to four columns. Discard rank-deficient sets and group equivalent
+       parameterizations. Screen by least-squares error on $\Delta y$. Refit the six finalists
+       per vocabulary using whole-event rollouts on $F$ with at most 30 optimizer evaluations
+       per structure. Choose the ordinary parent by training NMSE, term count and stable ID.
+\STATE Independently enumerate all driver multisets of sizes 0, 1 and 2 for the latent
+       equations in Algorithm~\ref{alg:phasec-run}. For each structure, search positive decay
+       rates (three starts, up to 36 evaluations per start). For each trial set of rates, solve
+       for gains, offset and shared latent initial values by linear least squares on $F$.
+       Rank the fitted structures on $S$ as in Algorithm~\ref{alg:phasec-run}.
+\STATE Independently ask 20B for whole differential equations with initializers, algebraic
+       equations, target mappings and parameter restrictions. Use the same public prompt and
+       aligned excerpts from $F$ for seeds 100--104. No equation menu was in these requests.
+       Fit the reviewed transcriptions using three starts, up to 45 evaluations per start,
+       plus a previous fitted vector on refits.
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Who chose what?} We chose the family, the two-state ceiling and the single-driver rule.
+The algorithm chose the two-driver assignment $\{C_f,T_{jf}\}$ out of $1+3+6=10$ structures.
+A positive decay rate makes the unforced deviation decay. A changing input can make $z_j$
+rise or fall. The simple family permits exact interval forecasts and a linear solve for most
+coefficients. Single-driver forcing is optional even for that computation:
+$\dot z=-\lambda z+g^\top u$ also has linear gains for fixed $\lambda$. State coupling,
+saturating production and nonlinear removal require other families. In its separate search,
+20B proposed a hidden reactant state in seed 103.
+
+\textbf{What was transcribed?} In seed 102, 20B wrote a heat term
+$\beta C_f\exp[-E/(RT)]$. The reviewed file represented it as
+$q_* C_f\exp[\eta(1/365-1/T)]$, with $\eta=E/R$ and $q_*=\beta\exp(-\eta/365)$.
+This preserves the formula under a parameter change. The file also set
+$\eta\in[10^{-8},30000]$ and its nominal start to 1200. A bound restricts the search and a
+start influences which solution a finite optimizer run reaches. Neither number was a fitted
+result. Seed 103 also used initial-time arguments in one equation and current-time arguments
+in another description. The two interpretations yield different trajectories. Both were
+recorded as diagnostics and excluded from primary selection.
+
+\newpage
+\heading{Revision detail \enspace / \enspace executed}{When did a change to an equation survive?}
+The scalar procedure made one revision decision. The alternatives had already been generated
+and fitted. A peak or recovery error selected the target feature and changed how those
+alternatives were ranked. This experiment did not generate a new functional family from the error.
+
+\begin{algorithm}[H]
+\caption{Executed shape-driven scalar revision with independent training confirmation}
+\label{alg:revision-detail}
+\begin{algorithmic}[1]
+\REQUIRE Parent $p$ and shortlisted equations fitted on $F$.
+       Disjoint training subsets $S$ (diagnosis), $C$ (confirmation).
+\ENSURE An accepted revision for each vocabulary or its original parent.
+\STATE Forecast each event in $S$. Measure applicable features for each observed target:
+       total range, sequence of peaks and valleys, their timing and levels, final level,
+       change over the final fifth, quiet level, and stable tail. Save each pass and failure.
+\STATE For each target--feature pair count failed events. Pick the highest count, then
+       highest fraction among assessed events, then fixed feature order and target ID.
+       Stop with $p$ if fewer than two events fail the chosen feature.
+\STATE For each alternative count fixes of that feature, previously passed checks lost,
+       events passing all applicable features, and mean NMSE. Rank by passing the guard
+       below, then most fixes, fewest losses, most whole-event passes, lowest NMSE, fewest
+       terms and ID. Advance up to two alternatives per vocabulary.
+\STATE Refit $p$ and those alternatives on $F\cup S$. Forecast $C$. For each candidate,
+       compare with $p$ on the same events. Require at least two fixes of the chosen feature,
+       zero losses of previously passed feature checks, and an increase in mean NMSE
+       of at most 0.01 per target.
+\STATE Keep $p$ if none passes. Otherwise select by most focal fixes, most total gains,
+       smallest mean NMSE change and ID. Refit the chosen equation and $p$ on all of $D$.
+       Repeat the same guard on $D$. Restore $p$ if the full-data refit fails it.
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Measurement thresholds.} For event duration $d$, observed range $r$ and fitting-target
+SD $s$, the level tolerance is $\max(0.10s,0.20r)$. Peaks and valleys need prominence
+$\max(0.10s,0.10r)$ and their times must agree within $0.05d$. The late window covers
+$0.20d$. The code marks inapplicable features, for example peak timing on a flat trajectory.
+These are fixed engineering tolerances. No inference of a unique upstream cause follows.
+
+\textbf{CSTR-hard example.} On training events 005, 009 and 013, the parent missed the
+observed temperature range. The parent and one proposed replacement had the following
+right-hand sides, with separate fitted coefficients in each row:
+\[
+\begin{aligned}
+\dot T_{\rm parent} &= b+aC_f+cT_{jf}+d(T-T_f),\\
+\dot T_{\rm revised} &= b'+a'C_f+c'T_f+d'(T-T_{jf}).
+\end{aligned}
+\]
+With the 12-event fit, the replacement corrected the range on confirmation events 007 and
+011, lost no passes, and reduced mean NMSE by 0.00701. After the 16-event fit it corrected
+five ranges and lowered mean training NMSE by 0.01651, but lost the range, extremum level
+and late-change checks on event 010. The algorithm restored the parent.
+
+\newpage
+\heading{Construction and revision \enspace / \enspace proposed}{A shared library with room for new hypotheses}
+The following is the proposed implementation behind line 3 of Algorithm~\ref{alg:phasec-freeze}.
+The deterministic and 20B branches contribute to the same roster. Both have to describe a
+closed model that uses only the observations permitted by the public task.
+
+\begin{algorithm}[H]
+\caption{Proposed hybrid construction and bounded revision on training events}
+\label{alg:hybrid-detail}
+\begin{algorithmic}[1]
+\REQUIRE Public task and training trajectories, versioned template library and safe
+       operators, training partitions, fit budget, edit and 20B-call limits.
+\ENSURE A roster of unique admissible candidates, their scientific hypotheses and provenance.
+\STATE Read observed targets, inputs, event constants, initialization rules, units and hard
+       constraints. Give 20B the public text, sampled training evidence and the template
+       catalogue. Ask for hypothesized states, their scientific roles, drivers, equations and initials.
+\STATE The algorithm enumerates bounded choices of states, dependencies and equations in its
+       registered families. For an observed RHS dependency set, compare predicted and measured
+       interval changes (or observed values for an algebraic equation). If a required variable
+       is hidden, evaluate the closed model by rollout. Retain the registered training shortlist.
+\STATE In parallel, 20B may use a template, combine templates, or write an equation outside
+       the library with the allowed operators. Require explicit current and initial-time
+       references. Compile both branches identically. Normalize unambiguous syntax, reject
+       undeclared or contradictory dependencies, and record all failed proposals.
+       Deduplicate exact equivalent parameterizations where equivalence can be established.
+\STATE Fit each admitted parent on the registered fitting events. Diagnose recurring errors
+       on separate training events as in Algorithm~\ref{alg:revision-detail}. Record the
+       target, actual and predicted features, event IDs and what must be protected.
+\STATE For a repeated error, enumerate bounded source, term, or latent-state edits to the
+       implicated equation or its declared upstream pathway. Give 20B the same parent,
+       error evidence, optional templates and constraints, and allow a complete alternative
+       patch, including a new equation family. Preserve earlier candidates.
+\STATE Compile and fit each new candidate under the same rules. Confirm proposed replacements
+       on separate training events using the protected-feature rule. Stop a branch when no
+       error repeats, no distinct admissible edit survives, confirmation yields no gain,
+       or budget is exhausted. Record the reason. Return the original admitted parents and
+       accepted children to Algorithm~\ref{alg:phasec-freeze} for refitting and selection.
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{First rehearsal budget (proposed).} Use a single revision round, up to two algorithm
+children and two 20B proposals per selected parent. Select parents on training data and fix
+their maximum count in the run configuration. Make all proposals before scoring confirmation.
+With additional rounds, reserve fresh confirmation events or label repeated use as development.
+
+\textbf{When to report several models.} A nonempty finite eligible set always has a
+Pareto-optimal member. Several can remain when accuracy, trajectory shape and simplicity
+favor different hypotheses. One proposed objective vector to minimize on validation is
+$(L_V,\ \text{fraction of applicable shape checks failed},\ \text{number of fitted parameters})$.
+A model dominates another if it is at least as good on all three and strictly better on one.
+Keep the prespecified lowest-NMSE primary. Also report scientifically distinct nondominated
+models and their tradeoffs. Record each hypothesis when generated, collapse equivalent
+representations, and freeze the list before test. Nondominance alone supplies no absolute
+accuracy guarantee. Four validation events can reveal a tradeoff with limited ranking precision.
+
+\textbf{Precedent and open work.} A T2 pilot on fixed graphs already let 20B select a numerical
+nominee or write a complete alternative. Across 12 calls no newly authored equation system
+survived the checks. Giving 20B its own proposal slots preserves the deterministic candidates.
+The common compiler, selection across all constructors, and this combined revision protocol
+still need a public rehearsal.
 
 \newpage
 \heading{Provenance \enspace / \enspace readiness}{What knowledge entered the result?}
@@ -145,8 +310,8 @@ Proposal interpretation &
 The 20B fitting run used reviewed equations, per-proposal bounds and starts. For example,
 one transcription set the numerical range and start for an activation parameter.
 One of the five proposals admitted competing interpretations. Keep it as a diagnostic.
-For an autonomous method, obtain a machine-readable proposal, compile unambiguous
-operations, and apply a fixed parameter-domain and initialization policy. \\
+For an autonomous method, compile typed current/initial references and use a fixed
+parameter-domain and starting-value policy. \\
 Access during evaluation &
 The forecast received the observed initial temperature and allowed supplied trajectories.
 Validation target values after initialization were used for scoring. A blind evaluator must
@@ -167,9 +332,14 @@ are signed off. This scope permits the documented development choices.
 \textbf{Before testing the proposed automatic pipeline.} Implement the common selector
 and automatic proposal interface (or declare a separate assisted arm). Run the full
 selection procedure on public training and validation, verify reproducibility from the
-saved configuration, and freeze the winner and evaluator. For a claim across benchmarks,
+saved configuration, and freeze the primary, additional hypotheses and evaluator. For a claim across benchmarks,
 replay the evaluator on validation as a mock test and run the same construction entry point
 on a task with different input or target roles.
+
+\textbf{Estimated effort.} Allow 1--2 engineering days for automatic compilation, parameter
+rules and saved-reply replay, then 1--2 for a shared scalar run, selection and repeatable
+scoring. Allow another 1--3 for a public multi-target rehearsal, assuming the existing fitter
+supports the required initializers. These are planning estimates plus compute and queue time.
 
 \textbf{Implementation references at \texttt{a88edef}}\par
 \codefile{scripts/run_public_cstr_discovery.py}\quad
@@ -177,5 +347,6 @@ on a task with different input or target roles.
 \codefile{scripts/cstr_public_proposals.py}\quad
 \codefile{scripts/fit_hard_public_proposals.py}\\
 \codefile{src/autoformalism/research/public_signal_equations.py}\\
-\codefile{src/autoformalism/research/public_latent_equations.py}
+\codefile{src/autoformalism/research/public_latent_equations.py}\\
+\codefile{src/autoformalism/research/trajectory_shape_revision.py}
 \end{document}
