@@ -17,53 +17,58 @@
 \newcommand{\codefile}[1]{{\footnotesize\texttt{\detokenize{#1}}}}
 \begin{document}
 \heading{Phase C \enspace / \enspace method review}{What produced the CSTR-hard forecasts?}
-One event is one complete trajectory. The study used 16 training events and four separate
-development validation events. The split inside training served an earlier question about whether training alone could select an equation.
+Algorithm~\ref{alg:phasec-run} is the CSTR-hard experiment from public inputs to validation
+forecasts. It began without a supplied graph or a fitted parent. The earlier staged procedure
+declared variables, constructed a graph, then supplied that graph to the function constructor.
+This experiment compared three shortcuts through those stages. The proposed common procedure
+is Algorithm~\ref{alg:phasec-freeze}.
 
 \begin{algorithm}[H]
-\caption{Executed CSTR-hard search and evaluation at code revision \texttt{a88edef}}
+\caption{CSTR-hard experiment only: three independent constructors, fitting and validation}
 \label{alg:phasec-run}
 \begin{algorithmic}[1]
-\REQUIRE Public task $P$, observed target $y$, allowed input and auxiliary trajectories $u$,
-         training events $D$, separate validation events $V$.
-\ENSURE Fitted equations and a validation forecast for each retained interpretation.
-\STATE Sort the 16 training events by ID. Use alternating events for fitting ($F$, eight).
-       Alternate the remaining events between selection ($S$, four) and confirmation ($C$, four).
-\STATE \textbf{Scalar equations.} Enumerate sums of up to four terms from a constant, signal
-       levels and same-unit differences. Search a second vocabulary that also permits changes
-       in supplied signals. Shortlist six supports per vocabulary by error on interval changes
-       in $y$, then fit by whole-event rollout on $F$.
-\STATE Select the ordinary scalar parent on $F$. On $S$, identify repeated errors in excursion,
-       extrema or recovery. Nominate up to two alternatives per vocabulary. Refit on
-       $F\cup S$ and check on $C$ whether they repair the error and preserve earlier successes.
-       Recheck the repair after the final training fit. Also evaluate starting with the expanded vocabulary.
-\STATE \textbf{Latent equations.} Enumerate zero, one or two latent states and all assignments
-       of one supplied signal to each. For centers $v,m$ estimated on $F$, fit
-       \[
-       \dot z_j=-\lambda_j z_j+g_j(u_{s_j}-v_{s_j}),\qquad
-       \dot y=b-p(y-m)+a^\top(u-v)+\textstyle\sum_j z_j .
-       \]
-       Require $p,\lambda_j>0$. Estimate a shared initial value for each $z_j$.
-       Choose the assignment passing all applicable shape checks on the most events in $S$,
-       breaking ties by mean NMSE, state count and driver names. Refit on $F\cup S$ and forecast $C$.
-\STATE \textbf{20B equations.} Give GPT-OSS-20B $P$ and sampled observations from $F$.
-       Generate five independent proposals. Use the audited transcriptions, numerical bounds
-       and starts to fit them on $F$. Among unambiguous proposals with complete forecasts,
-       select by mean NMSE on $S$, then by seed. Refit on $F\cup S$ and forecast $C$.
-\STATE Fit retained structures on all 16 training events. Save the equations and parameters.
-       Forecast each event in $V$ using its observed $y(0)$ and allowed $u(t)$.
-       Report validation NMSE and shape checks separately for each model.
+\REQUIRE Public task, one observed target $y=T$, three permitted input schedules, 16 training
+       trajectories $D$ and four separate validation trajectories $V$.
+\ENSURE Fitted models and forecasts reported separately for each constructor.
+\STATE Split whole training events by sorted ID into $F$ (eight for fitting), $S$ (four for
+       diagnosis or ranking) and $C$ (four for confirmation).
+\STATE \textbf{Deterministic scalar search.} Fix one differential state $T$ and no hidden state.
+       Construct its RHS by choosing up to four terms from (A) constants, individual signal
+       levels and same-unit differences, or (B) the same terms plus changes in supplied inputs.
+       Choosing a term chooses its dependencies and its form together. Estimate coefficients
+       from interval changes on $F$, then fit the six shortlisted equations per vocabulary by rollout.
+\STATE From A choose one starting equation by lowest rollout NMSE on $F$. The runtime detects
+       repeated shape errors on $S$ and nominates up to two already-generated alternatives from
+       A and two from B. Refit on $F\cup S$, compare to the parent on $C$, and recheck the
+       full-training refit. Also evaluate a model constructed from B directly.
+\STATE \textbf{Deterministic latent search.} Use the delayed-response family on
+       page~\pageref{alg:construction-detail}. Enumerate zero, one or two hidden states and
+       assign one input to each. For every assignment, search positive decay rates on $F$,
+       solving the remaining coefficients and shared hidden initials by least squares at each
+       trial. Rank the ten fitted assignments on $S$ by whole-event shape passes, then mean
+       NMSE, state count and driver names. Refit the winner and forecast $C$.
+\STATE \textbf{Independent 20B search.} Give five seeds the public task and sampled observations
+       from $F$. Each reply declares its variables, dependencies, equations and initializers
+       together. Fit the reviewed models on $F$, select among unambiguous proposals on $S$
+       by mean NMSE and seed, and evaluate refits on $C$.
+\STATE Refit the retained models on all 16 training events. Forecast each event in $V$
+       from its initial temperature and allowed inputs. Report each model's NMSE and shapes.
 \end{algorithmic}
 \end{algorithm}
 
-\textbf{Who made the choice?} In the latent arm the deterministic search chose the number of states,
-their drivers and continuous parameters. A stable linear response to one driver per latent
-was supplied in advance. In the scalar arm the data chose terms from the supplied vocabulary.
-The 20B arm could propose other equations. Its fitter read a human-reviewed model file.
+\textbf{Why a scalar baseline?} Temperature was the only target observed over time. One ODE
+lets us measure what the supplied inputs and current temperature can explain. For example,
+selecting $c(T_f-T)$ both connects $T_f,T$ to $\dot T$ and ties their coefficients to $+c,-c$.
+A coupled latent model is a separate candidate and its equations are fitted jointly.
 
-\textbf{What validation decided in this run.} The original selections were made within each
-arm using training events. The four validation curves allowed comparisons afterward.
-A single winner across all three arms was never selected under one predeclared validation rule.
+\textbf{Scope of the budgets and evidence.} Four terms and two latent states bounded their
+respective enumerations. Earlier runs used other budgets: one Phase C configuration allowed
+32 terms per equation and 64 generated variables overall. A difference such as $T_f-T$
+counts as one scalar basis term but reads two variables. The CSTR budgets applied only to
+the corresponding numerical branch. The three searches produced separate whole models.
+This run did not invoke the
+earlier matched-trajectory and ordering checks. Algorithm~\ref{alg:prefit-evidence} shows
+those checks and where they belong in the proposed pipeline.
 
 \newpage
 \heading{Proposed freeze \enspace / \enspace for review}{What would be frozen for the blind test?}
@@ -84,9 +89,14 @@ available at forecast time and any allowed hidden-state initialization.
 \STATE Read target, supplied signals, units, forecast-time covariates, initial observations
        and explicit constraints from $P$. If a required feature has no implementation, return
        \emph{unsupported} and identify the feature.
-\STATE Construct and revise models on $D$ using Algorithm~\ref{alg:hybrid-detail}.
-       Save the candidate roster and its origins before scoring on $V$. Algorithms~\ref{alg:construction-detail}
-       and~\ref{alg:revision-detail} specify the CSTR implementations that can be reused.
+\STATE Declare candidate inventories (target, differential and algebraic variables, allowed
+       initializations). Use training observations to constrain possible sources, then
+       construct graphs. Check actual paths against public requirements and graph contradictions.
+\STATE Construct functions on surviving graphs. A constructor that writes complete models
+       may supply inventory, graph and formulas together. Expose these same objects for both
+       checks in Algorithm~\ref{alg:prefit-evidence} before sending candidates to rollout fitting.
+\STATE Fit and revise using training events only (Algorithm~\ref{alg:hybrid-detail}). Recheck
+       every edited graph and formula. Save the candidate roster before scoring on $V$.
 \FORALL{candidates $h$ in the roster}
     \STATE Compile the declared equations and initials into the restricted grammar. Apply
           deterministic role, unit and domain checks where implemented. Record any unresolved
@@ -121,9 +131,16 @@ or the choice of the reported model.
 
 \newpage
 \heading{Construction detail \enspace / \enspace executed}{Who specified the latent states and equations?}
-The two numerical searches and the 20B proposals ran independently. The CSTR-hard public
-task supplied feed concentration $C_f$, feed temperature $T_f$ and jacket-feed temperature
-$T_{jf}$. The measured target was reactor temperature $T$.
+The two numerical searches and the 20B proposals ran independently. The three supplied inputs
+$u$ are feed concentration $C_f$, feed temperature $T_f$ and jacket-feed temperature $T_{jf}$.
+Only the deterministic latent branch received the following family. For training centers
+$m,v$, observed $y(0)=T(0)$ and shared fitted $z_j(0)$, it used
+\[
+\dot z_j=-\lambda_jz_j+g_j(u_{s_j}-v_{s_j}),\qquad
+\dot y=b-p(y-m)+a^\top(u-v)+\sum_j z_j,\qquad p,\lambda_j>0.
+\]
+The direct input terms, linear relaxation and way each hidden state contributes are fixed.
+The numbers of hidden states, their input assignments and the coefficients are searched.
 
 \begin{algorithm}[H]
 \caption{Executed construction from eight training events $F$}
@@ -138,12 +155,15 @@ $T_{jf}$. The measured target was reactor temperature $T$.
 \STATE Enumerate sets of one to four columns. Discard rank-deficient sets and group equivalent
        parameterizations. Screen by least-squares error on $\Delta y$. Refit the six finalists
        per vocabulary using whole-event rollouts on $F$ with at most 30 optimizer evaluations
-       per structure. Choose the ordinary parent by training NMSE, term count and stable ID.
+       per structure. Choose the parent from vocabulary A by training NMSE, term count and stable ID.
 \STATE Independently enumerate all driver multisets of sizes 0, 1 and 2 for the latent
-       equations in Algorithm~\ref{alg:phasec-run}. For each structure, search positive decay
+       equations above. For each structure, search positive decay
        rates (three starts, up to 36 evaluations per start). For each trial set of rates, solve
        for gains, offset and shared latent initial values by linear least squares on $F$.
-       Rank the fitted structures on $S$ as in Algorithm~\ref{alg:phasec-run}.
+       Rank fitted structures on $S$ as in Algorithm~\ref{alg:phasec-run}. With three inputs
+       there is one empty assignment, three singletons and six unordered pairs with repetition.
+       The pair $(C_f,T_{jf})$, $T_{jf}$ alone, and the empty assignment each passed the shapes
+       on one of four events. Their mean NMSEs were 0.07525, 0.07817 and 0.08115, respectively.
 \STATE Independently ask 20B for whole differential equations with initializers, algebraic
        equations, target mappings and parameter restrictions. Use the same public prompt and
        aligned excerpts from $F$ for seeds 100--104. No equation menu was in these requests.
@@ -152,9 +172,10 @@ $T_{jf}$. The measured target was reactor temperature $T$.
 \end{algorithmic}
 \end{algorithm}
 
-\textbf{Who chose what?} We chose the family, the two-state ceiling and the single-driver rule.
-The algorithm chose the two-driver assignment $\{C_f,T_{jf}\}$ out of $1+3+6=10$ structures.
-A positive decay rate makes the unforced deviation decay. A changing input can make $z_j$
+\textbf{What did the limits buy?} The four-term budget gave 162 sets from eight columns in A
+and 561 from eleven in B. After grouping equivalent and dropping rank-deficient sets, 58
+and 304 distinct full-rank sets remained. Six of each advanced. Allowing three hidden states
+would increase ten driver assignments to twenty. Neither cutoff was optimized. A positive decay rate makes the unforced deviation decay. A changing input can make $z_j$
 rise or fall. The simple family permits exact interval forecasts and a linear solve for most
 coefficients. Single-driver forcing is optional even for that computation:
 $\dot z=-\lambda z+g^\top u$ also has linear gains for fixed $\lambda$. State coupling,
@@ -226,7 +247,7 @@ and late-change checks on event 010. The algorithm restored the parent.
 
 \newpage
 \heading{Construction and revision \enspace / \enspace proposed}{A shared library with room for new hypotheses}
-The following is the proposed implementation behind line 3 of Algorithm~\ref{alg:phasec-freeze}.
+This proposed algorithm details the construction and revision steps in Algorithm~\ref{alg:phasec-freeze}.
 The deterministic and 20B branches contribute to the same roster. Both have to describe a
 closed model that uses only the observations permitted by the public task.
 
@@ -241,7 +262,8 @@ closed model that uses only the observations permitted by the public task.
        constraints. Give 20B the public text, sampled training evidence and the template
        catalogue. Ask for hypothesized states, their scientific roles, drivers, equations and initials.
 \STATE The algorithm enumerates bounded choices of states, dependencies and equations in its
-       registered families. For an observed RHS dependency set, compare predicted and measured
+       registered families. Apply the graph and formula screens in
+       Algorithm~\ref{alg:prefit-evidence}. For observed arguments, compare predicted and measured
        interval changes (or observed values for an algebraic equation). If a required variable
        is hidden, evaluate the closed model by rollout. Retain the registered training shortlist.
 \STATE In parallel, 20B may use a template, combine templates, or write an equation outside
@@ -284,6 +306,68 @@ nominee or write a complete alternative. Across 12 calls no newly authored equat
 survived the checks. Giving 20B its own proposal slots preserves the deterministic candidates.
 The common compiler, selection across all constructors, and this combined revision protocol
 still need a public rehearsal.
+
+\newpage
+\heading{Before fitting \enspace / \enspace implemented in earlier pilots}{Which models can the data already rule out?}
+Use measured \emph{training} trajectories before estimating the candidate's coefficients.
+The proposed common runner should call these checks for candidates of either origin.
+Older T2 and basin studies exercised checks individually. The three CSTR-hard branches
+in Algorithm~\ref{alg:phasec-run} did not call the graph-equality and equation-ordering checks.
+
+\begin{algorithm}[H]
+\caption{Necessary conditions on graphs and equation families, before parameter fitting}
+\label{alg:prefit-evidence}
+\begin{algorithmic}[1]
+\REQUIRE Public input and initialization contract, measured training events, uncertainty and
+       interpolation rules, applicable hard requirements and error tolerances.
+\ENSURE For each checked candidate, a contradiction with its evidence, no conflict found by
+       the applicable check, or a record of missing assumptions.
+\STATE \textbf{Before graph construction.} For a target whose measured trajectories differ,
+       find event pairs with disjoint values beyond the stated tolerance. For each pair list
+       the permitted initial information or forcing histories that differ in time to affect it.
+       A graph must admit at least one such distinction per pair when all premises are known.
+       Search bounded source sets satisfying these requirements. Required public paths also
+       constrain graph construction.
+\STATE \textbf{After graph construction.} Trace actual dependencies, initialization and
+       causal timing through the entire graph. For a differential target, equal initials
+       and equal forcing histories throughout its closed upstream subsystem force equal
+       trajectories under shared deterministic laws with unique solutions. For an algebraic
+       output shared arguments at the same time force the same value. Compare those implications
+       to the measured intervals. Defer if a needed latent initial or forcing is unresolved.
+\STATE \textbf{After equation construction.} Match applicable family tests to the assembled
+       equations. For example, under $\dot y=ay+bx+q(w)$, two events with equal $y(0)$ and
+       equal $w$ histories obey
+       \[
+       \Delta y(t)=b\int_0^t e^{a(t-s)}\Delta x(s)\,ds .
+       \]
+       If $\Delta x$ stays nonnegative, the sign of $b$ constrains the ordering for any $a$.
+       Find event pairs that would require opposite signs for the same $b$. Use both observed
+       gaps and their uncertainty to bound the unavoidable worst pointwise error.
+\STATE Reject or route for repair when a proven contradiction violates a registered hard
+       requirement. Record the affected target, times, events and assumptions. A pointwise
+       bound alone does not determine mean NMSE. Under a forecast-only objective, keep it as
+       a diagnostic unless it implies a violation of that objective. Unknowns remain eligible
+       for other checks or fitting under the declared policy. Repeat after relevant edits.
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Two separate T2 examples.} Seed 102 proposed $\dot I=f(I,u_{\rm insulin})$.
+Two training events had identical observed $I(0)$ and identical zero insulin infusion, yet
+at minute 95 their measured insulin differed by 559.44 pmol/L. Every shared deterministic
+$f$ on that graph predicts equal values for those events. Separately, in an 18-reply repair
+replay, 15 failed the equal-history graph check and the remaining three failed the equation
+ordering check. A survivor is a candidate for fitting; achievable accuracy remains open.
+
+\textbf{What CSTR did instead.} The scalar search grouped equivalent term sets and removed
+rank-deficient parameterizations, then \emph{estimated coefficients} by interval regression.
+A redundant representation can describe a useful family. A low interval error is an empirical
+ranking before expensive simulation. Neither operation supplies the above contradiction proof.
+
+\textbf{Evidence and source.}\enspace
+\codefile{docs/PHASE_C_TOPOLOGY_REPAIR.md}\quad
+\codefile{docs/PHASE_C_TRAJECTORY_GUIDED_FUNCTIONS.md}\\
+\codefile{src/autoformalism/search/preproposal_screen.py}\quad
+\codefile{src/autoformalism/research/ordered_driver_certificate.py}
 
 \newpage
 \heading{Provenance \enspace / \enspace readiness}{What knowledge entered the result?}
@@ -338,8 +422,9 @@ on a task with different input or target roles.
 
 \textbf{Estimated effort.} Allow 1--2 engineering days for automatic compilation, parameter
 rules and saved-reply replay, then 1--2 for a shared scalar run, selection and repeatable
-scoring. Allow another 1--3 for a public multi-target rehearsal, assuming the existing fitter
-supports the required initializers. These are planning estimates plus compute and queue time.
+scoring. Allow another 1--3 for a public multi-target rehearsal, assuming the fitter and
+existing contradiction checks accept the common model representation. These estimates exclude
+compute, queue time and development of new proofs.
 
 \textbf{Implementation references at \texttt{a88edef}}\par
 \codefile{scripts/run_public_cstr_discovery.py}\quad
