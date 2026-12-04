@@ -22,7 +22,8 @@ forecasts. It began without a supplied graph or a fitted parent. The earlier sta
 declared variables, constructed a graph, then supplied that graph to the function constructor.
 This experiment compared three shortcuts through those stages. Algorithm~\ref{alg:phasec-freeze}
 outlines the proposed common procedure. Algorithm~\ref{alg:finite-revision} reports a subsequent
-training experiment on how to screen and choose revisions.
+training experiment on how to screen and choose revisions. Algorithm~\ref{alg:minimum-repair}
+finds the lowest-cost repair that meets a forecast requirement.
 
 \begin{algorithm}[H]
 \caption{CSTR-hard experiment only: three independent constructors, fitting and validation}
@@ -437,6 +438,69 @@ the four-term alternative also passed every confirmation feature.
 \codefile{docs/PHASE_C_REVISION_SEARCH_AUDIT.md}
 
 \newpage
+\heading{Training experiment \enspace / \enspace minimum edit cost}{What is the simplest adequate repair?}
+Define an adequate forecast before searching. Here its mean event NMSE must be at
+most $0.10$ on each of $F$ and $S$, and it must pass every applicable shape check on $S$.
+An edit costs the same regardless of the values assigned to its free coefficients.
+
+\begin{algorithm}[H]
+\caption{Find every minimum-cost forecast-adequate endpoint in a bounded grammar}
+\label{alg:minimum-repair}
+\begin{algorithmic}[1]
+\REQUIRE Parent equation and fitted vector, allowed edit grammar, radius $r$,
+       fixed fitting procedure, adequacy criteria, training events $F,S,C$.
+\ENSURE Minimum structural edit cost and all tied adequate endpoints within the catalogue,
+       or an explicit exhausted or budget-limited result.
+\STATE Enumerate independent affine supports from vocabulary B, including zero drift.
+       For parent span $A$ and candidate span $B$, charge distance
+       $d(A,B)=2\dim(A+B)-\dim(A)-\dim(B)$.
+       Allow one additional input product (cost one) or one input-driven lag (cost four).
+       Retain total cost at most $r$.
+\STATE Keep the parent's original vector and a refit of its own equation at cost zero.
+       For each scalar support, offer its initial fitted vector and its refit under
+       the common objective. Keep parameter vectors fixed during selection.
+\STATE Visit complete cost levels in ascending order. For each candidate, apply the
+       eligible equal-history bound of Algorithm~\ref{alg:finite-revision} on $F$,
+       then fit any survivor and check the measured limit on $F$.
+\STATE Forecast the four $S$ events in order. Reject an endpoint at its first failed
+       applicable feature or when even zero loss on all remaining events would exceed
+       the permitted mean NMSE. Record every endpoint passing the full panel.
+\STATE Once a cost level contains a success, finish that level and return all its
+       successes. An interrupted level can leave ties unresolved. Seal the return
+       before measuring forecasts on the four separate $C$ events.
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Why the cost is exact.} Adding one independent primitive costs one, and
+removing one costs one. Changing basis inside the same affine span is free when the
+coefficients are independent and unrestricted. Any path must add at least
+$\dim(A+B)-\dim A$ directions and remove at least $\dim(A+B)-\dim B$.
+Extending $A$ to $A+B$, changing basis there, and removing the excess attains both
+bounds. Named mechanisms and constrained coefficients need their own equivalence rules.
+
+\textbf{CSTR-hard result.} Radius four contained 968 structures and 1,213 registered
+parameter endpoints. Both cost-zero vectors failed. Exactly one endpoint achieved the
+minimum cost of three. Start from the parent, add $T-T_{jf}$ and the change in $C_f$,
+then express the three temperature directions using $T_f$, $T-T_f$ and $T-T_{jf}$.
+Removing $T-T_f$ produces the five-term law on the previous page. Its initial fitted
+vector passed; its equal-event refit missed adequacy. This illustrates why a certificate
+over saved fits leaves open what other coefficient values could achieve.
+
+The search used 275 selection forecasts, compared with 948 in the exhaustive control,
+and returned the same minimum and ties. The repair passed every confirmation feature
+at mean NMSE 0.00409. Under a stricter rule, every applicable shape must also pass on
+$F$. The repair missed 10 of 45 fitting-event checks, including four on
+\texttt{train\_010}. The parent missed eight. The repair was the only endpoint through cost
+four to pass the original rule, so \textbf{no endpoint met the stricter rule on $F$ and $S$}.
+The public task also requires distinct feed transport, reaction
+heat and jacket heat exchange. The winning equation has no declared mapping of these
+roles, so scientific adequacy remains unresolved.
+
+\textbf{Reproduction and assumptions.}\enspace
+\codefile{scripts/run_minimum_cost_repairs.py}\\
+\codefile{docs/PHASE_C_SIMPLEST_ADEQUATE_REPAIR.md}
+
+\newpage
 \heading{Provenance \enspace / \enspace readiness}{What knowledge entered the result?}
 \small
 \renewcommand{\arraystretch}{1.22}
@@ -480,10 +544,10 @@ notation alone cannot establish transfer of the entire pipeline to T2 or the bas
 as a named model once its identity, training-fitted parameters, inputs and scoring rule
 are signed off. This scope permits the documented development choices.
 
-\textbf{What remains before a pipeline freeze.} Algorithm~\ref{alg:finite-revision}
-implements bounded revision selection and one applicable pre-fit proof for a single
-observed target. The common runner still needs automatic compilation of 20B proposals,
-shared parameter and initialization rules, and a policy for retaining multiple hypotheses.
+\textbf{What remains before a pipeline freeze.} Algorithm~\ref{alg:minimum-repair}
+can return all equally cheap forecast-adequate repairs for one observed target.
+The common runner still needs automatic compilation of 20B proposals,
+shared parameter and initialization rules, and a way to validate their scientific roles.
 It also needs a public multi-target rehearsal covering hidden initialization and coupled
 equations. Compare enabled vocabulary extensions on training and validation, replay the
 selected forecast from its saved configuration, then freeze the models and blind evaluator.
