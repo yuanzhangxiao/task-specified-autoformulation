@@ -20,8 +20,9 @@
 Algorithm~\ref{alg:phasec-run} is the CSTR-hard experiment from public inputs to validation
 forecasts. It began without a supplied graph or a fitted parent. The earlier staged procedure
 declared variables, constructed a graph, then supplied that graph to the function constructor.
-This experiment compared three shortcuts through those stages. The proposed common procedure
-is Algorithm~\ref{alg:phasec-freeze}.
+This experiment compared three shortcuts through those stages. Algorithm~\ref{alg:phasec-freeze}
+outlines the proposed common procedure. Algorithm~\ref{alg:finite-revision} reports a subsequent
+training experiment on how to screen and choose revisions.
 
 \begin{algorithm}[H]
 \caption{CSTR-hard experiment only: three independent constructors, fitting and validation}
@@ -193,10 +194,11 @@ in another description. The two interpretations yield different trajectories. Bo
 recorded as diagnostics and excluded from primary selection.
 
 \newpage
-\heading{Revision detail \enspace / \enspace executed}{When did a change to an equation survive?}
+\heading{Revision detail \enspace / \enspace original heuristic}{When did a change to an equation survive?}
 The scalar procedure made one revision decision. The alternatives had already been generated
 and fitted. A peak or recovery error selected the target feature and changed how those
-alternatives were ranked. This experiment did not generate a new functional family from the error.
+alternatives were ranked. A shortlist could miss a better revision. Algorithm~\ref{alg:finite-revision}
+later compared every eligible fitted revision under an explicit selection objective.
 
 \begin{algorithm}[H]
 \caption{Executed shape-driven scalar revision with independent training confirmation}
@@ -370,6 +372,71 @@ ranking before expensive simulation. Neither operation supplies the above contra
 \codefile{src/autoformalism/research/ordered_driver_certificate.py}
 
 \newpage
+\heading{Training experiment \enspace / \enspace finite candidate set}{Which revision is best under a stated objective?}
+Use $F$ to fit each candidate, $S$ to choose a revision, and $C$ to check its forecasts
+on separate training events. Keep parameters fixed after fitting on $F$. As in the original
+CSTR-hard study, these are disjoint sets of eight, four and four whole training events.
+
+\begin{algorithm}[H]
+\caption{Screen equation families, then certify revision selection on fixed training events}
+\label{alg:finite-revision}
+\begin{algorithmic}[1]
+\REQUIRE Parent $p$, ordered candidate families, public input and initialization rules,
+       $F,S,C$, fixed feature definitions, fit threshold $\varepsilon$ and evaluation budget.
+\ENSURE The best fully evaluated candidate, a lower bound on the best possible rank
+       among admitted fits, and separate confirmation scores.
+\STATE Enumerate affine supports by their exact column span. Keep one independent basis
+       per span. Add the registered latent-driver assignments and nonlinear extensions.
+\STATE On $F$, group events that must have the same prediction at sample $i$. Require
+       equal target initials, equal causal histories of all supplied sources on a common
+       grid, shared hidden preparation and unique deterministic dynamics. The within-group
+       squared deviations from the group mean lower-bound summed squared prediction error.
+       Weight by event length and normalize by fitting-target variance as in the fit score.
+       Skip a family when this bound on mean event NMSE exceeds $\varepsilon$.
+\STATE Fit each remaining family on $F$. Admit its fitted model if its measured mean
+       event NMSE is at most $\varepsilon$. An unsuccessful fit excludes that parameter vector
+       from selection. Initialize the incumbent with the scored, admitted parent.
+\STATE For each admitted challenger $m$, forecast $S$ event by event. Require every
+       applicable feature passed by $p$ on that event to stay passed. Remove $m$ from
+       consideration on a lost pass or a failed forecast.
+\STATE Rank by $(\text{failed feature--event pairs},\,\sum_{e\in S}\mathrm{NMSE}_e,\,
+       \mathbf{1}_{m\ne p},\,\mathrm{ID}_m)$ in lexicographic order. After each forecast,
+       set the unseen failure and loss contributions to zero to obtain the optimistic rank
+       $l_m$. Skip remaining events if $l_m$ cannot beat the incumbent. Update the
+       incumbent only after scoring every event for an eligible challenger.
+\STATE At the budget, let $U$ be the incumbent rank and $L$ the minimum of $U$ and all
+       unfinished optimistic ranks. Return the candidate and $[L,U]$. Score each selected
+       model and the parent on $C$ without using $C$ to change the selection.
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Guarantee and cost.} Each unobserved score contributes a nonnegative loss and failure
+count. Thus $L\leq R^*\leq U$ in lexicographic order, where $R^*$ is the exhaustive winner's
+rank on $S$ among eligible fixed fits. Equality certifies the winner including ties.
+For $K$ admitted challengers, selection costs at most $K|S|$ challenger forecasts in addition
+to fitting and scoring the parent. Population error, the best parameters and the best
+equation outside the catalogue remain unknown.
+
+\textbf{CSTR-hard results.} The largest catalogue contained 479 scalar supports, 20 latent
+driver assignments and six input squares or products. At $\varepsilon=0.10$, the bound
+ruled out 227 of 505 families. Of 278 remaining fits, 64 met the threshold, including
+the parent. At a budget of 63 challenger forecasts the winner was still unresolved.
+With 143 of 252 challenger forecasts, the search certified the same winner as exhaustive
+scoring. Its five-term equation, written between input knots, was
+\[
+\dot T=b+aC_f+cT_f+d(T-T_{jf})+k\dot C_f .
+\]
+The runtime uses increments of the supplied $C_f$ trajectory. The selected equation
+passed all applicable features on $S$ and $C$.
+Its mean NMSE on $C$ was 0.00409, compared with 0.01405 for the parent and 0.00397
+for the selected four-term alternative. More terms helped the selection features, while
+the four-term alternative also passed every confirmation feature.
+
+\textbf{Reproduction and assumptions.}\enspace
+\codefile{scripts/run_finite_shape_revision.py}\\
+\codefile{docs/PHASE_C_REVISION_SEARCH_AUDIT.md}
+
+\newpage
 \heading{Provenance \enspace / \enspace readiness}{What knowledge entered the result?}
 \small
 \renewcommand{\arraystretch}{1.22}
@@ -413,18 +480,15 @@ notation alone cannot establish transfer of the entire pipeline to T2 or the bas
 as a named model once its identity, training-fitted parameters, inputs and scoring rule
 are signed off. This scope permits the documented development choices.
 
-\textbf{Before testing the proposed automatic pipeline.} Implement the common selector
-and automatic proposal interface (or declare a separate assisted arm). Run the full
-selection procedure on public training and validation, verify reproducibility from the
-saved configuration, and freeze the primary, additional hypotheses and evaluator. For a claim across benchmarks,
-replay the evaluator on validation as a mock test and run the same construction entry point
-on a task with different input or target roles.
-
-\textbf{Estimated effort.} Allow 1--2 engineering days for automatic compilation, parameter
-rules and saved-reply replay, then 1--2 for a shared scalar run, selection and repeatable
-scoring. Allow another 1--3 for a public multi-target rehearsal, assuming the fitter and
-existing contradiction checks accept the common model representation. These estimates exclude
-compute, queue time and development of new proofs.
+\textbf{What remains before a pipeline freeze.} Algorithm~\ref{alg:finite-revision}
+implements bounded revision selection and one applicable pre-fit proof for a single
+observed target. The common runner still needs automatic compilation of 20B proposals,
+shared parameter and initialization rules, and a policy for retaining multiple hypotheses.
+It also needs a public multi-target rehearsal covering hidden initialization and coupled
+equations. Compare enabled vocabulary extensions on training and validation, replay the
+selected forecast from its saved configuration, then freeze the models and blind evaluator.
+The audit distinguishes completed experiments from these outstanding tests.
+\codefile{docs/PHASE_C_REVISION_SEARCH_AUDIT.md}
 
 \textbf{Implementation references at \texttt{a88edef}}\par
 \codefile{scripts/run_public_cstr_discovery.py}\quad
