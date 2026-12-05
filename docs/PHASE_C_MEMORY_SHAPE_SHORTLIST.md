@@ -52,6 +52,8 @@ The scalar is the fallback forecast. Strict adequacy and identification of the r
 
 Keep the necessary-condition check before spending on selection. Test whether a refit in the current equation family can protect the quiet event while repairing turns, before adding another state. At a fixed pair of rates the predicted samples are affine in the remaining coefficients. On every previously passing quiet fitting event, the runtime can impose the existing pointwise tolerance as two linear inequalities per sample. It can constrain the forecast range with one auxiliary lower level per event, requiring all predicted samples to lie between that level and the level plus the original tolerance. Refit on the same grid, replay the full forecasts, then apply all the existing protected checks. This would test whether the remaining error is due to the fitting objective. Infeasibility on a finite grid alone cannot rule out the full family.
 
+The [completed joint refit](PHASE_C_QUIET_TURN_REFIT.md) reports whether these protected inequalities improved the selection decision.
+
 ## Reproduce
 
 Run from the project checkout after the previous single-lag training experiments. Substitute the matching public packet and study directories to reproduce the alien-device control.
