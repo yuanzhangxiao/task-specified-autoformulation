@@ -36,6 +36,8 @@ This is a reproducible revision **module**. The public packet determines the dri
 
 Two research decisions remain. A direction-aware feasibility fit could distinguish failure of the local least-squares endpoints from failure of the lag family, using exactly the signed pairs already returned by the detector. A separate expansion rule is needed for tasks with clear training contradictions and no adequate scalar starting equation. Each would be a new policy to register and test. Full-pipeline qualification also requires coupled multi-target operation, scientific role validation, and an independently frozen evaluation procedure. [Algorithm 9](../output/automatic-memory-training-v1/review/PHASE_C_PIPELINE_FREEZE_REVIEW.pdf)
 
+The [matched constrained fitting experiment](PHASE_C_TURN_CONSTRAINED_MEMORY.md) implements the direction-aware fit and evaluates both turns with the previous promotion criteria.
+
 ## Reproduce
 
 Run from the project checkout. Change the public packet and use a separate output directory for the alien-device run.

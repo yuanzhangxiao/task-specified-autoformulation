@@ -24,7 +24,7 @@ This experiment compared three shortcuts through those stages. Algorithm~\ref{al
 outlines the proposed common procedure. Algorithm~\ref{alg:finite-revision} reports a subsequent
 training experiment on how to screen and choose revisions. Algorithm~\ref{alg:minimum-repair}
 finds the lowest-cost repair that meets a forecast requirement. Algorithm~\ref{alg:automatic-memory}
-tests one hidden state when a measured reversal warrants it.
+tests one hidden state when a measured reversal warrants it. Algorithm~\ref{alg:constrained-turns} fits its coefficients to the observed changes.
 
 \begin{algorithm}[H]
 \caption{CSTR-hard experiment only: three independent constructors, fitting and validation}
@@ -556,6 +556,60 @@ provide no global impossibility proof for that hypothesis.
 
 \codefile{scripts/run_automatic_memory.py}\quad
 \codefile{scripts/replay_automatic_memory.py}
+
+\newpage
+\heading{Training experiment \enspace / \enspace constrained fitting}{Can the same equations reproduce both turns?}
+A memory equation can miss a short peak even at low mean trajectory error.
+The original memory policy supplies a fitted parent, the lag driver, and training
+sample pairs where its extension should rise or fall. Keep the same equations
+and fit their shared coefficients subject to the measured changes.
+
+\begin{algorithm}[H]
+\caption{Fit a nominated scalar-plus-memory equation to signed changes}
+\label{alg:constrained-turns}
+\begin{algorithmic}[1]
+\REQUIRE The training-only decision of Algorithm~\ref{alg:automatic-memory}, fitting events $F$,
+selection events $S$, confirmation events $C$ and inherited turn tolerance $\epsilon$.
+\ENSURE Paired fits, scope of any impossibility proof, and a protected forecast choice.
+\STATE For each material rising or falling pair on $F$, set
+$s=\mathrm{sign}(y_j-y_i)$ and $m=|y_j-y_i|-2\epsilon>0$.
+If both endpoint errors are at most $\epsilon$, then
+$s(\hat y_j-\hat y_i)\ge m$. Apply all such inequalities simultaneously.
+\STATE Check the candidate's capacity for turns. On an all-input hold with
+$\dot y=ay+b+z$, the derivative of $e^{-at}\dot y$ has the sign of $\dot z$.
+A first-order lag with a constant driver keeps that sign. A peak on one
+hold and a valley on another are impossible if that driver stays constant
+through both and their intervening schedule.
+\STATE For each nominated lag, construct the same finite grid of target feedback
+$a$ and positive decay $\lambda$ in both arms, including the original fitted pair.
+At each pair, preserve all coefficient ties and write the exact whole-event forecast
+as an affine function of the remaining coefficients, gain, and shared hidden initial.
+\STATE Minimize equal-event squared error on $F$ twice at each pair, once freely
+and once subject to the signed inequalities. Check numerical optimality and
+replay the original equations. Record infeasible or unresolved rate pairs.
+\STATE Keep each arm's verified endpoint with the lowest fitting loss per equation.
+Add these endpoints to the common starting portfolio and apply the previous
+protected choice on $F,S$. Seal each choice before scoring all fitted models on $C$.
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{CSTR-hard.} Four of six constrained fits recovered all four signed changes
+on two material intervals. None of the six lowest-loss unconstrained fits did.
+The feed-temperature memory on the minimum-cost parent predicted a rise of
+0.460 K against 0.671 K observed. It passed 40/45 fitting shapes, 21/24 selection
+shapes and 26/26 confirmation shapes. Three misses on one selection event
+prevented promotion. The fallback scalar passed all selection and confirmation
+shapes and missed the training reversals. The feed-concentration driver was
+constant across the peak and trough and is excluded for both scalar structures.
+
+\textbf{Scope.} Each arm visited 48 rate pairs per equation. The constrained arm
+also did linear feasibility and quadratic optimization work. Other rate pairs and
+other coefficients remain open where there is no analytic exclusion. Correct
+endpoint changes alone do not establish accurate absolute levels. Reproducing
+temperature trajectories also leaves the physical identity of the hidden state open.
+
+\codefile{scripts/run_turn_constrained_memory.py}\quad
+\codefile{docs/PHASE_C_TURN_CONSTRAINED_MEMORY.md}
 
 \newpage
 \heading{Provenance \enspace / \enspace readiness}{What knowledge entered the result?}
