@@ -14,7 +14,7 @@ from scripts import run_witness_nonlinear as run
 from tests.test_run_automatic_memory import packet
 
 
-def _history(base):
+def _history(base, *, reversal=False):
     """Make a scalar task with a quiet run, a turn and an affine contradiction."""
     template = packet(base / "template", turn=True)
     public = base / "public"
@@ -28,6 +28,8 @@ def _history(base):
     quiet_event["targets"]["v"] = [2.0] * len(quiet_event["time"])
     for field, name in (("external_inputs", "w"), ("targets", "v")):
         twice[field][name] = [2 * x for x in driven[field][name]]
+    if reversal:
+        twice["targets"]["v"][-1] -= 0.5
     seal(public / "train.json", train)
     upstream, prior, source, nominees = [
         base / s for s in ("auto", "turn", "quiet", "shortlist")

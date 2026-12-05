@@ -67,6 +67,8 @@ The exponential is positive and the shared coefficient \(k\) can change the sign
 
 ## Decision
 
+The follow-up tested both placements of the same feature and measured the forecast price of recovering a reversal. [Immediate and delayed forcing experiment](PHASE_C_IMMEDIATE_AND_DELAYED_FORCING.md)
+
 Keep the scalar forecast on the original split. Use the entire observed contrast, including sign changes, before allocating fits to the next equation family. If resolving the reversal is a target, a bounded next experiment would allow the same input feature to act both immediately and through the existing memory state. Opposing gains can then generate an early response and a later reversal. The data still have to show whether this repairs recovery and preserves the quiet and peak checks. Start each family at the previously qualifying parent rates and count the cost of finding those rates when comparing search policies. [Earlier quiet and turn refit](PHASE_C_QUIET_TURN_REFIT.md) · [Decision framework](PHASE_C_DECISION_FRAMEWORK_STATUS.md)
 
 ## Reproduce
