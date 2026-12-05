@@ -2,6 +2,8 @@
 
 Fix a finite menu of candidate ODE families, a fitting procedure, a qualification rule, and a compute budget. The output is one qualified fitted ODE or an abstention. The **policy** chooses which computation to run next given what the constructor has learned. A family contradiction is a *possible outcome* of a diagnostic. The policy may choose to pay for that diagnostic. It may remove a family only when the returned evidence proves the contradiction under the stated assumptions.
 
+The [December implementation and history review](PHASE_C_DECISION_FRAMEWORK_STATUS.md) traces these actions from graph construction to fitted-model selection. It records where a logical exclusion already determines the decision and what would need calibration across tasks.
+
 ## Which evidence enters a decision?
 
 | Evidence available at decision time | Consequence |
