@@ -31,6 +31,8 @@ The November work included a [working finite-scenario solver](../src/autoformali
 
 ## What would justify a stronger policy
 
+**Use a known constraint during fitting.** Previously successful terminal levels and late changes become linear inequalities whenever forecasts are affine in the remaining coefficients. On the matched CSTR grid, enforcing them during fitting increased protected sign-correct fits from nine to sixteen. The largest verified reversal increased from 0.208% to 0.281%, while the selected forecasts and confirmation errors stayed the same. [Method, forecast curves and comparison](PHASE_C_ENDPOINT_CONSTRAINED_FITTING.md)
+
 **A general rule before fitting.** Skip a candidate when a certified bound on its best possible loss exceeds the acceptance limit. A weighted discrepancy across fitting events can bound the normalized squared error for any family. The fixed-rate, two-gain experiment obtained that evidence both from individual time points and from the whole response. It saved 360 of 864 fits and matched the exhaustive search on fitting eligibility and forecast selection. The strongest fitted CSTR reversal preserving earlier successes was 0.208% of the observed magnitude. [Proof, scope, equations and replay](PHASE_C_PROTECTED_REVERSAL_SEARCH.md)
 
 In the November formulation, let \(h\) contain only evidence available so far and \(b\) be the remaining budget. An action \(a\) costs \(c_a\) and reveals \(o\). Compare the risk \(R(h)\) of returning a qualified fitted model or abstaining with each affordable action's cost and expected future risk,
