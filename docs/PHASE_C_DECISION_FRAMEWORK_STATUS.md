@@ -31,7 +31,7 @@ The November work included a [working finite-scenario solver](../src/autoformali
 
 ## What would justify a stronger policy
 
-**An actionable test before fitting.** Two paths carrying the same input can reproduce the signs of a measured reversal while forcing a large error elsewhere in the event. For CSTR-hard at the previously qualifying rates, the two signed obligations alone imply fitting NMSE of at least 0.137, above the registered 0.10 ceiling. A fit at those rates cannot be promoted under those obligations. The bound is conditional on the nominated family, the rates, the specified half-amplitude target and the numerically evaluated response curves. [Derivation and matched training results](PHASE_C_IMMEDIATE_AND_DELAYED_FORCING.md)
+**A general rule before fitting.** Skip a candidate when a certified bound on its best possible loss exceeds the acceptance limit. A weighted discrepancy across fitting events can bound the normalized squared error for any family. The fixed-rate, two-gain experiment obtained that evidence both from individual time points and from the whole response. It saved 360 of 864 fits and matched the exhaustive search on fitting eligibility and forecast selection. The strongest fitted CSTR reversal preserving earlier successes was 0.208% of the observed magnitude. [Proof, scope, equations and replay](PHASE_C_PROTECTED_REVERSAL_SEARCH.md)
 
 In the November formulation, let \(h\) contain only evidence available so far and \(b\) be the remaining budget. An action \(a\) costs \(c_a\) and reveals \(o\). Compare the risk \(R(h)\) of returning a qualified fitted model or abstaining with each affordable action's cost and expected future risk,
 
