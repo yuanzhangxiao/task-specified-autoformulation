@@ -1,5 +1,7 @@
 # Phase 1 Pipeline Design
 
+The [automatic memory revision](PHASE_C_AUTOMATIC_MEMORY_REPAIR.md) uses reversals during constant inputs to nominate a hidden state, tests each public input as its driver, and preserves the scalar forecast when the extension fails its training criteria.
+
 The [from-scratch CSTR experiment](PHASE_C_PUBLIC_CSTR_DISCOVERY.md) constructs
 equations from public channel roles, units and training trajectories and tests
 whether protected revision retains the same mechanism.

@@ -23,7 +23,8 @@ declared variables, constructed a graph, then supplied that graph to the functio
 This experiment compared three shortcuts through those stages. Algorithm~\ref{alg:phasec-freeze}
 outlines the proposed common procedure. Algorithm~\ref{alg:finite-revision} reports a subsequent
 training experiment on how to screen and choose revisions. Algorithm~\ref{alg:minimum-repair}
-finds the lowest-cost repair that meets a forecast requirement.
+finds the lowest-cost repair that meets a forecast requirement. Algorithm~\ref{alg:automatic-memory}
+tests one hidden state when a measured reversal warrants it.
 
 \begin{algorithm}[H]
 \caption{CSTR-hard experiment only: three independent constructors, fitting and validation}
@@ -499,6 +500,62 @@ roles, so scientific adequacy remains unresolved.
 \textbf{Reproduction and assumptions.}\enspace
 \codefile{scripts/run_minimum_cost_repairs.py}\\
 \codefile{docs/PHASE_C_SIMPLEST_ADEQUATE_REPAIR.md}
+
+\newpage
+\heading{Training experiment \enspace / \enspace hidden state}{When does the algorithm try memory?}
+On a hold of every supplied input, an autonomous scalar equation with unique solutions
+can only increase, decrease, or remain constant. This gives an observable reason to
+extend the model even when one temperature trajectory is the only measured response.
+
+\begin{algorithm}[H]
+\caption{Automatically nominate, fit and assess a one-state memory revision}
+\label{alg:automatic-memory}
+\begin{algorithmic}[1]
+\REQUIRE Public contract and training trajectories of one observed target $y$, one to
+three exogenous inputs, exact observations, continuous piecewise-linear inputs and
+a shared hidden preparation. Fix costs, budgets, partitions and thresholds before search.
+\ENSURE Fitted forecast or abstention, per-candidate evidence and unresolved public mechanisms.
+\STATE Start from the public data. Build the scalar parent on $F$. Enumerate scalar
+repairs through edit distance four and find \emph{every} cheapest endpoint meeting the
+two mean NMSE limits and all applicable shapes on $S$ (Algorithm~\ref{alg:minimum-repair}).
+\STATE On each maximal constant-input interval in $F$, compute the greatest earlier-to-later
+rise $R$ and fall $D$. A monotone forecast has maximum absolute error at least
+$\min(R,D)/2$. Register every interval whose bound exceeds $0.05\,\mathrm{SD}_F(y)$,
+retaining the two sample pairs that witness it.
+\STATE If a material interval and a qualifying scalar endpoint both exist, expand
+each qualifying endpoint and the original control. For each public input $u$, add
+$+z$ to the target rate and $\dot z=g(u-\bar u_F)-\lambda z$ with $\lambda>0$.
+Fit scalar coefficients, $g,\lambda$ and one shared $z(0)$ on $F$. Include a
+matched scalar refit and the starting vector. Each refit receives at most 30
+optimizer evaluations. Otherwise retain eligible scalars or return abstention.
+\STATE For each forecast, measure shapes and mean NMSE on $F$ and $S$, and check
+both signed changes on every registered interval. Among descendants of eligible scalars,
+prefer the lowest-cost strict success. Otherwise permit a protected improvement
+that repairs at least one feature and preserves every passing feature. Both require
+all registered directions, all $S$ shapes and each panel's mean NMSE at most 0.10.
+\STATE With no promotion, retain a qualifying scalar as a fallback. Seal models and
+decision, then evaluate all fitted forecasts on $C$ using only the observed target
+initial value and allowed inputs for rollout.
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{What happened on CSTR-hard.}
+Two of 13 holds exceeded the threshold on $F$. On the stronger one, temperature
+rose by 0.671 K, then fell by 3.949 K. Six fitted lag models, three for each
+starting equation, all missed the rise. The feed-temperature lag on the minimum-cost
+equation predicted a 0.358 K fall over the rising pair. It lost six of 24
+selection checks. Retaining the scalar kept all 24 and all 26 on $C$.
+
+\textbf{Transfer and limits.}
+On the alien-device hard task, the same rule found seven material holds. None of
+the scalar starting equations qualified, so no memory fit was attempted. This
+exposes a limitation of requiring an adequate scalar parent before expansion.
+The witness proves a scalar approximation bound under its assumptions. Choosing
+one decaying state per trial is a supplied mathematical hypothesis. The local fits
+provide no global impossibility proof for that hypothesis.
+
+\codefile{scripts/run_automatic_memory.py}\quad
+\codefile{scripts/replay_automatic_memory.py}
 
 \newpage
 \heading{Provenance \enspace / \enspace readiness}{What knowledge entered the result?}
