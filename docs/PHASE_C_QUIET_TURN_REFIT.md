@@ -2,6 +2,8 @@
 
 **The refit recovered the quiet-event behavior and reproduced all four required signed changes. The scalar parent remained the selected forecast.** One joint fit was eligible for selection, compared with zero turn-only fits in the previous experiment. It predicted the time of both extrema on the difficult selection event and missed their magnitudes and the late recovery. [Equations, trajectories, residuals and event-level checks](../output/quiet-turn-memory-training-v1/cstr-hard/REPORT.html)
 
+The follow-up used that four-event contradiction to nominate three minimal nonlinear terms. It compared their fitted predictions on the same interventions and rotated the training panels to check the selection decision. [Nonlinear forcing experiment](PHASE_C_WITNESS_NONLINEAR_FORCING.md)
+
 ## CSTR results
 
 The feed-temperature lag comparison uses the same parent, driver, and rate pair before and after refitting. Counts are passed/applicable trajectory features. NMSE is the mean of equally weighted whole-event scores within each training panel.
