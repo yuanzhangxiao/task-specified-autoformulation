@@ -80,6 +80,29 @@ def equation(fitted: dict) -> str:
     return "\n".join([*rhs, *lines[1:], "z(0) = 0"])
 
 
+def errors_by_input_direction(frame: dict, signal, reference: float) -> list:
+    """Compare forecast RMSE when one input visits both sides of its reference."""
+    signal = np.asarray(signal, dtype=float)
+    delta = signal - reference
+    tol = 64 * np.finfo(float).eps * max(1.0, abs(reference), np.max(np.abs(signal)))
+    masks = {"below": delta < -tol, "above": delta > tol}
+    if not all(np.any(mask) for mask in masks.values()):
+        return []
+    y = np.asarray(frame["observed"])
+    return [
+        [
+            frame["id"],
+            side,
+            int(mask.sum()),
+            *(
+                number(np.sqrt(np.mean((np.asarray(pred)[mask] - y[mask]) ** 2)))
+                for pred in frame["predictions"].values()
+            ),
+        ]
+        for side, mask in masks.items()
+    ]
+
+
 def render(root: Path, public: Path) -> Path:
     """Recompute the reported event errors and display the sealed decisions."""
     plan, roster, fit, choice, summary = (
@@ -199,6 +222,23 @@ def render(root: Path, public: Path) -> Path:
     )
     support = families[next(iter(families))]["terms"][0]["inputs"]
     (other_name,) = set(support) - {roster["focus"]}
+    first_term = families[next(iter(families))]["terms"][0]
+    center = first_term["centers"][support.index(other_name)]
+    direction_table = _table(
+        [
+            "Fitting event",
+            f"{other_name} relative to {center:g}",
+            "Samples",
+            *(name + " RMSE (K)" for name in models),
+        ],
+        [
+            row
+            for key in groups["Fitting"]
+            for row in errors_by_input_direction(
+                frames[key], data[key]["supplied"][other_name], center
+            )
+        ],
+    )
     separate = set(frames) - set(roster["events"])
     selections = {
         title: sorted(separate.intersection(isolated_events(data, channel)))
@@ -259,7 +299,13 @@ other training events, with the roles of selection and confirmation exchanged.</
 it changed the temperature. On the eight separate events, six forecasts exactly
 matched the scalar and the two jacket-warming forecasts became less accurate.
 Only the fitting set contains a combined feed and jacket intervention.</p>
-{charts}<h2>How the algorithm chose the edits</h2>
+{charts}<h2>A warning visible in fitting alone</h2>
+<p>On fitting events where jacket temperature visited both sides of its
+reference, this diagnostic groups errors by the current input. It uses the
+same complete forecasts, including their past input history. The favorable
+whole-event average on 012 conceals a deterioration during warm inputs.
+This diagnostic was computed after selection.</p>{direction_table}
+<h2>How the algorithm chose the edits</h2>
 <p>At time {witness["time"]:.1f}, a mixed-only correction satisfying the signed
 temperature difference would force {mixed} to at least {witness["threshold"]:.3f} K.
 Its measured temperature was {witness["observed"]:.3f} K. Setting that event to

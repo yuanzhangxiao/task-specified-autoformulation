@@ -33,7 +33,9 @@ The squared-jacket correction improved every fitting event where it was active. 
 
 Both selection rotations returned the same fitted coefficients under the previously defined shape rule. It prioritizes recovering failed shape checks, preserving previously passing checks, and keeping both panel-mean NMSEs within 0.10. The edit recovered excursion size, late change and turn magnitude on 010, and excursion size on 014. Six fitting checks still failed, including turn timing. The two panels exchange roles for confirmation, so they provide eight distinct separate events. None independently tests the combined interaction.
 
-A next fitting-only decision would ask whether an edit transfers between jacket interventions and between positive and negative portions of the oscillating fitting schedule. A candidate that helps only cooling should retain that narrower interpretation. Leaving out 014 removes the only fitting excitation of the mixed term, so that fold cannot estimate its coefficient. This diagnostic would quantify which predictions have training support before promoting a revision.
+**The fitting data contained a warning.** Event 012 drove the jacket both above and below 330 K. Grouping the same whole-trajectory forecasts by the current jacket input gives RMSE of **1.306 → 0.601 K** on the 118 cooler samples, but **0.412 → 0.767 K** on the 177 warmer samples. The remaining six samples were at the reference. These within-event observations are correlated, and memory carries between the two regimes. This retrospective check explains why an improved whole-event score could mask the problem even on fitting data.
+
+A next fitting-only decision would track errors by intervention direction before promotion, and check transfer across fitting schedules where the coefficient can be estimated. A candidate that helps only cooling should retain that narrower interpretation. Leaving out 014 removes the only fitting excitation of the mixed term, so that fold cannot estimate its coefficient.
 
 ## Reproduce
 
