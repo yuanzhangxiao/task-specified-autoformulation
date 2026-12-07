@@ -1,0 +1,26 @@
+{
+  "protocol": "public-construction-freeze-rehearsal-1",
+  "tasks": {
+    "cstr-hard": "phase_c_cstr_controlled_reactor_mechanism_canonical_named_hard_reset_v1",
+    "t2-easy": "phase_c_dalla_man_t2_canonical_named_easy_rates_v1"
+  },
+  "constructor": "deterministic affine balances with optional changes of supplied inputs and one shared-initial linear memory",
+  "provider_calls": 0,
+  "max_terms_per_target": 4,
+  "base_finalists_per_vocabulary": 2,
+  "max_revisions": 2,
+  "max_revision_rounds": 1,
+  "max_nfev_per_fit": 30,
+  "max_fits_per_task": 12,
+  "data_witness_tolerance_in_fitting_sd": 0.01,
+  "sampled_domain_tolerance": 1e-8,
+  "max_mean_nmse": 0.10,
+  "practical_nmse_margin": 0.01,
+  "split": "Sorted training events, zero-based. Even indices fit; indices 1 mod 4 diagnose; indices 3 mod 4 confirm. Refit each advanced structure on all training events.",
+  "revision_rule": "Use repeated generic shape failures on diagnosis events to nominate the receiving equation. Allow one publicly identified delayed source-to-target link and residual-ranked memory drivers within the two-slot ceiling.",
+  "admission": "Finite complete forecasts, sampled target domains, no known missing required graph path, and balanced mean NMSE at most 0.10 on fitting and confirmation. Recheck after the all-training fit and on development validation. Unknown mechanism meanings stay unresolved.",
+  "primary": "Among adequate candidates within absolute 0.01 NMSE of the lowest development validation loss, prefer fewer latent states, then fewer fitted coefficients, then fewer failed generic shape comparisons, then lower loss and stable id. Abstain if none qualify.",
+  "diagnostic": "Also refit the available candidate with the smallest confirmation loss as a labeled diagnostic, even when primary admission fails. Never promote that exception.",
+  "replay": "Hash public inputs, settings, numerical environment, code, fitted models, forecasts and decisions. Recompute from scratch in a separate results directory and compare.",
+  "endpoint": "One rehearsal and at most one corrective rerun for an implementation defect. No new equation family in response to scores. Blind evaluation data stay closed."
+}
