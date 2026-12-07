@@ -233,6 +233,29 @@ def _task(root: Path, name: str, training: dict, development: dict) -> str:
         model_text.append(
             f"<h3>{heading} · {escape(key)}</h3><pre>{escape(body)}</pre>"
         )
+        structure = training.get("refits", {}).get(key, {}).get("structure", {})
+        claims = [
+            [
+                r["text"],
+                r["assessment"].replace("_", " "),
+                "; ".join(
+                    f"{p['source']} → {p['target']}: {p['status'].replace('_', ' ')}"
+                    for p in r["path_evidence"]
+                )
+                or "No executable path test applies",
+            ]
+            for r in structure.get("mechanisms", [])
+        ]
+        if claims:
+            model_text.append(
+                _table(["Public requirement", "Assessment", "Path"], claims)
+            )
+        score = scores[key]
+        if score.get("hard_issues"):
+            issues = [" · ".join(map(str, issue)) for issue in score["hard_issues"]]
+            model_text.append(
+                "<p>Hard forecast issues: " + escape(", ".join(issues)) + ".</p>"
+            )
     decision = escape(
         json.dumps(development.get("decisions", {}), indent=2, ensure_ascii=False)
     )
