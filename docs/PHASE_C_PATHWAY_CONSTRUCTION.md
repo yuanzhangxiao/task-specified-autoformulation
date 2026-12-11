@@ -45,3 +45,36 @@ export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1
 ```
 
 The report's archived replay needs the original local December 6 receipts. The staged replay needs the registered historical training intake and graph archive. Raw evidence, fitted models and plots stay in local experiment outputs. Construction in this run used no new LLM calls or hand-chosen equations. The cold protocol still has a limited variable inventory, equation vocabulary and shared memory initialization. It checks sign on sampled forecasts; it has no general proof of nonnegativity or biological interpretation. The staged typed-inventory path supports hypotheses the cold branch cannot express, including algebraic disposal. A complete production freeze still needs a prospective end-to-end selection policy across these hypotheses.
+
+## Fitted response direction in revision
+
+The staged public runner can now use a fitted mechanism failure to choose the next equation edit. It can start from the public packet or resume from the original fitting receipts. This training-only mode stops after confirming or declining a repair. Its verdict covers the reviewed directions, tested public pathways and sampled forecast criteria. A prospective pipeline freeze still requires selecting and exporting a final model.
+
+1. Construct the staged pathways, run the existing pre-fit screens, fit the equations and recheck their effective routes. Among the first fits with intact routes and finite, in-domain fitting trajectories, take the one with lowest fitting NMSE. The earlier diagnosis-guided shape edits participate in this pool.
+2. Audit the fitted model on the diagnosis schedules. Use only directional interpretations already reviewed against the public specification. Compute the leading local response of the executable equations with the other supplied signals held fixed. For an assigned memory, also isolate the effect passing through that memory by comparing with the memory held fixed. A faster direct route can mask the memory's sign. A vanishing or numerically unresolved effect cannot establish a positive response. The sign convention has a human-reviewed scientific basis. Reusing it in construction means it cannot serve as independent evidence of recovery.
+3. Try the shortest failing route for which a repair is implemented. The current repair supports an observed receiving equation driven by supplied signals with one direct level term for the source. It holds the other equations fixed. Compare the original structure with its coefficients unrestricted and with the direct gain constrained to the reviewed half-line, including zero. Consider one added supplied level, square or product, and one removable term. The deletion option was introduced after the fitting-event pilot found that additions could produce zero gain. The algorithm chooses the specific terms using alternating halves of the fitting events, preferring a live gain on both halves and then lower held-out interval error. Both selected supports go through the same public admission screens.
+4. For each support, the whole-system forecast is affine in the edited coefficients under these restrictions. Use unit-coefficient rollouts to construct the joint least-squares problem over all targets and fitting events. If the unconstrained gain violates the half-line, solve on its boundary. Recheck the result with the original simulator and audit the fitted paths. This solves the bounded coefficient problem for identifiable supports and the fixed downstream equations.
+5. Lock the choice before scoring confirmation. Eligibility requires live public routes, passing reviewed directions, finite and in-domain forecasts, mean NMSE at most 0.10, preservation of successful trajectory features, and at most 0.01 mean NMSE increase per target relative to the parent. Within the eligible diagnosis panel's 0.01 margin, prefer fewer coefficients. The separate diagnostic illustration prioritizes the targeted direction and can never advance an ineligible model. If confirmation fails, the algorithm abstains.
+
+### T2-easy development result
+
+Eight training events supplied the coefficients, four guided diagnosis and four confirmed the locked decision. These confirmation events have appeared in earlier development experiments. The run read neither public validation nor blind test trajectories. Fresh construction and continuation from the archived eight-event fits produced identical models, predictions and decisions.
+
+| Glucose equation | Effect of a 90 g meal, mg/kg | Fitting NMSE | Diagnosis NMSE | Confirmation NMSE |
+| --- | ---: | ---: | ---: | ---: |
+| Original | −22.64 | 0.04452 | 0.16688 | 0.10824 |
+| Same terms, unrestricted refit | −22.64 | 0.04452 | 0.16688 | 0.10824 |
+| Same terms, nonnegative meal gain | 0 | 0.04645 | 0.16676 | 0.11943 |
+| Remove the term driven by changes in supplied EGP | +44.15 | 0.06324 | 0.17768 | 0.15567 |
+| Add the level of supplied EGP | 0 | 0.03825 | 0.15080 | 0.07075 |
+
+These equations integrate a single meal-rate term in the glucose equation. Holding initial conditions and the other supplied inputs fixed makes the final difference exactly the fitted gain times the dose. Removing the EGP-change term gave positive estimates on both fitting folds and kept all three structural routes in the joint fit. On confirmation it improved ten glucose shape checks and lost none, yet glucose NMSE increased by 0.13554. It also lost the previously correct terminal glucose level on diagnosis event `train_005`. Adding the EGP level lowered confirmation error and erased the direct meal path. Every candidate retained the parent's adverse delayed insulin-to-disposal contribution, even though the total response starts positive. The controller accepted zero candidates. [Training trajectories, fitted equations and directional evidence](../output/pathway-direction-repair-20261211/REPORT.html)
+
+```bash
+export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1
+.venv/bin/python -m scripts.run_public_freeze_rehearsal --direction-repair --task t2-easy \
+  --config configs/pathway_construction_rehearsal_v2.json --root output/pathway-direction-repair-cold-20261211
+.venv/bin/python -m scripts.run_public_freeze_rehearsal --task t2-easy \
+  --direction-repair-from output/pathway-construction-rehearsal-20261211-r2 --root output/pathway-direction-repair-20261211
+.venv/bin/python -m scripts.report_fitted_direction_repair --root output/pathway-direction-repair-20261211
+```

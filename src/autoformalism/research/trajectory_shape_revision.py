@@ -222,17 +222,13 @@ def diagnose(evidence: Evidence) -> dict:
     }
 
 
-def compare_features(
-    base: Evidence, child: Evidence, target: str, feature: str
-) -> dict:
+def compare_protected_features(base: Evidence, child: Evidence) -> dict:
     """Check every previously satisfied feature and per-target average NMSE."""
     _training(base)
     _training(child)
-    if target not in base or feature not in SHAPE_POLICY["feature_order"]:
-        raise ValueError("Unrecognized target or feature")
     if set(child) != set(base) or any(set(child[t]) != set(base[t]) for t in base):
         raise ValueError("Missing or extra targets or training events")
-    lost, gained, fixed = [], [], []
+    lost, gained = [], []
     drifts = {}
     for t, events in sorted(base.items()):
         for event, row in sorted(events.items()):
@@ -245,18 +241,32 @@ def compare_features(
                     lost.append(cell)
                 if old is False and new is True:
                     gained.append(cell)
-                    if t == target and k == feature:
-                        fixed.append(event)
         drifts[t] = fmean(child[t][e]["nmse"] - base[t][e]["nmse"] for e in events)
-    adequate = len(fixed) >= SHAPE_POLICY["minimum_events"]
     safe_nmse = max(drifts.values()) <= SHAPE_POLICY["max_mean_nmse_increase"] + 1e-12
     return {
-        "eligible": adequate and not lost and safe_nmse,
-        "fixed_events": fixed,
+        "eligible": not lost and safe_nmse,
         "lost": lost,
         "gained": gained,
         "nmse_change_by_target": drifts,
         "nmse_guard_passed": safe_nmse,
+    }
+
+
+def compare_features(
+    base: Evidence, child: Evidence, target: str, feature: str
+) -> dict:
+    """Require a replicated repair of the diagnosed error as well as protection."""
+    if target not in base or feature not in SHAPE_POLICY["feature_order"]:
+        raise ValueError("Unrecognized target or feature")
+    result = compare_protected_features(base, child)
+    fixed = [
+        cell["event"]
+        for cell in result["gained"]
+        if cell["target"] == target and cell["feature"] == feature
+    ]
+    return result | {
+        "fixed_events": fixed,
+        "eligible": result["eligible"] and len(fixed) >= SHAPE_POLICY["minimum_events"],
     }
 
 

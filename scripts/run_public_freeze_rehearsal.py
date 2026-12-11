@@ -209,7 +209,7 @@ def panel_issues(scored, name, limit):
     return issues
 
 
-def construct(root, plan, task, packet):
+def construct(root, plan, task, packet, *, first_fits_only=False):
     """All decisions to generate equations use public training events only."""
     cfg = plan["settings"]
     integrated = cfg["protocol"] == PATHWAY
@@ -414,6 +414,19 @@ def construct(root, plan, task, packet):
                 continue
             constructed[key] = candidate
             rows[key] = train_one(candidate, "revision") | {"parent": parent}
+
+    if first_fits_only:
+        # The direction controller owns the next decision and its confirmation.
+        return sealed_write(
+            root / "first-fits.json",
+            {
+                "plan": plan["artifact_sha256"],
+                "task": task,
+                "split": split,
+                "supports": sorted(constructed),
+                "fitted": sorted(draws),
+            },
+        )
 
     for k, r in rows.items():
         if k in draws:
@@ -702,7 +715,67 @@ if __name__ == "__main__":
     p.add_argument(
         "--request", type=Path, help="JSON object with time, initial and supplied"
     )
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--direction-repair",
+        action="store_true",
+        help="Run staged construction through directional training repair",
+    )
+    mode.add_argument(
+        "--direction-repair-from",
+        type=Path,
+        help="Continue an existing staged run using original training fits",
+    )
+    p.add_argument("--task", help="Task in the staged construction configuration")
     a = p.parse_args()
+    if a.direction_repair or a.direction_repair_from or a.task:
+        if (
+            not (a.direction_repair or a.direction_repair_from)
+            or not a.task
+            or a.model
+            or a.request
+            or a.root == ROOT
+        ):
+            p.error(
+                "Directional repair requires its mode, --task, and a separate --root"
+            )
+        origin = a.direction_repair_from or a.root / "construction"
+        if a.root.resolve() == origin.resolve():
+            p.error("Use a separate results directory for the directional continuation")
+        from scripts.run_fitted_direction_repair import run as continue_training
+
+        with _lock(a.root):
+            if a.direction_repair:
+                cfg = json.loads(a.config.read_text())
+                if cfg["protocol"] != PATHWAY or a.task not in cfg["tasks"]:
+                    p.error(
+                        "Use a staged pathway --config containing the requested task"
+                    )
+                plan = plan_run(origin, a.public, cfg)
+                construct(
+                    origin / a.task,
+                    plan,
+                    a.task,
+                    a.public / cfg["tasks"][a.task],
+                    first_fits_only=True,
+                )
+            out = continue_training(a.root, a.public, origin, a.task)
+        print(
+            json.dumps(
+                {
+                    k: out[k]
+                    for k in (
+                        "task",
+                        "anchor_id",
+                        "selected",
+                        "accepted",
+                        "decision_reasons",
+                    )
+                },
+                indent=2,
+            )
+        )
+        raise SystemExit
     if a.model or a.request:
         if not a.model or not a.request or a.train_only:
             p.error("Use --model and --request together for a frozen forecast")
