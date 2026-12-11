@@ -78,3 +78,31 @@ export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1
   --direction-repair-from output/pathway-construction-rehearsal-20261211-r2 --root output/pathway-direction-repair-20261211
 .venv/bin/python -m scripts.report_fitted_direction_repair --root output/pathway-direction-repair-20261211
 ```
+
+## Which earlier T2 equations preserve the fitted pathways?
+
+We replayed the exact fitted parameters and the full rosters of two staged T2-easy experiments. For each fit, we reproduced the per-target and aggregate training NMSE, the sampled nonnegativity check and the effective graph. We carried prior pointwise contradictions forward. The two reviewed directions are a positive local glucose response to a meal and a positive local disposal response to insulin through the assigned memory. The audit uses the compiled equations, including algebraic substitutions. It sums the contributions at the first possible derivative order and certifies a sign when that gain is constant and numerically resolved. A state-dependent gain or a cancellation at that order can leave the result unresolved.
+
+| Archived T2 experiment | Formula slots | Verified fits | Passed pre-fit and fitted graph checks | Passed both directions among those | Also had training NMSE ≤0.10 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| November matched graph comparison | 96 | 96 | 65 | 29 | 0 |
+| December trajectory-informed formulas | 8 | 2 | 2 | 1 | 0 |
+
+In November, 14 of the 96 slots already had a pointwise contradiction. Of the 82 remaining, 17 lost a required connection or failed the fitted graph checks. Of the 65 that reached the direction checks, 29 passed both, 29 failed and seven remained unresolved. The 29 include five equations with algebraic disposal and 24 with differential disposal. Both graph-generation methods contributed. In December, four of eight slots were excluded before fitting and two returned no feasible fitted vector. The two remaining fits used the same disposal equation form. Their coefficients gave opposite directions for both pathways. On the 90 g meal in `train_003`, holding the other supplied signals fixed and removing the meal from the same initial state changed the terminal glucose predictions by +0.163 and −0.154 mg/kg respectively (recorded meal minus zero meal).
+
+The best training NMSE among the 29 November fits was 0.50856. On the 150 g training meal it predicted peak insulin of 302 pmol/L at minute 131. The observed peak was 583 pmol/L at minute 95. This error is visible in training even after both local directions pass. The 0.10 figure in the table is a training reference. Prospective forecast qualification uses separate events. Both archives used all 16 training events for fitting, and their inventories overlap. This replay used zero new fits or proposer calls and opened neither validation nor test. [Fitted equations, training curves and all slot decisions](../output/staged-direction-replay-20261211/REPORT.html)
+
+```bash
+export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1
+.venv/bin/python -m scripts.audit_staged_directions --root output/staged-direction-replay-20261211
+.venv/bin/python -m scripts.report_staged_directions --root output/staged-direction-replay-20261211
+```
+
+## Endpoint for freezing the integrated pipeline
+
+The December 6 tag freezes the two-task forecast rehearsal under its original rules. The integrated pipeline has added reviewed public pathways, pre-fit contradictions, trajectory-informed equation proposals and fitted-direction checks. It still needs a prospective run that applies these components from public input through final export. Earlier validation scores and models fitted on all training events cannot establish that endpoint.
+
+1. Register one bounded policy for T2-easy and CSTR-hard. Specify the allowed variable inventories (including algebraic and differential targets where permitted), equation families, equal fit budgets, training-only revision and stopping rules. Permit one targeted revision of the receiving equation or its assigned memory. Fix how the policy selects a model, retains indistinguishable hypotheses or abstains. Each task uses only its public requirements and the observations its contract permits.
+2. Run the registered policy from scratch. Seal the candidate roster before validation selection, recheck public pathways and domains at the final fitted parameters, and export reproducible forecasts or an explicit abstention for each task. Verify that a clean run and a resumed run agree. Record coverage and forecast quality separately. Tag the policy and results before any blind scoring.
+
+This sets a stopping point even when a task abstains. A claim that the method forecasts either benchmark successfully requires a qualifying forecast on that benchmark. Extending coverage to the rest of the suite is a separate evaluation.

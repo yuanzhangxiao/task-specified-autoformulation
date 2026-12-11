@@ -1,5 +1,7 @@
 # Where the evidence decision problem fits in Phase C
 
+**December 11 freeze status.** The December 6 two-task forecast rehearsal has a frozen reference. The integrated pipeline now combines staged public mechanisms with trajectory-informed construction and fitted pathway checks. Its next freeze requires a predeclared run from public packets to reproducible forecasts or abstentions on both T2-easy and CSTR-hard. [Staged replay results and freeze criteria](PHASE_C_PATHWAY_CONSTRUCTION.md#endpoint-for-freezing-the-integrated-pipeline)
+
 The [November decision problem](PHASE_C_EVIDENCE_DECISION_PROBLEM.md) still applies. It asks whether the expected improvement in the final forecast justifies paying for the next check, fit, or evaluation. The current CSTR experiment answers a smaller, directly testable question. Given the same fitted equations and a fixed budget for evaluating them on additional training events, which coefficient vectors should advance? A shortlist is one policy for that decision. We have no calibrated probabilities that would make its ordering optimal on new benchmarks.
 
 ## What earlier work established
