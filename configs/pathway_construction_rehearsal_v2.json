@@ -1,0 +1,32 @@
+{
+  "protocol": "pathway-construction-rehearsal-2",
+  "tasks": {
+    "cstr-hard": "phase_c_cstr_controlled_reactor_mechanism_canonical_named_hard_reset_v1",
+    "t2-easy": "phase_c_dalla_man_t2_canonical_named_easy_rates_v1"
+  },
+  "constructor": "Seed reviewed public paths and assigned memory before ranking rate terms by fitting-event interval changes.",
+  "provider_calls": 0,
+  "max_base_terms_per_target": 4,
+  "base_finalists_per_vocabulary": 2,
+  "max_revisions": 2,
+  "memory": "One extra term on its receiving equation; shared zero initial deviation, median fitting-event duration / 10 for the timescale and median fitting initial driver for the reference.",
+  "max_revision_rounds": 1,
+  "max_nfev_per_fit": 30,
+  "max_fits_per_task": 12,
+  "data_witness_tolerance_in_fitting_sd": 0.01,
+  "equal_history_screen": "Matching upstream initial information and identical supplied histories imply identical predictions through the shared prefix. Exclude simultaneous pointwise agreement when the observations differ by more than twice the target tolerance. This is a separate registered screen from mean NMSE.",
+  "sampled_domain_tolerance": 1e-08,
+  "max_mean_nmse": 0.1,
+  "practical_nmse_margin": 0.01,
+  "split": "Sorted training events, zero-based. Even indices fit; indices 1 mod 4 diagnose; indices 3 mod 4 confirm. Refit each advanced structure on all training events.",
+  "revision_rule": "On a replicated shape error (or certified pre-fit conflict), use held-out fitting-event interval errors to rank one additional supplied-input square or product; re-screen the complete child. Preserve earlier successful shapes on confirmation for any post-fit shape repair. If a scalar is excluded by an input-hold turn bound, rank one input- or state-driven linear memory on fitting intervals before ranking its quadratic forcing edits. Every edit is gated again.",
+  "admission": "Check the public structure and assigned routes, equality of upstream histories and supported function-family contradictions before every fit. Recheck the fitted routes. Apply the same numerical and domain thresholds as the forecast reference.",
+  "primary": "Among adequate candidates within absolute 0.01 NMSE of the lowest development validation loss, prefer fewer latent states, then fewer fitted coefficients, then fewer failed generic shape comparisons, then lower loss and stable id. Abstain if none qualify.",
+  "diagnostic": "At most one previously fitted, structurally admissible candidate may be refitted for diagnosis if it also passes the all-training pre-fit checks. Diagnostic status cannot confer eligibility.",
+  "replay": "Hash public inputs, settings, numerical environment, code, fitted models, forecasts and decisions. Recompute from scratch in a separate results directory and compare.",
+  "endpoint": "One matched development rehearsal with an archived rejection replay. No blind evaluation.",
+  "reviewed_profiles": {
+    "t2-easy": "phase_b_dalla_man_t2_canonical_named_easy",
+    "cstr-hard": "phase_b_cstr_controlled_reactor_mechanism_canonical_named_hard"
+  }
+}

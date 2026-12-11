@@ -1,5 +1,7 @@
 # Phase 1 Pipeline Design
 
+The [pathway-constrained construction experiment](PHASE_C_PATHWAY_CONSTRUCTION.md) connects the staged public mechanism checks to trajectory-informed equation selection, pre-fit rejection and protected revisions. The December 6 tag is the forecasting reference.
+
 The [Phase C decision framework status](PHASE_C_DECISION_FRAMEWORK_STATUS.md) connects the topology, equation, revision and stopping rules. The [CSTR coefficient shortlist experiment](PHASE_C_MEMORY_SHAPE_SHORTLIST.md) checks when fitting evidence already determines the promotion decision before further forecasts.
 
 The [automatic memory revision](PHASE_C_AUTOMATIC_MEMORY_REPAIR.md) uses reversals during constant inputs to nominate a hidden state, tests each public input as its driver, and preserves the scalar forecast when the extension fails its training criteria.

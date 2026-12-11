@@ -15,14 +15,19 @@ from autoformalism.rebuttal.prefit_replay import sealed_read, sealed_write
 from autoformalism.rebuttal.staged_topology_campaign import runtime_source_hash
 from autoformalism.research import freeze_candidates as generator
 from autoformalism.research import freeze_contract as release
+from autoformalism.research import pathway_equation_revision
+from autoformalism.research import pathway_freeze_candidates as pathways
 from autoformalism.research import public_freeze_policy as policy
 from autoformalism.research import trajectory_shape_revision as shapes
+from autoformalism.research.pathway_family_screen import family_screen
+from autoformalism.research.pathway_public_contract import load_pathway_contract
 from autoformalism.staged_topology import content_hash
 from scripts.run_public_cstr_discovery import checkpoint
 
 PUBLIC = Path("artifacts/phase-c-development-final-v2/public")
 ROOT = Path("output/public-freeze-rehearsal-20261206")
 CONFIG = Path("configs/public_freeze_rehearsal_v1.json")
+PATHWAY = "pathway-construction-rehearsal-2"
 NUMERIC_ERRORS = (ValueError, ArithmeticError, np.linalg.LinAlgError)
 
 
@@ -42,7 +47,7 @@ def evaluator_identity() -> dict:
 def plan_run(root: Path, public: Path, config: dict) -> dict:
     """Register only public specifications and training data identities."""
     if (
-        config["protocol"] != "public-construction-freeze-rehearsal-1"
+        config["protocol"] not in {"public-construction-freeze-rehearsal-1", PATHWAY}
         or config["provider_calls"] != 0
         or config["max_revision_rounds"] != 1
     ):
@@ -60,6 +65,20 @@ def plan_run(root: Path, public: Path, config: dict) -> dict:
                 Path(__file__).with_name("run_public_cstr_discovery.py")
             ),
             "packages": {k: version(k) for k in ("numpy", "scipy", "pydantic")},
+            **(
+                {
+                    "reviewed_contracts": {
+                        label: content_hash(
+                            load_pathway_contract(
+                                public / packet, config["reviewed_profiles"][label]
+                            )
+                        )
+                        for label, packet in config["tasks"].items()
+                    }
+                }
+                if config["protocol"] == PATHWAY
+                else {}
+            ),
             "public_training": {
                 label: {
                     name: digest(public / packet / name)
@@ -107,6 +126,78 @@ def numeric_fit(candidate, rows, nfev):
         return {"failure": f"{type(exc).__name__}: {exc}"}
 
 
+def pathway_structure(candidate, contract):
+    """Check public obligations and the declared route on the actual equations."""
+    record = release.audit_structure(contract, generator.describe(candidate))
+    reserved = pathways.audit_routes(contract, candidate)
+    return record | {
+        "valid": record["valid"] and reserved["valid"],
+        "violations": record["violations"] + reserved["violations"],
+        "assigned_routes": reserved,
+    }
+
+
+def screened_fit(candidate, rows, contract, scales, cfg, fit):
+    """Screen every base, revision and refit before invoking its fit callback."""
+    # Every coefficient is free to move in a refit, including exact zeros.
+    free = candidate | {
+        "terms": {
+            y: [generator._item(generator._term(term)) for term in terms]
+            for y, terms in candidate["terms"].items()
+        }
+    }
+    structure = pathway_structure(free, contract)
+    result = {"structure": structure, "fit_requested": False}
+    if not structure["valid"]:
+        return result | {
+            "prefit": {
+                "status": "invalid_structure",
+                "excluded": True,
+                "witnesses": [],
+            },
+            "failure": "; ".join(structure["violations"]),
+        }
+    tol = cfg["data_witness_tolerance_in_fitting_sd"]
+    histories = policy.equality_screen(generator.describe(free), rows, scales, tol)
+    family = family_screen(free, rows, scales, tol)
+    witnesses = histories["witnesses"] + family["witnesses"]
+    screen = {
+        "status": "conflict" if witnesses else "no_established_conflict",
+        "excluded": bool(witnesses),
+        "witnesses": witnesses,
+        "history": histories,
+        "family": family,
+    }
+    if witnesses:
+        return result | {
+            "prefit": screen,
+            "failure": "certified training contradiction at pointwise tolerance",
+        }
+    return result | {"prefit": screen, "fit_requested": True, **fit()}
+
+
+def panel_evidence(panel, targets):
+    """Organize whole-event features for the protected-revision rule."""
+    return {
+        t: {k: r["targets"][t] for k, r in panel["events"].items()} for t in targets
+    }
+
+
+def protected_comparison(parent_panel, child_panel, targets, diagnosis):
+    """A partial forecast cannot establish that a previous shape was preserved."""
+    if parent_panel["mean"] is None or child_panel["mean"] is None:
+        return {"eligible": False, "reason": "incomplete confirmation forecast"}
+    try:
+        return shapes.compare_features(
+            panel_evidence(parent_panel, targets),
+            panel_evidence(child_panel, targets),
+            diagnosis["target"],
+            diagnosis["feature"],
+        )
+    except ValueError as exc:
+        return {"eligible": False, "reason": str(exc)}
+
+
 def panel_issues(scored, name, limit):
     if scored["mean"] is None:
         return [f"{name}: incomplete forecasts"]
@@ -121,7 +212,12 @@ def panel_issues(scored, name, limit):
 def construct(root, plan, task, packet):
     """All decisions to generate equations use public training events only."""
     cfg = plan["settings"]
-    contract = release.load_contract(packet)
+    integrated = cfg["protocol"] == PATHWAY
+    contract = (
+        load_pathway_contract(packet, cfg["reviewed_profiles"][task])
+        if integrated
+        else release.load_contract(packet)
+    )
     if contract["benchmark_id"] != cfg["tasks"][task]:
         raise ValueError("Public identifier mismatch")
     data = release.load_events(packet, "train", contract)
@@ -140,9 +236,11 @@ def construct(root, plan, task, packet):
             root,
             f"bases-{int(increments)}",
             upstream,
-            lambda inc=increments: generator.nominate(
+            lambda inc=increments: (
+                pathways.nominate if integrated else generator.nominate
+            )(
                 fitting,
-                contract["units"],
+                contract if integrated else contract["units"],
                 max_terms=cfg["max_base_terms_per_target"],
                 finalists=cfg["base_finalists_per_vocabulary"],
                 allow_increments=inc,
@@ -166,31 +264,54 @@ def construct(root, plan, task, packet):
             "description": desc,
             "structure": structure,
         }
-        if not structure["graph_valid"]:
-            return row | {"failure": "invalid inventory or closure"}
-        screen = policy.equality_screen(
-            desc, fitting, scales, cfg["data_witness_tolerance_in_fitting_sd"]
-        )
-        row["prefit"] = screen
-        if screen["excluded"]:
-            return row | {
-                "failure": "equal upstream histories conflict with fitting observations"
-            }
-        signature = content_hash([upstream, candidate, "fit"])
-        record = checkpoint(
-            root,
-            f"fits/{k}",
-            signature,
-            lambda: numeric_fit(candidate, fitting, cfg["max_nfev_per_fit"]),
-        )
+
+        def request():
+            return checkpoint(
+                root,
+                f"fits/{k}",
+                content_hash([upstream, candidate, "fit"]),
+                lambda: numeric_fit(candidate, fitting, cfg["max_nfev_per_fit"]),
+            )
+
+        if integrated:
+            record = screened_fit(candidate, fitting, contract, scales, cfg, request)
+            row.update(
+                {
+                    field: record[field]
+                    for field in ("structure", "prefit", "fit_requested")
+                }
+            )
+        else:
+            if not structure["graph_valid"]:
+                return row | {"failure": "invalid inventory or closure"}
+            screen = policy.equality_screen(
+                desc, fitting, scales, cfg["data_witness_tolerance_in_fitting_sd"]
+            )
+            row["prefit"] = screen
+            if screen["excluded"]:
+                return row | {
+                    "failure": (
+                        "equal upstream histories conflict with fitting observations"
+                    )
+                }
+            record = request()
         if "failure" in record:
             return row | record
         model = record["model"]
+        if integrated:
+            fitted_structure = pathway_structure(model, contract)
+            if not fitted_structure["valid"]:
+                return row | {
+                    "structure": fitted_structure,
+                    "failure": "fitting erased a required route",
+                }
         draws[k] = model
         fitted_desc = generator.describe(model)
         return row | {
             "description": fitted_desc,
-            "structure": release.audit_structure(contract, fitted_desc),
+            "structure": fitted_structure
+            if integrated
+            else release.audit_structure(contract, fitted_desc),
             "fit": panel(model, fitting, contract, scales, cfg),
             "optimizer_nfev": model["optimizer_nfev"],
         }
@@ -238,10 +359,39 @@ def construct(root, plan, task, packet):
         None,
     )
     target = diagnosis.get("target")
-    if parent and (target or required):
+    if parent and (target or (required and not integrated)):
         target = target or required[1]
 
         def revise():
+            if integrated:
+                # A scalar under constant forcing cannot turn back. In that case a
+                # nonlinear static input term alone still cannot fix the witness.
+                prefit = rows[parent].get("prefit", {})
+                holds = any(
+                    w.get("kind") == "scalar_hold_turns" and w["target"] == target
+                    for w in prefit.get("witnesses", [])
+                )
+                if holds and not base["memory"]:
+                    delayed = generator.nominate_memory(
+                        base,
+                        fitting,
+                        contract["units"],
+                        target=target,
+                        finalists=1,
+                    )
+                    if not delayed:
+                        return []
+                    root_model = delayed[0] | {
+                        "pathway_routes": base.get("pathway_routes", [])
+                    }
+                else:
+                    root_model = base
+                return pathway_equation_revision.nominate(
+                    root_model,
+                    fitting,
+                    target,
+                    finalists=cfg["max_revisions"],
+                )
             return generator.nominate_memory(
                 base,
                 fitting,
@@ -276,6 +426,25 @@ def construct(root, plan, task, packet):
         else:
             reasons = [r["failure"]]
         r["admission"] = {"eligible": not reasons, "reasons": reasons}
+    if integrated and diagnosis["status"] == "revise":
+        for r in rows.values():
+            if (
+                r["stage"] != "revision"
+                or r.get("confirmation", {}).get("mean") is None
+            ):
+                continue
+            check = protected_comparison(
+                rows[parent]["confirmation"],
+                r["confirmation"],
+                contract["targets"],
+                diagnosis,
+            )
+            r["protected_revision"] = check
+            if not check["eligible"]:
+                r["admission"]["eligible"] = False
+                r["admission"]["reasons"].append(
+                    "confirmation failed the protected shape repair"
+                )
     candidates = [k for k, r in rows.items() if r["admission"]["eligible"]]
     completed = [k for k in draws if rows[k]["confirmation"]["mean"] is not None]
     diagnostic = (
@@ -288,19 +457,45 @@ def construct(root, plan, task, packet):
     if nfits + len(advance) > cfg["max_fits_per_task"]:
         raise ValueError("Planned fits exceed the registered budget")
     final_models, final_status = {}, {}
+    refit_calls = 0
     for k in advance:
-        final = checkpoint(
-            root,
-            f"refits/{k}",
-            content_hash([upstream, k, draws[k]]),
-            lambda k=k: numeric_fit(draws[k], all_training, cfg["max_nfev_per_fit"]),
+
+        def refit(k=k):
+            return checkpoint(
+                root,
+                f"refits/{k}",
+                content_hash([upstream, k, draws[k]]),
+                lambda: numeric_fit(draws[k], all_training, cfg["max_nfev_per_fit"]),
+            )
+
+        final = (
+            screened_fit(draws[k], all_training, contract, scales, cfg, refit)
+            if integrated
+            else refit()
         )
+        refit_calls += int(final.get("fit_requested", True))
         if "failure" in final:
-            final_status[k] = {"eligible": False, "reasons": [final["failure"]]}
+            final_status[k] = {
+                "eligible": False,
+                "reasons": [final["failure"]],
+                **({"prefit": final["prefit"]} if integrated else {}),
+            }
             continue
         model = final_models[k] = final["model"]
         desc = generator.describe(model)
-        stru = release.audit_structure(contract, desc)
+        stru = (
+            pathway_structure(model, contract)
+            if integrated
+            else release.audit_structure(contract, desc)
+        )
+        if integrated and not stru["valid"]:
+            del final_models[k]
+            final_status[k] = {
+                "eligible": False,
+                "reasons": stru["violations"],
+                "structure": stru,
+            }
+            continue
         after = panel(model, all_training, contract, scales, cfg)
         screen = policy.equality_screen(
             desc, all_training, scales, cfg["data_witness_tolerance_in_fitting_sd"]
@@ -312,12 +507,28 @@ def construct(root, plan, task, packet):
         )
         if screen["excluded"]:
             reasons.append("equal histories conflict after refit")
+        refit_review = {}
+        if integrated:
+            refit_review = {"prefit": final["prefit"], "fitted_history_check": screen}
+            if k in candidates and rows[k].get("protected_revision"):
+                # The original confirmation panel is now in the refit. This is
+                # a preservation check, not another independent test.
+                comparison = protected_comparison(
+                    rows[parent]["confirmation"],
+                    panel(model, confirm, contract, scales, cfg),
+                    contract["targets"],
+                    diagnosis,
+                )
+                refit_review["protected_after_refit"] = comparison
+                if not comparison["eligible"]:
+                    reasons.append("refit lost the confirmed shape repair")
         final_status[k] = {
             "eligible": not reasons,
             "reasons": reasons,
             "panel": after,
             "prefit": screen,
             "structure": stru,
+            **refit_review,
         }
     return sealed_write(
         root / "training.json",
@@ -334,8 +545,8 @@ def construct(root, plan, task, packet):
             "refits": final_status,
             "diagnostic": diagnostic if diagnostic in final_models else None,
             "shortlist": [k for k in advance if final_status[k]["eligible"]],
-            "fits_requested": nfits + len(advance),
-            "refits_requested": len(advance),
+            "fits_requested": nfits + refit_calls,
+            "refits_requested": refit_calls,
         },
     )
 

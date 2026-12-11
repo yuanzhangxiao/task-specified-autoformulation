@@ -1,5 +1,7 @@
 # Freeze decision for the deterministic public forecasting pipeline
 
+**Scope of the tag.** This is the numerical forecasting reference. The [integrated construction experiment](PHASE_C_PATHWAY_CONSTRUCTION.md) retains the earlier staged public mechanism and target-composition requirements and reapplies them before every fit.
+
 **Freeze the executable forecasting procedure at `e615609` and its CSTR-hard primary. Record a T2-easy abstention.** Both tasks ran from their public specifications and training events under the same command. The procedure made 15 fits including refits, used no previous model or proposer, and required no human equation or parameter choices during the run. This is a reference for the supported model families. Mechanistic recovery and coverage of the entire suite remain open. [Validation curves, equations and candidate decisions](../output/public-freeze-rehearsal-20261206/REPORT.html)
 
 | Registered task | Distinct base + revision candidates | Passed fitting and confirmation admission | Fits including all-training refits | Primary validation NMSE |

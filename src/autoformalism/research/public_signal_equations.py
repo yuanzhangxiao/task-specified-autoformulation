@@ -117,8 +117,10 @@ def _alias_key(terms):
     )
 
 
-def _shortlist(design, response, terms, max_terms, finalists):
-    """Enumerate independent supports and collapse equivalent parameterizations."""
+def _shortlist(
+    design, response, terms, max_terms, finalists, *, required_sources=frozenset()
+):
+    """Rank independent supports containing each required source in a rate term."""
     norms = np.linalg.norm(design, axis=0)
     keep = set(np.flatnonzero(norms > 0))
     scales = np.where(norms > 0, norms, 1.0)
@@ -136,6 +138,11 @@ def _shortlist(design, response, terms, max_terms, finalists):
                 counts["rank_deficient"] += 1
                 continue
             sub = [terms[i] for i in indices]
+            if required_sources and not required_sources.issubset(
+                s for t in sub if t.kind in {"level", "contrast"} for s in t.channels
+            ):
+                counts["missing_required_source"] += 1
+                continue
             key = _alias_key(sub)
             dimension = sum(len(group) - 1 for group in key[0]) + len(key[1])
             if dimension < size:

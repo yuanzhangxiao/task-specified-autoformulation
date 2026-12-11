@@ -16,6 +16,18 @@ from autoformalism.schemas.base import StrictSchema
 from autoformalism.staged_topology import content_hash
 
 
+def pathway_options(
+    source: str, target: str, nodes, states, *, memory: bool = False, exclude=()
+) -> list[tuple[str, ...]]:
+    """Return the direct and one-intermediate wirings of a public requirement."""
+    if source == target or target not in nodes:
+        return []
+    middles = (set(states) if memory else set(nodes)) - {source, target} - set(exclude)
+    # A differential receiver can integrate the driver without an intermediate.
+    direct = [(source, target)] if not memory or target in states else []
+    return direct + [(source, middle, target) for middle in sorted(middles)]
+
+
 def _graph_proposal(
     case,
     frozen,
@@ -43,13 +55,12 @@ def _graph_proposal(
     def route(source, target, *, memory=False, exclude=()):
         if source == target or target not in graph or source not in available_sources:
             return
-        possible = sorted(
-            (states if memory else set(nodes)) - {source, target} - set(exclude)
+        paths = pathway_options(
+            source, target, nodes, states, memory=memory, exclude=exclude
         )
-        # A differential receiver already supplies memory for its own trajectory.
-        direct = not memory or (target in states and source != target)
-        if possible and (not direct or rng.randrange(3) == 0):
-            middle = rng.choice(possible)
+        mediated = [path for path in paths if len(path) == 3]
+        if mediated and (len(paths) == len(mediated) or rng.randrange(3) == 0):
+            middle = rng.choice(mediated)[1]
             graph[middle].add(source)
             graph[target].add(middle)
             return middle

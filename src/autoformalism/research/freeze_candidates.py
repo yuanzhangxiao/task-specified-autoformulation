@@ -77,6 +77,13 @@ def _training_design(rows, target, terms, memory=None):
                 col = h
             elif term.kind == "increment":
                 col = np.diff(values[term.channels[0]])
+            elif term.kind in {"square", "product"}:
+                a = np.asarray(row["supplied"][term.channels[0]], dtype=float)
+                b = np.asarray(row["supplied"][term.channels[-1]], dtype=float)
+                # Exact integral of the product of two piecewise-linear inputs.
+                col = h * (
+                    (a[:-1] * b[:-1] + a[1:] * b[1:]) / 2 - np.diff(a) * np.diff(b) / 6
+                )
             else:
                 v = np.asarray(values[term.channels[0]], dtype=float)
                 if term.kind == "contrast":
@@ -225,6 +232,7 @@ def _matrices(model, coefs):
     states = ys + ([memory["name"]] if memory else [])
     n, m = len(states), len(us)
     a, b, shift = np.zeros((n, n)), np.zeros((n, 1 + m)), np.zeros((n, m))
+    products = []
     i = 0
     for j, y in enumerate(ys):
         for term in model["terms"][y]:
@@ -233,6 +241,8 @@ def _matrices(model, coefs):
             i += 1
             if k == "constant":
                 b[j, 0] += c
+            elif k in {"square", "product"}:
+                products.append((j, us.index(args[0]), us.index(args[-1]), c))
             elif k == "increment":
                 shift[j, us.index(args[0])] += c
             else:
@@ -250,7 +260,7 @@ def _matrices(model, coefs):
         else:
             b[-1, 1 + us.index(driver)] = rate
     b[:, 1:] += a @ shift
-    return a, b, shift
+    return (a, b, shift, products) if products else (a, b, shift)
 
 
 @lru_cache(maxsize=256)
@@ -270,8 +280,19 @@ def _transition(n, values, duration):
     )
 
 
+@lru_cache(maxsize=256)
+def _quadratic_response(n, values, duration):
+    """Exact contribution of r(r-1) across an interval, where r runs from 0 to 1."""
+    block = np.zeros((4 * n, 4 * n))
+    block[:n, :n] = np.asarray(values).reshape(n, n)
+    for i in range(3):
+        block[i * n : (i + 1) * n, (i + 1) * n : (i + 2) * n] = np.eye(n)
+    trans = expm(block * duration)[:n]
+    return 2 * trans[:, 3 * n :] / duration**2 - trans[:, 2 * n : 3 * n] / duration
+
+
 def _simulate(matrices, t, u, initial):
-    a, b, shift = matrices
+    a, b, shift = matrices[:3]
     h = np.diff(t)
     if np.allclose(h, h[0], rtol=1e-12, atol=0):
         dts, ix = [float(np.mean(h))], np.zeros(len(h), dtype=int)
@@ -280,12 +301,23 @@ def _simulate(matrices, t, u, initial):
     n = a.shape[0]
     transitions = [_transition(n, tuple(a.ravel()), float(dt)) for dt in dts]
     f = b[:, 0] + u @ b[:, 1:].T
+    curvature = None
+    if len(matrices) == 4:
+        curvature = np.zeros((len(h), n))
+        for j, left, right, gain in matrices[3]:
+            f[:, j] += gain * u[:, left] * u[:, right]
+            curvature[:, j] += gain * np.diff(u[:, left]) * np.diff(u[:, right])
+        corrections = [
+            _quadratic_response(n, tuple(a.ravel()), float(dt)) for dt in dts
+        ]
     x0 = np.pad(initial, (0, n - len(initial))) - shift @ u[0]
     if len(dts) == 1:
         trans, level, slope = transitions[0]
         # Parallel prefix of affine transitions. Each doubling composes adjacent
         # blocks of the same duration while retaining all observation times.
         tail = f[:-1] @ level.T + np.diff(f, axis=0) @ slope.T
+        if curvature is not None:
+            tail += curvature @ corrections[0].T
         tail[0] += trans @ x0
         stride = 1
         while stride < len(tail):
@@ -298,7 +330,10 @@ def _simulate(matrices, t, u, initial):
         last = x0
         for j, i in enumerate(ix):
             trans, level, slope = transitions[i]
-            last = tail[j] = trans @ last + level @ f[j] + slope @ (f[j + 1] - f[j])
+            last = trans @ last + level @ f[j] + slope @ (f[j + 1] - f[j])
+            if curvature is not None:
+                last += corrections[i] @ curvature[j]
+            tail[j] = last
     y = (np.vstack((x0, tail)) + u @ shift.T)[:, : len(initial)]
     y[0] = initial
     if not np.isfinite(y).all():
@@ -338,7 +373,10 @@ def fit_candidate(candidate, rows, *, max_nfev=30):
     if candidate["targets"] != ys or candidate["supplied"] != us or max_nfev < 0:
         raise ValueError("Training inventory or fitting budget differs")
     model = deepcopy(candidate)
-    if len(ys) == 1 and not model["memory"]:
+    has_product = any(
+        p["kind"] in {"square", "product"} for eq in model["terms"].values() for p in eq
+    )
+    if len(ys) == 1 and not model["memory"] and not has_product:
         (target,) = ys
         result = scalar.refit(
             {
@@ -411,7 +449,7 @@ def describe(model):
     for y in model["targets"]:
         terms = model["terms"][y]
         dynamic, displacement = [], []
-        direct, increment = {}, {}
+        direct, increment, nonlinear = {}, {}, set()
         for counter, term in enumerate(terms, 1):
             count += 1
             coef = term.get("coefficient")
@@ -420,6 +458,14 @@ def describe(model):
             symbol = args[0] if args else "1"
             if kind == "contrast":
                 symbol = f"({args[0]} - {args[1]})"
+            if kind in {"square", "product"}:
+                symbol = (
+                    f"{args[0]}^2" if kind == "square" else f"({args[0]} * {args[1]})"
+                )
+                dynamic.append(f"({gain}) * {symbol}")
+                if coef != 0:
+                    nonlinear.update(args)
+                continue
             dest = displacement if kind == "increment" else dynamic
             dest.append(f"({gain}) * {symbol}")
             for j, s in enumerate(args):
@@ -430,6 +476,7 @@ def describe(model):
                     dest2[s] = dest2.get(s, 0.0) + coef * (1 if j == 0 else -1)
         sources[y] = sorted(
             {s for group in (direct, increment) for s, v in group.items() if v != 0}
+            | nonlinear
         )
         initials[y] = f"{y}(0) = observed {y}(0)"
         initial_sources[y] = [y]
