@@ -19,7 +19,12 @@ from autoformalism.research import trajectory_function_fitting as rollout
 from autoformalism.research.fitted_direction_audit import load_direction_rules
 from autoformalism.research.pathway_public_contract import load_pathway_contract
 from autoformalism.research.preproposal_graph_repair import PASS
-from autoformalism.research.staged_fitted_direction import audit_staged_directions
+from autoformalism.research.staged_fitted_direction import (
+    audit_staged_directions,
+)
+from autoformalism.research.staged_fitted_direction import (
+    meal_effects as meal_effects,
+)
 from autoformalism.research.trajectory_function_revision import _check_graph
 from autoformalism.staged_topology import content_hash
 from scripts import (
@@ -87,68 +92,6 @@ def verified_rollout(row: dict, training: list[dict], curves: bool = False) -> d
             f"Training fit or domain check did not reproduce for {row['id']}"
         )
     return scored
-
-
-def meal_effects(entry: dict, training: list, original: list, rule: dict) -> dict:
-    """Remove each active recorded meal and replay with the same initial information."""
-    source, target = rule["source"], rule["target"]
-    fit = entry["fit"]
-    names = sorted(fit["scales"])
-    target_index = names.index(target)
-    scales = np.array([fit["scales"][n] for n in names])
-    models = [
-        rollout._Rollout(entry["graph"], entry["formula"], names, n) for n in (2, 4)
-    ]
-    params = [fit["parameters"][n] for n in models[0].parameters]
-    ref = {r["trajectory_id"]: r["predicted"][target] for r in original}
-    effects = {}
-    for event in rollout._rows(training, "train"):
-        values = event.inputs[source]
-        if values[0] != 0 or min(values) < 0 or max(values) == 0:
-            continue
-        key = event.trajectory_id
-        zero = event.model_copy(
-            update={"inputs": event.inputs | {source: [0.0] * len(values)}}
-        )
-        record = {
-            "dose_g": float(np.trapezoid(values, event.time)),
-            "status": "unresolved",
-        }
-        effects[key] = record
-        try:
-            pairs = [m.run([m.record(event), m.record(zero)], params) for m in models]
-        except ArithmeticError as exc:
-            record["reason"] = str(exc)
-            continue
-        coarse_base, coarse_zero = (y for y, _ in pairs[0])
-        base, without = (y for y, _ in pairs[1])
-        if not np.allclose(base[target_index], ref[key], rtol=1e-10, atol=1e-10):
-            raise ValueError("Recorded-schedule forecast changed during paired replay")
-        delta = base[target_index] - without[target_index]
-        coarse_delta = coarse_base[target_index] - coarse_zero[target_index]
-        gap = float(np.max(np.abs(delta - coarse_delta)))
-        peak = float(np.max(np.abs(delta)))
-        record["maximum_effect_grid_difference"] = gap
-        if np.max(
-            np.abs((coarse_zero - without) / scales[:, None])
-        ) > 0.01 or gap > max(0.01 * peak, 1e-8 * scales[target_index]):
-            record["reason"] = (
-                "Grid refinement did not reproduce the conditional effect"
-            )
-            continue
-        record.update(
-            status="scored",
-            terminal_delta=float(delta[-1]),
-            peak_abs_delta=peak,
-            counterfactual_domain_passed=all(
-                min(
-                    np.min(coarse_zero[names.index(t)]), np.min(without[names.index(t)])
-                )
-                >= -1e-10
-                for t in fit["constrained_targets"]
-            ),
-        )
-    return effects
 
 
 def effective_graph(row: dict, contract: dict, frozen: dict) -> dict:
