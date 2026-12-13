@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from autoformalism.research import common_balance, common_input_revision
+from autoformalism.research import common_balance, common_input_revision, isolated_store
 from autoformalism.research import discovery_checks as checks
 from autoformalism.research import input_contrast_revision as edits
 from autoformalism.research import trajectory_function_fitting as solver
@@ -15,6 +15,12 @@ def replay(spec: dict, fit: dict, rows: list[dict], split: str, contract: dict) 
     """Apply the typed storage check even when all public symbols are renamed."""
     if split not in {"train", "val"}:
         raise ValueError("Expected development events")
+    if contract.get("mode") == "isolated":
+        result = checks.replay(spec, fit, rows, split, contract)
+        result["reasons"].extend(
+            isolated_store.checks(contract, spec, fit, rows, split)
+        )
+        return result
     if not contract.get("balance"):
         return checks.replay(spec, fit, rows, split, contract)
     result = checks.replay(spec | {"evidence": {}}, fit, rows, split, contract)
@@ -33,7 +39,7 @@ def assess(contract: dict, spec: dict, fit: dict, rows: list[dict]) -> dict:
     """A missing route may be repaired only after other checks have passed."""
     if fit["status"] != "fitted":
         return {"reasons": [fit["status"]], "nmse": None}
-    if not contract.get("balance"):
+    if not contract.get("balance") and contract.get("mode") != "isolated":
         return checks.training_checks(contract, spec, fit, rows)
     audit = replay(spec, fit, rows, "train", contract)
     audit.pop("curves")

@@ -18,6 +18,7 @@ from autoformalism.research import common_balance as balance
 from autoformalism.research import discovery_checks as checks
 from autoformalism.research import discovery_scalar as scalar
 from autoformalism.research import discovery_systems as systems
+from autoformalism.research import isolated_store
 from autoformalism.research import trajectory_function_fitting as solver
 from autoformalism.research.public_freeze_policy import _ancestors
 from autoformalism.staged_topology import content_hash
@@ -247,6 +248,8 @@ def generate(contract: dict, rows: list[dict], limit: int) -> dict:
     """Compose, check, rank, then diversify. No task ID or held event is used."""
     if limit < 1:
         raise ValueError("Expected positive fit limit")
+    if contract.get("mode") == "isolated":
+        return isolated_store.generate(contract, rows, limit)
     rows = sorted(rows, key=lambda r: r["trajectory_id"])
     parsed = solver._rows(rows, "train")
     menu = opportunities(contract)

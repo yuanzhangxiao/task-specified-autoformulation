@@ -148,12 +148,25 @@ def structure(contract: dict, spec: dict, edges: dict) -> dict:
         "target_kinds": {n: types[n] for n in contract["targets"]},
         "initial_dependencies": {
             n: []
-            if n == coordinate
+            if n == coordinate or types[n] == "algebraic"
             else graph["initializers"][n].get("public_initials", [])
             for n in latent
         },
     }
     report = audit_structure(contract, desc)
+    if loss := contract.get("removal"):
+        rate = loss["name"]
+        if (
+            types.get(rate) != "algebraic"
+            or rate not in edges[loss["stock"]]
+            or loss["baseline"] not in edges.get(rate, [])
+            or not any(
+                b["requirement_id"] == loss["id"]
+                and set(b["memory_states"]) & set(edges.get(rate, []))
+                for b in spec["evidence"].get("assignments", [])
+            )
+        ):
+            report["violations"].append("missing delayed loss in balance")
     if contract["mode"] == "scalar":
         report["thermal_roles"] = _thermal_routes(contract, edges)
         if not all(report["thermal_roles"].values()):
@@ -350,10 +363,18 @@ def training_checks(contract: dict, spec: dict, fit: dict, rows: list[dict]) -> 
     if contract["mode"] == "system" and paths["valid"] and report["curves"]:
         rules = contract["directions"]
         if not rules:
-            response = _memory_response(contract, spec, fit, rows)
+            delayed = any(
+                p["kind"] == "delayed_path" for p in contract["required_paths"]
+            )
+            response = _memory_response(contract, spec, fit, rows) if delayed else {}
             report["features"]["memory_response"] = response
-            if not response or not all(r["resolved"] for r in response.values()):
+            if delayed and (
+                not response or not all(r["resolved"] for r in response.values())
+            ):
                 report["reasons"].append("unresolved memory response")
+            loss = contract.get("removal")
+            if loss and (response[loss["id"]]["scaled_gain"] or 0) >= 0:
+                report["reasons"].append("unresolved negative balance response")
             report.pop("curves")
             return report
         signs = audit_staged_directions(

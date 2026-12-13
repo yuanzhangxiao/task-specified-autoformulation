@@ -123,13 +123,23 @@ def _build(contract, obs, terms, times, rest, route, width, floor_mode, nonlinea
     scale = float(np.sqrt(dt * np.median(times[:, -1] - times[:, 0])))
     tau_grid = [scale / 2, scale, scale * 2, scale * 4]
     prefix = "auto"
-    while any(n.startswith(prefix) for n in obs):
+    loss = contract.get("removal")
+    while any(n.startswith(prefix) for n in obs) or (
+        loss and loss["name"].startswith(prefix)
+    ):
         prefix += "x"
     params, equations, rules, initial = {}, {}, {}, {}
     assigned, memories, offsets = [], {}, {}
     need = {n: [] for n in targets}
     lag = {}
     terms = terms.copy()
+    if loss:
+        x = loss["driver"]
+        if x not in terms or obs[x].min() < 0 or obs[loss["baseline"]].min() < 0:
+            return None
+        # Filtering the level preserves a nonnegative contribution at zero.
+        normalizer = float(obs[x].mean())
+        terms[x] = _Term(f"({x}/{normalizer})", obs[x] / normalizer)
     for path in paths:
         x, y = path["source"], path["target"]
         if path["requirement_id"].startswith("composition_"):
@@ -144,7 +154,19 @@ def _build(contract, obs, terms, times, rest, route, width, floor_mode, nonlinea
             memories[m] = x
             lag[x] = m
             terms[m] = _Term(m, _history(terms[x].samples, times, scale, shared=shared))
-            need[y].append(m)
+            if loss and path["requirement_id"] == loss["id"]:
+                # Represent an unmeasured loss separately, in the units of the
+                # supplied baseline. The stock equation fits the conversion.
+                rate, baseline = loss["name"], loss["baseline"]
+                gain = prefix + "LossGain"
+                params[gain] = max(float(obs[baseline].mean()), 1e-6)
+                equations[rate] = f"{baseline}+abs({gain})*{m}"
+                terms[rate] = _Term(
+                    f"(-{rate})", -(obs[baseline] + params[gain] * terms[m].samples)
+                )
+                need[y].append(rate)
+            else:
+                need[y].append(m)
             if path["kind"] == "delayed_path":
                 assigned.append(
                     {"requirement_id": path["requirement_id"], "memory_states": [m]}
@@ -159,6 +181,8 @@ def _build(contract, obs, terms, times, rest, route, width, floor_mode, nonlinea
         response = obs[y] if offset is None else obs[y] - obs[offset]
         # Keep the delayed effect distinct and avoid instantaneous output loops.
         exclude = {y, *offsets, *offsets.values(), *lag}
+        if loss:
+            exclude.update((loss["baseline"], loss["name"], lag[loss["driver"]]))
         available = {k: v for k, v in terms.items() if k not in exclude or k in need[y]}
         floor = None
         if not need[y] and response.min() >= 0:
@@ -194,7 +218,8 @@ def _build(contract, obs, terms, times, rest, route, width, floor_mode, nonlinea
             if k.endswith("^2"):
                 feature = f"({feature}**2)"
             params[par] = b
-            gain = f"abs({par})" if positive and k in need[y] else par
+            sink = loss and k == loss["name"]
+            gain = f"abs({par})" if sink or (positive and k in need[y]) else par
             pieces.append(f"{gain}*{feature}")
         drive = f"({center}+{sd}*({'+'.join(pieces)}))"
         if floor is not None:
