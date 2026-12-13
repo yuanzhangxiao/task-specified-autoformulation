@@ -52,6 +52,16 @@ _COLUMNS = {
 }
 _IDENTIFIER = r"[A-Za-z_][A-Za-z_0-9]*"
 _TAG = rf"`({_IDENTIFIER})`"
+_OPTIONAL_UNIT = re.compile(
+    rf"^- ({_IDENTIFIER})\(t\): ([^\[\]\n]+?)(?: \[unit: ([^\]]+)\])?$", re.M
+)
+_MEMORY = re.compile(
+    r"(?:an? )?(?:(?:external )?input[- ]driven memory|"
+    r"memory driven by (?:the )?(?:external )?input) "
+    r"(?:and its causal contribution to|contributing to|affecting|"
+    r"that contributes to) (?:the )?(?:observed )?(?:output|target)",
+    re.I,
+)
 
 
 def _roles(rows: list[dict]) -> dict[str, list[str]]:
@@ -311,6 +321,53 @@ def _balance(prompt: str, roles: dict) -> dict:
     }
 
 
+def _input_memory(prompt: str, roles: dict, requirement: str) -> dict:
+    """Resolve a role-only memory clause with a unique input and output."""
+    descriptions, units = pathways._inventory(prompt, roles, channel=_OPTIONAL_UNIT)
+    use = pathways._USE.findall(prompt)
+    if len(roles["external_inputs"]) != 1 or len(roles["targets"]) != 1:
+        raise ValueError("Ambiguous input or output of the required memory")
+    if len(use) != 1 or not (
+        COMMON in prompt
+        or re.search(
+            r"Unobserved initial quantities are shared across runs[.;]", prompt, re.I
+        )
+    ):
+        raise ValueError("Unresolved memory input or hidden preparation")
+    (x,) = roles["external_inputs"]
+    (y,) = roles["targets"]
+    if not re.search(r"\b(output|target)\b", descriptions[y], re.I):
+        raise ValueError("Unresolved output role")
+    bound = bool(re.search(r"\bnon[- ]?negative\b", descriptions[y], re.I))
+    return roles | {
+        "mode": "system",
+        "balance": None,
+        "thermal": None,
+        "descriptions": descriptions,
+        "units": units,
+        "required_inputs": [x],
+        "input_evidence": use[0],
+        "requirements": [{"id": "path_1", "text": requirement}],
+        "required_paths": [
+            {
+                "requirement_id": "path_1",
+                "source": x,
+                "target": y,
+                "kind": "delayed_path",
+            }
+        ],
+        "directions": [],
+        "target_domains": {y: "nonnegative" if bound else "unspecified"},
+        "domain_evidence": {y: descriptions[y]},
+        "initialization_mode": "common_hidden_preparation",
+        "assumptions": [
+            "Require a separate differential intermediate on the input-to-output path.",
+            "Share each latent initial value and leave the response sign free.",
+            "Unknown units cannot establish that two quantities have the same units.",
+        ],
+    }
+
+
 def interpret(prompt: str, rows: list[dict]) -> dict:
     """Read the supported public relations using only training column names."""
     roles = _roles(rows)
@@ -319,12 +376,20 @@ def interpret(prompt: str, rows: list[dict]) -> dict:
     fixed = roles.pop("fixed_covariates")
     if fixed or prompt.count("following task-required") != 1:
         raise ValueError("Unresolved public mechanism section or fixed covariates")
-    names = [name for name, _, _ in CHANNEL.findall(prompt)]
+    requirements = extract_public_requirements(prompt).requirements
+    memory = len(requirements) == 1 and _MEMORY.fullmatch(requirements[0].text)
+    channel = _OPTIONAL_UNIT if memory else CHANNEL
+    names = [name for name, _, _ in channel.findall(prompt)]
     if set(names) != {n for group in roles.values() for n in group}:
+        if {name for name, _, _ in _OPTIONAL_UNIT.findall(prompt)} == {
+            n for group in roles.values() for n in group
+        }:
+            raise ValueError("Unsupported requirement with missing channel units")
         raise ValueError("Training channels and public prompt differ")
     roles = {k: sorted(v, key=names.index) for k, v in roles.items()}
-    requirements = extract_public_requirements(prompt).requirements
-    if len(requirements) == 1 and "balance" in requirements[0].text:
+    if memory:
+        result = _input_memory(prompt, roles, requirements[0].text)
+    elif len(requirements) == 1 and "balance" in requirements[0].text:
         result = _thermal(prompt, roles, requirements[0].text)
     else:
         # In pathway prose a bare identifier can also be an ordinary noun

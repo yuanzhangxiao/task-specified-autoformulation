@@ -28,7 +28,9 @@ _POSITIVE = (
 )
 
 
-def _inventory(prompt: str, roles: dict) -> tuple[dict, dict]:
+def _inventory(
+    prompt: str, roles: dict, *, channel: re.Pattern = CHANNEL
+) -> tuple[dict, dict]:
     """Check the names in each labeled section against the public columns."""
     if set(roles) != set(_HEADINGS.values()) or not all(
         isinstance(names, list) and all(isinstance(n, str) for n in names)
@@ -42,13 +44,13 @@ def _inventory(prompt: str, roles: dict) -> tuple[dict, dict]:
         text = line.strip()
         if text in _HEADINGS:
             section = _HEADINGS[text]
-        elif match := CHANNEL.fullmatch(text):
+        elif match := channel.fullmatch(text):
             name, desc, unit = match.groups()
             if section is None or name in descriptions:
                 raise ValueError("Missing role or duplicate public channel")
             names[section].append(name)
             descriptions[name] = desc
-            units[name] = unit
+            units[name] = unit or ""
     if (
         not names["targets"]
         or not names["external_inputs"]
@@ -104,7 +106,21 @@ def parse_contract(prompt: str, roles: dict) -> dict:
         {"id": f"path_{i}", "text": r.text}
         for i, r in enumerate(extract_public_requirements(prompt).requirements, 1)
     ]
-    paths = _paths(requirements, roles | {"descriptions": descriptions})
+    # The mechanism/pathway noun does not change either endpoint. Keep the
+    # original sentence as evidence for any downstream checks.
+    clauses = [
+        row
+        | {
+            "text": re.sub(
+                r"^a causal mechanism through which\b",
+                "a causal pathway through which",
+                row["text"],
+                flags=re.I,
+            )
+        }
+        for row in requirements
+    ]
+    paths = _paths(clauses, roles | {"descriptions": descriptions})
     if not paths or len(paths) != len(requirements):
         raise ValueError("Unresolved public pathway")
     directions = []

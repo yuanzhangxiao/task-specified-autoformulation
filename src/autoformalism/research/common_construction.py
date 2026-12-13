@@ -145,6 +145,33 @@ def _replace(base: dict, block: dict, target: str, targets: list[str]) -> dict:
     }
 
 
+def _memory_bindings(contract: dict, block: dict, target: str) -> list[dict]:
+    """Bind filters in a scalar projection only when both edges exist.
+
+    A shifted output coordinate is not a separate internal memory. Fitted
+    checks subsequently repeat the path test on the effective equations.
+    """
+    graph = block["graph"]
+    coordinate = block["evidence"].get("coordinate")
+    edges = graph["sources"]
+    result = []
+    for path in contract["required_paths"]:
+        if path["kind"] != "delayed_path" or path["target"] != target:
+            continue
+        memories = sorted(
+            state
+            for state in graph["initializers"]
+            if state not in (target, coordinate)
+            and state in edges[target]
+            and path["source"] in edges[state]
+        )
+        if memories:
+            result.append(
+                {"requirement_id": path["requirement_id"], "memory_states": memories}
+            )
+    return result
+
+
 def _initial_score(
     spec: dict, parsed: list, names: list[str], truth: np.ndarray, scale: np.ndarray
 ) -> float | None:
@@ -271,7 +298,10 @@ def generate(contract: dict, rows: list[dict], limit: int) -> dict:
     for target in menu["outputs"]:
         for block in _blocks(rows, target, menu["signals"], contract["units"]):
             if set(names) == {target}:
-                block["evidence"].update(replacement=target, assignments=[])
+                block["evidence"].update(
+                    replacement=target,
+                    assignments=_memory_bindings(contract, block, target),
+                )
                 consider(block)
             elif context is not None:
                 consider(_replace(context, block, target, names))

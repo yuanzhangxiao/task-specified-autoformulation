@@ -1,4 +1,4 @@
-"""Train, revise and freeze four searches before any independent evaluation."""
+"""Train, revise and freeze a portfolio before independent evaluation."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from autoformalism.rebuttal.prefit_replay import sealed_read, sealed_write
 from autoformalism.research import common_admission as gates
 from autoformalism.research import common_construction as search
 from autoformalism.research import common_input_revision as revision
-from autoformalism.research import common_prompt
+from autoformalism.research import common_prompt, observed_intermediate
 from autoformalism.research import input_contrast_revision as edits
 from autoformalism.research import trajectory_function_fitting as solver
 from autoformalism.staged_topology import content_hash
@@ -23,30 +23,52 @@ from scripts import run_automatic_construction as base
 from scripts import run_public_cstr_discovery as cache
 
 ROOT = Path("output/common-construction-20261212-final")
+SUITE_ROOT = Path("output/input-routes-20261212-final")
 LIMITS = (12, 24)
 
 
-def inputs() -> tuple[dict, dict]:
+def releases() -> dict[str, str]:
+    """Enumerate the entire released directory. Keep four legacy display labels."""
+    labels = {v: k for k, v in base.TASKS.items()}
+    return {
+        labels.get(d.name, d.name): d.name
+        for d in sorted(base.PUBLIC.glob("phase_c_*"))
+        if d.is_dir()
+    }
+
+
+def inputs(*, suite: bool = False) -> tuple[dict, dict]:
     """File identifiers select released text and observations only."""
-    manifest, data = {}, {}
-    for task, release in base.TASKS.items():
+    manifest, data, abstentions = {}, {}, {}
+    tasks = releases() if suite else base.TASKS
+    for task, release in tasks.items():
         packet = base.PUBLIC / release
         prompt = (packet / "proposer_prompt.txt").read_text()
         rows = base.events(packet, "train")
-        data[task] = rows
-        manifest[task] = {
+        receipt = {
             "prompt": content_hash(prompt),
             "training": content_hash(rows),
-            "contract": common_prompt.interpret(prompt, rows),
         }
+        try:
+            contract = common_prompt.interpret(prompt, rows)
+        except ValueError as exc:
+            if not suite:
+                raise
+            abstentions[task] = receipt | {"reason": str(exc)}
+            continue
+        data[task] = rows
+        manifest[task] = receipt | {"contract": contract}
     return {
-        "protocol": "common-construction-1",
+        "protocol": "common-input-routes-1" if suite else "common-construction-1",
+        "abstentions": abstentions,
+        "releases": tasks,
+        "intermediate": suite,
         "inputs": manifest,
         "limits": list(LIMITS),
         "operators": search.OPERATIONS,
         "fit": base.BUDGET,
         "repair": edits.POLICY,
-        "forms": list(edits.FORMS),
+        "forms": list(edits.FORMS) + (["observed_intermediate"] if suite else []),
         "selection": "smallest passing edit per parent, rank by training NMSE",
         "source": _source_identity(),
         "launchers": {
@@ -80,8 +102,14 @@ def _plan(root: Path, settings: dict, rows: dict) -> dict:
     )
 
 
-def _compute(spec: dict, contract: dict, rows: list[dict], budget: dict) -> dict:
-    """Perform a complete parent fit plus at most one round of nested edits."""
+def _compute(
+    spec: dict,
+    contract: dict,
+    rows: list[dict],
+    budget: dict,
+    intermediate: bool = False,
+) -> dict:
+    """Fit a parent and try at most one round of data-supported edits."""
     fit = solver.fit_formula(spec["graph"], spec["formula"], rows, **budget)
     if (
         fit.pop("seconds") >= budget["wall_seconds"]
@@ -104,6 +132,20 @@ def _compute(spec: dict, contract: dict, rows: list[dict], budget: dict) -> dict
     children = finding.pop("candidates")
     record["finding"] = finding
     ranking = []
+    if intermediate and not children:
+        trials = observed_intermediate.alternatives(
+            parent, fit, rows, contract, finding, before
+        )
+        record["attempts"].update(trials)
+        for name, trial in trials.items():
+            if not trial["audit"]["reasons"]:
+                ranking.append(
+                    (
+                        len(trial["spec"]["revision"]["free"]),
+                        trial["audit"]["nmse"],
+                        name,
+                    )
+                )
     for child in children:
         form = child["revision"]["form"]
         pre = search.preflight(contract, child, rows)
@@ -136,12 +178,12 @@ def _compute(spec: dict, contract: dict, rows: list[dict], budget: dict) -> dict
 
 
 def _worker(args: tuple) -> None:
-    root, key, job, upstream, contract, rows, budget = args
+    root, key, job, upstream, contract, rows, budget, intermediate = args
     result = cache.checkpoint(
         root / "fits",
         key,
         upstream,
-        partial(_compute, job["spec"], contract, rows, budget),
+        partial(_compute, job["spec"], contract, rows, budget, intermediate),
     )
     print(
         key,
@@ -201,7 +243,28 @@ def _decision(root: Path, plan: dict) -> tuple[dict, dict]:
         }
         for limit in settings["limits"]
     }
+    controls = {}
+    if settings.get("intermediate"):
+        controls = {
+            "without_intermediate": {
+                task: next(
+                    (
+                        key
+                        for key in order
+                        if not records[key]["choice"].startswith("intermediate-")
+                    ),
+                    None,
+                )
+                for task, order in ranked[str(max(settings["limits"]))].items()
+            },
+            "conditional_parents": sorted(
+                key
+                for key, record in records.items()
+                if any("proposal" in a for a in record["attempts"].values())
+            ),
+        }
     return records, {
+        **controls,
         "plan": plan["artifact_sha256"],
         "receipts": digests,
         "ordered": ranked,
@@ -212,15 +275,15 @@ def _decision(root: Path, plan: dict) -> tuple[dict, dict]:
     }
 
 
-def run(root: Path, workers: int = 1) -> dict:
+def run(root: Path, workers: int = 1, *, suite: bool = False) -> dict:
     """Resume only matching proposals and complete parent families."""
     if workers not in range(1, 13):
         raise ValueError("Expected 1-12 workers")
     with _lock(root):
-        settings, rows = inputs()
+        settings, rows = inputs(suite=suite)
         frozen = root / "frozen.json"
         if frozen.exists():
-            return verified(root)[2]
+            return verified(root, suite=suite)[2]
         plan = _plan(root, settings, rows)
         jobs = [
             (
@@ -231,6 +294,7 @@ def run(root: Path, workers: int = 1) -> dict:
                 settings["inputs"][job["task"]]["contract"],
                 rows[job["task"]],
                 settings["fit"],
+                settings["intermediate"],
             )
             for key, job in plan["jobs"].items()
             if not (root / "fits" / f"{key}.json").exists()
@@ -245,11 +309,11 @@ def run(root: Path, workers: int = 1) -> dict:
         return sealed_write(frozen, decision)
 
 
-def verified(root: Path) -> tuple[dict, dict, dict, dict]:
+def verified(root: Path, *, suite: bool = False) -> tuple[dict, dict, dict, dict]:
     """Reproduce every choice and check seals before validation."""
     frozen = sealed_read(root / "frozen.json")
     plan = sealed_read(root / "plan.json")
-    settings, rows = inputs()
+    settings, rows = inputs(suite=suite)
     if plan["settings"] != settings:
         raise ValueError("Training inputs or policy changed")
     records, decision = _decision(root, plan)
@@ -260,7 +324,13 @@ def verified(root: Path) -> tuple[dict, dict, dict, dict]:
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--root", type=Path, default=ROOT)
+    p.add_argument("--root", type=Path)
+    p.add_argument(
+        "--suite",
+        action="store_true",
+        help="Try all development prompts with observed intermediate revision",
+    )
     p.add_argument("--workers", type=int, default=1)
     args = p.parse_args()
-    print(run(args.root, args.workers)["leaders"])
+    root = args.root or (SUITE_ROOT if args.suite else ROOT)
+    print(run(root, args.workers, suite=args.suite)["leaders"])

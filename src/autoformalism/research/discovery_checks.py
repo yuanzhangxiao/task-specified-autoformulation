@@ -6,6 +6,7 @@ from collections import defaultdict
 
 import numpy as np
 
+from autoformalism.research import staged_fitted_direction as local
 from autoformalism.research import trajectory_function_fitting as solver
 from autoformalism.research.freeze_contract import audit_structure
 from autoformalism.research.pathway_family_screen import _superposition
@@ -279,7 +280,9 @@ def replay(spec: dict, fit: dict, rows: list[dict], split: str, contract: dict) 
         )
         for k, n in enumerate(names):
             minimum = min(float(y[k].min()) for y, _ in values)
-            if minimum < -1e-10 or (domain[n] == "positive" and minimum <= 0):
+            if (domain[n] != "unspecified" and minimum < -1e-10) or (
+                domain[n] == "positive" and minimum <= 0
+            ):
                 report["reasons"].append(f"{n} domain")
             if n in offsets:
                 residual = min(
@@ -296,6 +299,32 @@ def replay(spec: dict, fit: dict, rows: list[dict], split: str, contract: dict) 
                 report["reasons"].append("storage balance or upstream depth")
     report["reasons"] = sorted(set(report["reasons"]))
     return report
+
+
+def _memory_response(contract: dict, spec: dict, fit: dict, rows: list[dict]) -> dict:
+    """Measure leading gains through assigned memories, allowing either sign."""
+    training = solver._rows(rows, "train")
+    scales = local._scales(training)
+    model = local._Linearization(
+        spec["graph"], spec["formula"], fit, sorted(contract["targets"])
+    )
+    bindings = {
+        b["requirement_id"]: b["memory_states"] for b in spec["evidence"]["assignments"]
+    }
+    dt = min(float(np.median(np.diff(row.time))) for row in training)
+    evidence = {}
+    for path in contract["required_paths"]:
+        if path["kind"] != "delayed_path":
+            continue
+        rid, src, dst = path["requirement_id"], path["source"], path["target"]
+        transfer = model.transfer(src, dst, bindings[rid])
+        info = local._measured(transfer, scales[src] / scales[dst], dt)
+        gain = info["scaled_gain"]
+        evidence[rid] = info | {
+            "states": bindings[rid],
+            "resolved": gain is not None and abs(gain) > local.DETECTION,
+        }
+    return evidence
 
 
 def training_checks(contract: dict, spec: dict, fit: dict, rows: list[dict]) -> dict:
@@ -320,6 +349,13 @@ def training_checks(contract: dict, spec: dict, fit: dict, rows: list[dict]) -> 
         report["reasons"].append("inactive transfer or discharge")
     if contract["mode"] == "system" and paths["valid"] and report["curves"]:
         rules = contract["directions"]
+        if not rules:
+            response = _memory_response(contract, spec, fit, rows)
+            report["features"]["memory_response"] = response
+            if not response or not all(r["resolved"] for r in response.values()):
+                report["reasons"].append("unresolved memory response")
+            report.pop("curves")
+            return report
         signs = audit_staged_directions(
             spec["graph"],
             spec["formula"],

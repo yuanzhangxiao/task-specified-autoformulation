@@ -30,9 +30,13 @@ class _Support:
     floor: float | None
 
 
-def _history(raw: np.ndarray, times: np.ndarray, tau: float) -> np.ndarray:
-    """Filter measured samples for screening, starting at the measured level."""
+def _history(
+    raw: np.ndarray, times: np.ndarray, tau: float, *, shared=False
+) -> np.ndarray:
+    """Initialize a screening filter per event or with one shared mean."""
     out = raw.copy()
+    if shared:
+        out[:, 0] = raw[:, 0].mean()
     for j, step in enumerate(np.diff(times, axis=1).T):
         retain = np.exp(-step / tau)
         avg = (raw[:, j] + raw[:, j + 1]) / 2
@@ -40,7 +44,7 @@ def _history(raw: np.ndarray, times: np.ndarray, tau: float) -> np.ndarray:
     return out
 
 
-def _rank(y, times, terms, required, width, taus, floor, nonlinear):
+def _rank(y, times, terms, required, width, taus, floor, nonlinear, *, positive=True):
     """Fit a proxy for the driving level y + tau*y' on each small support."""
     optional = sorted(set(terms) - set(required))
     sd = max(float(y.std()), 1e-8)
@@ -74,7 +78,7 @@ def _rank(y, times, terms, required, width, taus, floor, nonlinear):
                     0
                 ]
                 tried += 1
-                if any(beta[i + 1] <= 0 for i in range(len(required))):
+                if positive and any(beta[i + 1] <= 0 for i in range(len(required))):
                     continue
                 level = (matrix @ beta).reshape(y.shape)
                 if floor is not None:
@@ -113,6 +117,8 @@ def _build(contract, obs, terms, times, rest, route, width, floor_mode, nonlinea
     """Compile one set of proxy winners into a joint causal graph."""
     targets = sorted(contract["targets"])
     paths = contract["required_paths"]
+    shared = contract.get("initialization_mode") == "common_hidden_preparation"
+    positive = contract.get("directions") != []
     dt = float(np.median(np.diff(times, axis=1)))
     scale = float(np.sqrt(dt * np.median(times[:, -1] - times[:, 0])))
     tau_grid = [scale / 2, scale, scale * 2, scale * 4]
@@ -137,7 +143,7 @@ def _build(contract, obs, terms, times, rest, route, width, floor_mode, nonlinea
             m = f"{prefix}M{len(memories)}"
             memories[m] = x
             lag[x] = m
-            terms[m] = _Term(m, _history(terms[x].samples, times, scale))
+            terms[m] = _Term(m, _history(terms[x].samples, times, scale, shared=shared))
             need[y].append(m)
             if path["kind"] == "delayed_path":
                 assigned.append(
@@ -166,6 +172,7 @@ def _build(contract, obs, terms, times, rest, route, width, floor_mode, nonlinea
             tau_grid if offset is None else [0.0],
             floor,
             nonlinear and not need[y],
+            positive=positive,
         )
         if best is None:
             return None
@@ -187,7 +194,7 @@ def _build(contract, obs, terms, times, rest, route, width, floor_mode, nonlinea
             if k.endswith("^2"):
                 feature = f"({feature}**2)"
             params[par] = b
-            gain = f"abs({par})" if k in need[y] else par
+            gain = f"abs({par})" if positive and k in need[y] else par
             pieces.append(f"{gain}*{feature}")
         drive = f"({center}+{sd}*({'+'.join(pieces)}))"
         if floor is not None:
@@ -204,8 +211,13 @@ def _build(contract, obs, terms, times, rest, route, width, floor_mode, nonlinea
         rate = m + "r"
         params[rate] = 0.0
         equations[m] = f"exp({rate})/{scale}*({terms[x].expression}-{m})"
-        initial[m] = terms[x].expression
-        rules[m] = {"mode": "map", "public_initials": [x], "state_initials": []}
+        if shared:
+            initial[m] = m + "initial"
+            params[initial[m]] = float(terms[m].samples[0, 0])
+            rules[m] = {"mode": "value", "scope": "shared_training"}
+        else:
+            initial[m] = terms[x].expression
+            rules[m] = {"mode": "map", "public_initials": [x], "state_initials": []}
     graph = {
         "sources": {
             n: sorted(RestrictedParser().parse(eq, location=n).symbols - params.keys())
