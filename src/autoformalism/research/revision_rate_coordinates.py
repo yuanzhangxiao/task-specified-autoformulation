@@ -102,10 +102,13 @@ def identify(obj: ResponseObjective) -> Rate:
     ):
         raise ValueError("Expected exclusive active relaxation and gain coordinates")
     dt = max(float(max(np.diff(r.time))) for r in e.rows)
-    # Conservative numerical pilot for the two RK4 substeps in the search.
+    # Resolve this rate on the current search grid.
     # h*k <= 1 for this diagonal term does not bound all coupled modes.
     return Rate(
-        e.keys.index(key), scale, tuple(map(e.keys.index, reversed(gains))), 2 / dt
+        e.keys.index(key),
+        scale,
+        tuple(map(e.keys.index, reversed(gains))),
+        e.substeps / dt,
     )
 
 

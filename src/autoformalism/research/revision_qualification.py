@@ -102,7 +102,13 @@ def _arm(obj, item, policy, runs, reference):
     _, _, idx, stage, token = min(candidates)
     winner = points[token]
     report = metrics.measure(
-        e.contract, e.spec, winner["fit"]["parameters"], e.train, item, reference
+        e.contract,
+        e.spec,
+        winner["fit"]["parameters"],
+        e.train,
+        item,
+        reference,
+        substeps=e.substeps,
     )
     reasons = list(winner["reasons"])
     if not report["effective"]:

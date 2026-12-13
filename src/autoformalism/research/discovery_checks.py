@@ -259,6 +259,7 @@ def replay(spec: dict, fit: dict, rows: list[dict], split: str, contract: dict) 
     """Verify the free forecast and domain on both grids at frozen coefficients."""
     parsed = solver._rows(rows, split)
     names = sorted(fit["scales"])
+    substeps = fit.get("rk4_substeps", 2)
     result = solver._check_grid(
         spec["graph"],
         spec["formula"],
@@ -267,6 +268,7 @@ def replay(spec: dict, fit: dict, rows: list[dict], split: str, contract: dict) 
         names,
         np.array([fit["scales"][k] for k in names]),
         curves=True,
+        substeps=substeps,
     )
     report = {
         "nmse": None,
@@ -285,7 +287,7 @@ def replay(spec: dict, fit: dict, rows: list[dict], split: str, contract: dict) 
     domain = contract["target_domains"]
     offsets = spec["evidence"].get("offsets", {})
     transfer = spec["evidence"].get("transfer")
-    for steps in (2, 4):
+    for steps in solver.replay_grid(substeps):
         model = solver._Rollout(spec["graph"], spec["formula"], names, steps)
         values = model.run(
             [model.record(r) for r in parsed],

@@ -137,6 +137,8 @@ def measure(
     rows: list[dict],
     request: dict,
     reference_params: dict | None = None,
+    *,
+    substeps: int = 2,
 ) -> dict:
     """Report numerical and paired behavior separately from scientific admission.
 
@@ -166,7 +168,7 @@ def measure(
         k: max(1e-8, float(np.std(np.concatenate([r["targets"][k] for r in rows]))))
         for k in sorted(contract["targets"])
     }
-    fit = {"parameters": params, "scales": scales}
+    fit = {"parameters": params, "scales": scales, "rk4_substeps": substeps}
     report = checks.replay(spec, fit, rows, "train", contract)
     curves = report.pop("curves")
     edges = solver._effective_sources(graph, formula, params)
@@ -191,6 +193,7 @@ def measure(
             list(scales),
             np.array(list(scales.values())),
             curves=True,
+            substeps=substeps,
         )
         curves = diagnostic.get("curves", [])
     if not curves:

@@ -276,7 +276,8 @@ def meal_effects(entry: dict, training: list, original: list, rule: dict) -> dic
     target_index = names.index(target)
     scales = np.array([fit["scales"][n] for n in names])
     models = [
-        rollout._Rollout(entry["graph"], entry["formula"], names, n) for n in (2, 4)
+        rollout._Rollout(entry["graph"], entry["formula"], names, n)
+        for n in rollout.replay_grid(fit.get("rk4_substeps", 2))
     ]
     params = [fit["parameters"][n] for n in models[0].parameters]
     ref = {r["trajectory_id"]: r["predicted"][target] for r in original}

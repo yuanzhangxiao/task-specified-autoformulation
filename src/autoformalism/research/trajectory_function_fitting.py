@@ -461,11 +461,20 @@ def _effective_sources(graph: dict, formula: dict, parameters: dict) -> dict:
     return active
 
 
-def _check_grid(graph, formula, rows, parameters, names, scales, *, curves=False):
+def replay_grid(substeps: int = 2) -> tuple[int, int]:
+    """Keep the independent doubling check tied to the fit's RK4 resolution."""
+    if type(substeps) is not int or substeps not in (2, 4, 8, 16, 32, 64):
+        raise ValueError("Unsupported RK4 replay resolution")
+    return substeps, 2 * substeps
+
+
+def _check_grid(
+    graph, formula, rows, parameters, names, scales, *, curves=False, substeps=2
+):
     """Verify predictions over the full development split on a finer time grid."""
     predictions = []
-    for substeps in (2, 4):
-        model = _Rollout(graph, formula, names, substeps)
+    for steps in replay_grid(substeps):
+        model = _Rollout(graph, formula, names, steps)
         params = [parameters[n] for n in model.parameters]
         try:
             values = model.run([model.record(r) for r in rows], params)
@@ -543,5 +552,12 @@ def score_formula(graph, formula, fit_result, validation):
         raise ValueError("Validation target channels differ from training")
     scales = np.array([fit_result["scales"][n] for n in names])
     return _check_grid(
-        graph, formula, rows, fit_result["parameters"], names, scales, curves=True
+        graph,
+        formula,
+        rows,
+        fit_result["parameters"],
+        names,
+        scales,
+        curves=True,
+        substeps=fit_result.get("rk4_substeps", 2),
     )

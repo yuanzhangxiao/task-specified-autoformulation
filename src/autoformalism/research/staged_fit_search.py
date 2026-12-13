@@ -46,8 +46,7 @@ class Search:
         self.names = sorted(self.rows[0].targets)
         self.graph = spec["graph"]
         self.formula = solver.validate_formula(self.graph, spec["formula"])
-        self.model = solver._Rollout(self.graph, self.formula, self.names, 2)
-        self.records = [self.model.record(r) for r in self.rows]
+        self.set_resolution(2)
         self.obs = solver._targets(self.rows, self.names)
         mag = np.maximum(np.max(abs(self.obs), axis=1), 1e-8)
         self.scale = np.maximum((self.obs / mag[:, None]).std(axis=1) * mag, 1e-8)
@@ -60,6 +59,13 @@ class Search:
         self.units = np.maximum(abs(self.start), 0.01)
         perturb = np.random.default_rng(seed).normal(size=len(self.keys))
         self.starts = (self.start, self.start + perturb * 0.25 * self.units * self.free)
+
+    def set_resolution(self, substeps: int) -> None:
+        """Rebuild every compiled flow before assembling a new optimization stage."""
+        solver.replay_grid(substeps)
+        model = solver._Rollout(self.graph, self.formula, self.names, substeps)
+        records = [model.record(r) for r in self.rows]
+        self.substeps, self.model, self.records = substeps, model, records
 
     def vector(self, params: dict) -> np.ndarray:
         return np.array([params[k] for k in self.keys], dtype=float)
@@ -165,6 +171,8 @@ class Search:
                 self.graph, self.formula, params
             ),
         }
+        if self.substeps != 2:
+            fit["rk4_substeps"] = self.substeps
         replay = checks.replay(self.spec, fit, self.train, "train", self.contract)
         point["replay_reasons"] = replay["reasons"]
         if replay["reasons"]:
