@@ -153,6 +153,9 @@ def edit(spec: dict, fit: dict, finding: dict, form: str, names: set[str]) -> di
     if finding["status"] != "revise" or form not in FORMS:
         raise ValueError("Expected a supported revision")
     driver, target = finding["driver"], finding["target"]
+    equation = finding.get("equation", target)
+    centered = "baseline" in finding
+    drive = f"({driver}-({float(finding['baseline'])}))" if centered else driver
     child = deepcopy(spec)
     graph, formula = child["graph"], child["formula"]
     sources = graph["sources"]
@@ -164,29 +167,31 @@ def edit(spec: dict, fit: dict, finding: dict, form: str, names: set[str]) -> di
     free = []
     terms = []
     if form in ("direct", "both"):
-        terms.append(driver)
+        terms.append((driver, drive))
     if form in ("filtered", "both"):
         state, rate = prefix + "Z", prefix + "LogRate"
         free.append(rate)
         graph["variable_types"][state] = "differential"
         graph["initializers"][state] = {
             "mode": "map",
-            "public_initials": [driver],
+            "public_initials": [] if centered else [driver],
             "state_initials": [],
         }
         sources[state] = sorted([driver, state])
-        formula["initializers"][state] = driver
-        formula["equations"][state] = f"exp({rate})*({driver}-{state})"
-        child["evidence"]["memory_drivers"][state] = driver
-        terms.append(state)
-    for i, term in enumerate(terms):
+        formula["initializers"][state] = "0" if centered else driver
+        formula["equations"][state] = f"exp({rate})*({drive}-{state})"
+        child["evidence"].setdefault("memory_drivers", {})[state] = driver
+        terms.append((state, state))
+    for i, (_, term) in enumerate(terms):
         gain = prefix + f"Gain{i}"
         free.append(gain)
-        formula["equations"][target] += f"+{gain}*{term}"
-    sources[target] = sorted(set(sources[target]) | set(terms))
+        formula["equations"][equation] += f"+{gain}*{term}"
+    sources[equation] = sorted(set(sources[equation]) | {n for n, _ in terms})
     formula["parameters"].update(dict.fromkeys(free, 0.0))
     child["formula"] = solver.validate_formula(graph, formula)
     child["revision"] = {"driver": driver, "target": target, "form": form, "free": free}
+    if centered:
+        child["revision"].update(equation=equation, baseline=finding["baseline"])
     return child
 
 
@@ -202,11 +207,15 @@ def fit_edit(child: dict, parent: dict, pairs: list[dict], train: list[dict]) ->
     solver_model = solver._Rollout(graph, formula, names, 4)
     pars = dict(parent["parameters"])
     cases = []
+    records = {}
     for pair in pairs:
         a, b = by_id[pair["off"]], by_id[pair["on"]]
         start = pair["start"]
         truth = np.subtract(b.targets[target], a.targets[target])[start:]
-        cases.append(([solver_model.record(a), solver_model.record(b)], start, truth))
+        for r in (a, b):
+            if r.trajectory_id not in records:
+                records[r.trajectory_id] = solver_model.record(r)
+        cases.append((a.trajectory_id, b.trajectory_id, start, truth))
     t = np.asarray([r.time for r in rows])
     dt = float(np.max(np.diff(t, axis=1)))
     span = float(np.median(t[:, -1] - t[:, 0]))
@@ -227,12 +236,19 @@ def fit_edit(child: dict, parent: dict, pairs: list[dict], train: list[dict]) ->
         params = [values[k] for k in solver_model.parameters]
         errors = []
         try:
-            for records, start, truth in cases:
-                (a, _), (b, _) = solver_model.run(records, params)
+            forecasts = dict(
+                zip(
+                    records,
+                    solver_model.run(list(records.values()), params),
+                    strict=True,
+                )
+            )
+            for left, right, start, truth in cases:
+                (a, _), (b, _) = forecasts[left], forecasts[right]
                 pred = (b[index] - a[index])[start:]
                 errors.append((pred - truth) / len(truth) ** 0.5)
         except ArithmeticError:
-            return np.full(sum(len(c[2]) for c in cases), 1e12)
+            return np.full(sum(len(c[-1]) for c in cases), 1e12)
         vector = np.concatenate(errors)
         loss = float(vector @ vector)
         if best is None or loss < best[0]:
@@ -287,8 +303,10 @@ def validate_edit(
     # Replay with only the edited input removed. For a truly omitted input,
     # on all events this must return the original forecast, including changes
     # transmitted through the supplied auxiliary histories.
+    baseline = finding.get("baseline", 0.0)
     off = [
-        r | {"inputs": r["inputs"] | {driver: [0.0] * len(r["time"])}} for r in train
+        r | {"inputs": r["inputs"] | {driver: [baseline] * len(r["time"])}}
+        for r in train
     ]
     counter = checks.replay(child, fit, off, "train", contract)
     if counter["reasons"]:
@@ -312,7 +330,7 @@ def validate_edit(
             "before": before,
             "after": after,
             "ablation_error_sd": nesting,
-            "active": any(row["inputs"][driver]),
+            "active": any(x != baseline for x in row["inputs"][driver]),
             "effect": float(
                 np.max(
                     abs(
@@ -324,7 +342,7 @@ def validate_edit(
             ),
         }
         if nesting > 1e-10:
-            reasons.append(f"{name} failed zero-input identity")
+            reasons.append(f"{name} failed neutral-input identity")
         if after > POLICY["event_loss_factor"] * before + 1e-12:
             reasons.append(f"{name} forecast worsened")
     audit["preservation"] = stats
