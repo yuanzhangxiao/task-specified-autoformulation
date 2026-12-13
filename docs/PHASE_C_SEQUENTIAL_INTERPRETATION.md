@@ -2,6 +2,8 @@
 
 [Question-by-question report](../output/sequence-public-contract-20261213/REPORT.html) · [Earlier field and forecast audit](PHASE_C_ROLE_CONSTRAINTS.md) · [Earlier implementation](PHASE_C_PUBLIC_INTERPRETATION.md)
 
+[Completed comparison, replay and basin plots](../output/interpretation-analysis-20261213/REPORT.html)
+
 ## What can be shortened?
 
 The 28 development variants have 18 distinct public texts. For 24 variants, covering 16 texts, the part from section C through F is byte-identical. It occupies 46,896 of 81,896 characters across those 16 texts. This is a character count. The original prompts remain unchanged.
@@ -47,6 +49,52 @@ The run uses up to 10 inventory calls, 10 initialization calls and 14 mechanism 
 
 **Inventory result from ACES job 2531260.** All ten replies were valid JSON. Across the eight original prompts, the model classified all 42 column types correctly. Fourteen of 16 external input decisions agreed with the operational labels. In both anonymous T2 prompts it marked the second input as unclear despite the instruction to use the supplied inputs. On the storage rewording it classified the remote inflow and its initial depth as auxiliaries. The data interface identifies them as an external input and a fixed covariate. The named hard T2 rewording retained the correct inventory. These are two targeted probes with one draw each.
 
+## Results on December 13
+
+The three ACES jobs (2531260, 2531288, 2531315) returned all 34 structured answers. We count each of the eight distinct original prompts once, covering twelve development variants. The two deliberately edited texts account for another seven calls and 10,233 tokens outside this comparison. There was one draw per question.
+
+| Reader | Calls | Total tokens | Input use | Initialization | Complete mechanisms | All fields | Exact records |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| One call per text | 8 | 18,665 | 14/16 | 6/8 | 7/11 | 67/81 | 3/8 |
+| Independent questions | 19 | 45,216 | 16/16 | 6/8 | 7/11 | 72/81 | 3/8 |
+| Sequential questions | 27 | 39,406 | 14/16 | 5/8 | 9/11 | 72/81 | 4/8 |
+
+All fields for a mechanism must agree for it to count. On the three T2 texts and disconnected storage, complete mechanisms rose from 3/7 with independent questions to 5/7 with sequential questions. All four records still differed from the labels. The four exact records outside this group require either coupled nonlinear feedback or the drivers of a three-part balance. The constructor lacks that support. Only the disconnected store could proceed directly from a raw sequential response.
+
+### Which differences matter?
+
+In a retrospective replay, we separated the public text, observed data availability, scientific interpretation, constructor assumptions and numerical safeguards. The script freezes changes before comparison with operational labels. We designed these checks **after** observing the errors. They are exploratory.
+
+- Both anonymous T2 answers marked the second input unclear. Under the existing convention, an unqualified instruction to use the supplied inputs includes that input. Its destination remains open.
+- All three T2 answers chose observed initial values. The training targets have measurements at time zero. The explicit causal initialization rule also applies to unobserved quantities. Record availability, shared preparation and permissible estimation separately in future interfaces.
+- The storage answer returned the same measured level for the stock and endpoint. Compiling both representations verified that the duplicate had no effect.
+
+These changes recovered 7/8 exact records, with three executable contracts. A second, optional step specialized a delayed influence in named T2-hard. The public text describes delayed regulation of disposal. The role rules identified the removal of glucose with insulin as regulator. The use of an additive baseline is a family assumption. With that interpretation, all eight records agreed with the labels and four compiled. The same procedure applied to the older answers left each reader at 3/8 exact and zero executable.
+
+The four executable inputs matched the earlier rule-based search inputs apart from explanatory notes. Coverage stays at [20/28 verified development forecasts](PHASE_C_ROLE_CONSTRAINTS.md). The replay leaves the remaining four T2-hard fits and four unsupported variants unresolved. On the reworded T2 prompt the LLM recovered the disposal role and the initialization correction sufficed. The reworded basin still failed the inventory check. A blind test on independently written requirements is needed before adopting the replay rules.
+
+## What do the low basin errors show?
+
+The [basin development design](PHASE_C_DATASET_READINESS.md#basin-benchmark) retained its earlier prompts. Both configurations supply geometry, inflows and initial levels, and specify whether the stores are connected. The existing outlet family closely approximates the piecewise-linear rating table. With 1% noise relative to training standard deviation the squared normalized noise scale is about 0.0001.
+
+We refitted six outlet choices after removing transfer from the coupled model, a deliberately invalid control. We froze the lowest training NMSE separately for clean and noisy data. Each condition shares the same six training and three validation schedules. The comparison uses existing training-selected reference forecasts. Errors exclude the supplied initial observation and use the task's pooled training variance.
+
+| Model on development validation | Clean NMSE | Clean RMSE (mm) | Noisy NMSE | Noisy RMSE (mm) |
+|---|---:|---:|---:|---:|
+| Coupled | 0.00002683 | 1.64 | 0.00011718 | 3.43 |
+| Transfer removed, refitted on coupled storms | 1.21072 | 348.41 | 1.21051 | 348.31 |
+| Independent | 0.00002772 | 1.07 | 0.00011529 | 2.18 |
+
+For fixed area \(A\), known starting depth, local runoff alone and nonnegative discharge, even closing the outlet gives at most
+
+\[
+h(t)\le h(0)+A^{-1}\int_0^t Q_{\mathrm{local}}(s)\,ds.
+\]
+
+Integrating linearly interpolated inflow gives 78/360 clean training and 43/180 clean validation samples above this limit in the coupled case. The mean squared positive excess divided by training variance bounds the corresponding NMSE below by 0.20795 and 0.55878 respectively. The independent case has zero violations. This rules out a local-only water budget under these assumptions. It leaves the precise additional inflow law open.
+
+Keep the two tasks as controls. In a future version, standardize the presentation separately from changing difficulty. A discovery experiment could withhold the connection status in both prompts and test whether training observations support or exclude transfer. A harder prediction experiment could vary the local and upstream storms independently around outlet thresholds. This analysis leaves all benchmark texts, datasets, selected models and test partitions untouched.
+
 ## A useful boundary for the pipeline
 
 | Evidence | What to record | What a trajectory discrepancy can change |
@@ -85,4 +133,13 @@ The last command checks the submitted inventory and advances each subsequent sta
 
 ```bash
 .venv/bin/python -m scripts.report_sequence_contract
+```
+
+With the archived one-call, independent, sequential and role-constraint runs present, rebuild the retrospective analysis locally. The basin diagnostic resumes from its saved fits. These commands send no new LLM requests.
+
+```bash
+export PYTHONPATH=src:.
+.venv/bin/python -m scripts.audit_sequential_contracts
+.venv/bin/python -m scripts.diagnose_basin_difficulty
+.venv/bin/python -m scripts.report_interpretation_analysis
 ```
