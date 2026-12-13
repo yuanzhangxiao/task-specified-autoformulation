@@ -209,6 +209,17 @@ def generate(prompt: str, rows: list[dict], limit: int) -> list[dict]:
     stores = _inventory(prompt, training[0])
     if not stores:
         return []
+    return generate_pairs(stores, training, limit)
+
+
+def generate_pairs(
+    stores: tuple[_Store, _Store],
+    training: list[CompleteTrajectory],
+    limit: int | None = None,
+) -> list[dict]:
+    """Fit and rank pairs from already bound roles and training intervals."""
+    if not training or any(not r.trajectory_id.startswith("train_") for r in training):
+        raise ValueError("Expected training events for the interval balance screen")
     source, sink = stores
     events = [_event(row, source, sink) for row in training]
     duration = sum(float(e.dt.sum()) for e in events)
@@ -222,6 +233,7 @@ def generate(prompt: str, rows: list[dict], limit: int) -> list[dict]:
     def label(law: _Law) -> str:
         return "free" if law.free else str(law.power)
 
+    isolated = sum(int(e.isolated.sum()) for e in events)
     candidates = []
     for inside, outside in pairs[:limit]:
         parameters = {}
@@ -256,7 +268,7 @@ def generate(prompt: str, rows: list[dict], limit: int) -> list[dict]:
                     "ranking": "Isolated outlet then reconstructed transfer",
                     "transfer": [source.level, sink.level],
                     "external_outlet": sink.level,
-                    "isolated_intervals": sum(int(e.isolated.sum()) for e in events),
+                    "isolated_intervals": isolated,
                     "power_starts": [inside.power, outside.power],
                     "balance_rate_rmse": float(
                         np.sqrt((inside.error + outside.error) / duration)

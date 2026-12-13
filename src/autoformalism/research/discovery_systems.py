@@ -235,7 +235,9 @@ def _build(contract, obs, terms, times, rest, route, width, floor_mode, nonlinea
     }
 
 
-def generate(contract: dict, rows: list[dict], limit: int) -> list[dict]:
+def generate(
+    contract: dict, rows: list[dict], limit: int, *, allow_empty_paths: bool = False
+) -> list[dict]:
     """Diversify direct and filtered interventions, floors and one curvature edit."""
     training = sorted(_rows(rows, "train"), key=lambda r: r.trajectory_id)
     first = training[0]
@@ -248,7 +250,9 @@ def generate(contract: dict, rows: list[dict], limit: int) -> list[dict]:
         ]
     ):
         raise ValueError("Invalid candidate limit or public system roles")
-    if not contract["required_paths"] or len({len(r.time) for r in training}) != 1:
+    if (not contract["required_paths"] and not allow_empty_paths) or len(
+        {len(r.time) for r in training}
+    ) != 1:
         raise ValueError("Expected reviewed paths and a rectangular training panel")
     if any(r.get("expected_sign") == -1 for r in contract.get("directions", [])):
         raise ValueError("This grammar assumes positive required effects")

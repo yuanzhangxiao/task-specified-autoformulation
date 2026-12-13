@@ -122,7 +122,7 @@ def _project(matrix, observed):
     return float(residual @ residual), gains.tolist()
 
 
-def _profile(events, names, center, origin):
+def _profile(events, names, center, origin, *, joint=False):
     """Reuse the exact forced response columns across driver assignments."""
     span = max(e.time[-1] - e.time[0] for e in events)
     step = max(np.diff(e.time).max() for e in events)
@@ -156,9 +156,14 @@ def _profile(events, names, center, origin):
         base = 1 + len(names)
         start = base + len(pairs)
         for family in lag.families(names):
-            for poles in product(grid, repeat=len(family)):
+            if joint and len(set(family)) != 2:
+                continue
+            assignments = (
+                ((p, p) for p in grid) if joint else product(grid, repeat=len(family))
+            )
+            for poles in assignments:
                 # Equal poles alias the two free initial coefficients.
-                if len(set(poles)) < len(poles):
+                if not joint and len(set(poles)) < len(poles):
                     continue
                 if len(set(family)) < len(family) and poles[0] > poles[1]:
                     continue
@@ -171,7 +176,10 @@ def _profile(events, names, center, origin):
                     [
                         *range(base),
                         *(start + c for c in columns),
-                        *(start + len(options) + c for c in columns),
+                        *(
+                            start + len(options) + c
+                            for c in (columns[:1] if joint else columns)
+                        ),
                     ],
                 ]
                 error, gains = _project(matrix, residual)
@@ -208,13 +216,13 @@ def _profile(events, names, center, origin):
             yield family, feedback, poles, coef, loss, pair, error
 
 
-def _memory(rows, target, names, prefix, energy):
+def _memory(rows, target, names, prefix, energy, *, joint=False):
     events = scalar._events(rows, target, names)
     center = float(np.mean([e.target[0] for e in events]))
     origin = np.mean([e.signals[0] for e in events], axis=0)
     inputs = [f"({n}-({float(c)}))" for n, c in zip(names, origin, strict=True)]
     for drivers, feedback, poles, gains, error, pair, parent in _profile(
-        events, names, center, origin
+        events, names, center, origin, joint=joint
     ):
         params = {}
 
@@ -231,6 +239,11 @@ def _memory(rows, target, names, prefix, energy):
         eq, rules, initials = {}, {}, {}
         start = 1 + len(names)
         for i, (driver, pole) in enumerate(zip(drivers, poles, strict=True)):
+            if joint and i:
+                # Equal poles permit one state, two gains and one initial value.
+                gain = parameter("g1", gains[start + 1])
+                eq[prefix + "z0"] += f"+{gain}*{inputs[names.index(driver)]}"
+                continue
             state = f"{prefix}z{i}"
             gain = parameter(f"g{i}", gains[start + i])
             decay = parameter(f"r{i}", np.log(pole))
@@ -243,7 +256,8 @@ def _memory(rows, target, names, prefix, energy):
             rates.append(f"{parameter('q', gains[-1])}*{inputs[i]}*{inputs[j]}")
         eq[target] = "+".join(rates)
         yield _proposal(
-            "product_revision" if pair else f"memory_{len(drivers)}",
+            ("joint_" if joint else "")
+            + ("product_revision" if pair else f"memory_{len(drivers)}"),
             target,
             eq,
             params,
@@ -251,6 +265,7 @@ def _memory(rows, target, names, prefix, energy):
             initials,
             {
                 "drivers": list(drivers),
+                **({"joint": True} if joint else {}),
                 "screen_nmse": float(error / energy),
                 "screen": "fixed-rate linear least squares on training forecasts"
                 + (" with interpolated product samples" if pair else ""),
