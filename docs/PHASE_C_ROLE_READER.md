@@ -56,3 +56,19 @@ After merging identical answers, three of 16 earlier readings matched all review
 In the separate short-instruction check, literal rules recognized one of 38 explicit requirements. They made no false assertions on the other 58 scored fields. The seven complete readings therefore show a useful repair to a recurring omission on these documents. The grammar alone has very limited coverage on unfamiliar instructions.
 
 Replaying 508 fit receipts reproduced the prior 24 contracts, four abstentions and 20 selected validation forecasts. This protects the existing results by keeping the new readings separate. The comparison does not measure new forecast performance.
+
+## Completed ACES results on December 14
+
+The intended reader starts with an LLM interpretation of the document. The runtime checks the claims, makes only unambiguous corrections, asks narrow follow-up questions when needed and can abstain. The pilot runs separately from the existing dispatcher, which still gives the earlier deterministic readers priority.
+
+Both scheduled batches completed. The comparison reused the 40 role replies and ten policy replies. The separate language probe used 32 replies for 64 short instructions.
+
+| Reader on eight tasks in two wordings | All reviewed fields | All fields with reviewed citations |
+|---|---:|---:|
+| Earlier merged readings | 3/16 | 1/16 |
+| Earlier readings with literal checks | 7/16 | 4/16 |
+| Role questions, policy questions and literal checks | 11/16 | 8/16 |
+
+The combined reader assigned 20 of 22 expected mechanisms correctly, among 26 returned. Six original and five reworded prompts matched all reviewed fields. Two of four construction previews still had an interpretation error. The rewritten task confused an external input with the internal regulator. The independent basin differed on which nonnegativity requirement was explicit. No preview was promoted to fitting.
+
+On the separate short instructions, 20B matched 59 of 64 examples and recognized 37 of 38 explicit fields. It also asserted four of 58 requirements where the text was silent. The full-document comparison and short instructions test different abilities. A role can satisfy the schema and still have no textual support. Before promoting such a reading, check the source passage for the individual role and preserve uncertainty when it is unsupported.
