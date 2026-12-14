@@ -163,3 +163,22 @@ def test_one_remote_submission_even_if_scheduler_ack_is_lost(tmp_path, monkeypat
     api.remote(directory, "submit")
     saved = next(group.iterdir())
     assert (saved / "scheduler-calls").read_text() == "called\n"
+
+
+def test_ordered_schema_guard_preserves_keys_and_detects_reordered_manifest(tmp_path):
+    call = packet()
+    call["schema"]["properties"]["a"] = {"type": "number"}
+    orig = api.prepare(tmp_path / "orig", {"p00": call})
+    directory = tmp_path / "ordered"
+    ordered = api.prepare(directory, {"e00": call}, keep_order=True)
+
+    def keys(req):
+        return list(req["response_format"]["json_schema"]["schema"]["properties"])
+
+    assert keys(orig["requests"]["p00"]) == ["a", "answer"]
+    assert keys(ordered["requests"]["e00"]) == ["answer", "a"]
+    assert orig["requests"]["p00"] == ordered["requests"]["e00"]
+    assert api.prepare(directory, {"e00": call}, keep_order=True) == ordered
+    api.save(directory / "generate.json", ordered)  # canonical sorting breaks order
+    with pytest.raises(ValueError, match="property order"):
+        api.audit(directory)

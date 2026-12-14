@@ -7,6 +7,7 @@ import hashlib
 import json
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -30,14 +31,33 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def prepare(root: Path, requests: dict[str, dict]) -> dict:
+def _ordered_hash(value: dict) -> str:
+    """Bind the exact field order used by the structured decoder."""
+    return hashlib.sha256(json.dumps(value, allow_nan=False).encode()).hexdigest()
+
+
+def _load(root: Path) -> dict:
+    plan = worker.load_manifest(root)
+    if "ordered_sha256" in plan and (
+        _ordered_hash(plan["requests"]) != plan["ordered_sha256"]
+    ):
+        raise ValueError("Request property order changed")
+    return plan
+
+
+def prepare(root: Path, requests: dict[str, dict], *, keep_order: bool = False) -> dict:
     """Bind messages, schemas and executable files to one immutable run directory."""
     if not 1 <= len(requests) <= worker.MAX_CALLS:
         raise ValueError("Empty or oversized public prompt batch")
     calls = {}
     for label, packet in sorted(requests.items()):
-        calls[label] = worker.request(label, **packet)
+        body = worker.request(label, **packet)
         Draft202012Validator.check_schema(packet["schema"])
+        if keep_order:
+            # Keep the historical order everywhere outside the supplied schema.
+            body = json.loads(json.dumps(body, sort_keys=True, allow_nan=False))
+            body["response_format"]["json_schema"]["schema"] = packet["schema"]
+        calls[label] = body
     plan = {
         "protocol": worker.PROTOCOL,
         "revision": worker.transport.REVISION,
@@ -45,6 +65,8 @@ def prepare(root: Path, requests: dict[str, dict]) -> dict:
         "sha256": digest(calls),
         "worker_sha256": {k: _sha(v) for k, v in SOURCES.items()},
     }
+    if keep_order:
+        plan["ordered_sha256"] = _ordered_hash(calls)
     with _lock(root):
         manifest = root / "generate.json"
         if manifest.exists() and digest(json.loads(manifest.read_text())) != digest(
@@ -58,8 +80,15 @@ def prepare(root: Path, requests: dict[str, dict]) -> dict:
             elif _sha(dest) != plan["worker_sha256"][name]:
                 raise ValueError(f"Staged file changed: {name}")
         if not manifest.exists():
-            save(manifest, plan)
-        return worker.load_manifest(root)
+            if keep_order:
+                with tempfile.NamedTemporaryFile(
+                    mode="w", dir=root, delete=False
+                ) as stream:
+                    json.dump(plan, stream, indent=2, allow_nan=False)
+                Path(stream.name).replace(manifest)
+            else:
+                save(manifest, plan)
+        return _load(root)
 
 
 def _unique(pairs: list[tuple]) -> dict:
@@ -71,7 +100,7 @@ def _unique(pairs: list[tuple]) -> dict:
 
 def _collect(root: Path) -> tuple[dict, dict]:
     """Bind receipts to requests, separating malformed answers from missing calls."""
-    plan = worker.load_manifest(root)
+    plan = _load(root)
     parsed, log = {}, {}
     for label, body in plan["requests"].items():
         path = root / "generate-responses" / f"{label}.json"
@@ -130,7 +159,7 @@ def audit(root: Path) -> dict[str, dict]:
 
 def remote(root: Path, action: str) -> None:
     """Use one remote intent per immutable plan, including after a lost Slurm reply."""
-    plan = worker.load_manifest(root)
+    plan = _load(root)
     key = digest(plan)[:24]
     dest = f"{GROUP}/af-public-20b-{key}"
     job = f"af-p20-{key[:8]}"
