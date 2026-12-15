@@ -23,12 +23,17 @@ PROTOCOL = "public-prompt-20b-1"
 MAX_CALLS = 56
 MAX_TOKENS = 3584
 SEED = 100
+SAMPLING = "paired-twelve-seeds-v1"
 
 
-def request(label: str, messages: list[dict], schema: dict) -> dict:
+def request(
+    label: str, messages: list[dict], schema: dict, *, sampling: str | None = None
+) -> dict:
     """Use a fixed sampling contract for exactly one JSON object per prompt."""
     if not re.fullmatch("[pe][0-9]{2}", label):
         raise ValueError("Expected a public interpretation or extension label")
+    if sampling is not None and (sampling != SAMPLING or int(label[1:]) >= 12):
+        raise ValueError("Unexpected sampling plan")
     if not (
         isinstance(messages, list)
         and messages
@@ -48,9 +53,9 @@ def request(label: str, messages: list[dict], schema: dict) -> dict:
     return {
         "model": transport.MODEL,
         "messages": messages,
-        "temperature": 0.2,
+        "temperature": 0.8 if sampling else 0.2,
         "max_tokens": MAX_TOKENS,
-        "seed": SEED,
+        "seed": SEED + int(label[1:]) if sampling else SEED,
         "n": 1,
         "response_format": {
             "type": "json_schema",
@@ -76,7 +81,9 @@ def load_manifest(root: Path) -> dict:
             raise ValueError(f"Staged file changed: {name}")
     for label, body in calls.items():
         schema = body["response_format"]["json_schema"]["schema"]
-        if body != request(label, body["messages"], schema):
+        if body != request(
+            label, body["messages"], schema, sampling=plan.get("sampling")
+        ):
             raise ValueError(f"Sampling contract changed: {label}")
     return plan
 

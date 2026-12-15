@@ -19,6 +19,8 @@ from scripts.revision_round_provider import digest, save
 
 SCRIPTS = Path(__file__).resolve().parent
 GROUP = "/scratch/group/p.nairr260351.000/u.yx126462"
+# Previously staged fixed-seed requests must retain their original job identity.
+FIXED_SEED_WORKER = "822110a67d1eeb87d13bd1f2e94a5d606af7c642e7db52207f20ddd9c14f3435"
 SOURCES = {
     "run_revision_round_20b.sh": SCRIPTS / "hpc/run_revision_round_20b.sh",
     "revision_round_provider.py": SCRIPTS / "prompt_20b_worker.py",
@@ -45,13 +47,19 @@ def _load(root: Path) -> dict:
     return plan
 
 
-def prepare(root: Path, requests: dict[str, dict], *, keep_order: bool = False) -> dict:
+def prepare(
+    root: Path,
+    requests: dict[str, dict],
+    *,
+    keep_order: bool = False,
+    sampling: str | None = None,
+) -> dict:
     """Bind messages, schemas and executable files to one immutable run directory."""
     if not 1 <= len(requests) <= worker.MAX_CALLS:
         raise ValueError("Empty or oversized public prompt batch")
     calls = {}
     for label, packet in sorted(requests.items()):
-        body = worker.request(label, **packet)
+        body = worker.request(label, **packet, sampling=sampling)
         Draft202012Validator.check_schema(packet["schema"])
         if keep_order:
             # Keep the historical order everywhere outside the supplied schema.
@@ -65,10 +73,19 @@ def prepare(root: Path, requests: dict[str, dict], *, keep_order: bool = False) 
         "sha256": digest(calls),
         "worker_sha256": {k: _sha(v) for k, v in SOURCES.items()},
     }
+    if sampling is not None:
+        plan["sampling"] = sampling
     if keep_order:
         plan["ordered_sha256"] = _ordered_hash(calls)
     with _lock(root):
         manifest = root / "generate.json"
+        if manifest.exists() and sampling is None:
+            prior = _load(root)
+            original = plan["worker_sha256"] | {
+                "revision_round_provider.py": FIXED_SEED_WORKER
+            }
+            if digest(prior) == digest(plan | {"worker_sha256": original}):
+                return prior
         if manifest.exists() and digest(json.loads(manifest.read_text())) != digest(
             plan
         ):
