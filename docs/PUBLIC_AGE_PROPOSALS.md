@@ -43,3 +43,36 @@ r=output/incidence-public-20261214
 ```
 
 The recorded analysis is bound to data, answers, source hashes and dependency versions. Resume in the same directory. Use a new analysis path if the implementation changes. The public request digest was `358cc0b05627c4cf25283b3854fe3325a5b2cd1e6a0de0ec1bcb067d55bc099b`.
+
+## Results and notation sensitivity
+
+The protocol above was committed in `0dd5936` before opening any response. ACES job 2544344 returned 24 attempts and 18 schema-valid replies. Six replies failed to parse, including five that reached the answer token cap. Of the 18, ten failed declaration or expression checks, three failed numerical fitting and five reached selection. The earlier deterministic readers abstained on both prompts.
+
+| Prompt | Eligible | Selected seed | Predicted 75–79 | Predicted 80–84 | Mean absolute percentage error |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Public | 4/12 | 108 | 2215.55 | 2346.26 | 10.25% |
+| Fewer biological cues | 1/12 | 108 | 3095.51 | 4408.23 | 81.09% |
+| Public, notation replay | 7/12 | 108 | 2215.55 | 2346.26 | 10.25% |
+| Fewer cues, notation replay | 6/12 | 102 | 2127.46 | 2440.97 | 10.36% |
+
+Observed rates were 2048.62 and 2088.42 per 100,000 person-years. An earlier fit with the collaborators' supplied family had 3.52% error on these groups and predicted a decline. That comparison was added after sealing the forecasts.
+
+Seed 108 in the public arm proposed damage x, precursor fraction y and tissue protection z. Time t is age in centuries.
+
+```text
+dx/dt = a + b x         x(0) = 0
+dy/dt = c x (1 - y)     y(0) = 0
+dz/dt = -d z            z(0) = 1
+incidence = S y (1 - z)
+a = 0.714532, b = 9.460980, c = 0.223184, d = 50, S = 2381.003
+```
+
+Only the product ac enters y(t) = 1 − exp[−ac (exp(bt) − 1 − bt) / b²]. The fitted d reaches the upper bound, giving z(0.25) = 0.00000373. Omitting the protection factor while keeping the other estimates fixed changes every reported five-year rate by less than 0.00013%. The fit provides little evidence for that biological interpretation. A separate DOP853 integration reproduced all three selected models' age-group predictions within 0.000001 case per 100,000 person-years.
+
+The post-hoc diagnostic below reuses the original replies and fitting budget. It handles redundant output labels, trailing annotations and repeated declarations of the same state with identical initial values and derivatives. Conflicting definitions and disconnected states still fail. The original results are preserved separately.
+
+```bash
+.venv/bin/python -m scripts.replay_age_notation "$r"
+```
+
+Seed 102 in the shorter arm had written `r(t) = d*x*y`. Its model became eligible when the runtime stripped the label. It used a logistic damage state and a second, decaying state whose fitted decay rate approached the lower bound. The original apparent advantage of the longer prompt is sensitive to the parser. Two held-out age groups cannot establish a reliable difference between the mechanisms.

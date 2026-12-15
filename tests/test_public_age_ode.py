@@ -157,3 +157,25 @@ def test_closed_loop_and_resume(tmp_path, monkeypatch):
     table.write_text(table.read_text().replace("\t37\t", "\t38\t"))
     with pytest.raises(ValueError, match="Changed"):
         trial.experiment(table, batch, out)
+
+
+def test_posthoc_normalization_preserves_the_math_and_original_reply():
+    from scripts.replay_age_notation import clean
+
+    proposal = sample()
+    first = proposal["states"][0]
+    proposal["states"].append(first | {"meaning": "also stock"})
+    proposal["output"] = "R(t) = a*x  (per unit-time)"
+    corrected = clean(proposal)
+    assert len(corrected["states"]) == 1
+    assert "also stock" in corrected["states"][0]["meaning"]
+    assert len(proposal["states"]) == 2 and first["meaning"] == "stock"
+    assert corrected["output"] == "a*x"
+    assert clean(proposal | {"output": "Rate(t) = x*(1 - x)"})["output"] == "x*(1 - x)"
+    assert (
+        clean(proposal | {"output": "x ; (nonnegative in unit-years)"})["output"] == "x"
+    )
+    assert clean(proposal | {"output": "x ; (x + y)"})["output"] == "x ; (x + y)"
+    conflict = proposal | {"states": [first, first | {"rhs": "b"}]}
+    with pytest.raises(ValueError, match="distinct"):
+        ode.specification(clean(conflict))
