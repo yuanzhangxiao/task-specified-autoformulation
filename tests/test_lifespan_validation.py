@@ -76,3 +76,24 @@ def test_resume_binds_curves_before_validation(tmp_path):
     assert first["models"]["trial"] == study.validate(curves["trial"], path)
     with pytest.raises(ValueError, match="Changed frozen"):
         study.run(curves, source(tmp_path, 160), folder)
+
+
+def test_seer_infant_alignment_and_lock(tmp_path):
+    from scripts import lifespan_seer as us
+
+    path = tmp_path / "observations"
+    path.write_text("unverified")
+    with pytest.raises(ValueError):
+        us.observed(path)
+    with pytest.raises(ValueError):
+        us.predictions(path, 18)
+    path.write_text('{"a":[1],"a":[2]}')
+    with pytest.raises(ValueError):
+        us.predictions(path, 1)
+    observations = [9.0, 4.0] + [float(g) for g in range(6, 23)]
+    frozen = [5.0, *observations[2:]]
+    scores = us.evaluate(observations, frozen, observations[:2])
+    assert scores["mape_19"] == 0 and scores["mape_25_84"] == 0
+    assert scores["mape_18_range"][0] == 0
+    with pytest.raises(ValueError):
+        us.evaluate(observations, frozen, [3.0, 1.0])
