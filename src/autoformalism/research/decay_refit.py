@@ -76,7 +76,14 @@ def fit_gains(base, columns, observed, rest, off, scales, caps, *, start: int):
     return result.x, result.nfev
 
 
-def _fit_local(e, proposal: dict, comparison: dict, anchors: list[dict]) -> dict:
+def _fit_local(
+    e,
+    proposal: dict,
+    comparison: dict,
+    anchors: list[dict],
+    *,
+    fixed_time: float | None = None,
+) -> dict:
     """Profile a single rate using simulated directions, then protect all outputs."""
     indices = {row.trajectory_id: j for j, row in enumerate(e.rows)}
     i, j = indices[comparison["on"]], indices[comparison["off"]]
@@ -120,15 +127,21 @@ def _fit_local(e, proposal: dict, comparison: dict, anchors: list[dict]) -> dict
 
     dt = comparison["step"]
     span = e.rows[i].time[-1] - e.rows[i].time[0]
-    fit = minimize_scalar(
-        lambda z: profile(z)[0],
-        method="bounded",
-        bounds=(-math.log(span), -math.log(dt)),
-        options={"maxiter": 80, "xatol": 1e-9},
-    )
-    if not fit.success:
-        raise ArithmeticError("response time unresolved")
-    wave, p = profile(fit.x)
+    if fixed_time is None:
+        fit = minimize_scalar(
+            lambda z: profile(z)[0],
+            method="bounded",
+            bounds=(-math.log(span), -math.log(dt)),
+            options={"maxiter": 80, "xatol": 1e-9},
+        )
+        if not fit.success:
+            raise ArithmeticError("response time unresolved")
+        coordinate, evaluations = fit.x, fit.nfev
+    else:
+        if not dt <= fixed_time <= span:
+            raise ValueError("Response time outside the search interval")
+        coordinate, evaluations = -math.log(fixed_time), 1
+    wave, p = profile(coordinate)
     base, x = design(p, gains)
     norms = np.linalg.norm(
         (x[:, start:, :] / energy[:, None, None]).reshape(-1, len(gains)), axis=0
@@ -157,7 +170,7 @@ def _fit_local(e, proposal: dict, comparison: dict, anchors: list[dict]) -> dict
         "time_constant_bounds": [dt, span],
         "parameters": values,
         "profiled_relative_rmse": wave,
-        "rate_evaluations": fit.nfev,
+        "rate_evaluations": evaluations,
         "single_event_simulations": calls,
         "gain_evaluations": iterations,
     }

@@ -4,6 +4,8 @@
 
 This training-only rehearsal uses all ten records of the [December 15 intake](PHASE_C_CANDIDATE_FITTING.md). Neither a benchmark name nor a hand-selected event enters the revision rule. The model families, thresholds and budget are design choices. The source intake uses deterministic public readers. The separate 20B role interpreter is still under evaluation.
 
+For eligible two-output systems the runtime also checks whether the specified delayed pathway can carry the effect after removing a parallel input to the stock. See [indirect-route results and safeguards](PHASE_C_INDIRECT_ROUTE.md). The comparison is advisory and lives under `timing_review.indirect`.
+
 ## Decision rule
 
 1. Use Orion's action. Keep retained fits for later selection. Leave numerical recovery and unresolved cases with the fitter or reviewer. Never silently accept an unresolved parent.

@@ -99,4 +99,4 @@ With the December 15 training receipts available, the following command independ
 
 ## Revision priorities
 
-Next test whether refitting the delayed disposal pathway can preserve the glucose fit with the direct gain fixed at zero. Check the sign and timing of each response against the public mechanism before considering promotion. Then use independent training evidence for split meals and initial-glucose changes. These discrepancies and the parent solver status remain open.
+The [indirect-route follow-up](PHASE_C_INDIRECT_ROUTE.md) now tests whether the declared delayed loss can explain the response with the direct term removed. The same commands above run that challenge automatically on eligible timing revisions. Split meals, initial-glucose discrepancies and the parent solver status remain open.

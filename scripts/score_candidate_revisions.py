@@ -173,10 +173,17 @@ def score(source: Path, root: Path) -> dict:
         result[name] = choice(parent, trials)
         if step.get("decay_trial"):
             test = sealed_read(root / "timing" / f"{name}.json")
-            if (
-                test["upstream"] != summary["menu"]
-                or runner.decay_refit.summary(test["result"]) != summary["timing"][name]
-            ):
+            detail = runner.decay_refit.summary(test["result"])
+            if test["result"]["status"] == "review_child":
+                check = sealed_read(root / "indirect" / f"{name}.json")
+                digest = detail["result_sha256"]
+                if (
+                    check["upstream"] != content_hash([summary["menu"], digest])
+                    or check["result"]["timing_sha256"] != digest
+                ):
+                    raise ValueError("Indirect revision receipt mismatch")
+                detail["indirect"] = runner.indirect_refit.summary(check["result"])
+            if test["upstream"] != summary["menu"] or detail != summary["timing"][name]:
                 raise ValueError("Timing receipt mismatch")
             result[name]["timing_review"] = summary["timing"][name]
     if set(summary.get("timing", {})) != {
@@ -207,6 +214,8 @@ def main() -> None:
         print(name, case["action"], case["selected"] or "original")
         if timing := case.get("timing_review"):
             print("  timing", timing["status"], timing["relative_errors"])
+            if indirect := timing.get("indirect"):
+                print("  indirect", indirect["status"], indirect["passing_arms"])
         for row in case["trials"]:
             print(
                 " ",

@@ -9,7 +9,7 @@ from autoformalism.fitting.public_fitting import _lock, _runtime, _source_identi
 from autoformalism.rebuttal.prefit_replay import sealed_read, sealed_write
 from autoformalism.research import candidate_recovery, decay_conflict, decay_refit
 from autoformalism.staged_topology import content_hash
-from scripts import run_public_cstr_discovery
+from scripts import run_candidate_revisions, run_public_cstr_discovery
 from scripts import run_structural_error_audit as history
 
 
@@ -63,6 +63,7 @@ def _load(source: Path, revisions: Path, recovery: Path | None):
                 Path(p).read_text()
                 for p in (
                     __file__,
+                    run_candidate_revisions.__file__,
                     history.__file__,
                     run_public_cstr_discovery.__file__,
                 )
@@ -107,6 +108,11 @@ def run(
                 root / "records", label, key, lambda args=args: review(*args)
             )
             row = decay_refit.summary(result)
+            if result["status"] == "review_child":
+                case = args[0]
+                row["indirect"] = run_candidate_revisions.check_indirect(
+                    root, label, key, case.packet, case.spec, result
+                )
             print(label, row["status"], row["time_constant"], flush=True)
             rows.append({"id": label, **row})
         if identity != _load(source, revisions, recovery)[0]:
