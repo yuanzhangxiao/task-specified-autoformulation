@@ -10,6 +10,7 @@ from autoformalism.research import (
     fit_contrasts,
     fit_information,
     fit_protection,
+    structural_error,
 )
 from autoformalism.research import discovery_checks as checks
 from autoformalism.research import trajectory_function_fitting as solver
@@ -258,6 +259,10 @@ def _outcome(result: dict, action: str, reasons: list, **kwargs) -> dict:
     result["feedback"]["reasons"] = reasons
     result["feedback"]["persistent"] = kwargs.get("persistent", [])
     result["feedback"]["supported_by_terminals"] = result["numerical_agreement"]
+    if "structural_error" in result:
+        result["feedback"]["structural_error"] = structural_error.feedback(
+            result["structural_error"]
+        )
     result["search_calls"] = sum(a["calls"] for a in result["attempts"])
     return result
 
@@ -269,6 +274,7 @@ def fit_candidate(
     *,
     seed: int = 100,
     calls_per_start: int = 1500,
+    diagnose_structure: bool = False,
 ) -> dict:
     """Fit one immutable public graph. Fit and decision have separate meanings."""
     if (
@@ -280,6 +286,8 @@ def fit_candidate(
         raise ValueError("Expected a nonnegative seed and at least six calls per start")
     if len(train) < 2:
         raise ValueError("Require at least two training events")
+    if type(diagnose_structure) is not bool:
+        raise ValueError("Expected a boolean structure diagnostic switch")
     contract = {"required_inputs": [], **contract}
     support = analyze_support(contract, spec, train)
     if any(
@@ -302,6 +310,8 @@ def fit_candidate(
         "curves": [],
         "information": None,
     }
+    if diagnose_structure:
+        result["structural_error"] = structural_error.assess(contract, spec, train)
     if support["missing_inputs"] or support["missing"]:
         reasons = [
             f"{name} has no route to a target" for name in support["missing_inputs"]

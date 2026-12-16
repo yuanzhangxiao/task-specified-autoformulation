@@ -23,6 +23,8 @@ Supply the constructor's graph, restricted formula, initializer declarations and
 
 The function is opt-in. The existing production selector and proposer are unchanged. A returned `fit` binds fitted parameters to the graph and formula with hashes, target scales, effective sources and the RK4 grid. Keep the original specification for replay. The selected parameters are common to all events. Any shared initializer coefficients enter the same optimization. This interface does not estimate free per-event hidden initials.
 
+For a [structural error bound](PHASE_C_STRUCTURAL_ERROR.md), pass `diagnose_structure=True`. The runtime checks the graph before optimization. Inspect `packet["structural_error"]` separately from `action`. A forced local error can justify targeted review while the overall fit still requires numerical work.
+
 ## How to use the decision
 
 | Action | What the caller should do |
