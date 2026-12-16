@@ -9,6 +9,7 @@ on a unit grid. The caller verifies these assumptions against the graph.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from fractions import Fraction
 from math import gcd, isfinite, isqrt
 from operator import add, mul, sub
 
@@ -16,13 +17,15 @@ _SCALE = 1 << 48
 Row = tuple[int, ...]
 
 
-def _vector(values: Iterable[float]) -> Row:
-    """Preserve the supplied binary64 direction, including tiny components."""
-    v = tuple(float(x) for x in values)
-    if not all(map(isfinite, v)) or not any(v):
+def _vector(values: Iterable[float | Fraction]) -> Row:
+    """Preserve binary64 samples or exact differences of binary64 samples."""
+    v = tuple(x if isinstance(x, Fraction) else float(x) for x in values)
+    if not all(isinstance(x, Fraction) or isfinite(x) for x in v) or not any(v):
         raise ValueError("Expected a finite nonzero vector")
     pairs = [x.as_integer_ratio() for x in v]
     den = max(d for _, d in pairs)
+    if any(den % d for _, d in pairs):
+        raise ValueError("Expected binary rational samples")
     row = [n * (den // d) for n, d in pairs]
     common = gcd(*row)
     return tuple(x // common for x in row)
@@ -99,8 +102,8 @@ class DoseBound:
 
     def __init__(
         self,
-        observed: Iterable[float],
-        driver: Iterable[float],
+        observed: Iterable[float | Fraction],
+        driver: Iterable[float | Fraction],
         relative_limit: float = 0.5,
     ):
         self.d = _vector(observed)

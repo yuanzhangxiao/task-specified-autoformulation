@@ -11,6 +11,7 @@ import numpy as np
 from autoformalism.research import common_admission as gates
 from autoformalism.research import (
     common_construction,
+    decay_conflict,
     fit_contrasts,
     fit_information,
     fit_protection,
@@ -346,6 +347,7 @@ def fit_candidate(
     }
     if diagnose_structure:
         result["structural_error"] = _diagnose(contract, spec, train)
+        result["decay_blocks"] = decay_conflict.inventory(contract, spec)
     if support["missing_inputs"] or support["missing"]:
         reasons = [
             f"{name} has no route to a target" for name in support["missing_inputs"]
@@ -431,4 +433,27 @@ def _finish(result: dict, e: Search, picked: dict, settled: bool) -> dict:
     else:
         action, reasons = "retain", []
     result["feedback"] = feedback(e, report, action, repeated)
+    if "decay_blocks" in result and contrasts["strongest_rare_mismatch"]:
+        # This conditional proof needs the event budget from the selected
+        # replay. It can justify a local edit without claiming convergence.
+        proof = decay_conflict.assess(
+            e.contract, e.spec, e.train, report
+        )
+        result["feedback"]["shared_decay"] = proof
+        if proof["action"] == "review_control":
+            result["feedback"].update(
+                equation_review_requested=True,
+                next_step=(
+                    "Check the unforced control against continuous-time replay "
+                    "before revising the intervention pathway."
+                ),
+            )
+        if proof["action"] == "review_shared_rates":
+            result["feedback"].update(
+                equation_review_requested=True,
+                next_step=(
+                    "Test separate input timing under the control event limit. "
+                    "Keep the numerical decision for other discrepancies."
+                ),
+            )
     return _outcome(result, action, reasons, persistent=repeated)

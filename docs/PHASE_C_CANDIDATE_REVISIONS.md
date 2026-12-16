@@ -1,5 +1,7 @@
 # One automatic revision after candidate fitting
 
+**December 16 update.** Orion now owns revision and fitting. Astra owns interpretation and initial construction. The [shared decay-rate rule](PHASE_C_DECAY_REVISIONS.md) can trigger one separate timing trial after replay, including for a parent with `continue_fit`. The result appears under `timing_review` in the candidate decision. The original selection stays in place pending scientific review. The December 15 results below describe the earlier protocol.
+
 This training-only rehearsal uses all ten records of the [December 15 intake](PHASE_C_CANDIDATE_FITTING.md). Neither a benchmark name nor a hand-selected event enters the revision rule. The model families, thresholds and budget are design choices. The source intake uses deterministic public readers. The separate 20B role interpreter is still under evaluation.
 
 ## Decision rule
@@ -57,19 +59,19 @@ During recovery on events 002, 006 and 010, the observed temperature briefly exc
 
 ## Reproduction
 
-Use the [original intake procedure](PHASE_C_CANDIDATE_FITTING.md#reproduction) for a fresh run or point the commands below at the matching saved intake. Use the same source and numerical environment for both stages. The reported run used the fitter sources from 74c57f4. If other local development changed those sources, the optional archive step below isolates that package without changing the checkout.
+Use the [current reproduction procedure](PHASE_C_DECAY_REVISIONS.md#reproduction) for a fresh run. The historical commands below require the saved December 15 intake, matching numerical environment, fitter sources from 74c57f4 and revision scripts from f7e47c20. The archive steps isolate both without changing the checkout.
 
 ~~~bash
 parent=output/orion-candidate-fitting-20261215/final
 r=output/candidate-revisions-20261215
 export PYTHONPATH=src:. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
-# Optional when reproducing the December 15 intake
 mkdir -p "$r/reference"
 git archive 74c57f4 src/autoformalism | tar -x -C "$r/reference"
-export PYTHONPATH="$PWD/$r/reference/src:."
+git archive f7e47c20 scripts | tar -x -C "$r/reference"
+export PYTHONPATH="$PWD/$r/reference/src:$PWD/$r/reference"
 
-.venv/bin/python -m scripts.run_candidate_revisions --source "$parent" --root "$r" --workers 4
-.venv/bin/python -m scripts.score_candidate_revisions --source "$parent" --root "$r"
+.venv/bin/python -P -m scripts.run_candidate_revisions --source "$parent" --root "$r" --workers 4
+.venv/bin/python -P -m scripts.score_candidate_revisions --source "$parent" --root "$r"
 ~~~
 
 Repeating the run with one worker reused the sealed fits and reproduced the decisions. Use new parent and revision directories for changed inputs or software. Generated results stay outside Git.

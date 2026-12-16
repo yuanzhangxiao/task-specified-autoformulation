@@ -9,6 +9,7 @@ from pathlib import Path
 
 from autoformalism.fitting.public_fitting import _lock
 from autoformalism.rebuttal.prefit_replay import sealed_read, sealed_write
+from autoformalism.research import decay_refit
 from autoformalism.research.candidate_fitting import fit_candidate
 from autoformalism.staged_topology import content_hash
 from scripts import candidate_revisions as policy
@@ -108,7 +109,25 @@ def run(source: Path, root: Path, workers: int = 1) -> dict:
             },
         )
         jobs = []
+        timing = {}
         for name, step in menu.items():
+            if step.get("decay_trial"):
+                packet, spec, parent, _ = cases[name]
+                test = checkpoint(
+                    root / "timing",
+                    name,
+                    frozen["artifact_sha256"],
+                    partial(
+                        decay_refit.run,
+                        packet["contract"],
+                        spec,
+                        packet["train"],
+                        parent["fit"],
+                    ),
+                )
+                if test["diagnostic"] != parent["feedback"]["shared_decay"]:
+                    raise ValueError("Timing evidence changed during replay")
+                timing[name] = decay_refit.summary(test)
             for option in step["proposals"]:
                 label = name + "-" + option["name"]
                 key = content_hash([frozen["artifact_sha256"], label, option["spec"]])
@@ -130,7 +149,8 @@ def run(source: Path, root: Path, workers: int = 1) -> dict:
         if any(manifest[k] != v for k, v in identity(*load_parents(source)).items()):
             raise ValueError("Changed upstream during revision")
         return sealed_write(
-            root / "summary.json", {"menu": frozen["artifact_sha256"], "rows": rows}
+            root / "summary.json",
+            {"menu": frozen["artifact_sha256"], "rows": rows, "timing": timing},
         )
 
 

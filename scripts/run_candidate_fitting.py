@@ -71,6 +71,8 @@ def _run(args: tuple) -> dict:
         "family": candidate.get("family"),
         "decision": result["decision"]["action"],
         "structural_error": structural_summary(result),
+        "decay_blocks": result["decay_blocks"],
+        "shared_decay": result["feedback"].get("shared_decay", {}).get("action"),
         "nmse": result.get("nmse"),
         "per_target": result.get("per_target"),
         "selected": result.get("selected"),

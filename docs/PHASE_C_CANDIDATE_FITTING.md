@@ -16,6 +16,9 @@ for item in pool["shortlist"]:
     action = outcome["decision"]["action"]
     packet = outcome["feedback"]
     proof = packet["structural_error"]
+    timing = packet.get("shared_decay", {})
+    if timing.get("action") in {"review_control", "review_shared_rates"}:
+        print(timing["action"], timing["comparisons"])
     if proof["pointwise_excluded"] or proof["mean_excluded"]:
         print(proof["action"], proof["training_nmse_lower_bound"], proof["witnesses"])
     if action == "review_equations":
@@ -33,6 +36,8 @@ The default [structural error diagnostic](PHASE_C_STRUCTURAL_ERROR.md) runs on e
 Both starts, protected refits and integration replays share one check. Changing a parameter guess or seed does not alter the bound. A process can reuse up to 16 recent checks keyed by the public contract, graph, equations, initialization rules, parameter names, full training fold and diagnostic protocol and tolerances. A different process or an evicted entry can require a fresh calculation. A new fold or changed equation always needs its own evidence. Callers cannot supply a previously computed certificate. Use `diagnose_structure=False` only for a direct comparison with the earlier numerical procedure.
 
 New parent and revision campaigns record the diagnostic protocol in their plans and a separate `structural_error` entry in each summary row. A resumed completed candidate reuses its sealed result. Older `candidate-fitting-1` receipts can lack these fields. Use the [standalone audit](PHASE_C_STRUCTURAL_ERROR.md#running-from-construction) on older runs without modifying their records.
+
+The default pre-fit check also records `outcome["decay_blocks"]`. When a required rare-input response fails, the selected replay supplies the event limit for a [shared decay-rate check](PHASE_C_DECAY_REVISIONS.md). Read `packet.get("shared_decay")` separately. A proven conflict can justify a local trial even when numerical recovery is still pending. A control-only exclusion requires checking the control first.
 
 ## How to use the decision
 
@@ -60,7 +65,7 @@ The feedback contains an action, reasons, next step, terminal evidence flag and 
 5. When both starts have a replay and there are nominated points or a missed informative mandatory rare contrast, refit both under the same reference and feature objective. Upweight reachable single-event drivers fourfold and assign 20% of the affected event and target weight to nominated samples. Add a relative response loss on missed required rare contrasts, with 20% of that term on the measured extremum. Use constrained SLSQP with CasADi derivatives on the finer pooled grid, then repeat the independent doubling check.
 6. Allow at most 5% higher overall NMSE, 10% higher per-target, per-event and event-by-target NMSE, and no increase on the worst event for each target, including ties. Replay permits 2e-8 absolute NMSE roundoff. Preserve adequate paired responses and correct directions, including secondary targets. The optimizer sees these limits. The internal solver leaves a margin of 1e-5 of the squared contrast budget. The replay thresholds stay unchanged. For each protected trial, replay the pooled reference at the same resolution before comparing NMSE. Preserve the original good responses and gates as well. Independent replay also rejects lost reversals and new failed checks. A contrast passes when its relative waveform RMSE is at most 50% and its error at the observed maximum absolute change is at most 20%. A rare required input is judged on the output with the strongest standardized measured response. Record changed auxiliaries separately.
 7. Prefer a protected fit that clears an admission failure or reduces the number of failed required contrasts. Otherwise require at least a 10% reduction in the mean squared standardized error at the frozen nominated points and no lost safeguards. Keep the pooled fallback on failure.
-8. Require each successful solver stop to correspond to its retained checkpoint. Compare start losses within each stage using a 5% relative margin plus 1e-8 absolute tolerance, including the optimization objective and replay NMSE. For equation feedback, require a same-sign miss on the same target and feature on at least two distinct events across both starts and applicable objectives. This is local evidence within the specified budget. It cannot prove global optimality or structural impossibility.
+8. Require each successful solver stop to correspond to its retained checkpoint. Compare start losses within each stage using a 5% relative margin plus 1e-8 absolute tolerance, including the optimization objective and replay NMSE. For equation feedback based on residuals alone, require a same-sign miss on the same target and feature on at least two distinct events across both starts and applicable objectives. This is local evidence within the specified budget. It cannot prove global optimality or structural impossibility.
 
 `information` reports the joint sensitivity of predictions to all free coefficients and fitted initializer parameters at the retained checkpoint. It compares scaled one-sided differences at two step sizes and derivatives across resolutions. It withholds rank on failed checks. It records any single event contributing at least 90% of a column's squared norm. A weak joint direction can coexist with accurate predictions. The numerical screen does not provide a statistical confidence interval.
 

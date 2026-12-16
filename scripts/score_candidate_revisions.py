@@ -171,6 +171,18 @@ def score(source: Path, root: Path) -> dict:
                 }
             )
         result[name] = choice(parent, trials)
+        if step.get("decay_trial"):
+            test = sealed_read(root / "timing" / f"{name}.json")
+            if (
+                test["upstream"] != summary["menu"]
+                or runner.decay_refit.summary(test["result"]) != summary["timing"][name]
+            ):
+                raise ValueError("Timing receipt mismatch")
+            result[name]["timing_review"] = summary["timing"][name]
+    if set(summary.get("timing", {})) != {
+        k for k, case in result.items() if "timing_review" in case
+    }:
+        raise ValueError("Unexpected timing records")
     if rows or len(summary["rows"]) != sum(len(x["trials"]) for x in result.values()):
         raise ValueError("Extra fitting records")
     return sealed_write(
@@ -193,6 +205,8 @@ def main() -> None:
         decisions = score(args.source, args.root)
     for name, case in decisions["cases"].items():
         print(name, case["action"], case["selected"] or "original")
+        if timing := case.get("timing_review"):
+            print("  timing", timing["status"], timing["relative_errors"])
         for row in case["trials"]:
             print(
                 " ",

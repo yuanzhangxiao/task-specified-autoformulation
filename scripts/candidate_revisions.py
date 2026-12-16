@@ -141,6 +141,17 @@ def propose(contract: dict, spec: dict, train: list, parent: dict) -> dict:
         return {"reason": "preserve balance equations", "proposals": []}
     if action == "repair_path":
         return _route(contract, spec, train, parent)
+    if (
+        parent["feedback"].get("shared_decay", {}).get("action")
+        == "review_shared_rates"
+    ):
+        # This local challenge has its own restricted fit and replay. It
+        # cannot enter the ordinary automatic promotion competition.
+        return {
+            "reason": "test independent timing under protected training limits",
+            "decay_trial": True,
+            "proposals": [],
+        }
     if action != "review_equations":
         return {"reason": parent["feedback"]["next_step"], "proposals": []}
     points = parent["feedback"]["persistent"]

@@ -70,6 +70,18 @@ def _record(driver: str, target: str, pair: dict, sd: float, mandatory: bool) ->
     }
 
 
+def scope(contract: dict, train: list[dict], scales: dict) -> str:
+    """Bind contrast evidence to the exact schedules, observations and policy."""
+    return content_hash(
+        [
+            sorted(train, key=lambda r: r["trajectory_id"]),
+            sorted(set(contract.get("required_inputs", []))),
+            scales,
+            edits.POLICY,
+        ]
+    )
+
+
 def assess(contract: dict, train: list[dict], curves: list[dict], scales: dict) -> dict:
     """Screen required rare responses and record all comparable training pairs."""
     rows = _rows(train, "train")
@@ -132,14 +144,7 @@ def assess(contract: dict, train: list[dict], curves: list[dict], scales: dict) 
         p for p in records if p["mandatory"] and p["informative"] and not p["adequate"]
     )
     return {
-        "scope": content_hash(
-            [
-                sorted(train, key=lambda r: r["trajectory_id"]),
-                sorted(required),
-                scales,
-                edits.POLICY,
-            ]
-        ),
+        "scope": scope(contract, train, scales),
         "causal_attribution": False,
         "inputs": inputs,
         "pairs": records,

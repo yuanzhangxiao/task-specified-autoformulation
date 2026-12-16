@@ -9,7 +9,7 @@ from copy import deepcopy
 from pathlib import Path
 
 import numpy as np
-from scipy.optimize import minimize, minimize_scalar
+from scipy.optimize import minimize_scalar
 
 from autoformalism.fitting.public_fitting import _lock
 from autoformalism.rebuttal.prefit_replay import sealed_read, sealed_write
@@ -17,6 +17,7 @@ from autoformalism.research import candidate_fitting as fitting
 from autoformalism.research import fit_protection
 from autoformalism.research import fit_recovery_stopping as stop
 from autoformalism.research import insulin_rate_recovery as recovery
+from autoformalism.research.decay_refit import fit_gains as project
 from autoformalism.research.insulin_rate_profile import (
     DRIVER,
     LABEL,
@@ -24,7 +25,6 @@ from autoformalism.research.insulin_rate_profile import (
     Profile,
     response,
 )
-from autoformalism.research.revision_search import PEAK_SHARE
 from autoformalism.staged_topology import content_hash
 from scripts import continue_pooled_pair, run_insulin_rate_recovery
 from scripts.run_public_cstr_discovery import checkpoint
@@ -194,56 +194,8 @@ def glucose_control(e, record, study, control_packet=None):
 
 
 def fit_gains(base, columns, observed, rest, off, scales, caps):
-    """Constrained least squares on three linear directions of the treated event."""
-    signal = (observed - rest)[:, 30:]
-    rows = np.arange(len(signal))
-    idx = np.argmax(abs(signal), axis=1)
-    peak = signal[rows, idx]
-    energy = (signal**2).sum(axis=1)
-    if np.any(energy == 0) or np.any(caps <= 0):
-        raise ValueError("Uninformative comparison or unscaled event")
-
-    def sums(e, j):
-        return np.einsum("ij,ijk->ik", e, j)
-
-    def evaluate(z):
-        y = base + columns @ z
-        err = y - observed
-        residual = (y - off)[:, 30:] - signal
-        jac = columns[:, 30:, :]
-        wave = np.sum(residual**2, axis=1) / energy
-        level = (residual[rows, idx] / peak) ** 2
-        mse = np.sum(err[:, 1:] ** 2, axis=1)
-        grad = 2 * sums(residual, jac) / energy[:, None]
-        level_grad = 2 * jac[rows, idx] * (residual[rows, idx] / peak**2)[:, None]
-        dmse = 2 * sums(err[:, 1:], columns[:, 1:, :])
-        limit = (scales**2) * (observed.shape[1] - 1) * caps
-        constraints = np.r_[
-            0.495**2 - wave, 0.195**2 - level, 1.0 - 1.0e-5 - mse / limit
-        ]
-        gradients = -np.vstack((grad, level_grad, dmse / limit[:, None]))
-        return (
-            float(np.mean((1 - PEAK_SHARE) * wave + PEAK_SHARE * level)),
-            np.mean((1 - PEAK_SHARE) * grad + PEAK_SHARE * level_grad, axis=0),
-            constraints,
-            gradients,
-        )
-
-    result = minimize(
-        lambda z: evaluate(z)[:2],
-        np.zeros(3),
-        jac=True,
-        method="SLSQP",
-        constraints={
-            "type": "ineq",
-            "fun": lambda z: evaluate(z)[2],
-            "jac": lambda z: evaluate(z)[3],
-        },
-        options={"ftol": 1e-10, "maxiter": 150},
-    )
-    if not result.success or min(evaluate(result.x)[2]) < -1e-8:
-        raise ArithmeticError("Joint gain fit did not reach the requested accuracy")
-    return result.x, result.nfev
+    """Apply the common affine solver at this control's frozen intervention."""
+    return project(base, columns, observed, rest, off, scales, caps, start=30)
 
 
 def joint_control(e, record, study, ctrl):
