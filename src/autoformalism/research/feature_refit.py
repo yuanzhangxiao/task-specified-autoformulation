@@ -44,6 +44,9 @@ class FeatureSearch:
     passed as extra rows contribute only domain constraints.
     """
 
+    # Fraction of each squared contrast limit reserved for finer-grid replay.
+    contrast_reserve = 0.0
+
     def __init__(
         self,
         engine: Search,
@@ -159,7 +162,7 @@ class FeatureSearch:
                 if not limit > 0:
                     raise ValueError("Degenerate input contrast")
                 guard = -_square(v) / limit
-                guard[0] += 1
+                guard[0] += 1 - self.contrast_reserve
                 guards.append(guard)
         matrix = np.vstack([_square(feature), *guards])
         if not (np.isfinite(matrix).all() and np.isfinite(errors).all()):

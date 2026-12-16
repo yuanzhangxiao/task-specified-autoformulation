@@ -20,6 +20,7 @@ from autoformalism.research.discovery_transfers import (
 from autoformalism.research.trajectory_function_fitting import (
     _Rollout,
     _rows,
+    replay_grid,
     validate_formula,
 )
 from autoformalism.search.topology_compatibility import CompleteTrajectory
@@ -140,7 +141,12 @@ def _grid(
 
 
 def checks(
-    contract: dict, rows: list[dict], fitted: dict, *, split: str = "train"
+    contract: dict,
+    rows: list[dict],
+    fitted: dict,
+    *,
+    split: str = "train",
+    substeps: int = 2,
 ) -> dict:
     """Audit the graph and formula with fitted values in formula.parameters."""
     if split not in ("train", "val"):
@@ -157,7 +163,8 @@ def checks(
         fluxes = _fluxes(source, sink, formula)
         with np.errstate(over="raise", invalid="raise", divide="raise"):
             grids = [
-                _grid(source, sink, events, graph, formula, steps) for steps in (2, 4)
+                _grid(source, sink, events, graph, formula, steps)
+                for steps in replay_grid(substeps)
             ]
     except (ValueError, ArithmeticError) as exc:
         return {"passed": False, "reasons": [str(exc)]}

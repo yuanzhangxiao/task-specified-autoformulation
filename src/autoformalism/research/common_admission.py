@@ -29,6 +29,7 @@ def replay(spec: dict, fit: dict, rows: list[dict], split: str, contract: dict) 
         rows,
         spec | {"formula": spec["formula"] | {"parameters": fit["parameters"]}},
         split=split,
+        substeps=fit.get("rk4_substeps", 2),
     )
     result["features"]["balance"] = physical
     result["reasons"].extend(physical["reasons"])
@@ -68,7 +69,7 @@ def _response(spec: dict, fit: dict, rows: list[dict], source: str) -> dict:
     )
     names = sorted(fit["scales"])
     changes = []
-    for steps in (2, 4):
+    for steps in solver.replay_grid(fit.get("rk4_substeps", 2)):
         model = solver._Rollout(spec["graph"], spec["formula"], names, steps)
         params = [fit["parameters"][k] for k in model.parameters]
 

@@ -136,7 +136,7 @@ def checks(
     try:
         store = _bind(contract, events)
         formula = _balance(store, spec, fit)
-        for steps in (2, 4):
+        for steps in solver.replay_grid((fit or {}).get("rk4_substeps", 2)):
             model = solver._Rollout(spec["graph"], formula, [store.level], steps)
             params = [formula["parameters"][p] for p in model.parameters]
             values = model.run([model.record(r) for r in events], params)
