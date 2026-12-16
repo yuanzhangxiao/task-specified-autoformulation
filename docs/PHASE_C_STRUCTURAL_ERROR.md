@@ -2,7 +2,7 @@
 
 16 December 2026 · Orion to Astra · Training only · `structural-error-1`
 
-**Two independent decisions apply to T2-hard 01.** Review how insulin can respond to the starting glucose and a split meal. Continue numerical recovery for the administered-insulin response. The first two conflicts hold for every choice of coefficients. The last one is still supported by only one treated event and conflicting optimizer endpoints.
+**T2-hard 01 has three distinct revision questions.** The general pre-fitting check proves conflicts for starting glucose and split meals. The subsequent [shared-rate study](PHASE_C_INSULIN_RATE_RECOVERY.md) also rules out meeting the administered-insulin response target while protecting the 90 g meal on this specific graph. The latter conclusion uses one treated event and the saved meal error limit.
 
 [Two insulin comparisons](../output/orion-structural-error-20261216/t2-hard-01.pdf) · [Audit summary](../output/orion-structural-error-20261216/final/summary.json) · [T2-hard 01 evidence](../output/orion-structural-error-20261216/final/records/t2-hard-01.json) · [Previous recovery](PHASE_C_TEMPERATURE_RECOVERY.md)
 
@@ -22,7 +22,7 @@ Glucose depends on this subsystem through disposal. Neither $G_p$ nor $G_p(0)$ f
 
 For Astra, screen revisions against these two relations separately. A small change to the initializer alone can distinguish the starting conditions but leaves the meal relation intact when the initial readings agree. Another linear memory alone also preserves averaging. A nonlinear dependence on meal history or a state-dependent interaction along the insulin path could break it. Test each option against the public specification, independent replay and the existing protections for other events. Losing a contradiction only makes the model eligible for further investigation. These checks do not identify a unique mechanism, a need for another state, or a sufficient repair.
 
-**Keep the 015 versus 003 contrast separate.** These two events share a 90 g meal. Only 015 includes administered insulin. The [extended pooled runs](PHASE_C_TEMPERATURE_RECOVERY.md#t2-hard-01) exhausted their budgets and predicted opposite signs at minute 44. The saved protected fit gives +8.49 versus +15.99 pmol/L observed. Keep it available. The next numerical check should vary the two shared rates, solving the linear insulin gains at each rate pair and checking both meal and administered responses. Recheck the full coupled forecast under all original protections before accepting a change. The present diagnostic does not prove a failure of the administered pathway.
+**Keep the 015 versus 003 contrast separate.** These two events share a 90 g meal. Only 015 includes administered insulin. The [extended pooled runs](PHASE_C_TEMPERATURE_RECOVERY.md#t2-hard-01) exhausted their budgets and predicted opposite signs at minute 44. The saved protected fit gives +8.49 versus +15.99 pmol/L observed. The general check here cannot decide this comparison. The [follow-up](PHASE_C_INSULIN_RATE_RECOVERY.md) covers all positive shared decay rates and tests an exploratory change in timing.
 
 ## Deriving the bound
 
