@@ -173,6 +173,13 @@ def test_restarts_are_sealed_and_tamper_evident(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "_identity", lambda: {"src": "code"})
     result = runner.run(tmp_path, ["basin"])
     assert result["rows"][0]["decision"] == "retain"
+    assert result["rows"][0]["structural_error"] == {
+        "status": "complete",
+        "action": "no_exclusion_proved",
+        "training_nmse_lower_bound": 0.0,
+        "mean_excluded": False,
+        "pointwise_excluded": False,
+    }
     monkeypatch.setattr(
         runner, "fit_candidate", lambda *a, **k: pytest.fail("recomputed")
     )

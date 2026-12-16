@@ -15,6 +15,9 @@ for item in pool["shortlist"]:
                             seed=100, calls_per_start=1500)
     action = outcome["decision"]["action"]
     packet = outcome["feedback"]
+    proof = packet["structural_error"]
+    if proof["pointwise_excluded"] or proof["mean_excluded"]:
+        print(proof["action"], proof["training_nmse_lower_bound"], proof["witnesses"])
     if action == "review_equations":
         print(packet["equations"], packet["persistent"])
 ~~~
@@ -23,7 +26,13 @@ Supply the constructor's graph, restricted formula, initializer declarations and
 
 The function is opt-in. The existing production selector and proposer are unchanged. A returned `fit` binds fitted parameters to the graph and formula with hashes, target scales, effective sources and the RK4 grid. Keep the original specification for replay. The selected parameters are common to all events. Any shared initializer coefficients enter the same optimization. This interface does not estimate free per-event hidden initials.
 
-For a [structural error bound](PHASE_C_STRUCTURAL_ERROR.md), pass `diagnose_structure=True`. The runtime checks the graph before optimization. Inspect `packet["structural_error"]` separately from `action`. A forced local error can justify targeted review while the overall fit still requires numerical work.
+## Structural check before each candidate fit
+
+The default [structural error diagnostic](PHASE_C_STRUCTURAL_ERROR.md) runs on each training fold after input validation and before the first optimization step. The complete certificate is in `outcome["structural_error"]`. Read the shorter advice in `packet["structural_error"]` independently of the numerical `action`. For example, a candidate can require more fitting and still force a local disagreement for every set of shared coefficients. This diagnostic adds no automatic rejection and uses no search calls. Existing admission checks still apply.
+
+Both starts, protected refits and integration replays share one check. Changing a parameter guess or seed does not alter the bound. A process can reuse up to 16 recent checks keyed by the public contract, graph, equations, initialization rules, parameter names, full training fold and diagnostic protocol and tolerances. A different process or an evicted entry can require a fresh calculation. A new fold or changed equation always needs its own evidence. Callers cannot supply a previously computed certificate. Use `diagnose_structure=False` only for a direct comparison with the earlier numerical procedure.
+
+New parent and revision campaigns record the diagnostic protocol in their plans and a separate `structural_error` entry in each summary row. A resumed completed candidate reuses its sealed result. Older `candidate-fitting-1` receipts can lack these fields. Use the [standalone audit](PHASE_C_STRUCTURAL_ERROR.md#running-from-construction) on older runs without modifying their records.
 
 ## How to use the decision
 
@@ -64,7 +73,7 @@ Run from the project root. On the same source and runtime, repeat the command to
 ~~~bash
 export PYTHONPATH=src:. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 .venv/bin/python -m scripts.run_candidate_fitting \
-  --root output/orion-candidate-fitting-20261215/final \
+  --root output/orion-candidate-fitting-with-structural-check-v1 \
   --workers 5 --limit 2 --calls-per-start 1500 --seed 100
 ~~~
 

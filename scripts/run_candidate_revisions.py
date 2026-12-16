@@ -51,6 +51,7 @@ def identity(plan: dict, cases: dict) -> dict:
     """Protect all fit records, including graphs that receive no additional fit."""
     return {
         "protocol": PROTOCOL,
+        "structural_error_protocol": parents.structural_error.PROTOCOL,
         "upstream": plan["artifact_sha256"],
         "parents": {name: case[-1] for name, case in cases.items()},
         "code": [
@@ -76,6 +77,7 @@ def _fit(job: tuple) -> dict:
         "result_sha256": content_hash(result),
         "nmse": result["nmse"],
         "action": result["decision"]["action"],
+        "structural_error": parents.structural_summary(result),
         "calls": result["search_calls"],
         "sensitivity_calls": (result["information"] or {}).get("calls", 0),
     }

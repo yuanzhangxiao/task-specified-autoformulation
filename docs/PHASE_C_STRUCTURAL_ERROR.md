@@ -83,7 +83,7 @@ report = structural_error.assess(contract, spec, train)
 advice = structural_error.feedback(report)
 ~~~
 
-Alternatively pass `diagnose_structure=True` to `candidate_fitting.fit_candidate` to obtain the full report in `result["structural_error"]` and the scoped advice in `result["feedback"]["structural_error"]`. Existing calls and numerical decision rules remain unchanged. Use `mean_excluded` for the global limit. Use `pointwise_excluded` and the listed exact contrast weights for local review, separately from the solver's action. Only a few informative examples are returned per target. The runtime neither generates revised equations nor automatically rejects a model for local discrepancies.
+The [candidate fitter](PHASE_C_CANDIDATE_FITTING.md#structural-check-before-each-candidate-fit) now runs this diagnostic by default before optimization. It returns the full report in `result["structural_error"]` and the scoped advice in `result["feedback"]["structural_error"]`. Use `mean_excluded` for the global limit. Use `pointwise_excluded` and the listed exact contrast weights for local review, separately from the solver's action. Only a few informative examples are returned per target. The runtime neither generates revised equations nor automatically rejects a model for local discrepancies.
 
 Run the [checkpointed audit](../scripts/run_structural_error_audit.py) from the project root. Reuse the same destination to verify and resume the same inputs and build. Use a fresh destination after changing them.
 

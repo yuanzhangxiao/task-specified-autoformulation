@@ -10,6 +10,7 @@ from pathlib import Path
 
 from autoformalism.fitting.public_fitting import _lock, _runtime, _source_identity
 from autoformalism.rebuttal.prefit_replay import sealed_write
+from autoformalism.research import structural_error
 from autoformalism.research.candidate_fitting import PROTOCOL, fit_candidate
 from autoformalism.staged_topology import content_hash
 from scripts import fitting_intake, run_automatic_construction
@@ -19,6 +20,7 @@ from scripts.run_public_cstr_discovery import checkpoint
 def _identity() -> dict:
     return {
         "protocol": PROTOCOL,
+        "structural_error_protocol": structural_error.PROTOCOL,
         "runtime": _runtime(),
         "src": _source_identity(),
         "scripts": [
@@ -29,6 +31,21 @@ def _identity() -> dict:
                 run_automatic_construction.__file__,
             )
         ],
+    }
+
+
+def structural_summary(result: dict) -> dict:
+    """Surface advisory evidence independently of the optimizer decision."""
+    report = result["feedback"]["structural_error"]
+    return {
+        name: report[name]
+        for name in (
+            "status",
+            "action",
+            "training_nmse_lower_bound",
+            "mean_excluded",
+            "pointwise_excluded",
+        )
     }
 
 
@@ -53,6 +70,7 @@ def _run(args: tuple) -> dict:
         "id": name,
         "family": candidate.get("family"),
         "decision": result["decision"]["action"],
+        "structural_error": structural_summary(result),
         "nmse": result.get("nmse"),
         "per_target": result.get("per_target"),
         "selected": result.get("selected"),

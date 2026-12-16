@@ -194,12 +194,12 @@ def test_rejects_split_scope_and_untrusted_function():
         audit.assess(c, s, rows)
 
 
-def test_opt_in_feedback_leaves_fit_and_solver_decisions_intact():
+def test_default_feedback_leaves_fit_and_solver_decisions_intact():
     args = candidate()
-    legacy = candidate_fitting.fit_candidate(*args, calls_per_start=6)
-    result = candidate_fitting.fit_candidate(
-        *args, calls_per_start=6, diagnose_structure=True
+    legacy = candidate_fitting.fit_candidate(
+        *args, calls_per_start=6, diagnose_structure=False
     )
+    result = candidate_fitting.fit_candidate(*args, calls_per_start=6)
     assert "structural_error" not in legacy
     assert result["decision"] == legacy["decision"]
     assert result["search_calls"] == legacy["search_calls"]
@@ -212,6 +212,37 @@ def test_opt_in_feedback_leaves_fit_and_solver_decisions_intact():
         candidate_fitting.fit_candidate(*args, diagnose_structure="false")
 
 
+def test_diagnostic_reuse_and_invalidation(monkeypatch):
+    c, s, rows = candidate()
+    calls = []
+    assess = audit.assess
+
+    def trace(*args):
+        calls.append("diagnosis")
+        return assess(*args)
+
+    def stop(*args):
+        calls.append("optimization")
+        return []
+
+    monkeypatch.setattr(audit, "assess", trace)
+    monkeypatch.setattr(candidate_fitting, "_pooled", stop)
+    monkeypatch.setattr(
+        candidate_fitting, "_DIAGNOSTICS", type(candidate_fitting._DIAGNOSTICS)()
+    )
+    original = candidate_fitting.fit_candidate(c, s, rows)
+    assert calls == ["diagnosis", "optimization"]
+    original["structural_error"]["per_target"]["y"] = 999
+    s["formula"]["parameters"]["a"] += 1
+    repeat = candidate_fitting.fit_candidate(c, s, rows, seed=999)
+    assert calls == ["diagnosis", "optimization", "optimization"]
+    assert repeat["structural_error"]["per_target"]["y"] == 0
+    s["formula"]["equations"]["y"] = "a*d + b*u**2 + c*v"
+    candidate_fitting.fit_candidate(c, s, rows)
+    candidate_fitting.fit_candidate(c, s, rows[:-1])
+    assert calls.count("diagnosis") == 3
+
+
 def test_proof_can_coexist_with_a_budget_stop():
     c, s, rows = candidate()
     for i, row in enumerate(rows):
@@ -222,9 +253,7 @@ def test_proof_can_coexist_with_a_budget_stop():
             6 + 0.4 * i,
             7 + 0.4 * i,
         ]
-    r = candidate_fitting.fit_candidate(
-        c, s, rows, calls_per_start=6, diagnose_structure=True
-    )
+    r = candidate_fitting.fit_candidate(c, s, rows, calls_per_start=6)
     assert r["decision"]["action"] == "continue_fit"
     assert not r["numerical_agreement"]
     diag = r["feedback"]["structural_error"]

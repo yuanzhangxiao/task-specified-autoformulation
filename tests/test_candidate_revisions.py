@@ -35,7 +35,9 @@ def test_training_only_end_to_end_and_resume(tmp_path, monkeypatch):
     control = run.parents.run(parent, ["basin"], calls_per_start=150)
     assert control["rows"][0]["decision"] == "repair_path"
     assert control["rows"][0]["search_calls"] == 0
+    assert control["rows"][0]["structural_error"]["status"] == "complete"
     summary = run.run(parent, root)
+    assert all(r["structural_error"]["status"] == "complete" for r in summary["rows"])
     result = score.score(parent, root)
     case = result["cases"]["basin-00"]
     assert case["action"] == "retain" and case["selected"] == "basin-00-intermediate-03"

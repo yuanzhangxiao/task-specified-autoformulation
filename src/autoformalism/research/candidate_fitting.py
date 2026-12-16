@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
+from copy import deepcopy
+from threading import Lock
+
 import numpy as np
 
 from autoformalism.research import common_admission as gates
@@ -20,6 +24,36 @@ from autoformalism.research.staged_fit_search import Search, weights
 from autoformalism.staged_topology import content_hash
 
 PROTOCOL = "candidate-fitting-1"
+_DIAGNOSTICS: OrderedDict[str, dict] = OrderedDict()
+_DIAGNOSTIC_LOCK = Lock()
+
+
+def _diagnose(contract: dict, spec: dict, train: list[dict]) -> dict:
+    """Reuse local proofs for parameter-only restarts after input validation."""
+    formula = spec["formula"]
+    # All allowed shared gains are covered by one proof. Changes to their
+    # starting values, the optimizer or the seed cannot change this bound.
+    key = content_hash(
+        [
+            structural_error.PROTOCOL,
+            checks.MEAN_LIMIT,
+            checks.POINTWISE,
+            contract,
+            spec["graph"],
+            formula["equations"],
+            formula["initializers"],
+            sorted(formula["parameters"]),
+            train,
+        ]
+    )
+    with _DIAGNOSTIC_LOCK:
+        if key not in _DIAGNOSTICS:
+            _DIAGNOSTICS[key] = structural_error.assess(contract, spec, train)
+            if len(_DIAGNOSTICS) > 16:
+                _DIAGNOSTICS.popitem(last=False)
+        _DIAGNOSTICS.move_to_end(key)
+        # Returned records are mutable and may be edited by the caller.
+        return deepcopy(_DIAGNOSTICS[key])
 
 
 class _Engine(Search):
@@ -274,9 +308,9 @@ def fit_candidate(
     *,
     seed: int = 100,
     calls_per_start: int = 1500,
-    diagnose_structure: bool = False,
+    diagnose_structure: bool = True,
 ) -> dict:
-    """Fit one immutable public graph. Fit and decision have separate meanings."""
+    """Check a training fold once, before any start. The bound is advisory."""
     if (
         type(calls_per_start) is not int
         or calls_per_start < 6
@@ -311,7 +345,7 @@ def fit_candidate(
         "information": None,
     }
     if diagnose_structure:
-        result["structural_error"] = structural_error.assess(contract, spec, train)
+        result["structural_error"] = _diagnose(contract, spec, train)
     if support["missing_inputs"] or support["missing"]:
         reasons = [
             f"{name} has no route to a target" for name in support["missing_inputs"]
