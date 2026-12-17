@@ -208,7 +208,22 @@ def _evaluate(e, path, option, pairs, anchors, parent, curves, shot):
     }
 
 
-def _fit(e, path, option, pairs, anchors, parent, curves):
+def _search_references(anchors: list[dict]) -> list[dict]:
+    """RouteSearch reads signs from its last report. Combine obligations there."""
+    final = anchors[-1]
+    merged = []
+    for group in zip(*(a["contrasts"]["pairs"] for a in anchors), strict=True):
+        if len({(design.key(p), p["target"]) for p in group}) != 1:
+            raise ValueError("Inconsistent protected transfer pairs")
+        flags = {
+            k: any(p[k] for p in group) for k in ("sign_ok", "adequate", "mandatory")
+        }
+        merged.append(group[-1] | flags)
+    search = final | {"contrasts": final["contrasts"] | {"pairs": merged}}
+    return [*anchors[:-1], search]
+
+
+def _fit(e, path, option, pairs, anchors, parent, curves, *, pooled=False):
     spec = option["spec"]
     child = {"family": option["family"], "spec": spec, "trials": []}
     pre = common_construction.preflight(e.contract, spec, e.train)
@@ -226,7 +241,8 @@ def _fit(e, path, option, pairs, anchors, parent, curves):
     child["active"] = active
     engine = candidate_fitting._Engine(e.contract, spec, e.train, support, 100)
     engine.set_resolution(e.substeps)
-    search = TransferSearch(engine, active, anchors, pairs)
+    refs = _search_references(anchors) if pooled else anchors
+    search = TransferSearch(engine, active, refs, pairs)
     search.configure(path, option, parent["fit"]["parameters"])
     for start in option["starts"]:
         shot = search.run(start) | {"starting_parameters": start}
@@ -288,7 +304,13 @@ def _extend(entry: dict) -> bool:
 
 
 def run(
-    contract: dict, spec: dict, train: list, parameters: dict, anchors: list[dict]
+    contract: dict,
+    spec: dict,
+    train: list,
+    parameters: dict,
+    anchors: list[dict],
+    *,
+    only_path: dict | None = None,
 ) -> dict:
     """Test every eligible transfer against already replayed training safeguards."""
     solver._rows(train, "train")
@@ -304,6 +326,11 @@ def run(
     }
     support = candidate_fitting.analyze_support(contract, spec, train)
     paths = design.inventory(contract, spec, set(parameters) - set(support["fixed"]))
+    if only_path is not None:
+        if only_path not in paths:
+            raise ValueError("Unknown transfer path")
+        paths = [only_path]
+        result["inputs_sha256"] = content_hash([result["inputs_sha256"], only_path])
     if not paths:
         return result
     e = candidate_fitting._Engine(contract, spec, train, support, 100)
@@ -344,7 +371,16 @@ def run(
             continue
 
         def compare(option, entry=entry, path=path, pairs=pairs):
-            child = _fit(e, path, option, pairs, anchors, parent, replay[1]["curves"])
+            child = _fit(
+                e,
+                path,
+                option,
+                pairs,
+                anchors,
+                parent,
+                replay[1]["curves"],
+                pooled=only_path is not None,
+            )
             entry["children"].append(child)
             if any(t["status"] == "review_child" for t in child["trials"]):
                 result["status"] = "review_child"

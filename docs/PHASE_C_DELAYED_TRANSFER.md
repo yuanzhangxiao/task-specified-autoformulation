@@ -1,5 +1,7 @@
 # Testing revisions to a delayed response
 
+The [upstream recovery follow-up](PHASE_C_UPSTREAM_RECOVERY.md) compares several admissible signals under the combined training limits and tests the effect of exchanging only upstream parameters.
+
 This training-only diagnostic asks whether a model can match a measured response to an input change without spoiling other events. It keeps the upstream prediction fixed. It first tries to rule out one inexpensive coefficient adjustment, then compares refitting the same equation with changing its delay or shape. All alternatives are for review. None replaces the selected model automatically.
 
 ## What opens an investigation?
