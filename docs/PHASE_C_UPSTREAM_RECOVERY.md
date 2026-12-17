@@ -19,6 +19,8 @@ The runtime retains several predictions of this signal, freezes each in turn and
 
 ### Controlled swap
 
+The [compensating error diagnostic](PHASE_C_TRANSFER_COMPENSATION.md) uses these swaps to decide when to test a joint refit of the same equations.
+
 For a family that passes on at least one branch, use the first start of each comparable branch when it reached its retained terminal solution. Trace the upstream equation's ancestors through both the differential equations and initialization rules. Exchange only parameters used exclusively inside this block. Recompute the full trajectories without retuning anything. Require exact reproduction of the donor's upstream predictions before reporting the receiver response. Shared parameters cannot be swapped. These calculations are diagnostic and do not add candidates to selection.
 
 ## Training example
