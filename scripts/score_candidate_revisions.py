@@ -171,6 +171,11 @@ def score(source: Path, root: Path) -> dict:
                 }
             )
         result[name] = choice(parent, trials)
+        transfer = runner.parent_transfer(
+            root, name, summary["menu"], packet, spec, parent, scoring=True
+        )
+        if transfer is not None:
+            result[name]["transfer_review"] = transfer
         if step.get("decay_trial"):
             test = sealed_read(root / "timing" / f"{name}.json")
             detail = runner.decay_refit.summary(test["result"])
@@ -182,10 +187,24 @@ def score(source: Path, root: Path) -> dict:
                     or check["result"]["timing_sha256"] != digest
                 ):
                     raise ValueError("Indirect revision receipt mismatch")
-                detail["indirect"] = runner.indirect_refit.summary(check["result"])
+                detail["indirect"] = runner.indirect_summary(
+                    root,
+                    name,
+                    packet,
+                    spec,
+                    test["result"],
+                    check["result"],
+                    scoring=True,
+                )
             if test["upstream"] != summary["menu"] or detail != summary["timing"][name]:
                 raise ValueError("Timing receipt mismatch")
             result[name]["timing_review"] = summary["timing"][name]
+    if summary.get("transfer") != {
+        k: case["transfer_review"]
+        for k, case in result.items()
+        if "transfer_review" in case
+    }:
+        raise ValueError("Unexpected transfer records")
     if set(summary.get("timing", {})) != {
         k for k, case in result.items() if "timing_review" in case
     }:
@@ -203,6 +222,24 @@ def score(source: Path, root: Path) -> dict:
     )
 
 
+def _show_transfer(review: dict) -> None:
+    """Distinguish a passing training challenge from model selection."""
+    for entry in review["paths"]:
+        path = entry["path"]
+        print(
+            "  delayed transfer",
+            path["upstream"],
+            "->",
+            path["downstream"],
+            entry["action"],
+            entry["passing"],
+            "conflicts",
+            entry["analysis"].get("conflicts", []),
+            "promoted",
+            review["promoted"],
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
@@ -212,6 +249,8 @@ def main() -> None:
         decisions = score(args.source, args.root)
     for name, case in decisions["cases"].items():
         print(name, case["action"], case["selected"] or "original")
+        if review := case.get("transfer_review"):
+            _show_transfer(review)
         if timing := case.get("timing_review"):
             print("  timing", timing["status"], timing["relative_errors"])
             if indirect := timing.get("indirect"):
@@ -223,6 +262,8 @@ def main() -> None:
                         "flagged",
                         indirect["compensating_arms"],
                     )
+                if review := indirect.get("transfer"):
+                    _show_transfer(review)
         for row in case["trials"]:
             print(
                 " ",

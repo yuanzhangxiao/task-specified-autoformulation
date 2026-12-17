@@ -9,7 +9,7 @@ from pathlib import Path
 
 from autoformalism.fitting.public_fitting import _lock
 from autoformalism.rebuttal.prefit_replay import sealed_read, sealed_write
-from autoformalism.research import decay_refit, indirect_refit
+from autoformalism.research import decay_refit, indirect_refit, transfer_revision
 from autoformalism.research.candidate_fitting import fit_candidate
 from autoformalism.staged_topology import content_hash
 from scripts import candidate_revisions as policy
@@ -52,6 +52,7 @@ def identity(plan: dict, cases: dict) -> dict:
     """Protect all fit records, including graphs that receive no additional fit."""
     return {
         "protocol": PROTOCOL,
+        "transfer_protocol": transfer_revision.PROTOCOL,
         "structural_error_protocol": parents.structural_error.PROTOCOL,
         "upstream": plan["artifact_sha256"],
         "parents": {name: case[-1] for name, case in cases.items()},
@@ -84,6 +85,85 @@ def _fit(job: tuple) -> dict:
     }
 
 
+def _transfer(root, name, upstream, compute):
+    """Compute once, or require a sealed matching record when scoring."""
+    key = content_hash([transfer_revision.PROTOCOL, upstream])
+    if compute is None:
+        record = sealed_read(root / f"{name}.json")
+        if record["upstream"] != key:
+            raise ValueError("Transfer revision receipt mismatch")
+        result = record["result"]
+    else:
+        result = checkpoint(root, name, key, compute)
+    return transfer_revision.summary(result)
+
+
+def parent_transfer(root, name, upstream, packet, spec, parent, *, scoring=False):
+    """Review ordinary fitted systems without requiring a previous timing edit."""
+    fit = parent["fit"]
+    if (
+        not fit
+        or not parent.get("numerical_agreement")
+        or parent["decision"]["action"]
+        not in {"review_equations", "review_input", "retain"}
+        or len(packet["contract"]["targets"]) < 2
+    ):
+        return None
+
+    def compute():
+        c, train = packet["contract"], packet["train"]
+        e = indirect_refit._engine(c, spec, train, fit["rk4_substeps"])
+        report, curves = decay_refit.replay(e, fit)
+        if curves != parent["curves"]:
+            raise ValueError("Different parent transfer replay")
+        return transfer_revision.run(c, spec, train, fit["parameters"], [report])
+
+    return _transfer(
+        root / "transfer",
+        name,
+        content_hash([upstream, parent]),
+        None if scoring else compute,
+    )
+
+
+def indirect_summary(root, name, packet, spec, timing, record, *, scoring=False):
+    """Supply the same general transfer check with a settled mediated fit."""
+    result = indirect_refit.summary(record)
+    if (result.get("feedback") or {}).get("action") != "investigate_delayed_transfer":
+        return result
+    path = record["edit"]
+    attempts = [t for t in record["trials"] if t["arm"] == "amplitude_joint"]
+    if len(attempts) != 2 or not all(
+        t["search"].get("terminal_matches")
+        and t.get("area_preserved")
+        and t["path"]["passed"]
+        and not t["reasons"]
+        for t in attempts
+    ):
+        return result
+    a, b = [t["response"][path["downstream"]] for t in attempts]
+    if any(abs(a[k] - b[k]) > 1e-4 for k in ("peak", "waveform")):
+        return result
+
+    def compute():
+        c, train = packet["contract"], packet["train"]
+        anchors = indirect_refit._references(c, spec, train, timing)
+        review = transfer_revision.run(
+            c, path["spec"], train, attempts[0]["fit"]["parameters"], anchors
+        )
+        if review["paths"] and review["curves_sha256"] != attempts[0]["curves_sha256"]:
+            raise ValueError("Different mediated transfer replay")
+        return review
+
+    result["transfer"] = _transfer(
+        root / "mediated-transfer",
+        name,
+        result["result_sha256"],
+        None if scoring else compute,
+    )
+    return result
+
+
 def check_indirect(root, name, upstream, packet, spec, timing):
     """Keep a separate receipt for the optional delayed-path challenge."""
     digest = content_hash(timing)
@@ -95,7 +175,7 @@ def check_indirect(root, name, upstream, packet, spec, timing):
     )
     if record["timing_sha256"] != digest:
         raise ValueError("Changed timing trial")
-    return indirect_refit.summary(record)
+    return indirect_summary(root, name, packet, spec, timing, record)
 
 
 def run(source: Path, root: Path, workers: int = 1) -> dict:
@@ -124,9 +204,15 @@ def run(source: Path, root: Path, workers: int = 1) -> dict:
         )
         jobs = []
         timing = {}
+        transfer = {}
         for name, step in menu.items():
+            packet, spec, parent, _ = cases[name]
+            audit = parent_transfer(
+                root, name, frozen["artifact_sha256"], packet, spec, parent
+            )
+            if audit is not None:
+                transfer[name] = audit
             if step.get("decay_trial"):
-                packet, spec, parent, _ = cases[name]
                 test = checkpoint(
                     root / "timing",
                     name,
@@ -168,7 +254,12 @@ def run(source: Path, root: Path, workers: int = 1) -> dict:
             raise ValueError("Changed upstream during revision")
         return sealed_write(
             root / "summary.json",
-            {"menu": frozen["artifact_sha256"], "rows": rows, "timing": timing},
+            {
+                "menu": frozen["artifact_sha256"],
+                "rows": rows,
+                "timing": timing,
+                "transfer": transfer,
+            },
         )
 
 
