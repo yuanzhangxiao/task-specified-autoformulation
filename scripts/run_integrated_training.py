@@ -15,7 +15,9 @@ from autoformalism.research import (
     integrated_recovery,
     integrated_roster,
     integrated_specification,
+    joint_construction,
     prose_reader,
+    specification_revision,
 )
 from autoformalism.research import trajectory_function_fitting as solver
 from autoformalism.staged_topology import content_hash
@@ -131,6 +133,8 @@ def _fit(
         raise ValueError("Changed recovery parent")
     chosen = retry["result"] if retry["status"] == "recovered" else original
     reasons = integrated_forecast.admit(c, train, spec, chosen)
+    if not reasons and "responses" in packet:
+        reasons = joint_construction.check(packet["responses"], spec, train, chosen)
     calls = original["search_calls"] + retry["search_calls"]
     if (
         original["search_calls"] > 2 * policy["calls_per_start"]
@@ -252,11 +256,27 @@ def _pipeline(
             "reason": "unsupported_target_domain",
             "targets": unsupported,
         }, {}
+    make_roster = partial(
+        integrated_roster.generate, contract, train, policy["max_parents"]
+    )
+    if policy.get("joint"):
+        if screen["initialization"] not in specification_revision.SHARED:
+            return basic | {
+                "status": "abstained",
+                "reason": "unsupported_preparation",
+            }, {}
+        responses = joint_construction.requests(contract, train, screen)
+        packet["responses"] = responses
+        basic["required_effects"] = responses["required"]
+        basic["unconfirmed_inputs"] = responses["open_inputs"]
+        make_roster = partial(
+            joint_construction.generate, responses, train, policy["max_parents"]
+        )
     roster = storage.checkpoint(
         root,
         "roster",
         basic["intake"],
-        partial(integrated_roster.generate, contract, train, policy["max_parents"]),
+        make_roster,
     )
     specs = roster["candidates"]
     if len(specs) > policy["max_parents"] or len(roster["provenance"]) != len(specs):
@@ -331,9 +351,12 @@ def run(
     limit: int = 2,
     calls: int = 1500,
     omit: tuple[str, ...] = (),
+    joint: bool = False,
 ) -> dict:
     """Write one immutable task decision, with resumable fitting and replay."""
     policy = _policy(limit, calls)
+    if joint:
+        policy.update(protocol="joint-training-1", joint=True)
     with _lock(root):
         prompt, train, data = _input(task, list(omit))
         plan = {"policy": policy, "input": data, "code": _identity()}
@@ -383,9 +406,19 @@ def main():
     parser.add_argument("--limit", type=int, default=2)
     parser.add_argument("--calls", type=int, default=1500)
     parser.add_argument("--omit", action="append", default=[])
+    parser.add_argument(
+        "--joint",
+        action="store_true",
+        help="Use identified responses to guide graph search",
+    )
     args = parser.parse_args()
     decision = run(
-        args.root, args.task, limit=args.limit, calls=args.calls, omit=tuple(args.omit)
+        args.root,
+        args.task,
+        limit=args.limit,
+        calls=args.calls,
+        omit=tuple(args.omit),
+        joint=args.joint,
     )
     print(json.dumps({k: v for k, v in decision.items() if k != "branches"}, indent=2))
 
