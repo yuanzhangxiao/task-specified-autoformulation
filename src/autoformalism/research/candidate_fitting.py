@@ -106,13 +106,13 @@ def _describe(e: Search, fit: dict, replay: dict) -> dict:
     }
 
 
-def _pooled(e: Search, budget: int) -> list[dict]:
+def _pooled(e: Search, budget: int, grids: tuple[int, ...] = (2, 4, 8)) -> list[dict]:
     """Spend an equal fixed budget per start, refining unresolved grids only."""
     w = weights(e.rows, e.names, [], [])
     attempts = []
     for index, start in enumerate(e.starts):
         x, left = start, budget
-        for steps in (2, 4, 8):
+        for steps in grids:
             if e.substeps != steps:
                 e.set_resolution(steps)
             shot = e.search(x, w, left)
@@ -140,7 +140,15 @@ def _score(e: Search, curves: list, search: fit_protection.ProtectedSearch) -> f
     return float(np.mean(search.residual(errors[..., None]) ** 2))
 
 
-def _refit(e: Search, pooled: list, anchor: dict, rare: list, budget: int) -> list:
+def _refit(
+    e: Search,
+    pooled: list,
+    anchor: dict,
+    rare: list,
+    budget: int,
+    *,
+    interior: bool = False,
+) -> list:
     """Freeze one feature operator and reference before either constrained solve."""
     # Limits were measured on the reference's finer grid. Starting below
     # that resolution can make even the reference violate its own caps.
@@ -171,6 +179,28 @@ def _refit(e: Search, pooled: list, anchor: dict, rare: list, budget: int) -> li
         "point_error": _point_error(verified[1]["curves"], anchor["points"], e.scales),
     }
     search = fit_protection.ProtectedSearch(e, anchor, rare, budget)
+    if interior:
+        # A replay gap d (in SD units) can shift an RMS error by up to d.
+        # Reserve that much inside the optimizer's limits, keeping the
+        # reference feasible. The independent replay caps above never change.
+        baseline = np.array(
+            [
+                *[
+                    anchor["events"][r.trajectory_id][n]
+                    for n in e.names
+                    for r in e.rows
+                ],
+                *[anchor["per_target"][n] for n in e.names],
+                anchor["nmse"],
+            ]
+        )
+        gap = reference["grid_gap"]
+        interior_caps = np.maximum(0, np.sqrt(search.caps) - gap) ** 2
+        search.caps = np.minimum(
+            search.caps,
+            np.maximum(baseline + fit_protection.ROUND_OFF / 4, interior_caps),
+        )
+        comparison["reserve_sd"] = gap
     attempts = []
     for old in pooled:
         shot = search.run(old["parameters"])
@@ -312,6 +342,28 @@ def fit_candidate(
     diagnose_structure: bool = True,
 ) -> dict:
     """Check a training fold once, before any start. The bound is advisory."""
+    return _fit_candidate(
+        contract,
+        spec,
+        train,
+        seed=seed,
+        calls_per_start=calls_per_start,
+        diagnose_structure=diagnose_structure,
+    )
+
+
+def _fit_candidate(
+    contract: dict,
+    spec: dict,
+    train: list[dict],
+    *,
+    seed: int,
+    calls_per_start: int,
+    diagnose_structure: bool,
+    grids: tuple[int, ...] = (2, 4, 8),
+    warm: list[dict] | None = None,
+) -> dict:
+    """Use the same admission and decision gates for fresh and continued fits."""
     if (
         type(calls_per_start) is not int
         or calls_per_start < 6
@@ -362,11 +414,20 @@ def fit_candidate(
     engine = _Engine(contract, spec, train, support, seed)
     if not engine.free.any():
         engine.starts = engine.starts[:1]
+    if warm is not None:
+        if len(warm) != len(engine.starts) or any(
+            set(p) != set(engine.keys)
+            or any(p[k] != v for k, v in support["fixed"].items())
+            or not np.isfinite(engine.vector(p)).all()
+            for p in warm
+        ):
+            raise ValueError("Invalid continuation starts")
+        engine.starts = tuple(engine.vector(p) for p in warm)
     result["starts"] = [
         dict(zip(engine.keys, x.tolist(), strict=True)) for x in engine.starts
     ]
     reserve = calls_per_start // 3
-    attempts = result["attempts"] = _pooled(engine, calls_per_start - reserve)
+    attempts = result["attempts"] = _pooled(engine, calls_per_start - reserve, grids)
     pooled = [a for a in attempts if "report" in a]
     if not pooled:
         return _outcome(result, "continue_fit", ["no checkpoint passed replay"])
@@ -378,7 +439,14 @@ def fit_candidate(
     trials = []
     if needed and engine.free.any() and len(pooled) == len(engine.starts):
         result["limits"] = fit_protection.limits(base)
-        trials = _refit(engine, pooled, base, support["rare_events"], reserve)
+        trials = _refit(
+            engine,
+            pooled,
+            base,
+            support["rare_events"],
+            reserve,
+            interior=warm is not None,
+        )
         attempts.extend(trials)
         settled = settled and _agreement(trials, len(engine.starts))
     for a in [anchor, *trials]:

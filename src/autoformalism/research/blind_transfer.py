@@ -16,6 +16,8 @@ import numpy as np
 from autoformalism.research import common_balance, isolated_store
 from autoformalism.research import trajectory_function_fitting as solver
 from autoformalism.research.discovery_checks import MEAN_LIMIT
+from autoformalism.research.discovery_transfers import _Store
+from autoformalism.search.topology_compatibility import CompleteTrajectory
 
 ARMS = ("isolated", "linked")
 ALLOWANCES = (0.01, 0.1)
@@ -47,6 +49,11 @@ def local_ceiling(survey: dict, rows: list[dict]) -> dict:
     events = solver._rows(rows, "train")
     store = isolated_store._bind(contracts(survey)["isolated"], events)
     common_balance._stores({"balance": survey}, events[0])
+    return _ceiling(store, events)
+
+
+def _ceiling(store: _Store, events: list[CompleteTrajectory]) -> dict:
+    """Apply the local bound to a validated store and its training events."""
     sd = float(np.std(np.concatenate([r.targets[store.level] for r in events])))
     if not np.isfinite(sd) or sd <= 0:
         raise ValueError("Expected nonconstant finite survey observations")
