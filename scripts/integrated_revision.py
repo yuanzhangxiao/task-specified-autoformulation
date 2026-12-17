@@ -8,6 +8,7 @@ from autoformalism.research import (
     fit_protection,
     indirect_refit,
     integrated_recovery,
+    response_timescale,
     transfer_design,
     transfer_revision,
     transfer_shapes,
@@ -227,7 +228,13 @@ def compare(
         points = score._compare(packet, spec, parent, child, trial)
         result["points"] = points
         reasons.extend(points["reasons"])
-    if menu["kind"] in {"transfer", "timing"}:
+    if (
+        menu["kind"] == "response"
+        and option["name"] == "separate_rate"
+        and not response_timescale.active(child, fit["parameters"])
+    ):
+        reasons.append("inactive response timescale")
+    if menu["kind"] in {"transfer", "timing", "response"}:
         response = _contrast_check(menu, option, packet, after, steps)
         result["contrast"] = response
         reasons.extend(response["reasons"])

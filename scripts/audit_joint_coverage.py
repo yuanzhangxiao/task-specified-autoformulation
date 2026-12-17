@@ -12,33 +12,10 @@ from math import sqrt
 from pathlib import Path
 
 from autoformalism.rebuttal.prefit_replay import sealed_read
-from autoformalism.research.common_input_revision import schedule_pairs
-from autoformalism.research.fitting_input_support import _coverage
-from autoformalism.research.trajectory_function_fitting import _rows
+from autoformalism.research.fit_contrasts import opportunities as opportunities
 from autoformalism.staged_topology import content_hash
 from scripts import run_joint_rehearsal as study
 from scripts import score_joint_rehearsal as score
-
-
-def opportunities(contract: dict, rows: list[dict]) -> dict:
-    """Apply only the necessary schedule conditions of fit_contrasts.assess."""
-    train = _rows(rows, "train")
-    required = set(contract.get("required_inputs", []))
-    if not required <= train[0].inputs.keys():
-        raise ValueError("Unknown required input")
-    evidence, blockers = {}, {}
-    for driver in sorted(required):
-        info = _coverage({r.trajectory_id: r.inputs[driver] for r in train})
-        status = info["status"]
-        evidence[driver] = {"support": status, "rare_ids": info["rare_ids"]}
-        if status in ("unexcited", "constant"):
-            blockers[driver] = status
-        elif status == "single_event":
-            pairs = schedule_pairs(rows, driver)
-            evidence[driver]["schedule_pairs"] = pairs
-            if not pairs:
-                blockers[driver] = "no_match"
-    return {"inputs": evidence, "blockers": blockers}
 
 
 def _screen(root: Path, task: str, entry: dict) -> dict:

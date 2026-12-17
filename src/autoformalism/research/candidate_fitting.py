@@ -15,6 +15,8 @@ from autoformalism.research import (
     fit_contrasts,
     fit_information,
     fit_protection,
+    guarded_fit,
+    response_shape,
     structural_error,
 )
 from autoformalism.research import discovery_checks as checks
@@ -59,6 +61,8 @@ def _diagnose(contract: dict, spec: dict, train: list[dict]) -> dict:
 
 class _Engine(Search):
     """Use the constructor's typed replay for ordinary and storage systems."""
+
+    guarded = False
 
     def replay(self, point: dict) -> tuple[dict, dict] | None:
         params = point["parameters"]
@@ -122,6 +126,9 @@ def _pooled(e: Search, budget: int, grids: tuple[int, ...] = (2, 4, 8)) -> list[
             verified = e.replay(record)
             if verified is not None:
                 record["report"] = _describe(e, *verified)
+                if e.guarded:
+                    record["interval"] = guarded_fit.check(e, record["parameters"])
+                    guarded_fit.describe(record, verified[1]["curves"])
                 break
             if not left or "resolution_unverified" not in record.get(
                 "replay_reasons", []
@@ -179,6 +186,8 @@ def _refit(
         "point_error": _point_error(verified[1]["curves"], anchor["points"], e.scales),
     }
     search = fit_protection.ProtectedSearch(e, anchor, rare, budget)
+    if e.guarded:
+        search.shape = response_shape.operator(e, anchor)
     if interior:
         # A replay gap d (in SD units) can shift an RMS error by up to d.
         # Reserve that much inside the optimizer's limits, keeping the
@@ -203,13 +212,20 @@ def _refit(
         comparison["reserve_sd"] = gap
     attempts = []
     for old in pooled:
-        shot = search.run(old["parameters"])
+        if e.guarded:
+            shot = guarded_fit.solve(
+                search, anchor, rare, old["parameters"], initial=old.get("interval")
+            )
+        else:
+            shot = search.run(old["parameters"])
         record = shot | {"start": old["start"], "steps": steps, "stage": "protected"}
         attempts.append(record)
         replay = e.replay(record)
         if replay is not None:
             record["score"] = _score(e, replay[1]["curves"], search)
             record["report"] = _describe(e, *replay)
+            if e.guarded:
+                guarded_fit.describe(record, replay[1]["curves"])
             record["comparison"] = comparison
             record["violations"] = fit_protection.violations(
                 reference, record["report"]
@@ -217,7 +233,8 @@ def _refit(
             # Also preserve all originally adequate directions and public gates.
             record["violations"] = sorted(
                 set(record["violations"]).union(
-                    fit_protection.lost_responses(anchor, record["report"])
+                    fit_protection.lost_responses(anchor, record["report"]),
+                    record["interval"]["reasons"] if e.guarded else (),
                 )
             )
     return attempts
@@ -239,7 +256,9 @@ def _agreement(attempts: list, count: int) -> bool:
 
 def _rank(a: dict) -> tuple:
     r = a["report"]
-    return (bool(r["reasons"]), len(r["contrasts"]["failures"]), r["nmse"], a["start"])
+    # Retain a domain repair even when a separate response issue remains.
+    severity = 2 if a.get("interval", {}).get("reasons") else int(bool(r["reasons"]))
+    return (severity, len(r["contrasts"]["failures"]), r["nmse"], a["start"])
 
 
 def _matches(p: dict) -> tuple:
@@ -340,6 +359,7 @@ def fit_candidate(
     seed: int = 100,
     calls_per_start: int = 1500,
     diagnose_structure: bool = True,
+    guarded: bool = False,
 ) -> dict:
     """Check a training fold once, before any start. The bound is advisory."""
     return _fit_candidate(
@@ -349,6 +369,7 @@ def fit_candidate(
         seed=seed,
         calls_per_start=calls_per_start,
         diagnose_structure=diagnose_structure,
+        guarded=guarded,
     )
 
 
@@ -362,6 +383,7 @@ def _fit_candidate(
     diagnose_structure: bool,
     grids: tuple[int, ...] = (2, 4, 8),
     warm: list[dict] | None = None,
+    guarded: bool = False,
 ) -> dict:
     """Use the same admission and decision gates for fresh and continued fits."""
     if (
@@ -397,6 +419,8 @@ def _fit_candidate(
         "curves": [],
         "information": None,
     }
+    if guarded:
+        result["guarded"] = True
     if diagnose_structure:
         result["structural_error"] = _diagnose(contract, spec, train)
         result["decay_blocks"] = decay_conflict.inventory(contract, spec)
@@ -412,6 +436,7 @@ def _fit_candidate(
     if pre["reasons"]:
         return _outcome(result, "repair_structure", pre["reasons"])
     engine = _Engine(contract, spec, train, support, seed)
+    engine.guarded = guarded
     if not engine.free.any():
         engine.starts = engine.starts[:1]
     if warm is not None:
@@ -435,6 +460,8 @@ def _fit_candidate(
     base = anchor["report"]
     settled = _agreement(attempts, len(engine.starts))
     needed = bool(base["points"] or base["contrasts"]["strongest_rare_mismatch"])
+    if guarded and any(a["interval"]["reasons"] for a in pooled):
+        needed = True
     result["protected_needed"] = needed
     trials = []
     if needed and engine.free.any() and len(pooled) == len(engine.starts):
@@ -458,6 +485,8 @@ def _fit_candidate(
                 replay["curves"], base["points"], engine.scales
             )
     picked = _choose(anchor, trials)
+    if guarded and picked["interval"]["reasons"]:
+        settled = False
     return _finish(result, engine, picked, settled)
 
 
@@ -501,12 +530,13 @@ def _finish(result: dict, e: Search, picked: dict, settled: bool) -> dict:
     else:
         action, reasons = "retain", []
     result["feedback"] = feedback(e, report, action, repeated)
+    if e.guarded:
+        result["feedback"]["interval"] = picked["interval"]
+        result["feedback"]["response_shape"] = report["response_shape"]
     if "decay_blocks" in result and contrasts["strongest_rare_mismatch"]:
         # This conditional proof needs the event budget from the selected
         # replay. It can justify a local edit without claiming convergence.
-        proof = decay_conflict.assess(
-            e.contract, e.spec, e.train, report
-        )
+        proof = decay_conflict.assess(e.contract, e.spec, e.train, report)
         result["feedback"]["shared_decay"] = proof
         if proof["action"] == "review_control":
             result["feedback"].update(

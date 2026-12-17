@@ -6,7 +6,11 @@ from math import isfinite
 
 from autoformalism.research import candidate_fitting as fitting
 from autoformalism.research import common_admission as gates
-from autoformalism.research import integrated_recovery, integrated_roster
+from autoformalism.research import (
+    integrated_recovery,
+    integrated_roster,
+    interval_domain,
+)
 from autoformalism.research import trajectory_function_fitting as solver
 from autoformalism.staged_topology import content_hash
 
@@ -48,6 +52,12 @@ def admit(contract: dict, train: list, spec: dict, result: dict) -> list[str]:
     if result["information"]["status"] not in {"locally_constrained", "weak", "fixed"}:
         return ["unresolved sensitivity"]
     _verify(contract, spec, fit)
+    if result.get("guarded"):
+        interval = interval_domain.audit(
+            contract, spec, fit["parameters"], train, fit["rk4_substeps"]
+        )
+        if interval["reasons"]:
+            return interval["reasons"]
     report = integrated_recovery._selected(result)
     if report["contrasts"]["failures"] or report["contrasts"]["unresolved"]:
         return ["unresolved required input"]
@@ -96,4 +106,10 @@ def predict(model: dict, events: list[dict]) -> list[dict]:
     replay = gates.replay(spec, fit, rows, "train", contract)
     if replay["reasons"]:
         raise ValueError(f"Forecast failed replay: {replay['reasons']}")
+    if model.get("guarded"):
+        interval = interval_domain.audit(
+            contract, spec, fit["parameters"], rows, fit["rk4_substeps"]
+        )
+        if interval["reasons"]:
+            raise ValueError(f"Forecast failed interval audit: {interval['reasons']}")
     return [r["predicted"] for r in replay["curves"]]

@@ -65,8 +65,18 @@ class ProtectedSearch(FeatureSearch):
     # Only the internal constraints move. The external checks stay unchanged.
     contrast_reserve = 1e-5
 
-    def __init__(self, engine: Search, reference: dict, rare: list[str], budget: int):
+    def __init__(
+        self,
+        engine: Search,
+        reference: dict,
+        rare: list[str],
+        budget: int,
+        *,
+        extra=(),
+        shape=None,
+    ):
         self.limit = budget
+        self.shape = shape
         self.best = None
         self.pairs = []
         self.weight = weights(engine.rows, engine.names, rare, reference["points"])
@@ -117,16 +127,30 @@ class ProtectedSearch(FeatureSearch):
             np.full_like(engine.start, -np.inf),
             np.full_like(engine.start, np.inf),
             contrasts=guards,
+            extra=extra,
         )
         for floor in self.floors:
             for j, name in enumerate(engine.names):
                 if engine.contract["target_domains"][name] == "nonnegative":
                     floor[j, floor[j] == 0] = -1e-11
+        # Domain-only donor grids never enter the trajectory objective. Leave
+        # room at added knots for the minimum to move on independent replay.
+        originals = {r.trajectory_id: r.time for r in engine.rows}
+        for row, floor in zip(extra, self.floors[len(engine.rows) :], strict=True):
+            new = ~np.isin(row.time, originals[row.trajectory_id])
+            for j, name in enumerate(engine.names):
+                offset = engine.spec.get("evidence", {}).get("offsets", {}).get(name)
+                if offset:
+                    floor[j] += np.maximum(0.0, row.auxiliaries[offset])
+                floor[j, new] += 1e-5 * engine.scale[j]
 
     def residual(self, errors: np.ndarray) -> np.ndarray:
         """Reweight repeated misses and include observed rare contrast waveforms."""
         ordinary = (errors * self.weight[..., None]).reshape(-1, errors.shape[-1])
         parts = [ordinary / np.sqrt(len(ordinary))]
+        if self.shape is not None:
+            focus = self.shape(errors)
+            parts.append(focus * np.sqrt(PAIR_WEIGHT / len(focus)))
         for ch, on, off, peak, rms, amp in self.pairs:
             diff = errors[ch, on] - errors[ch, off]
             share = PAIR_WEIGHT / len(self.pairs)
@@ -148,7 +172,10 @@ class ProtectedSearch(FeatureSearch):
             raise TimeoutError
         errors, features, matrix = super().evaluate(z, derivatives)
         per_event = np.stack(
-            [[_square(row[s][1:]) for s in self.slices] for row in errors]
+            [
+                [_square(row[s][1:]) for s in self.slices[: len(self.e.rows)]]
+                for row in errors
+            ]
         )
         scores = np.vstack(
             (

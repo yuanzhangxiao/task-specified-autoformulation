@@ -19,15 +19,14 @@ from scripts import (
 engine = run_joint_rehearsal.engine
 
 
-def _verify_fold(directory, expected, implementation, case, omitted):
+def _verify_fold(directory, expected, implementation, case, omitted, *, guarded=False):
     """A training decision must use exactly the intended complement and budget."""
     plan = sealed_read(directory / "plan.json")
     decision = sealed_read(directory / "decision.json")
     policy = run_joint_rehearsal.POLICY
-    fit_policy = engine._policy(policy["parents"], policy["calls"]) | {
-        "protocol": "joint-training-1",
-        "joint": True,
-    }
+    fit_policy = engine._policy(
+        policy["parents"], policy["calls"], joint=True, guarded=guarded
+    )
     if (
         plan["input"] != case
         or plan["input"]["omitted"] != sorted(omitted)
@@ -55,9 +54,10 @@ def _verify_fold(directory, expected, implementation, case, omitted):
 def _verify(root: Path, tasks: tuple[str, ...]):
     plan = sealed_read(root / "plan.json")
     completed = sealed_read(root / "completed.json")
+    guarded = plan["policy"].get("guarded") is True
     if completed["plan"] != plan["artifact_sha256"] or plan[
         "artifact_sha256"
-    ] != content_hash(run_joint_rehearsal.plan(tasks)):
+    ] != content_hash(run_joint_rehearsal.plan(tasks, guarded=guarded)):
         raise ValueError("Wrong or stale rehearsal manifest")
     expected = {f"{t}/{f}" for t, c in plan["cases"].items() for f in c["splits"]}
     if expected != completed["decisions"].keys():
@@ -73,6 +73,7 @@ def _verify(root: Path, tasks: tuple[str, ...]):
                 plan["implementation"],
                 data,
                 omitted,
+                guarded=guarded,
             )
             checks[fold] = {
                 "decision": decision,

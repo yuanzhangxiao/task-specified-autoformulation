@@ -55,7 +55,7 @@ def splits(names: list[str]) -> dict[str, list[str]]:
     }
 
 
-def plan(tasks: tuple[str, ...] = TASKS) -> dict:
+def plan(tasks: tuple[str, ...] = TASKS, *, guarded: bool = False) -> dict:
     """Register training data, code, folds and assessment before any fit."""
     if not tasks or len(tasks) != len(set(tasks)):
         raise ValueError("Distinct tasks required")
@@ -64,7 +64,9 @@ def plan(tasks: tuple[str, ...] = TASKS) -> dict:
         _, _, data = engine._input(name, [])
         cases[name] = {"data": data, "splits": splits(data["events"])}
     return {
-        "policy": POLICY,
+        "policy": (POLICY | {"protocol": "guarded-joint-rehearsal-1", "guarded": True})
+        if guarded
+        else POLICY,
         "implementation": engine._identity(),
         "launcher": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "cases": cases,
@@ -72,7 +74,7 @@ def plan(tasks: tuple[str, ...] = TASKS) -> dict:
 
 
 def _one(job):
-    root, name, fold, omit = job
+    root, name, fold, omit, guarded = job
     print("Start", name, fold, flush=True)
     decision = engine.run(
         root / name / fold,
@@ -81,6 +83,7 @@ def _one(job):
         calls=POLICY["calls"],
         omit=tuple(omit),
         joint=True,
+        guarded=guarded,
     )
     print(
         "Done",
@@ -95,12 +98,18 @@ def _one(job):
     return f"{name}/{fold}", decision["artifact_sha256"]
 
 
-def run(root: Path, workers: int = 1, tasks: tuple[str, ...] = TASKS):
+def run(
+    root: Path,
+    workers: int = 1,
+    tasks: tuple[str, ...] = TASKS,
+    *,
+    guarded: bool = False,
+):
     """Complete all fits and lock decisions before making any omitted forecasts."""
     with _lock(root):
-        manifest = sealed_write(root / "plan.json", plan(tasks))
+        manifest = sealed_write(root / "plan.json", plan(tasks, guarded=guarded))
         jobs = [
-            (root, n, f, omit)
+            (root, n, f, omit, guarded)
             for n in tasks
             for f, omit in manifest["cases"][n]["splits"].items()
         ]
@@ -109,7 +118,7 @@ def run(root: Path, workers: int = 1, tasks: tuple[str, ...] = TASKS):
         else:
             with ProcessPoolExecutor(max_workers=workers) as pool:
                 decisions = dict(pool.map(_one, jobs))
-        if content_hash(plan(tasks)) != manifest["artifact_sha256"]:
+        if content_hash(plan(tasks, guarded=guarded)) != manifest["artifact_sha256"]:
             raise ValueError("Rehearsal input changed")
         return sealed_write(
             root / "completed.json",
@@ -122,7 +131,10 @@ def run(root: Path, workers: int = 1, tasks: tuple[str, ...] = TASKS):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--root", type=Path, default=ROOT)
+    cli.add_argument("--root", type=Path)
+    cli.add_argument("--guarded", action="store_true")
     cli.add_argument("--workers", type=int, default=1, choices=range(1, 17))
     args = cli.parse_args()
-    print(run(args.root, args.workers)["artifact_sha256"])
+    if args.guarded and not args.root:
+        cli.error("--guarded requires a separate --root")
+    print(run(args.root or ROOT, args.workers, guarded=args.guarded)["artifact_sha256"])

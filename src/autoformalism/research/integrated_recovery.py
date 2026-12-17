@@ -115,6 +115,7 @@ def retry(
         diagnose_structure=True,
         grids=(steps,),
         warm=warm,
+        guarded=original.get("guarded", False),
     )
     trial["continued_from"] = receipt["parent_sha256"]
     receipt.update(

@@ -82,6 +82,27 @@ def scope(contract: dict, train: list[dict], scales: dict) -> str:
     )
 
 
+def opportunities(contract: dict, rows: list[dict]) -> dict:
+    """Apply only the necessary schedule conditions of fit_contrasts.assess."""
+    train = _rows(rows, "train")
+    required = set(contract.get("required_inputs", []))
+    if not required <= train[0].inputs.keys():
+        raise ValueError("Unknown required input")
+    evidence, blockers = {}, {}
+    for driver in sorted(required):
+        info = _coverage({r.trajectory_id: r.inputs[driver] for r in train})
+        status = info["status"]
+        evidence[driver] = {"support": status, "rare_ids": info["rare_ids"]}
+        if status in ("unexcited", "constant"):
+            blockers[driver] = status
+        elif status == "single_event":
+            pairs = common_input_revision.schedule_pairs(rows, driver)
+            evidence[driver]["schedule_pairs"] = pairs
+            if not pairs:
+                blockers[driver] = "no_match"
+    return {"inputs": evidence, "blockers": blockers}
+
+
 def assess(contract: dict, train: list[dict], curves: list[dict], scales: dict) -> dict:
     """Screen required rare responses and record all comparable training pairs."""
     rows = _rows(train, "train")

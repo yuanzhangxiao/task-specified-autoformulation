@@ -17,10 +17,16 @@ from autoformalism.research.trajectory_function_fitting import (
 )
 from autoformalism.search.topology_compatibility import CompleteTrajectory
 from autoformalism.staged_topology import content_hash
-from scripts.run_integrated_training import _input
 
 # Same nonnegative-domain floor as discovery_checks. Brackets target zero.
 DOMAIN_FLOOR = -1e-10
+
+
+def _input(task: str, omitted: list[str]) -> tuple[str, list[dict], dict]:
+    """Load training inputs lazily because the trainer shares the probe code."""
+    from scripts import run_integrated_training
+
+    return run_integrated_training._input(task, omitted)
 
 
 def load_parent(

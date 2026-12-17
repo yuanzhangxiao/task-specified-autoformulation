@@ -11,6 +11,7 @@ from autoformalism.fitting.public_fitting import _lock, _runtime, _source_identi
 from autoformalism.rebuttal.prefit_replay import sealed_write
 from autoformalism.research import (
     candidate_fitting,
+    fit_contrasts,
     integrated_forecast,
     integrated_recovery,
     integrated_roster,
@@ -22,16 +23,19 @@ from autoformalism.research import (
 from autoformalism.research import trajectory_function_fitting as solver
 from autoformalism.staged_topology import content_hash
 from scripts import fitting_intake as intake
+from scripts import guarded_response
 from scripts import integrated_revision as edits
 from scripts import run_public_cstr_discovery as storage
 
 
-def _policy(limit: int, calls: int) -> dict:
+def _policy(
+    limit: int, calls: int, *, joint: bool = False, guarded: bool = False
+) -> dict:
     if type(limit) is not int or not 1 <= limit <= 24:
         raise ValueError("Expected 1 to 24 parents")
     if type(calls) is not int or not 6 <= calls <= 1500:
         raise ValueError("Expected 6 to 1500 calls per start")
-    return {
+    policy = {
         "protocol": "integrated-training-1",
         "max_parents": limit,
         "seed": 100,
@@ -43,6 +47,16 @@ def _policy(limit: int, calls: int) -> dict:
         "specification_changes": False,
         "training_only": True,
     }
+    if joint or guarded:
+        policy.update(protocol="joint-training-1", joint=True)
+    if guarded:
+        policy.update(
+            protocol="guarded-joint-training-1",
+            guarded=True,
+            probe_calls_per_start=min(120, calls),
+            max_probe_arms=2,
+        )
+    return policy
 
 
 def _identity() -> dict:
@@ -50,7 +64,16 @@ def _identity() -> dict:
         Path(__file__),
         *[
             Path(m.__file__)
-            for m in (storage, intake, intake.public, edits, edits.policy, edits.score)
+            for m in (
+                storage,
+                intake,
+                intake.public,
+                edits,
+                edits.policy,
+                edits.score,
+                guarded_response,
+                guarded_response.control,
+            )
         ],
     )
     return {
@@ -114,6 +137,7 @@ def _fit(
             train,
             calls_per_start=policy["calls_per_start"],
             seed=policy["seed"],
+            guarded=policy.get("guarded", False),
         ),
     )
     retry = storage.checkpoint(
@@ -132,6 +156,8 @@ def _fit(
     if retry["parent_sha256"] != content_hash(original):
         raise ValueError("Changed recovery parent")
     chosen = retry["result"] if retry["status"] == "recovered" else original
+    if chosen.get("guarded", False) != policy.get("guarded", False):
+        raise ValueError("Fitting safeguards differ from training policy")
     reasons = integrated_forecast.admit(c, train, spec, chosen)
     if not reasons and "responses" in packet:
         reasons = joint_construction.check(packet["responses"], spec, train, chosen)
@@ -165,8 +191,20 @@ def _fit(
     }
 
 
-def _menu(packet: dict, spec: dict, parent: dict) -> dict:
+def _menu(
+    packet: dict,
+    spec: dict,
+    parent: dict,
+    probe_dir: Path | None = None,
+    budget: int = 0,
+) -> dict:
     menu = edits.propose(packet, spec, parent)
+    if probe_dir is not None and menu["kind"] == "none":
+        alternative = guarded_response.investigate(
+            probe_dir, packet, spec, parent, budget
+        )
+        if alternative:
+            menu = alternative
     removed = []
     eligible = []
     for proposal in menu["proposals"]:
@@ -210,6 +248,11 @@ def _lineage(root, packet, policy, locked, entry, menu):
         "reason": menu["reason"],
         "trials": trials,
         "eligible": chosen[2]["id"] if chosen else None,
+        **(
+            {"probe_calls": menu.get("search_calls", 0)}
+            if policy.get("guarded")
+            else {}
+        ),
     }
 
 
@@ -265,6 +308,15 @@ def _pipeline(
                 "status": "abstained",
                 "reason": "unsupported_preparation",
             }, {}
+        if policy.get("guarded"):
+            packet["guarded"] = True
+            schedule = fit_contrasts.opportunities(contract, train)
+            basic["input_opportunities"] = schedule
+            if schedule["blockers"]:
+                return basic | {
+                    "status": "abstained",
+                    "reason": "insufficient_input_evidence",
+                }, {}
         responses = joint_construction.requests(contract, train, screen)
         packet["responses"] = responses
         basic["required_effects"] = responses["required"]
@@ -294,7 +346,14 @@ def _pipeline(
             root / "menus",
             row["id"],
             content_hash([pin, row]),
-            partial(_menu, packet, spec, parent),
+            partial(
+                _menu,
+                packet,
+                spec,
+                parent,
+                root / "probes" / row["id"] if policy.get("guarded") else None,
+                policy.get("probe_calls_per_start", 0),
+            ),
         )
     locked = sealed_write(
         root / "menu.json",
@@ -331,6 +390,8 @@ def _pipeline(
         "menu": locked,
         "layout": {k: sorted(v) for k, v in events[0].items() if k != "time"},
     }
+    if policy.get("guarded"):
+        model["guarded"] = True
     model["artifact_sha256"] = content_hash(model)
     predicted = integrated_forecast.predict(model, events)
     if predicted != [r["predicted"] for r in result["curves"]]:
@@ -352,11 +413,10 @@ def run(
     calls: int = 1500,
     omit: tuple[str, ...] = (),
     joint: bool = False,
+    guarded: bool = False,
 ) -> dict:
     """Write one immutable task decision, with resumable fitting and replay."""
-    policy = _policy(limit, calls)
-    if joint:
-        policy.update(protocol="joint-training-1", joint=True)
+    policy = _policy(limit, calls, joint=joint, guarded=guarded)
     with _lock(root):
         prompt, train, data = _input(task, list(omit))
         plan = {"policy": policy, "input": data, "code": _identity()}
@@ -382,6 +442,13 @@ def run(
             name: sum(r[name] for r in rows)
             for name in ("search_calls", "retry_calls", "sensitivity_calls")
         }
+        if guarded:
+            probes = [branch["probe_calls"] for branch in decision.get("branches", [])]
+            cap = 2 * policy["max_probe_arms"] * policy["probe_calls_per_start"]
+            if any(n < 0 or n > cap for n in probes):
+                raise ValueError("Response probe budget exceeded")
+            work["probe_calls"] = sum(probes)
+            work["search_calls"] += sum(probes)
         return sealed_write(
             root / "decision.json",
             decision
@@ -407,6 +474,11 @@ def main():
     parser.add_argument("--calls", type=int, default=1500)
     parser.add_argument("--omit", action="append", default=[])
     parser.add_argument(
+        "--guarded",
+        action="store_true",
+        help="Enable joint training with evidence, interval and response checks",
+    )
+    parser.add_argument(
         "--joint",
         action="store_true",
         help="Use identified responses to guide graph search",
@@ -419,6 +491,7 @@ def main():
         calls=args.calls,
         omit=tuple(args.omit),
         joint=args.joint,
+        guarded=args.guarded,
     )
     print(json.dumps({k: v for k, v in decision.items() if k != "branches"}, indent=2))
 
