@@ -2,6 +2,8 @@
 
 16 December 2026 · Orion · Training-only development review
 
+**Follow-up.** The [response-area study](PHASE_C_RESPONSE_AREA.md) identified upstream compensation in both passing alternatives below. The current revision runtime also checks cumulative exposure and records a diagnostic for the delayed transfer. The table below reports the original criteria.
+
 The revision runtime can remove a direct input to a measured stock and challenge the specified delayed pathway to carry the response. On T2-hard 01, **refitting disposal alone missed the glucose drop**. Changing the timing of administered insulin and refitting its two gains sufficed at one checkpoint. A joint refit improved waveform accuracy further. Both solutions overestimated the insulin response before the glucose minimum. Retain them for review.
 
 [Paired trajectories](../output/orion-indirect-route-20261216/indirect-comparison.pdf) · [Absolute trajectories](../output/orion-indirect-route-20261216/absolute-comparison.pdf) · [Trajectory CSV](../output/orion-indirect-route-20261216/indirect-comparison.csv) · [Fitted models and checks](../output/orion-indirect-route-20261216/prompt/revisions/indirect/t2-hard-01.json)

@@ -216,6 +216,13 @@ def main() -> None:
             print("  timing", timing["status"], timing["relative_errors"])
             if indirect := timing.get("indirect"):
                 print("  indirect", indirect["status"], indirect["passing_arms"])
+                if evidence := indirect.get("feedback"):
+                    print(
+                        "  response area",
+                        evidence["action"],
+                        "flagged",
+                        indirect["compensating_arms"],
+                    )
         for row in case["trials"]:
             print(
                 " ",

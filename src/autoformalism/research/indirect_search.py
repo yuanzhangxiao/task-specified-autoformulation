@@ -8,7 +8,10 @@ from math import log
 import numpy as np
 
 from autoformalism.expressions.parser import RestrictedParser
-from autoformalism.research import decay_refit, fit_protection
+from autoformalism.research import area_bound, decay_refit, fit_protection
+from autoformalism.research.feature_refit import _square
+from autoformalism.research.input_contrast_revision import POLICY
+from autoformalism.research.response_area import Area
 from autoformalism.research.revision_search import PAIR_WEIGHT
 from autoformalism.research.training_route_refit import windows
 
@@ -52,7 +55,10 @@ class RouteSearch(fit_protection.ProtectedSearch):
     # The actual acceptance limits used on replay are unchanged.
     contrast_reserve = 5e-6
 
-    def __init__(self, engine, active, anchors, pairs, budget=BUDGET):
+    def __init__(
+        self, engine, active, anchors, pairs, budget=BUDGET, *, area: Area | None = None
+    ):
+        self.area = area
         local = copy(engine)
         selected = np.array([k in active for k in local.keys])
         if selected.sum() != len(active) or not np.all(local.free[selected]):
@@ -91,7 +97,15 @@ class RouteSearch(fit_protection.ProtectedSearch):
         self.lo.fill(-3.0)
         self.hi.fill(3.0)
 
-    def restrict(self, edit: dict, timing: dict) -> None:
+    def additional_guards(self, errors: np.ndarray) -> tuple[np.ndarray, ...]:
+        """Integrate the same linear functional on residuals and tangents."""
+        if self.area is None:
+            return ()
+        a = self.area
+        diff = errors[a.channel, a.on] - errors[a.channel, a.off]
+        return (a.slacks(diff * self.e.scale[a.channel]),)
+
+    def restrict(self, edit: dict, timing: dict, *, diagnostic: bool = False) -> None:
         """Cap both rate changes at a factor of four around the retained fit."""
         for i, name in enumerate(self.names):
             if name in {edit["rate_parameter"], timing["rate_parameter"]}:
@@ -101,9 +115,9 @@ class RouteSearch(fit_protection.ProtectedSearch):
                 if z == 0:
                     raise ValueError("Inactive route")
                 self.lo[i], self.hi[i] = sorted((-0.9 * z, 3 * z))
-        if timing["rate_parameter"] not in self.names:
-            # In the fixed upstream probes also retain the closest protected
-            # near miss. Only this response is soft during the search. All
+        if diagnostic or timing["rate_parameter"] not in self.names:
+            # In diagnostic probes also retain a protected near miss.
+            # Only the downstream response is soft during search. All
             # original hard thresholds still apply to independent replay.
             focus = [
                 p[:4] for p in self.pairs if self.e.names[p[0]] == edit["downstream"]
@@ -120,8 +134,40 @@ class RouteSearch(fit_protection.ProtectedSearch):
         return 10 * values
 
 
+class AmplitudeSearch(RouteSearch):
+    """Minimize the remaining downstream extremum mismatch under other guards."""
+
+    def restrict(self, edit: dict, timing: dict) -> None:
+        super().restrict(edit, timing, diagnostic=True)
+        (self.stock,) = (
+            p for p in self.pairs if self.e.names[p[0]] == edit["downstream"]
+        )
+
+    def residual(self, errors: np.ndarray) -> np.ndarray:
+        ch, on, off, peak, _, magnitude = self.stock
+        gap = errors[ch, on.start + peak] - errors[ch, off.start + peak]
+        return gap[None, :] / magnitude
+
+    def additional_guards(self, errors: np.ndarray) -> tuple[np.ndarray, ...]:
+        # Restore the full waveform guard. Only the amplitude has become
+        # an objective. All criteria, including amplitude, still apply on replay.
+        ch, on, off, _, rms, _ = self.stock
+        wave = (
+            -_square(errors[ch, on] - errors[ch, off])
+            / (rms * POLICY["max_relative_rmse"]) ** 2
+        )
+        wave[0] += 1 - self.contrast_reserve
+        return (*super().additional_guards(errors), wave)
+
+
 def rate_grid(
-    engine, edit: dict, timing: dict, comparison: dict, anchors: list
+    engine,
+    edit: dict,
+    timing: dict,
+    comparison: dict,
+    anchors: list,
+    *,
+    area: Area | None = None,
 ) -> list[dict]:
     """Test both outputs at fixed times around the previous single-output optimum."""
     proposal = timing | {
@@ -132,10 +178,18 @@ def rate_grid(
     rows = []
     for j in range(-4, 5):
         tau = float(origin * 2 ** (j / 2))
+        item = {"time_constant": tau}
+        if area is not None:
+            bound = area_bound.assess(engine, proposal, comparison, area, tau)
+            if bound is not None:
+                item["amplitude_bound"] = bound
+                if bound["excluded"]:
+                    rows.append(item | {"status": "excluded"})
+                    continue
         try:
             with np.errstate(over="raise", divide="raise", invalid="raise"):
                 fit = decay_refit._fit_local(
-                    engine, proposal, comparison, anchors, fixed_time=tau
+                    engine, proposal, comparison, anchors, fixed_time=tau, area=area
                 )
         except (
             ArithmeticError,
@@ -143,9 +197,7 @@ def rate_grid(
             RuntimeError,
             np.linalg.LinAlgError,
         ) as exc:
-            rows.append(
-                {"time_constant": tau, "status": "unresolved", "reason": str(exc)[:160]}
-            )
+            rows.append(item | {"status": "unresolved", "reason": str(exc)[:160]})
         else:
-            rows.append({"status": "fitted", **fit})
+            rows.append(item | {"status": "fitted", **fit})
     return rows

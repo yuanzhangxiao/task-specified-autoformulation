@@ -139,6 +139,10 @@ class ProtectedSearch(FeatureSearch):
         values = np.concatenate(parts)
         return values * np.sqrt(len(values))
 
+    def additional_guards(self, errors: np.ndarray) -> tuple[np.ndarray, ...]:
+        """Include specialized constraints before retaining a feasible iterate."""
+        return ()
+
     def evaluate(self, z, derivatives=False):
         if self.calls >= self.limit:
             raise TimeoutError
@@ -162,7 +166,7 @@ class ProtectedSearch(FeatureSearch):
             slack = (errors[j, on] - errors[j, off]) / observed
             slack[0] += 1 - 1e-7
             signs.append(slack)
-        values = np.vstack((matrix, guards, *signs))
+        values = np.vstack((matrix, guards, *signs, *self.additional_guards(errors)))
         if values[1:, 0].min() >= -1e-8 and (
             self.best is None or values[0, 0] < self.best[0]
         ):

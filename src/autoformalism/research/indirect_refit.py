@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 
@@ -13,12 +14,13 @@ from autoformalism.research import (
     fit_protection,
     indirect_route,
     indirect_search,
+    response_area,
 )
 from autoformalism.research import trajectory_function_fitting as solver
 from autoformalism.research.input_contrast_revision import POLICY
 from autoformalism.staged_topology import content_hash
 
-PROTOCOL = "protected-indirect-route-1"
+PROTOCOL = "protected-indirect-route-2"
 
 
 def _engine(contract, spec, train, steps):
@@ -58,7 +60,9 @@ def _pairs(report, contrast):
     ]
 
 
-def path_check(e, edit: dict, params: dict, pair: dict) -> dict:
+def path_check(
+    e, edit: dict, params: dict, pair: dict, *, area: response_area.Area | None = None
+) -> dict:
     """Clamp only the external driver, then repeat with its delayed loss removed.
 
     This tests the causal route inside the fitted equations. The public
@@ -72,12 +76,13 @@ def path_check(e, edit: dict, params: dict, pair: dict) -> dict:
     }
     parsed = solver._rows([clamp], "train")[0]
     checks = []
+    index = {r.trajectory_id: i for i, r in enumerate(e.rows)}
     for steps in solver.replay_grid(e.substeps):
         model = solver._Rollout(e.graph, e.formula, [signal, stock, loss], steps)
         records = [model.record(r) for r in e.rows]
         values = model.run(records, e.vector(params))
         baseline = model.run([model.record(parsed)], e.vector(params))[0][0]
-        i = next(i for i, r in enumerate(e.rows) if r.trajectory_id == pair["on"])
+        i = index[pair["on"]]
         effect = values[i][0] - baseline
         cut = e.vector(params | {edit["readout_gain"]: 0.0})
         on, off = model.run([records[i], model.record(parsed)], cut)
@@ -107,14 +112,21 @@ def path_check(e, edit: dict, params: dict, pair: dict) -> dict:
                 ),
             }
         )
+        if area is not None:
+            # Compare the two real events. The input clamp above is a separate
+            # intervention on the model and has no observed response of its own.
+            other = values[index[pair["off"]]][0]
+            checks[-1]["area"] = area.measure(values[i][0][0] - other[0])
     return {"checks": checks, "passed": all(x["passed"] for x in checks)}
 
 
-def _evaluate(e, edit, anchors, timing, shot, label):
+def _evaluate(e, edit, anchors, timing, shot, label, *, area=None):
     """Check the original thresholds even for a soft search or an early stop."""
     params = shot.get("parameters")
     record = {"arm": label, "search": shot, "status": "unresolved"}
     if params is None:
+        if shot.get("status") == "excluded":
+            return record | {"status": "excluded"}
         return record
     replay = e.replay({"parameters": params})
     if replay is None:
@@ -124,7 +136,9 @@ def _evaluate(e, edit, anchors, timing, shot, label):
     pair = timing["conflict"]
     checks = _pairs(report, pair)
     lost = [fit_protection.violations(a, report) for a in anchors]
-    route = path_check(e, edit, params, pair)
+    if area is None:
+        area, _ = response_area.prepare(e, timing, edit["downstream"])
+    route = path_check(e, edit, params, pair, area=area)
     rows = {r["trajectory_id"]: r for r in data["curves"]}
     metrics = {}
     for item in checks:
@@ -153,11 +167,16 @@ def _evaluate(e, edit, anchors, timing, shot, label):
         and route["passed"]
         and set(metrics) == set(e.names)
         and all(p["adequate"] for p in checks)
-        and (label not in {"removed", "timing_only"} or not changed)
+        and (label not in {"removed", "timing_only", "protected_timing"} or not changed)
         and (label not in {"removed", "disposal", "downstream"} or fixed)
     )
+    areas = [r["area"] for r in route["checks"] if "area" in r]
+    preserved = bool(areas) and all(a["preserved"] for a in areas)
     return record | {
-        "status": "review_child" if passed else "declined",
+        "status": "review_child" if passed and preserved else "declined",
+        "original_checks_passed": passed,
+        "area_preserved": preserved,
+        "area": areas[-1] if areas else None,
         "response": metrics,
         "lost": lost,
         "path": route,
@@ -175,7 +194,7 @@ def _evaluate(e, edit, anchors, timing, shot, label):
     }
 
 
-def _attempts(e, edit: dict, anchors: list, timing: dict):
+def _attempts(e, edit: dict, anchors: list, timing: dict, area: response_area.Area):
     """Separate pruning, a one-rate grid, and local solves from two starts."""
     upstream = timing["proposal"]
     p = edit["parameters"]
@@ -183,20 +202,44 @@ def _attempts(e, edit: dict, anchors: list, timing: dict):
     seeds = indirect_search.rate_grid(e, edit, upstream, timing["conflict"], anchors)
     for entry in seeds:
         yield "timing_only", entry
+    for entry in indirect_search.rate_grid(
+        e, edit, upstream, timing["conflict"], anchors, area=area
+    ):
+        yield "protected_timing", entry
     # This is an optimizer seed only. Qualification still needs full replay.
     warm = next((x["parameters"] for x in seeds if x["status"] == "fitted"), p)
     for label, active in indirect_search.coordinates(edit, upstream):
-        search = indirect_search.RouteSearch(e, active, anchors, timing["comparisons"])
-        search.restrict(edit, upstream)
         rate = edit["rate_parameter"]
-        for j, start in enumerate(
-            [warm if label == "joint" else p, p | {rate: p[rate] - math.log(2)}]
-        ):
-            yield (
-                label,
-                search.run(start)
-                | {"start": j, "starting_parameters": start, "active": active},
+        starts = [warm if label == "joint" else p, p | {rate: p[rate] - math.log(2)}]
+        # Only the joint block can change the upstream signal. Use identical
+        # starts, coordinates and budgets in the protected and control fits.
+        arms = [(label, None)]
+        if label == "joint":
+            arms += [
+                ("protected_joint", area),
+                ("ceiling_joint", replace(area, limit=response_area.CEILING)),
+                ("amplitude_joint", area),
+                ("amplitude_ceiling", replace(area, limit=response_area.CEILING)),
+            ]
+        for arm, guard in arms:
+            method = (
+                indirect_search.AmplitudeSearch
+                if arm.startswith("amplitude_")
+                else indirect_search.RouteSearch
             )
+            search = method(e, active, anchors, timing["comparisons"], area=guard)
+            search.restrict(edit, upstream)
+            for j, start in enumerate(starts):
+                yield (
+                    arm,
+                    search.run(start)
+                    | {
+                        "start": j,
+                        "starting_parameters": start,
+                        "active": active,
+                        "area_limit": guard.limit if guard else None,
+                    },
+                )
 
 
 def run(contract: dict, parent: dict, train: list, timing: dict) -> dict:
@@ -255,9 +298,17 @@ def run(contract: dict, parent: dict, train: list, timing: dict) -> dict:
         pair["on"]
     ]:
         raise ValueError("Indirect route requires one isolated input event")
-    for label, shot in _attempts(engine, edit, anchors, timing):
+    area, output["area_policy"] = response_area.prepare(
+        engine, timing, edit["downstream"]
+    )
+    if area is None:
+        return output | {
+            "status": "unresolved",
+            "reason": output["area_policy"]["status"],
+        }
+    for label, shot in _attempts(engine, edit, anchors, timing, area):
         try:
-            record = _evaluate(engine, edit, anchors, timing, shot, label)
+            record = _evaluate(engine, edit, anchors, timing, shot, label, area=area)
         except (ArithmeticError, RuntimeError, np.linalg.LinAlgError) as exc:
             record = {
                 "arm": label,
@@ -293,20 +344,54 @@ def summary(result: dict) -> dict:
                     "response",
                     "changed_other_events",
                     "lost",
+                    "original_checks_passed",
+                    "area",
+                    "area_preserved",
                 )
                 if k in attempt
             }
             | {
                 "stop": attempt["search"].get("stop"),
                 "terminal_matches": attempt["search"].get("terminal_matches"),
+                "amplitude_bound": attempt["search"].get("amplitude_bound"),
+                "reason": attempt.get("reason", attempt["search"].get("reason")),
             }
         )
+    grid = [t for t in rows if t["arm"] == "protected_timing"]
+    excluded = len(grid) == 9 and all(t["status"] == "excluded" for t in grid)
+    flagged = sorted(
+        {
+            t["arm"]
+            for t in rows
+            if t.get("original_checks_passed") and not t["area_preserved"]
+        }
+    )
+    passing = sorted({t["arm"] for t in rows if t["status"] == "review_child"})
+    policy = result.get("area_policy")
+    feedback = None
+    if policy and policy["status"] == "protected":
+        action = "continue_numerical_review"
+        if passing:
+            action = "review_preserved_response"
+        elif excluded:
+            action = "investigate_delayed_transfer"
+        feedback = {
+            "protect": policy["target"],
+            "evaluate_at": policy["end_time"],
+            "downstream": policy["downstream"],
+            "action": action,
+            "fixed_downstream_grid_excluded": excluded,
+            "joint_infeasibility_proved": False,
+            "treated_events": 1,
+        }
     return {
         "result_sha256": content_hash(result),
         "status": result["status"],
         "promoted": False,
         "attempts": rows,
-        "passing_arms": sorted(
-            {t["arm"] for t in rows if t["status"] == "review_child"}
-        ),
+        "area_policy": policy,
+        "reason": result.get("reason"),
+        "feedback": feedback,
+        "compensating_arms": flagged,
+        "passing_arms": passing,
     }

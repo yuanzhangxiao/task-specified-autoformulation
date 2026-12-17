@@ -15,11 +15,23 @@ from autoformalism.research import (
     fit_protection,
 )
 from autoformalism.research.input_contrast_revision import POLICY
+from autoformalism.research.response_area import Area
 from autoformalism.research.revision_search import PEAK_SHARE
 from autoformalism.staged_topology import content_hash
 
 
-def fit_gains(base, columns, observed, rest, off, scales, caps, *, start: int):
+def fit_gains(
+    base,
+    columns,
+    observed,
+    rest,
+    off,
+    scales,
+    caps,
+    *,
+    start: int,
+    area: Area | None = None,
+):
     """Fit local gains jointly under target-wise waveform, peak and event caps."""
     if not 1 <= start < observed.shape[1] or columns.shape[:2] != observed.shape:
         raise ValueError("Invalid comparison window or gain design")
@@ -52,6 +64,17 @@ def fit_gains(base, columns, observed, rest, off, scales, caps, *, start: int):
             1.0 - 1.0e-5 - mse / limit,
         ]
         gradients = -np.vstack((grad, level_grad, dmse / limit[:, None]))
+        if area is not None:
+            ch = area.channel
+            samples = area.samples
+            if samples.start != start:
+                raise ValueError("Inconsistent area window")
+            native_error = (y[ch] - off[ch]) - (observed[ch] - rest[ch])
+            margin = area.slacks(
+                np.column_stack((native_error[samples], columns[ch, samples]))
+            )
+            constraints = np.r_[constraints, margin[:, 0]]
+            gradients = np.vstack((gradients, margin[:, 1:]))
         return (
             float(np.mean((1 - PEAK_SHARE) * wave + PEAK_SHARE * level)),
             np.mean((1 - PEAK_SHARE) * grad + PEAK_SHARE * level_grad, axis=0),
@@ -83,6 +106,7 @@ def _fit_local(
     anchors: list[dict],
     *,
     fixed_time: float | None = None,
+    area: Area | None = None,
 ) -> dict:
     """Profile a single rate using simulated directions, then protect all outputs."""
     indices = {row.trajectory_id: j for j, row in enumerate(e.rows)}
@@ -158,7 +182,7 @@ def _fit_local(
         ]
     )
     delta, iterations = fit_gains(
-        base, x / norms, observed, rest, off, e.scale, caps, start=start
+        base, x / norms, observed, rest, off, e.scale, caps, start=start, area=area
     )
     values = p | {k: float(p[k] + v) for k, v in zip(gains, delta / norms, strict=True)}
     projected = base + x @ (delta / norms)

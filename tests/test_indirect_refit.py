@@ -86,6 +86,13 @@ def test_remove_refit_and_resume(tmp_path, monkeypatch):
         "removed" in result["passing_arms"] and "timing_only" in result["passing_arms"]
     )
     rows = result["attempts"]
+    assert {"protected_timing", "protected_joint", "amplitude_joint"} <= set(
+        result["passing_arms"]
+    )
+    assert result["area_policy"]["reference"]["relative_error"] == pytest.approx(0)
+    assert result["feedback"]["action"] == "review_preserved_response"
+    assert not result["feedback"]["fixed_downstream_grid_excluded"]
+    assert all(r["area_preserved"] for r in rows if r["status"] == "review_child")
     assert [row["arm"] for row in rows].count("timing_only") == 9
     assert rows[0]["nmse"] == pytest.approx(0, abs=1e-15)
     assert rows[0]["changed_other_events"] == []
