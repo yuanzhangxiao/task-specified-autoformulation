@@ -100,7 +100,8 @@ def _figure(driver, witness, series):
         caption += " · Also changed " + ", ".join(witness["other_changes"])
     return (
         f"<figure><figcaption>{escape(caption)}</figcaption>"
-        f'<img alt="{escape(caption)}" src="data:image/png;base64,{img}"></figure>'
+        + table(["Observed", *series], [[number(witness["difference"]), *values]])
+        + f'<img alt="{escape(caption)}" src="data:image/png;base64,{img}"></figure>'
     )
 
 

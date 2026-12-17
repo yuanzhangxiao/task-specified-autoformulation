@@ -274,3 +274,22 @@ def test_no_model_on_integrated_conflict(tmp_path, monkeypatch):
     assert decision["status"] == "abstain"
     assert decision["conflict"]["forbidden_responses"]
     assert decision["hypothesis"] is None
+
+
+def test_plot_shows_prediction_at_observation_time_on_irregular_grid():
+    from scripts import report_revision_rehearsal as report
+
+    witness = {
+        "target": "y",
+        "events": ["a", "b"],
+        "time": 4.0,
+        "difference": 3,
+        "other_changes": ["w"],
+    }
+    curves = {
+        "a": {"time": [0, 4], "observed": {"y": [0, 1]}, "predicted": {"y": [0, 2]}},
+        "b": {"time": [0, 4], "observed": {"y": [0, 4]}, "predicted": {"y": [0, 4.5]}},
+    }
+    plot = report._figure("x", witness, {"M1": curves})
+    assert "<td>3</td><td>2.5</td>" in plot
+    assert "Also changed w" in plot
