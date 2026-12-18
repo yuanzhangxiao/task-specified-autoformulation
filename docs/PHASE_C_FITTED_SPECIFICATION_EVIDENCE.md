@@ -2,6 +2,8 @@
 
 18 December 2026 · [Original probability model](PHASE_C_SPECIFICATION_EVIDENCE.md) · [Training-only report](../output/specification-evidence-20261218/study/REPORT.html)
 
+[Joint assessment of requirements](PHASE_C_JOINT_MECHANISMS.md) extends this pilot to automatically generated competitors, dependent claims and incorrect statements.
+
 **Question.** Once a search has returned equations and coefficients, what would we observe differently if one proposed mechanism were absent? Can the rest of the model generate that same difference? Only the part that distinguishes the alternatives should count as evidence.
 
 The pilot answers a restricted version of this question exactly. It does not change model acceptance, revise a public requirement or assign a probability to an entire prompt.
