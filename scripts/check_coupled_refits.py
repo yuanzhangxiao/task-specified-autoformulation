@@ -112,7 +112,9 @@ def _compare(e, curves, trial, limits, refs, evidence, goal) -> tuple[dict, list
     }, lost
 
 
-def _audit(e, packet, original, evidence, limits, goal, shot) -> dict:
+def _audit(
+    e, packet, original, evidence, limits, goal, shot, *, focus: str | None = None
+) -> dict:
     row = {
         "start": shot["start"],
         "shot": shot,
@@ -147,6 +149,8 @@ def _audit(e, packet, original, evidence, limits, goal, shot) -> dict:
         if goal == "window"
         else stats["unexposed_nmse"]
     )
+    if focus is not None:
+        score = stats["unexposed"][focus]["nmse"]
     if not isclose(score, shot["objective"], abs_tol=1e-11, rel_tol=1e-8):
         lost.append("objective replay mismatch")
     return (
