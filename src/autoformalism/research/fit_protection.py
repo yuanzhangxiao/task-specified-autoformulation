@@ -30,6 +30,25 @@ def limits(reference: dict) -> dict:
     }
 
 
+def search_caps(engine: Search, reference: dict) -> np.ndarray:
+    """Order event, target and pooled caps as in the constraint Jacobian."""
+    caps = limits(reference)
+    return (
+        np.array(
+            [
+                *[
+                    caps["events"][r.trajectory_id][n]
+                    for n in engine.names
+                    for r in engine.rows
+                ],
+                *[caps["per_target"][n] for n in engine.names],
+                caps["nmse"],
+            ]
+        )
+        + ROUND_OFF / 2
+    )
+
+
 def violations(reference: dict, trial: dict) -> list[str]:
     """Check the finer replay, even for terminations reported as successful."""
     cap = limits(reference)
@@ -101,21 +120,7 @@ class ProtectedSearch(FeatureSearch):
                     )
                 if pair["mandatory"]:
                     self.pairs.append(at)
-        caps = limits(reference)
-        self.caps = (
-            np.array(
-                [
-                    *[
-                        caps["events"][r.trajectory_id][n]
-                        for n in engine.names
-                        for r in engine.rows
-                    ],
-                    *[caps["per_target"][n] for n in engine.names],
-                    caps["nmse"],
-                ]
-            )
-            + ROUND_OFF / 2
-        )
+        self.caps = search_caps(engine, reference)
         super().__init__(
             engine,
             reference["fit"]["parameters"],

@@ -1,0 +1,179 @@
+"""Protect verified model responses during all-parameter training continuations.
+
+A signed local derivative and the result of removing an input are separate
+hypotheses. Only an isolated leading term can receive a coefficient bound.
+The removal guard instead replays the entire graph, including indirect paths.
+"""
+
+from __future__ import annotations
+
+import ast
+from collections.abc import Iterator
+
+import numpy as np
+
+from autoformalism.research import decay_revision
+from autoformalism.research import staged_fitted_direction as local
+from autoformalism.research.input_contrast_revision import POLICY
+from autoformalism.research.staged_fit_search import Search
+from autoformalism.research.structural_span import Family
+
+# Development sensitivity test. Preserve at least this fraction of each
+# previously verified conditional peak. It is not an observed causal effect.
+KEEP = 1 - POLICY["max_relative_peak_error"]
+RESERVE = 1e-3
+
+
+def _summands(node: ast.expr) -> Iterator[ast.expr]:
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        yield from _summands(node.left)
+        yield from _summands(node.right)
+    else:
+        yield node
+
+
+def _direct(family: Family, driver: str, target: str) -> str | None:
+    """Certify d(RHS)/d(input) = one exclusive, untransformed parameter."""
+    if target not in family.rules:
+        return None
+    tree = family.equations[target]
+    symbols = [n.id for n in ast.walk(tree) if isinstance(n, ast.Name)]
+    if symbols.count(driver) != 1 or set(symbols).intersection(family.algebraic):
+        return None
+    for gain, (name, term) in decay_revision._terms(family, driver).items():
+        if name != target or term not in _summands(tree):
+            continue
+        for p, u in ((term.left, term.right), (term.right, term.left)):
+            if not isinstance(p, ast.Name) or p.id != gain:
+                continue
+            match u:
+                case ast.BinOp(raw, ast.Sub(), ast.Constant(0)):
+                    u = raw
+            if isinstance(u, ast.Name) and u.id == driver:
+                return gain
+    return None
+
+
+def _directions(engine: Search, ref: dict) -> Iterator[dict]:
+    """Only carry forward successful, reviewed input-to-output local rules."""
+    audit = ref["audit"]["features"].get("direction_check", {})
+    for rule in audit.get("findings", []):
+        if (
+            rule["status"] == "pass"
+            and rule["kind"] == "causal_response"
+            and rule.get("readout") == "output"
+            and rule["driver"] in engine.contract["external_inputs"]
+            and rule.get("expected_sign") in (-1, 1)
+            and rule.get("sign_basis")
+        ):
+            yield rule
+
+
+def bounds(engine: Search, ref: dict) -> dict:
+    """Bound only certified direct gains under the current direction assumptions."""
+    family = Family(engine.spec, engine.names)
+    dt = min(float(np.median(np.diff(r.time))) for r in engine.rows)
+    scales = local._scales(engine.rows)
+    limits = {}
+    for rule in _directions(engine, ref):
+        driver, target = rule["driver"], rule["target"]
+        name = _direct(family, driver, target)
+        if name is None or not engine.free[engine.keys.index(name)]:
+            continue
+        witness = rule["witness"]
+        gain = ref["fit"]["parameters"][name]
+        sign = rule["expected_sign"]
+        if (
+            witness["derivative_order"] != 1
+            or witness["gain"] != gain
+            or sign * gain <= 0
+            or name in limits
+        ):
+            raise ValueError("Ambiguous or inconsistent direct response")
+        threshold = (
+            witness["detection_tolerance"] * scales[target] / (dt * scales[driver])
+        )
+        limits[name] = {
+            "driver": driver,
+            "target": target,
+            "sign": sign,
+            "basis": rule["sign_basis"],
+            "minimum": min(abs(gain), 2 * threshold),
+        }
+    return limits
+
+
+def _effects(engine: Search, ref: dict) -> Iterator[tuple[str, str, dict]]:
+    """Use the recorded positive removal checks, with the other signals fixed."""
+    features = ref["audit"]["features"]
+    for rule in _directions(engine, ref):
+        driver, target = rule["driver"], rule["target"]
+        if rule["expected_sign"] != 1:
+            continue
+        # The public audit keys removals by driver, so fail closed if aliasing.
+        if (
+            sum(
+                r["kind"] == "causal_response" and r["driver"] == driver
+                for r in engine.contract["directions"]
+            )
+            != 1
+        ):
+            raise ValueError("Ambiguous removal target")
+        yield driver, target, features["remove_" + driver]
+
+
+class Removals:
+    """Append zero-input controls to the solver with zero data-fitting weight."""
+
+    def __init__(self, engine: Search, ref: dict):
+        self.rows = []
+        self.pairs = []
+        for driver, target, records in _effects(engine, ref):
+            j = engine.names.index(target)
+            ids = set()
+            for i, row in enumerate(engine.rows):
+                u = row.inputs[driver]
+                if u[0] != 0 or min(u) < 0 or max(u) == 0:
+                    continue
+                ids.add(row.trajectory_id)
+                record = records[row.trajectory_id]
+                if (
+                    record["status"] != "scored"
+                    or not record["counterfactual_domain_passed"]
+                    or not 0 < record["peak_delta"] < np.inf
+                ):
+                    raise ValueError("Unverified removal reference")
+                height = record["peak_delta"] / engine.scale[j]
+                self.pairs.append((j, i, height))
+                inputs = row.inputs | {driver: [0.0] * len(u)}
+                self.rows.append(row.model_copy(update={"inputs": inputs}))
+            if not ids or ids != records.keys():
+                raise ValueError("Inconsistent removal schedule coverage")
+
+    def guards(self, outputs: list[np.ndarray]) -> tuple[np.ndarray, ...]:
+        """Differentiate the active signed peak, with earliest-knot tie breaking."""
+        slacks = []
+        for (j, i, height), off in zip(
+            self.pairs, outputs[len(outputs) - len(self.rows) :], strict=True
+        ):
+            delta = outputs[i][j] - off[j]
+            slack = delta[np.argmax(delta[:, 0])] / height
+            slack[0] -= KEEP + RESERVE
+            slacks.append(slack)
+        return tuple(slacks)
+
+
+def losses(engine: Search, ref: dict, trial: dict) -> list[str]:
+    """Recheck each retained fraction on independent finer-grid simulations."""
+    lost = []
+    for driver, target, records in _effects(engine, ref):
+        checked = trial["audit"]["features"].get("remove_" + driver, {})
+        for key, before in records.items():
+            after = checked.get(key, {})
+            if (
+                after.get("status") != "scored"
+                or not after.get("counterfactual_domain_passed")
+                or not after["peak_delta"] >= KEEP * before["peak_delta"]
+            ):
+                lost.append(f"removal/{driver}/{target}/{key}")
+    return lost

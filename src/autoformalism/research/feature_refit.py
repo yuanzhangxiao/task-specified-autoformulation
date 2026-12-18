@@ -113,6 +113,10 @@ class FeatureSearch:
         x[self.active] += self.units * z
         return x
 
+    def paired_guards(self, outputs: list[np.ndarray]) -> tuple[np.ndarray, ...]:
+        """Constrain paired simulations before subtracting observed trajectories."""
+        return ()
+
     def evaluate(self, z, derivatives=False):
         """Return predictions, feature residuals, objective and positive slacks."""
         e = self.e
@@ -120,7 +124,7 @@ class FeatureSearch:
         self.calls += 1
         self.jacobians += int(derivatives)
         values = e.model.run(self.records, x)
-        blocks, domains = [], []
+        outputs, domains = [], []
         for i, ((_flow, args), (y, _)) in enumerate(
             zip(self.records, values, strict=True)
         ):
@@ -138,9 +142,11 @@ class FeatureSearch:
             domain = a[rows, idx].copy()
             domain[:, 0] = slack[rows, idx]
             domains.append(domain)
-            if i < len(e.rows):
-                a[:, :, 0] -= e.obs[:, self.slices[i]] / e.scale[:, None]
-                blocks.append(a)
+            outputs.append(a)
+        paired = self.paired_guards(outputs)
+        blocks = outputs[: len(e.rows)]
+        for i, a in enumerate(blocks):
+            a[:, :, 0] -= e.obs[:, self.slices[i]] / e.scale[:, None]
         errors = np.concatenate(blocks, axis=1)
         feature = self.fn(errors)
         if feature.shape != (len(feature), errors.shape[-1]) or not len(feature):
@@ -148,7 +154,7 @@ class FeatureSearch:
         event = np.stack([_square(b[:, 1:]) for b in blocks])
         budget = -event / self.budgets[:, None]
         budget[:, 0] += 1
-        guards = [budget, *domains]
+        guards = [budget, *domains, *paired]
         for j, on, off, peak in self.contrasts:
             signal = (e.obs[j, on] - e.obs[j, off]) / e.scale[j]
             diff = errors[j, on] - errors[j, off]
