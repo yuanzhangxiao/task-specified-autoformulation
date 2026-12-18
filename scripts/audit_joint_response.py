@@ -50,6 +50,30 @@ def _driver(node: ast.expr) -> str | None:
     return node.id if isinstance(node, ast.Name) else None
 
 
+def _orientation(directions: list) -> dict[tuple[str, str], int]:
+    """Project reviewed local output rules onto unambiguous endpoint pairs."""
+    signs = {}
+    for rule in directions:
+        # The low-level diagnostic also accepts an already projected triple.
+        if rule.keys() != {"driver", "target", "expected_sign"}:
+            if rule.get("kind") != "causal_response" or rule.get("readout") != "output":
+                continue
+            basis = rule.get("sign_basis")
+            if (
+                not isinstance(basis, str)
+                or not basis.strip()
+                or rule.get("source") != rule.get("driver")
+                or rule.get("identification_limit")
+            ):
+                raise ValueError("Unverified local direction")
+        pair = rule["driver"], rule["target"]
+        sign = rule.get("expected_sign")
+        if type(sign) is not int or sign not in (-1, 1) or pair in signs:
+            raise ValueError("Ambiguous local direction")
+        signs[pair] = sign
+    return signs
+
+
 def coordinates(formula: dict, driver: str, target: str, directions: list) -> dict:
     """Recognize single-use gains, plus an optional log rate on the target."""
     trees = {
@@ -72,10 +96,12 @@ def coordinates(formula: dict, driver: str, target: str, directions: list) -> di
             and counts[node.id] == 1
         )
 
+    signs = _orientation(directions)
     gains, oriented, rates = [], {}, []
     for (kind, name), tree in trees.items():
         if kind != "equations":
             continue
+        uses = Counter(n.id for n in ast.walk(tree) if isinstance(n, ast.Name))
         for term in _summands(tree):
             if not isinstance(term, ast.BinOp) or not isinstance(term.op, ast.Mult):
                 continue
@@ -84,14 +110,10 @@ def coordinates(formula: dict, driver: str, target: str, directions: list) -> di
                 source = _driver(rhs)
                 if source == driver:
                     gains.append(lhs.id)
-                for rule in directions:
-                    if (source, name) == (rule["driver"], rule["target"]):
-                        sign = rule["expected_sign"]
-                        if (
-                            sign not in (1, -1)
-                            or oriented.setdefault(lhs.id, sign) != sign
-                        ):
-                            raise ValueError("Ambiguous local direction")
+                if (source, name) in signs:
+                    if uses[source] != 1:
+                        raise ValueError("Ambiguous local direction")
+                    oriented[lhs.id] = signs[source, name]
             # exp(rate) / scale * (setpoint - target)
             if (
                 name == target

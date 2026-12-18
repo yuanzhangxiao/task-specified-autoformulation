@@ -14,6 +14,7 @@ import numpy as np
 
 from autoformalism.research import decay_revision
 from autoformalism.research import staged_fitted_direction as local
+from autoformalism.research.discovery_checks import directed_peak
 from autoformalism.research.input_contrast_revision import POLICY
 from autoformalism.research.staged_fit_search import Search
 from autoformalism.research.structural_span import Family
@@ -57,16 +58,37 @@ def _direct(family: Family, driver: str, target: str) -> str | None:
 def _directions(engine: Search, ref: dict) -> Iterator[dict]:
     """Only carry forward successful, reviewed input-to-output local rules."""
     audit = ref["audit"]["features"].get("direction_check", {})
-    for rule in audit.get("findings", []):
+    declared = engine.contract.get("directions", [])
+    findings = audit.get("findings", [])
+    seen = set()
+    for claim in declared:
         if (
-            rule["status"] == "pass"
-            and rule["kind"] == "causal_response"
-            and rule.get("readout") == "output"
-            and rule["driver"] in engine.contract["external_inputs"]
-            and rule.get("expected_sign") in (-1, 1)
-            and rule.get("sign_basis")
+            claim["kind"] != "causal_response"
+            or claim.get("readout") != "output"
+            or claim["driver"] not in engine.contract["external_inputs"]
+            or claim["target"] not in engine.names
         ):
-            yield rule
+            continue
+        matches = [r for r in findings if r["id"] == claim["id"]]
+        if len(matches) != 1 or claim["id"] in seen:
+            raise ValueError("Ambiguous intervention direction")
+        seen.add(claim["id"])
+        rule = matches[0]
+        if rule["status"] != "pass":
+            continue
+        sign = claim.get("expected_sign")
+        basis = claim.get("sign_basis")
+        if (
+            any(rule.get(k) != v for k, v in claim.items())
+            or type(sign) is not int
+            or sign not in (-1, 1)
+            or type(rule.get("expected_sign")) is not int
+            or not isinstance(basis, str)
+            or not basis.strip()
+            or claim.get("source") != claim["driver"]
+        ):
+            raise ValueError("Unverified intervention direction")
+        yield rule
 
 
 def bounds(engine: Search, ref: dict) -> dict:
@@ -103,13 +125,11 @@ def bounds(engine: Search, ref: dict) -> dict:
     return limits
 
 
-def _effects(engine: Search, ref: dict) -> Iterator[tuple[str, str, dict]]:
-    """Use the recorded positive removal checks, with the other signals fixed."""
+def _effects(engine: Search, ref: dict) -> Iterator[tuple[str, str, int, dict]]:
+    """Use signed removal checks with the other signals fixed."""
     features = ref["audit"]["features"]
     for rule in _directions(engine, ref):
         driver, target = rule["driver"], rule["target"]
-        if rule["expected_sign"] != 1:
-            continue
         # The public audit keys removals by driver, so fail closed if aliasing.
         if (
             sum(
@@ -119,7 +139,10 @@ def _effects(engine: Search, ref: dict) -> Iterator[tuple[str, str, dict]]:
             != 1
         ):
             raise ValueError("Ambiguous removal target")
-        yield driver, target, features["remove_" + driver]
+        records = features.get("remove_" + driver)
+        if not records:
+            raise ValueError("Unverified removal reference")
+        yield driver, target, rule["expected_sign"], records
 
 
 class Removals:
@@ -128,7 +151,7 @@ class Removals:
     def __init__(self, engine: Search, ref: dict):
         self.rows = []
         self.pairs = []
-        for driver, target, records in _effects(engine, ref):
+        for driver, target, sign, records in _effects(engine, ref):
             j = engine.names.index(target)
             ids = set()
             for i, row in enumerate(engine.rows):
@@ -136,15 +159,16 @@ class Removals:
                 if u[0] != 0 or min(u) < 0 or max(u) == 0:
                     continue
                 ids.add(row.trajectory_id)
-                record = records[row.trajectory_id]
+                record = records.get(row.trajectory_id, {})
+                peak = directed_peak(record, sign)
                 if (
-                    record["status"] != "scored"
-                    or not record["counterfactual_domain_passed"]
-                    or not 0 < record["peak_delta"] < np.inf
+                    record.get("status") != "scored"
+                    or not record.get("counterfactual_domain_passed")
+                    or peak <= 0
                 ):
                     raise ValueError("Unverified removal reference")
-                height = record["peak_delta"] / engine.scale[j]
-                self.pairs.append((j, i, height))
+                height = peak / engine.scale[j]
+                self.pairs.append((j, i, sign, height))
                 inputs = row.inputs | {driver: [0.0] * len(u)}
                 self.rows.append(row.model_copy(update={"inputs": inputs}))
             if not ids or ids != records.keys():
@@ -153,10 +177,10 @@ class Removals:
     def guards(self, outputs: list[np.ndarray]) -> tuple[np.ndarray, ...]:
         """Differentiate the active signed peak, with earliest-knot tie breaking."""
         slacks = []
-        for (j, i, height), off in zip(
+        for (j, i, sign, height), off in zip(
             self.pairs, outputs[len(outputs) - len(self.rows) :], strict=True
         ):
-            delta = outputs[i][j] - off[j]
+            delta = sign * (outputs[i][j] - off[j])
             slack = delta[np.argmax(delta[:, 0])] / height
             slack[0] -= KEEP + RESERVE
             slacks.append(slack)
@@ -166,14 +190,15 @@ class Removals:
 def losses(engine: Search, ref: dict, trial: dict) -> list[str]:
     """Recheck each retained fraction on independent finer-grid simulations."""
     lost = []
-    for driver, target, records in _effects(engine, ref):
+    for driver, target, sign, records in _effects(engine, ref):
         checked = trial["audit"]["features"].get("remove_" + driver, {})
         for key, before in records.items():
             after = checked.get(key, {})
+            floor = KEEP * directed_peak(before, sign)
             if (
                 after.get("status") != "scored"
                 or not after.get("counterfactual_domain_passed")
-                or not after["peak_delta"] >= KEEP * before["peak_delta"]
+                or not directed_peak(after, sign) >= floor > 0
             ):
                 lost.append(f"removal/{driver}/{target}/{key}")
     return lost

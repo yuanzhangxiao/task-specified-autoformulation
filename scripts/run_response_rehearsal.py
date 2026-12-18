@@ -18,8 +18,10 @@ from autoformalism.staged_topology import content_hash
 from scripts import (
     audit_joint_coverage,
     audit_joint_domain,
+    audit_training_actions,
     forecast_acceptance,
     forecast_domain,
+    protected_response,
     response_trials,
 )
 from scripts import (
@@ -44,8 +46,10 @@ POLICY = {
 }
 
 
-def plan(tasks: tuple[str, ...], reuse: Path | None) -> dict:
-    joint = base.plan(tasks)
+def plan(
+    tasks: tuple[str, ...], reuse: Path | None, *, protected: bool = False
+) -> dict:
+    joint = base.plan(tasks, guarded=protected)
     source = None
     if reuse is not None:
         saved = sealed_read(reuse / "plan.json")
@@ -73,8 +77,23 @@ def plan(tasks: tuple[str, ...], reuse: Path | None) -> dict:
             )
         ),
     ]
+    policy = POLICY
+    if protected:
+        code.extend(
+            Path(m.__file__)
+            for m in (
+                protected_response,
+                protected_response.release,
+                audit_training_actions,
+            )
+        )
+        policy = POLICY | {
+            "protocol": "joint-protected-response-1",
+            "protected": True,
+            "recovery": protected_response.POLICY,
+        }
     return {
-        "policy": POLICY,
+        "policy": policy,
         "construction": joint,
         "reuse": source,
         "code": {p.name: content_hash(p.read_text()) for p in code},
@@ -192,7 +211,7 @@ def _confirm(
     }
 
 
-def _decision(root, folder, decision, train, screen, pin):
+def _decision(root, folder, decision, train, screen, pin, *, protected=False):
     result = forecast_acceptance.choose(folder, decision, train)
     model = result["model"]
     if model:
@@ -249,7 +268,8 @@ def _decision(root, folder, decision, train, screen, pin):
     if chosen:
         lock = content_hash([pin, audits])
         label = chosen[1]
-        audit, choice = _confirm(
+        confirm = protected_response.confirm if protected else _confirm
+        audit, choice = confirm(
             root, lock, packet, chosen, originals[label], audits[label]["pair"]
         )
         result["confirmation"] = audit
@@ -260,7 +280,7 @@ def _decision(root, folder, decision, train, screen, pin):
 
 
 def _one(job):
-    root, source, name, fold, omitted, pin, expected, implementation = job
+    root, source, name, fold, omitted, pin, expected, implementation, protected = job
     label = f"{name}/{fold}"
     out = root / label
     text, train, data = engine._input(name, omitted)
@@ -291,12 +311,17 @@ def _one(job):
                 calls=base.POLICY["calls"],
                 omit=tuple(omitted),
                 joint=True,
+                guarded=protected,
             )["artifact_sha256"]
         else:
             folder = source / label
         decision, _ = original._verify_fold(
-            folder, expected, implementation, data, omitted
+            folder, expected, implementation, data, omitted, guarded=protected
         )
+        if protected:
+            audit_training_actions._check_receipts(folder, decision)
+            if decision.get("input_opportunities", screen) != screen:
+                raise ValueError("Changed training schedule evidence")
         ref = decision["artifact_sha256"]
         choice = engine.storage.checkpoint(
             out,
@@ -310,6 +335,7 @@ def _one(job):
                 train,
                 screen,
                 content_hash([ref, record]),
+                protected=protected,
             ),
         )
     final = sealed_write(
@@ -327,14 +353,21 @@ def _one(job):
 
 
 def run(
-    root: Path, workers: int = 1, tasks: tuple = base.TASKS, reuse: Path | None = None
+    root: Path,
+    workers: int = 1,
+    tasks: tuple = base.TASKS,
+    reuse: Path | None = None,
+    *,
+    protected: bool = False,
 ) -> dict:
     if reuse and (
         root.resolve() == reuse.resolve() or reuse.resolve() in root.resolve().parents
     ):
         raise ValueError("Keep the parent rehearsal immutable")
     with _lock(root):
-        saved = sealed_write(root / "plan.json", plan(tasks, reuse))
+        saved = sealed_write(
+            root / "plan.json", plan(tasks, reuse, protected=protected)
+        )
         expected = {}
         if reuse:
             previous = sealed_read(reuse / "completed.json")
@@ -353,6 +386,7 @@ def run(
                 pin,
                 expected[f"{n}/{f}"] if reuse else None,
                 joint["implementation"],
+                protected,
             )
             for n, case in joint["cases"].items()
             for f, o in case["splits"].items()
@@ -362,15 +396,26 @@ def run(
         else:
             with ProcessPoolExecutor(max_workers=workers) as pool:
                 choices = dict(pool.map(_one, jobs))
-        if content_hash(plan(tasks, reuse)) != pin:
+        if content_hash(plan(tasks, reuse, protected=protected)) != pin:
             raise ValueError("Input or code changed during run")
         return sealed_write(root / "locked.json", {"plan": pin, "choices": choices})
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--root", type=Path, default=ROOT)
+    cli.add_argument("--root", type=Path)
+    cli.add_argument(
+        "--protected",
+        action="store_true",
+        help="Use guarded parents and protected all-parameter recovery",
+    )
     cli.add_argument("--reuse", type=Path)
     cli.add_argument("--workers", type=int, choices=range(1, 17), default=1)
     args = cli.parse_args()
-    print(run(args.root, args.workers, reuse=args.reuse)["artifact_sha256"])
+    if args.protected and not args.root:
+        cli.error("--protected requires a separate --root")
+    print(
+        run(
+            args.root or ROOT, args.workers, reuse=args.reuse, protected=args.protected
+        )["artifact_sha256"]
+    )

@@ -26,7 +26,7 @@ def verify(root: Path, tasks: tuple, reuse: Path | None) -> tuple:
     manifest = sealed_read(root / "plan.json")
     lock = sealed_read(root / "locked.json")
     if lock["plan"] != manifest["artifact_sha256"] or lock["plan"] != content_hash(
-        study.plan(tasks, reuse)
+        study.plan(tasks, reuse, protected=manifest["policy"].get("protected", False))
     ):
         raise ValueError("Study input or implementation changed")
     choices = {}
@@ -64,7 +64,7 @@ def _evaluate(task: str, choice: dict, rows: dict) -> dict:
             ],
         }
     _, train, data = study.engine._input(task, omitted)
-    study.engine.integrated_forecast.predict(
+    predicted = study.engine.integrated_forecast.predict(
         model, [study.engine.integrated_forecast.inputs(r) for r in train]
     )
     packet = study.engine.intake.public.PUBLIC / data["release"]
@@ -80,7 +80,19 @@ def _evaluate(task: str, choice: dict, rows: dict) -> dict:
             r["misses"] = fitting_features._points(
                 r | {"trajectory_id": r["event"]}, model["fit"]["scales"]
             )
-    return {"review": checks, "rows": scores}
+    result = {"review": checks, "rows": scores}
+    if not omitted and choice.get("recovered"):
+        # Keep absolute training levels separate from the omitted-event panel.
+        result["training_levels"] = [
+            {
+                "event": r["trajectory_id"],
+                "time": r["time"],
+                "observed": r["targets"],
+                "predicted": pred,
+            }
+            for r, pred in zip(train, predicted, strict=True)
+        ]
+    return result
 
 
 def _conditional(choice: dict, name: str, train: list, data: dict) -> dict:

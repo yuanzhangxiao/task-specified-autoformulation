@@ -342,6 +342,17 @@ def _memory_response(contract: dict, spec: dict, fit: dict, rows: list[dict]) ->
     return evidence
 
 
+def directed_peak(record: dict, sign: int) -> float:
+    """Return the largest change in the declared direction, including reversals."""
+    if type(sign) is not int or sign not in (-1, 1):
+        raise ValueError("Expected a signed intervention direction")
+    key = "peak_delta" if sign == 1 else "minimum_delta"
+    value = record.get(key)
+    if type(value) not in (int, float) or not np.isfinite(value):
+        return 0.0
+    return sign * value
+
+
 def training_checks(contract: dict, spec: dict, fit: dict, rows: list[dict]) -> dict:
     """Recheck paths, local signs and paired effects without using validation."""
 
@@ -393,19 +404,28 @@ def training_checks(contract: dict, spec: dict, fit: dict, rows: list[dict]) -> 
         for rule in rules:
             if rule["kind"] != "causal_response":
                 continue
+            # Legacy source-only removal diagnostics predate signed rules.
+            sign = rule.get("expected_sign", 1 if "driver" not in rule else None)
+            if type(sign) is not int or sign not in (-1, 1):
+                report["reasons"].append("unresolved intervention direction")
+                continue
+            if "driver" in rule and rule["driver"] != rule["source"]:
+                report["reasons"].append("inconsistent intervention driver")
+                continue
             entry = spec | {"fit": fit | {"constrained_targets": sorted(fit["scales"])}}
             effects = meal_effects(entry, rows, report["curves"], rule)
             report["features"]["remove_" + rule["source"]] = effects
             if not effects or any(
                 x["status"] != "scored"
                 or not x["counterfactual_domain_passed"]
-                or x["peak_delta"]
+                or directed_peak(x, sign)
                 <= max(
                     x["maximum_effect_grid_difference"],
                     1e-8 * fit["scales"][rule["target"]],
                 )
                 for x in effects.values()
             ):
-                report["reasons"].append("unverified positive intervention effect")
+                direction = "positive" if sign == 1 else "negative"
+                report["reasons"].append(f"unverified {direction} intervention effect")
     report.pop("curves")
     return report

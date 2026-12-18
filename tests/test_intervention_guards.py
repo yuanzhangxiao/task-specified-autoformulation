@@ -7,30 +7,37 @@ import pytest
 
 from autoformalism.research import intervention_guards as guard
 from autoformalism.research.structural_span import Family
+from scripts import audit_joint_response as control
 from scripts import continue_guarded_response as release
 from scripts.guarded_response import _engine
 from tests.test_guarded_response import _case
 
 
-def _example():
+def _example(sign=1):
     packet, spec, _ = _case(faster=False, gain=2.0)
+    if sign == -1:
+        # Reflect baseline and output together to reverse only the pulse effect.
+        for row in packet["train"]:
+            row["inputs"]["rain"] = [20 - v for v in row["inputs"]["rain"]]
+            row["targets"]["flow"] = [20 - v for v in row["targets"]["flow"]]
+        spec["formula"]["parameters"]["boost"] = -2.0
     contract = packet["contract"]
     contract["directions"] = [
         {
-            "id": "rise",
+            "id": "pulse",
             "kind": "causal_response",
             "source": "lift",
             "driver": "lift",
             "target": "flow",
             "readout": "output",
-            "expected_sign": 1,
+            "expected_sign": sign,
             "public_requirement": "The input contributes to flow.",
             "interpretation": "Local",
-            "sign_basis": "Test the positive response family.",
+            "sign_basis": f"Test a leading response of sign {sign}.",
         }
     ]
     contract["required_paths"] = [
-        {"kind": "path", "requirement_id": "rise", "source": "lift", "target": "flow"}
+        {"kind": "path", "requirement_id": "pulse", "source": "lift", "target": "flow"}
     ]
     e = _engine(contract, spec, packet["train"], 100, 8)
     ref = release._check(e, spec["formula"]["parameters"])
@@ -100,8 +107,9 @@ def test_reject_algebraic_shortcuts_and_reuse_in_initializer():
     assert guard._direct(Family(spec, e.names), "lift", "flow") == "boost"
 
 
-def test_removal_is_a_guard_not_a_training_event_and_has_correct_tangent():
-    e, ref = _example()
+@pytest.mark.parametrize("sign", [1, -1])
+def test_removal_is_a_guard_not_a_training_event_and_has_correct_tangent(sign):
+    e, ref = _example(sign)
     before = deepcopy(e.train)
     plain = release._Preserve(e, ref, [], 30, "directions")
     paired = release._Preserve(e, ref, [], 30, "effects")
@@ -111,7 +119,7 @@ def test_removal_is_a_guard_not_a_training_event_and_has_correct_tangent():
         not any(zero.inputs["lift"]) and zero.inputs["rain"] == e.rows[1].inputs["rain"]
     )
     # Preserve phase and trajectory weights exactly. Only extra constraints vary.
-    z = np.array([0.1, -0.22])
+    z = np.array([0.1, -sign * 0.22])
     a, f, mat = paired.evaluate(z, True)
     b, g, base = plain.evaluate(z, True)
     np.testing.assert_array_equal(a, b)
@@ -119,7 +127,7 @@ def test_removal_is_a_guard_not_a_training_event_and_has_correct_tangent():
     np.testing.assert_array_equal(mat[0], base[0])
     index = 1 + len(e.rows) + len(paired.records) * len(e.names)
     assert mat[index, 0] < 0
-    assert paired.decode(z)[1] > 0
+    assert sign * paired.decode(z)[1] > 0
     for j, step in enumerate(np.eye(2) * 1e-6):
         positive, negative = (
             paired.evaluate(point)[2][index, 0] for point in (z + step, z - step)
@@ -128,6 +136,69 @@ def test_removal_is_a_guard_not_a_training_event_and_has_correct_tangent():
             mat[index, 1 + j], abs=1e-8
         )
     assert e.train == before
+
+
+def test_negative_response_holds_a_negative_upper_bound_and_the_trough():
+    e, ref = _example(-1)
+    p = release._Preserve(e, ref, [], 30, "effects")
+    edge = p.bounds["boost"]["minimum"]
+    assert p.bounds["boost"]["sign"] == -1 and edge > 0
+    assert p.decode(p.hi)[e.keys.index("boost")] == pytest.approx(-edge)
+    assert np.isneginf(p.lo[p.names.index("boost")])
+    changed = deepcopy(ref)
+    effect = changed["audit"]["features"]["remove_lift"]["train_1"]
+    assert effect["minimum_delta"] < 0 and effect["peak_delta"] == 0
+    effect["minimum_delta"] *= guard.KEEP
+    assert not guard.losses(e, ref, changed)
+    # A much larger positive rebound cannot rescue an inadequate drop.
+    effect["peak_delta"] = 100
+    for drop in (effect["minimum_delta"] * 0.99, 0.0, None, -np.inf):
+        effect["minimum_delta"] = drop
+        assert guard.losses(e, ref, changed) == ["removal/lift/flow/train_1"]
+    with pytest.raises(ValueError, match="Unverified"):
+        guard.Removals(e, changed)
+    flipped = release._check(e, ref["fit"]["parameters"] | {"boost": 2.0})
+    assert "unverified negative intervention effect" in flipped["reasons"]
+
+
+def test_orientation_only_uses_isolated_and_reviewed_local_outputs():
+    e, _ = _example(-1)
+    rule = e.contract["directions"][0]
+    formula = {
+        "equations": {"flow": "a*other+b*lift"},
+        "initializers": {},
+        "parameters": {"a": 1, "b": 2},
+    }
+
+    def orient(rule):
+        return control.coordinates(formula, "other", "flow", [rule])["orientation"]
+
+    assert orient(rule) == {"b": -1}
+    assert not orient(rule | {"kind": "delayed_action"})
+    assert not orient(rule | {"readout": "balance_rate"})
+    for change in ({"sign_basis": ""}, {"source": "other"}, {"expected_sign": True}):
+        with pytest.raises(ValueError, match="local direction"):
+            orient(rule | change)
+    formula["equations"]["flow"] += "+lift"
+    with pytest.raises(ValueError, match="Ambiguous"):
+        orient(rule)
+
+
+def test_signed_evidence_must_match_one_declared_direction():
+    e, ref = _example()
+    findings = ref["audit"]["features"]["direction_check"]["findings"]
+    original = findings[0].copy()
+    for change in ({"expected_sign": -1}, {"expected_sign": True}, {"target": "x"}):
+        findings[0] = original | change
+        with pytest.raises(ValueError, match="Unverified"):
+            guard.Removals(e, ref)
+    findings[0] = original
+    e.contract["directions"][0]["sign_basis"] = findings[0]["sign_basis"] = " "
+    with pytest.raises(ValueError, match="Unverified"):
+        guard.bounds(e, ref)
+    findings.clear()
+    with pytest.raises(ValueError, match="Ambiguous"):
+        guard.bounds(e, ref)
 
 
 def test_independent_gate_checks_every_removal():
@@ -149,8 +220,9 @@ def test_independent_gate_checks_every_removal():
         guard.Removals(e, ref)
 
 
-def test_two_starts_need_terminal_replay_and_budget():
-    e, ref = _example()
+@pytest.mark.parametrize("sign", [1, -1])
+def test_two_starts_need_terminal_replay_and_budget(sign):
+    e, ref = _example(sign)
     rows = []
     for i, x in enumerate(e.starts):
         start = dict(zip(e.keys, x.tolist(), strict=True))

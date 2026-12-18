@@ -149,6 +149,8 @@ def choose(folder: Path, decision: dict, train: list) -> dict:
         "diagnostic_only": True,
         "source_decision": decision["artifact_sha256"],
     }
+    if fitted.get("guarded"):
+        model["guarded"] = True
     model["artifact_sha256"] = content_hash(model)
     if forecast.predict(model, inputs) != [c["predicted"] for c in fitted["curves"]]:
         raise ValueError("Initial-only replay failed")

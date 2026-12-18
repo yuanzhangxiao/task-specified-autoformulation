@@ -242,11 +242,44 @@ def _baseline(parent, contract, train, steps):
 def _one(job, *, protection="phases", parents=None):
     path, key, record, index, budget, steps, warm = job
     c, train, s = _load(record)
+    parent = parents[path.name] if parents else None
+    return continue_start(
+        path,
+        content_hash([key, record]),
+        c,
+        train,
+        s,
+        record["fit"]["rk4_substeps"],
+        index,
+        budget,
+        steps,
+        warm,
+        protection=protection,
+        parent=parent,
+    )
+
+
+def continue_start(
+    path: Path,
+    key: str,
+    c: dict,
+    train: list,
+    s: dict,
+    original: int,
+    index: int,
+    budget: int,
+    steps: int,
+    warm: dict | None,
+    *,
+    protection: str,
+    parent: tuple | None,
+    seed: int = 100,
+) -> dict:
+    """Continue on the caller's training complement without loading any other data."""
     support = fit.analyze_support(c, s, train)
-    e = fit._Engine(c, s, train, support, 100)
+    e = fit._Engine(c, s, train, support, seed)
     e.set_resolution(steps)
     params = s["formula"]["parameters"]
-    original = record["fit"]["rk4_substeps"]
     ref = _check(e, params)
     if (
         not ref
@@ -264,12 +297,26 @@ def _one(job, *, protection="phases", parents=None):
     start = warm or dict(zip(e.keys, e.starts[index].tolist(), strict=True))
     label = f"grid{steps}-start{index}"
     print(path.name, label, flush=True)
-    parent = parents[path.name] if parents else None
     before = _baseline(parent, c, train, steps)
     result = checkpoint(
         path,
         label,
-        content_hash([key, record, start, steps, budget, index, protection]),
+        content_hash(
+            [
+                key,
+                c,
+                train,
+                s,
+                parent,
+                original,
+                seed,
+                start,
+                steps,
+                budget,
+                index,
+                protection,
+            ]
+        ),
         lambda: _attempt(
             e, ref, support["rare_events"], budget, start, protection, before
         ),
