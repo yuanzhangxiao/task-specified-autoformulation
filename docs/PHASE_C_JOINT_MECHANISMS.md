@@ -4,6 +4,8 @@
 
 **Two different questions.** A mechanism can be present even when the available measurements cannot distinguish it from a competing explanation. So ask first what would change in the measurements, then how well the competing predictions agree with the observations. Never turn a lack of distinguishing variation into evidence of absence.
 
+The [follow-up diagnosis and controlled experiments](PHASE_C_SPECIFICATION_DIAGNOSIS.md) distinguish challenges to a specification from missing equation families and limitations of the observation schedule.
+
 ## One distribution over models
 
 Let $j$ index an equation structure and a parameter setting, including the treatment of latent initials. An uncertain parameter can instead be integrated inside the likelihood. Let $h_i(j)$ be whether scientific statement $i$ holds in that model. For a negative statement use the complement. Input availability, data access rules and scoring procedures are outside this calculation. Silence about a mechanism allows either value.
