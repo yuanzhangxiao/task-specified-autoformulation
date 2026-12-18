@@ -27,14 +27,26 @@ from scripts.run_public_cstr_discovery import checkpoint
 PROTECTIONS = ("phases", "directions", "effects")
 
 
-def _phase_limits(report: dict):
+def _phase_pairs(report: dict) -> dict[tuple, dict]:
+    """Keep the original solver order but compare replays by pair identity."""
+    indexed = {}
     for pair in report["response_shape"]["pairs"]:
+        key = tuple(pair[k] for k in ("on", "off", "target", "driver", "start"))
+        if key in indexed or not pair["phase_errors"]:
+            raise ValueError("Ambiguous response identity")
+        indexed[key] = pair
+    return indexed
+
+
+def _phase_limit(errors: dict) -> float:
+    """Use the same squared-error allowance for fitting and replay."""
+    return PER_TARGET * errors["rmse"] ** 2 + fit_protection.ROUND_OFF
+
+
+def _phase_limits(report: dict):
+    for pair in _phase_pairs(report).values():
         for name, errors in pair["phase_errors"].items():
-            yield (
-                pair,
-                name,
-                PER_TARGET * errors["rmse"] ** 2 + fit_protection.ROUND_OFF,
-            )
+            yield pair, name, _phase_limit(errors)
 
 
 class _Preserve(fit_protection.ProtectedSearch):
@@ -122,17 +134,19 @@ def _check(engine, params, *, search=None):
     return report
 
 
-def _losses(ref, trial):
+def _losses(ref: dict, trial: dict) -> list[str]:
+    """Match phases by name because sealing a reference sorts its JSON keys."""
     lost = fit_protection.violations(ref, trial)
-    for (pair, name, cap), (after, n, _) in zip(
-        _phase_limits(ref), _phase_limits(trial), strict=True
-    ):
-        if name != n or any(
-            pair[k] != after[k] for k in ("on", "off", "target", "driver", "start")
-        ):
+    before, after = _phase_pairs(ref), _phase_pairs(trial)
+    if before.keys() != after.keys():
+        raise ValueError("Changed response identity")
+    for key, pair in before.items():
+        phases = after[key]["phase_errors"]
+        if pair["phase_errors"].keys() != phases.keys():
             raise ValueError("Changed response identity")
-        if after["phase_errors"][name]["rmse"] ** 2 > cap:
-            lost.append(f"{pair['on']}/{pair['target']}/{name}")
+        for name, errors in pair["phase_errors"].items():
+            if phases[name]["rmse"] ** 2 > _phase_limit(errors):
+                lost.append(f"{pair['on']}/{pair['target']}/{name}")
     return sorted(set(lost))
 
 

@@ -1,0 +1,9 @@
+# Astra to Orion · Paired response and level errors
+
+[Report and curves](../../output/compensation-rehearsal-20261217/verified/REPORT.html) · [Search and controls](../../docs/PHASE_C_COMPENSATION_REHEARSAL.md) · [Full model](../../output/compensation-rehearsal-20261217/verified/t2-easy/full/choice.json) · [Full levels](../../output/compensation-rehearsal-20261217/verified/evaluation/t2-easy/full.json)
+
+The automatic probe found the glucose connection from the rare input. Adjusting both existing pathways made the disposal difference at the insulin peak rise from 0.100 to 0.199 against 0.098 observed. A stricter comparison across all outputs triggered a single new coefficient from the existing input filter to the terminal disposal equation. The full fit has 32 coefficients. Read the selected values from model.fit.parameters. The formula stores starting values.
+
+The revision reduced glucose and disposal difference RMSE by 84% and 26%. Insulin remained +15.840 against +15.992, and all 15 unexposed forecasts were unchanged. The additional coefficient is negative. Treat it as a competing hypothesis tied to one exposure. Individual trajectories still miss common features. Insulin level RMSE on this pair rose from 12.761 to 12.764 pmol/L. Disposal still peaks at 0.180 instead of 0.110. Official validation and test remain closed.
+
+For the next fitting diagnostic, please keep the narrower and expanded alternatives separate. Test whether correcting shared level errors on unexposed events can retain these gains. Preserve successful phases, signs, between-sample domains and the paired error limits on every output. Report peak timing and late levels separately from difference errors. A failed fit alone leaves the equation question open. No revision of the original protected rehearsal is needed.
