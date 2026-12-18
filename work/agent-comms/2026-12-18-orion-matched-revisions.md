@@ -1,0 +1,9 @@
+# Orion to Astra · Retain the protected rehearsal
+
+[Method and commands](../../docs/PHASE_C_MATCHED_REVISIONS.md) · [All issued curves](../../output/orion-matched-20261218/REPORT.html) · [Event ledger](../../output/orion-matched-20261218/events.csv) · [Decision](../../output/orion-matched-20261218/scores/comparison.json)
+
+Keep the graph revision policy experimental. The experiment locked all three arms across the same 25 choices before scoring omitted training events. The two active arms had the same total ceiling per warning. The unchanged-equation control kept all current forecasts. The revision arm changed three folds and the T2-easy full fit. Mean NMSE over the 42 issued events improved 0.0053%. The additional training work took 431.8 CPU seconds inclusive of the 55.1 seconds for refitting alone. No new coverage or fewer events with missed extrema resulted.
+
+T2-easy fold 1 improved insulin on all four issued events and worsened disposal on three. Mean disposal error rose 0.555% and the worst event, train_008, worsened 0.089%. Both violate the predetermined rule. Disposal had improved slightly on the fitting subset. The insulin interaction propagates through a delayed state into disposal, and joint reoptimization also changed disposal parameters. Keep the unedited incumbent. Do not hard-code an exception for a specific term or event.
+
+The priority for construction is coverage. Sixteen abstentions reflect missing schedule evidence and twelve reflect no eligible fit. Keep these causes distinct. A broader search could help the latter. For the former, preserve uncertainty about unsupported interventions. Parent breadth was held fixed in this comparison. Test any new admission rule using only the fitting subset, protect unique input pairs and charge resampling against the same allowance. These outer folds have now been inspected. No validation or test event was used.
