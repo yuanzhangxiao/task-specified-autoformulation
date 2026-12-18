@@ -1,0 +1,18 @@
+# Autoformalism proposal · from competing cells to lesions
+
+Codex is the investigator and proposer in this session. Construct deterministic ODEs in the existing restricted Autoformalism Formula grammar. Use no external model call. Leave the existing pipeline, data and prior equations unchanged.
+
+**Question.** Can the expansion of cells with somatic drivers explain Auke's lesion emergence, conversion, or both, while total mutant abundance continues to rise and new cancer registrations fall after age 80? Compare the same clinical endpoint and the same frozen cell model across all proposed mechanisms. No explicit late suppression of growth, mutation, progression or detection. No fourth-driver exclusion.
+
+Use the locked [cellular ODE](DEGREGORI_ODE.md) with five fractions $p_0,\ldots,p_4$ from birth and tissue selection midpoint $T$. The last bin includes all higher counts. Keep all cell coefficients fixed. Preserve Auke's accounting $L'=e-hL$, $L(0)=0$, $D'=hL$, $D(0)=0$. A conversion removes one precursor. Interpret recorded diagnoses as immediate conversions for this study. A lesion is a separate latent state. None of the cell signals is an observed lesion count.
+
+* Start with linear emergence and the increasing baseline-plus-power conversion function from the collaborator note. Include constant conversion as a control.
+* Substitute a positive multiple of one of the following for linear emergence. Use any-driver fraction $M=1-p_0$, fraction with at least two drivers $Q_2$, new first or second driver flow, the fraction with exactly one driver, and positive expansion of mutants due to competition against normal cells. Distinguish mutation from clonal expansion. Avoid interpreting a net decrease as negative lesion entry.
+* For conversion, test direct hazards proportional to $M$ or $Q_2$, and a baseline plus one of $M$, $Q_2$, the share $Q_2/M$ among mutant cells, or positive competitive expansion. Include the case where both rates are proportional to the same signal. Explain when a fall is mathematically impossible.
+* First evaluate a single schedule centered at 50. Also test varying selection timing with fixed center 50 or a free center. Average the resulting incidences after solving within each schedule. Fit any timing parameters anew using only the allowed age groups.
+
+## Comparison and separation
+
+The 15-registry European profile was previously inspected. Treat Europe as retrospective development. Fit closed adult bands 25–84 by Poisson deviance with registered cases and person-years. Also fit through 64 and check 65–84. Integrate rates over age bands. For the open group use 85–94 and report sensitivity using 85–89 and 85–99. Report pooled mutant change and the ages of peak diagnoses. A turn at 80–84 requires that the model's 80–84 group be its highest adult group and that 85+ be lower while mutant fraction rises. It does not require the last observed rate in the optimizer.
+
+Within each biological family keep the best closed-band score and separately the best meeting the turn requirement. Use deviance plus twice the number of fitted link and timing parameters, counting the fitted scale. Preserve a simple near-fit alternative. Assess numerical stability using the complete Autoformalism graph. Examine collinearity, fitted bounds and identities. Do not select using new registry scores. Freeze the inventory, fitted European equations and predictions before loading new geographic cases. Include carry-forward and the previous first-event ODE as controls in the external comparison. Check local level adjustment separately from direct transfer.
