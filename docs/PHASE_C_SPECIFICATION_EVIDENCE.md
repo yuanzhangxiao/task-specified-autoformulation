@@ -2,6 +2,8 @@
 
 December 17, 2026 · Research proposal · [Paired response experiment](PHASE_C_COMPENSATION_REHEARSAL.md)
 
+**December 18 follow-up.** [Testing a scientific claim with the fitted ODE](PHASE_C_FITTED_SPECIFICATION_EVIDENCE.md) derives a conditional Bayes factor, checks it on simulated systems with known truth and applies it to locked training fits.
+
 The cost of abstaining and the harm of a mistaken forecast concern what to **do** with a model. A scientist can ask a different question first. How probable is a particular scientific statement given the observations and what the scientist told us? This question needs a model of uncertainty. It can be answered without pricing an abstention.
 
 ## Separate three questions
