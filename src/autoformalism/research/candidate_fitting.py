@@ -361,7 +361,7 @@ def fit_candidate(
     diagnose_structure: bool = True,
     guarded: bool = False,
 ) -> dict:
-    """Check a training fold once, before any start. The bound is advisory."""
+    """Guarded fits always check the mean bound, even with diagnostics off."""
     return _fit_candidate(
         contract,
         spec,
@@ -421,7 +421,7 @@ def _fit_candidate(
     }
     if guarded:
         result["guarded"] = True
-    if diagnose_structure:
+    if guarded or diagnose_structure:
         result["structural_error"] = _diagnose(contract, spec, train)
         result["decay_blocks"] = decay_conflict.inventory(contract, spec)
     if support["missing_inputs"] or support["missing"]:
@@ -432,6 +432,12 @@ def _fit_candidate(
             f"{p['source']} to {p['target']}: {p['status']}" for p in support["missing"]
         )
         return _outcome(result, "repair_path", reasons)
+    # Only the pooled bound excludes every possible shared parameter vector
+    # under the training objective. A pointwise witness is still advisory.
+    if guarded and result["structural_error"]["mean_excluded"]:
+        return _outcome(
+            result, "repair_structure", ["training NMSE lower bound exceeds limit"]
+        )
     pre = result["preflight"] = common_construction.preflight(contract, spec, train)
     if pre["reasons"]:
         return _outcome(result, "repair_structure", pre["reasons"])

@@ -23,7 +23,7 @@ from autoformalism.research import (
 from autoformalism.research import trajectory_function_fitting as solver
 from autoformalism.staged_topology import content_hash
 from scripts import fitting_intake as intake
-from scripts import guarded_response
+from scripts import guarded_response, training_actions
 from scripts import integrated_revision as edits
 from scripts import run_public_cstr_discovery as storage
 
@@ -53,6 +53,7 @@ def _policy(
         policy.update(
             protocol="guarded-joint-training-1",
             guarded=True,
+            action_protocol=training_actions.PROTOCOL,
             probe_calls_per_start=min(120, calls),
             max_probe_arms=2,
         )
@@ -73,6 +74,7 @@ def _identity() -> dict:
                 edits.score,
                 guarded_response,
                 guarded_response.control,
+                training_actions,
             )
         ],
     )
@@ -449,6 +451,7 @@ def run(
                 raise ValueError("Response probe budget exceeded")
             work["probe_calls"] = sum(probes)
             work["search_calls"] += sum(probes)
+            decision["disposition"] = training_actions.decide(decision)
         return sealed_write(
             root / "decision.json",
             decision
