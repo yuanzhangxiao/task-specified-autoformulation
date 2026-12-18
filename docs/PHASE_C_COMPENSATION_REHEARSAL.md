@@ -4,7 +4,24 @@ December 17, 2026 · [Curves, controls and equations](../output/compensation-reh
 
 **The automatic revision improved all three difference curves on T2-easy. The individual curves still have systematic errors.** This is a development study on locked fits. It leaves the earlier rehearsal intact. Official validation and test remained closed.
 
-## What the algorithm found
+## Follow-up with stricter protection
+
+[Orion’s independent diagnostic](PHASE_C_AUTOMATIC_REVISION_FEEDBACK.md) identified additional limits on every output's own response phases and on the absolute trajectories. I tested those limits **after locking the original comparison**. The new search refits the five changed coefficients of the same equations. The archived forecast decisions remain unchanged. Treat the stricter fit as a candidate for the next run.
+
+The first revision below slightly increased disposal RMSE at reversal (0.01958 to 0.02005) and on the tail (0.01185 to 0.01201). It also slightly increased three individual event losses. The stricter refit removes those regressions to numerical tolerance. Earlier and stricter values use different definitions of the allowable rounding error at the primary peak. The search enforces both.
+
+| Fitting events | Glucose difference RMSE during the automatically selected interval, minutes 30–44 | Glucose difference RMSE over the full response | Insulin difference at 44 | Disposal difference RMSE | Whole training NMSE |
+|---|---:|---:|---:|---:|---:|
+| 16 | 8.981 → 0.145 | 2.146 → 0.336 | +15.840 → +15.840 | 0.02507 → 0.01886 | 0.01211849 → 0.01211843 |
+| 12 | 7.374 → 3.398 | 1.771 → 0.864 | +15.820 → +15.820 | 0.02265 → 0.01963 | 0.01225835 → 0.01225816 |
+
+Both starts passed all 71 comparisons on the 16-event fit and all 59 on the 12-event fit. The counts include 3 level losses per event plus 23 comparisons of response phases, amplitudes and waveforms. These are constraints on the same data, not independent tests. The criterion permits 2 × 10⁻⁸ added squared error in training standard-deviation units. Individual time samples can still worsen. The intermediate arm protecting the phases alone reached its 500-evaluation limit at one start on the smaller subset. I withheld a result for that arm.
+
+With all 16 events, the coefficients of u in glucose, u and z in insulin, log filter rate and z in disposal are 1.38676, 14.32051, −12.74346, −1.08954 and −0.31998. The glucose coefficient is about 24.65 in the 12-event fit. This sensitivity and the fact that the model still overstates the peak disposal response (0.181 versus 0.110) argue against treating the new edge as established physiology.
+
+[Strict comparison and both terminal vectors](../output/compensation-rehearsal-20261217/phases/summary.json) · [Training replay and limits](../output/compensation-rehearsal-20261217/phases/t2-easy/full/all_levels-0-check.json)
+
+## What the algorithm found in the locked run
 
 Only two selected fits in the previous five-task rehearsal had multiple outputs. Both used the same administration schedule. On the 16-event fit, the algorithm found a contrast between train_015 and train_003. Both had a meal. Only the first received administered insulin. The differences in supplied EGP and tissue glucose prevent causal attribution to insulin alone.
 
@@ -86,8 +103,20 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 p=output/protected-rehearsal-20261217
 r=output/compensation-rehearsal-20261217/verified
 python -m scripts.run_compensation_rehearsal --source "$p/rehearsal" --joint "$p/joint" --root "$r" --workers 2 --score
-python -m scripts.report_compensation --root "$r"
 python -m scripts.audit_parent_breadth --source "$p/joint/t2-easy/full" --archive output/common-construction-20261212-final/proposals/t2-easy.json --root output/compensation-rehearsal-20261217/breadth
 ```
 
 [Training choices](../output/compensation-rehearsal-20261217/verified/locked.json) · [Full model and checks](../output/compensation-rehearsal-20261217/verified/t2-easy/full/choice.json) · [Omitted-event assessment](../output/compensation-rehearsal-20261217/verified/assessment.json)
+
+
+For the additional phase and level audit, use the library with Orion’s feedback module at c37045cc. The audit takes the locked choices as input and never reads the assessment.
+
+```bash
+phase_library=output/compensation-rehearsal-20261217/phase-source
+phases=output/compensation-rehearsal-20261217/phases
+mkdir -p "$phase_library"
+git archive c37045cc src/autoformalism configs | tar -x -C "$phase_library"
+export PYTHONPATH="$PWD/$phase_library/src:."
+python -m scripts.audit_compensation_phases --root "$phases" --panel "$r" --source "$p/rehearsal" --joint "$p/joint"
+python -m scripts.report_compensation --root "$r" --phases "$phases"
+```

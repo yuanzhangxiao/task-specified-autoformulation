@@ -22,7 +22,7 @@ ARMS = {
 }
 
 
-def _plot(report, pair, units):
+def _plot(report, pair, units, revised_label="Revision"):
     """Compare paired and absolute predictions on the original sample grid."""
     records = {
         k: {r["event"]: r for r in report[k]["training_levels"]}
@@ -47,7 +47,7 @@ def _plot(report, pair, units):
         for label, name, field, color, style, width in (
             ("Observed", "original", "observed", "#1a3040", "-", 2.8),
             ("Earlier fit", "original", "predicted", "#cb6128", "--", 1.9),
-            ("Revision", "revised", "predicted", "#007a73", "-", 1.6),
+            (revised_label, "revised", "predicted", "#007a73", "-", 1.6),
         ):
             curves = records[name]
             y = np.asarray(curves[on][field][k])
@@ -251,7 +251,111 @@ def _section(name, choice, scores):
     )
 
 
-def render(root: Path) -> Path:
+def _strict(name, choice, scores, diagnosis):
+    """Replay a separate training comparison without replacing a locked choice."""
+    from scripts import run_compensation_rehearsal as stage
+
+    if diagnosis.get("status") != "diagnostic":
+        return ""
+    rec = choice["evidence"]
+    source = rec["diagnostics"][rec["nomination"]["index"]]
+    pair = source["pair"]
+    base = source["channels"]
+    rows = []
+    for key, label in (
+        ("all_phases", "All response phases"),
+        ("all_levels", "All phases and individual levels"),
+    ):
+        arm = diagnosis["arms"][key]
+        checks = arm.get("admission", {}).get("violations")
+        accepted = arm["agreement"] and checks == []
+        rows.append(
+            [
+                label,
+                arm["calls"],
+                "Confirmed" if accepted else "Unconfirmed",
+                number(arm["attempts"][0].get("training_nmse")) if accepted else "—",
+                number(arm["attempts"][0]["windows"]["window_rmse"])
+                if accepted
+                else "—",
+            ]
+        )
+    text = (
+        f"<h2>{escape(name)} · Additional safeguards</h2>"
+        "<p>This separate fitting diagnostic protects each response at its own "
+        "extremes, reversal and tail. The second row also protects the level "
+        "error of each output on each trajectory. Both rows retain the earlier "
+        "checks. These comparisons leave the locked forecasts unchanged.</p>"
+        + table(
+            [
+                "Extra constraints",
+                "Evaluations",
+                "Two starts",
+                "Training NMSE",
+                "Selected window RMSE",
+            ],
+            rows,
+        )
+    )
+    strict = diagnosis["arms"]["all_levels"]
+    if not strict["agreement"] or strict["admission"]["violations"]:
+        return text
+    first = strict["attempts"][0]
+    if any(row["windows"]["violations"] for row in strict["attempts"]):
+        raise ValueError("Changed strict replay")
+    channels = first["channels"]
+    text += (
+        f"<p>Both starts passed {len(first['windows']['checks'])} checks. "
+        "The table uses the first start. Values at the primary peak and "
+        "errors over the entire response have separate columns.</p>"
+        + table(
+            [
+                "Output",
+                "Observed at peak",
+                "Before",
+                "Strict refit",
+                "Before RMSE",
+                "Strict RMSE",
+            ],
+            [
+                [
+                    k,
+                    number(v["observed_at_focal_peak"]),
+                    number(v["predicted_at_focal_peak"]),
+                    number(channels[k]["predicted_at_focal_peak"]),
+                    number(v["change_rmse"]),
+                    number(channels[k]["change_rmse"]),
+                ]
+                for k, v in base.items()
+            ],
+        )
+    )
+    if scores["original"].get("training_levels"):
+        model = choice["model"]
+        _, train, _ = stage.study.engine._input(name.split("/")[0], choice["omitted"])
+        e = stage.protected._engine(
+            model["contract"],
+            model["spec"],
+            train,
+            100,
+            model["fit"].get("rk4_substeps", 2),
+        )
+        _, replay = e.replay({"parameters": first["shot"]["parameters"]})
+        if stage.paths.paired_levels.assess(replay["curves"], pair) != channels:
+            raise ValueError("Changed displayed curves")
+        graph = {
+            "original": scores["original"],
+            "revised": {
+                "training_levels": [
+                    r | {"event": r["trajectory_id"]} for r in replay["curves"]
+                ]
+            },
+        }
+        text += _plot(graph, pair, model["contract"].get("units", {}), "Strict refit")
+    return text + _detail("Stricter diagnostic parameters and evidence", diagnosis)
+
+
+def render(root: Path, phases: Path | None = None) -> Path:
     lock = sealed_read(root / "locked.json")
     assessment = sealed_read(root / "assessment.json")
     plan = sealed_read(root / "evaluation/plan.json")
@@ -261,6 +365,17 @@ def render(root: Path) -> Path:
         or lock["artifact_sha256"] != plan["lock"]
     ):
         raise ValueError("Changed evaluation or choice lock")
+    strict, extra = {}, []
+    if phases:
+        binding = sealed_read(phases / "plan.json")
+        data = sealed_read(phases / "summary.json")
+        if (
+            binding["lock"] != lock["artifact_sha256"]
+            or data["plan"] != binding["artifact_sha256"]
+            or not data["diagnostic_only"]
+        ):
+            raise ValueError("Unrelated diagnostic")
+        strict = data["results"]
     panel, sections = [], []
     for task, case in assessment["cases"].items():
         results = case["revised"]
@@ -293,6 +408,8 @@ def render(root: Path) -> Path:
             ):
                 raise ValueError("Changed evaluation or choice")
             if "audit" in choice:
+                if name in strict:
+                    extra.append(_strict(name, choice, scores, strict[name]))
                 sections.append(_section(name, choice, scores))
     body = (
         "<header>PHASE C &nbsp; / &nbsp; TRAINING ONLY</header><h1>When a "
@@ -319,6 +436,8 @@ def render(root: Path) -> Path:
             "review counts selected models across all fits. The curves below show "
             "fitting events. Overlapping subsets can share an exposure.</p>"
         )
+        + "".join(extra)
+        + ("<h2>Original locked comparison</h2>" if extra else "")
         + "".join(sections)
     )
     path = root / "REPORT.html"
@@ -334,4 +453,5 @@ def render(root: Path) -> Path:
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--root", type=Path, required=True)
-    print(render(cli.parse_args().root))
+    cli.add_argument("--phases", type=Path)
+    print(render(**vars(cli.parse_args())))
