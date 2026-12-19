@@ -101,6 +101,10 @@ For the last two comparisons, the candidates retaining the property achieved a s
 
 Across error laws, priors and the two additional sampling checks, 22/33 comparisons retained at least 95% support, eight were unresolved and three reversed. Requiring the same support after deleting each event in turn left seven. Stability is a sensitivity label, never a certification of biological or physical truth. The useful next control is to compare evidence about intervention responses and event averages separately from the conditional evidence in densely sampled residuals, on new controlled systems with known omitted dynamics.
 
+## Follow-up
+
+The [Bayesian assessment by time resolution](PHASE_C_RESPONSE_RESOLUTION.md) uses all observations to isolate the effect of temporal detail. It includes paired intervention checks, a nested forecast comparison and controlled recording delays.
+
 ## Reproduction
 
 Use the archived dependency snapshot for the historical training locks. The new modules are loaded from this checkout. Checkpoints refuse a changed plan.
