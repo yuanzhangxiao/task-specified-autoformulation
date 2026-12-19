@@ -189,7 +189,7 @@ def minimize_quadratic(
         "relative_rmse_floor_estimate": float(np.sqrt(max(floor, 0))),
         "relative_rmse": float(np.sqrt(max(x @ sub @ x, 0))),
         "relative_peak_error": float(np.sqrt(max(x @ problem.peak @ x, 0))),
-        "target_nmse": float(x @ problem.levels @ x),
+        "target_nmse": max(0.0, float(x @ problem.levels @ x)),
     }
 
 
