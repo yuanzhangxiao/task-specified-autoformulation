@@ -104,3 +104,11 @@ Optional signed code `141c7f3c`. All 40 fit records and effective-graph reviews 
 ### 04:24 HST terminal diagnosis and verification
 
 All three locks and their scores reproduced on resume. The mixed-sign perturbed full fit has two agreeing pooled retries for p00 near 0.01483. Its two protected refinements then exhausted 166 calls each with `terminal_matches=false`. Treat this as a resource-limited abstention even though losses are similar. In the canonical full fit, neither parent passed resolution verification on retry. The separate comparison introduced no relaxations of those checks. Twenty-nine focused fitting, panel and graph tests passed. [Measured report](../../docs/PHASE_C_ORION_FREEZE_RESULTS.md).
+
+### 04:26 HST additional signed replay audit
+
+All 96 issued omitted forecasts matched after reversing input batch order. I independently recomputed errors from samples after initialization. On the device, each presentation included 16 observed curves with both signs. The model reproduced both signs on 15/16. In `train_015` the maximum was −0.302 instead of +0.818 despite NMSE 0.03017. The worst `train_008` reached −6.59 versus −9.52 observed. All 64 anonymous T1 forecast curves stayed positive on the sampled grid with no imposed sign. The general implication is to track observed range crossings independently of NMSE in future development. No change to the signed policy. Figures in ignored local `output/orion-freeze-20261219/signed-forecasts.pdf`.
+
+### 04:30 HST verification
+
+The repository run started before the signed tests were added and completed with 17,749 passed, 11 skipped, 403 warnings. The subsequent focused run covering all current Orion tests, the graph hook and matched locks passed 29 tests. Ruff passes on Orion changes. Repository-wide Ruff still reports 37 issues under analysis/claude. All fitting and replay jobs finished. Protected code `cd751f16`, schedule stress `e65d6e6c`, optional signed path `141c7f3c`, measured comparison `f7f47024`. Earlier exports and shared dependencies are unchanged by the signed work.
