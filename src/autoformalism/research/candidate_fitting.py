@@ -12,8 +12,10 @@ from autoformalism.research import (
     adaptive_fitting,
     common_construction,
     decay_conflict,
+    feasible_starts,
     fit_contrasts,
     fit_information,
+    fit_progress,
     fit_protection,
     guarded_fit,
     response_shape,
@@ -114,6 +116,17 @@ def _describe(e: Search, fit: dict, replay: dict) -> dict:
 def _verified(e: Search, record: dict) -> bool:
     """Independently replay one pooled checkpoint and retain its diagnostics."""
     verified = e.replay(record)
+    earlier = record.get("progress", {}).get("soft_checkpoint")
+    if verified is None and earlier and earlier["parameters"] != record["parameters"]:
+        verified = e.replay(earlier)
+        if verified is not None:
+            # Keep every charge. The later solver stop cannot certify an
+            # earlier checkpoint, nor justify a restart from that point.
+            record["progress"]["discarded_extension"] = {
+                k: record[k]
+                for k in ("parameters", "objective", "stop", "replay_reasons")
+            }
+            record.update(earlier, stop="earlier_checkpoint", terminal_matches=False)
     if verified is None:
         return False
     record["report"] = _describe(e, *verified)
@@ -124,23 +137,43 @@ def _verified(e: Search, record: dict) -> bool:
 
 
 def _pooled(
-    e: Search, budget: int, grids: tuple[int, ...] = (2, 4, 8), *, reserve: int = 0
+    e: Search,
+    budget: int,
+    grids: tuple[int, ...] = (2, 4, 8),
+    *,
+    reserve: int = 0,
+    progress: bool = False,
 ) -> list[dict]:
     """Use the same initial allowance. An unusable checkpoint can unlock reserve."""
     w = weights(e.rows, e.names, [], [])
     attempts = []
+    avoid = None
     for index, start in enumerate(e.starts):
         x, left = start, budget + reserve
         for steps in grids:
             if e.substeps != steps:
                 e.set_resolution(steps)
-            shot = (
-                adaptive_fitting.pooled_search(
+            if progress:
+                # A finer grid has a different objective. Discard earlier
+                # progress measurements and use only the unspent allowance.
+                shot = feasible_starts.search(
+                    e,
+                    x,
+                    w,
+                    left,
+                    index=index,
+                    avoid=avoid,
+                    soft_limit=min(left, budget),
+                )
+                replacement = shot.get("start_recovery", {}).get("replacement")
+                if replacement is not None:
+                    avoid = replacement
+            elif reserve:
+                shot = adaptive_fitting.pooled_search(
                     e, x, w, budget, reserve, index, attempts
                 )
-                if reserve
-                else e.search(x, w, left)
-            )
+            else:
+                shot = e.search(x, w, left)
             left -= shot["calls"]
             record = shot | {"start": index, "steps": steps, "stage": "pooled"}
             attempts.append(record)
@@ -430,8 +463,13 @@ def fit_candidate(
     calls_per_start: int = 1500,
     diagnose_structure: bool = True,
     guarded: bool = False,
+    progress_reserve: int | None = None,
 ) -> dict:
-    """Guarded fits always check the mean bound, even with diagnostics off."""
+    """Fit from scratch. An optional retry reserve is inside the per-start cap."""
+    if progress_reserve is not None and (
+        type(progress_reserve) is not int or progress_reserve < 6
+    ):
+        raise ValueError("A progress retry requires at least six calls per start")
     return _fit_candidate(
         contract,
         spec,
@@ -440,6 +478,7 @@ def fit_candidate(
         calls_per_start=calls_per_start,
         diagnose_structure=diagnose_structure,
         guarded=guarded,
+        progress_reserve=progress_reserve,
     )
 
 
@@ -454,6 +493,7 @@ def _fit_candidate(
     grids: tuple[int, ...] = (2, 4, 8),
     warm: list[dict] | None = None,
     guarded: bool = False,
+    progress_reserve: int | None = None,
 ) -> dict:
     """Use the same admission and decision gates for fresh and continued fits."""
     if (
@@ -467,6 +507,13 @@ def _fit_candidate(
         raise ValueError("Require at least two training events")
     if type(diagnose_structure) is not bool:
         raise ValueError("Expected a boolean structure diagnostic switch")
+    progress = progress_reserve is not None
+    if progress and (
+        type(progress_reserve) is not int
+        or not 0 <= progress_reserve <= calls_per_start - 6
+        or adaptive_fitting.enabled()
+    ):
+        raise ValueError("Invalid or conflicting progress allocation")
     contract = {"required_inputs": [], **contract}
     support = analyze_support(contract, spec, train)
     if any(
@@ -527,11 +574,23 @@ def _fit_candidate(
     result["starts"] = [
         dict(zip(engine.keys, x.tolist(), strict=True)) for x in engine.starts
     ]
-    reserve = calls_per_start // 3
+    primary = calls_per_start - (progress_reserve or 0)
+    reserve = primary // 3
     adaptive = adaptive_fitting.enabled()
-    attempts = result["attempts"] = _pooled(
-        engine, calls_per_start - reserve, grids, reserve=reserve if adaptive else 0
-    )
+    if progress:
+        result["progress_budget"] = {
+            "policy": fit_progress.POLICY,
+            "primary": primary,
+            "reserve": progress_reserve,
+        }
+        attempts = _pooled(
+            engine, primary - reserve, grids, reserve=reserve, progress=True
+        )
+    else:
+        attempts = _pooled(
+            engine, primary - reserve, grids, reserve=reserve if adaptive else 0
+        )
+    result["attempts"] = attempts
     allowances = None
     if adaptive:
         allowances = adaptive_fitting.remaining(
@@ -552,6 +611,17 @@ def _fit_candidate(
         needed = True
     result["protected_needed"] = needed
     trials = []
+    if progress:
+        # Protection can draw on the retry only once both overall fits
+        # have terminal agreement. Otherwise preserve the finer retry.
+        allowances = adaptive_fitting.remaining(
+            attempts, calls_per_start if settled else primary, len(engine.starts)
+        )
+        if not settled:
+            allowances = [min(n, reserve) for n in allowances]
+        result["progress_budget"].update(
+            pooled_agreement=settled, protected_allowances=allowances
+        )
     if needed and engine.free.any() and len(pooled) == len(engine.starts):
         if allowances is not None and min(allowances) == 0:
             # A missing protected solve is never evidence of agreement.

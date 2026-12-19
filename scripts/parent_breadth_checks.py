@@ -142,12 +142,16 @@ def _checks(packet: dict, spec: dict, result: dict, original: dict) -> dict:
     }
 
 
-def deep(root: Path, packet: dict, spec: dict, cap: int, pin: str) -> dict:
+def deep(
+    root: Path, packet: dict, spec: dict, cap: int, pin: str, *, progress: bool = False
+) -> dict:
     """Reserve two starts for the original and retry, including repair fits."""
     per_start = min(2000, cap // 2)
     retry = per_start // 4
     policy = engine._policy(1, per_start - retry, joint=True, guarded=True)
     policy["retry_calls_per_start"] = retry
+    if progress:
+        policy["progress_fitting"] = engine.fit_progress.POLICY
     if retry < 6:
         raise ValueError("Insufficient budget for bounded retry")
     chosen, row = engine._fit(root, "model", pin, packet, spec, policy)
@@ -175,4 +179,5 @@ def deep(root: Path, packet: dict, spec: dict, cap: int, pin: str) -> dict:
         "nmse": row["nmse"],
         "per_target": chosen["per_target"],
         "fit_sha256": content_hash(chosen),
+        **({"progress": row["progress"]} if progress else {}),
     }

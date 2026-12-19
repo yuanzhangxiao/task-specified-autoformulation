@@ -10,6 +10,7 @@ from scipy.optimize import least_squares
 from autoformalism.fitting.confidence_checks import sensitivity
 from autoformalism.research import discovery_checks as checks
 from autoformalism.research import trajectory_function_fitting as solver
+from autoformalism.research.fit_progress import Monitor
 from autoformalism.staged_topology import content_hash
 
 POINT_SHARE = 0.20
@@ -90,16 +91,30 @@ class Search:
                 return False
         return True
 
-    def search(self, initial, weight, limit: int) -> dict:
+    def search(
+        self, initial, weight, limit: int, *, soft_limit: int | None = None
+    ) -> dict:
         """Count every trial, including derivative calls, and save the best point."""
         calls = failures = 0
         best, loss = None, np.inf
         terminal = None
+        checkpoint = None
+        monitor = (
+            Monitor(self.units[self.free], soft_limit, limit)
+            if soft_limit is not None and self.free.any()
+            else None
+        )
 
         def residual(free):
-            nonlocal calls, failures, loss, best
-            if calls >= limit:
+            nonlocal calls, failures, loss, best, checkpoint
+            if calls >= limit or (monitor is not None and not monitor.allow()):
                 raise TimeoutError
+            if monitor is not None and calls == monitor.soft and best is not None:
+                # A smaller objective on this grid may fail independent replay.
+                checkpoint = {
+                    "parameters": dict(zip(self.keys, best.tolist(), strict=True)),
+                    "objective": loss,
+                }
             calls += 1
             x = self.start.copy()
             x[self.free] = free
@@ -110,15 +125,25 @@ class Search:
                     score = float(np.mean(e**2))
             except ArithmeticError:
                 failures += 1
+                if monitor is not None:
+                    monitor.evaluated(free, None)
                 return np.full(self.obs.size, 1e10)
-            if score < loss and self._admissible(values):
+            admissible = (monitor is not None or score < loss) and self._admissible(
+                values
+            )
+            if monitor is not None:
+                monitor.evaluated(free, score if admissible else None)
+            if score < loss and admissible:
                 best, loss = x, score
             return e.ravel()
 
         try:
             if self.free.any():
                 result = least_squares(
-                    residual, initial[self.free], x_scale=self.units[self.free]
+                    residual,
+                    initial[self.free],
+                    x_scale=self.units[self.free],
+                    **({"callback": monitor.accepted} if monitor is not None else {}),
                 )
                 stop = result.message if result.success else "solver_limit"
                 if result.success:
@@ -138,6 +163,10 @@ class Search:
             "stop": stop,
             "terminal_matches": False,
         }
+        if monitor is not None:
+            record["progress"] = monitor.receipt()
+            if checkpoint is not None:
+                record["progress"]["soft_checkpoint"] = checkpoint
         # An unconstrained solver can stop at an invalid point while the saved
         # feasible incumbent is much earlier. Its stop cannot qualify that point.
         if terminal is not None:

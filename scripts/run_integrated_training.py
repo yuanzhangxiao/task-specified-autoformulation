@@ -13,6 +13,7 @@ from autoformalism.research import (
     adaptive_fitting,
     candidate_fitting,
     fit_contrasts,
+    fit_progress,
     integrated_forecast,
     integrated_recovery,
     integrated_roster,
@@ -129,6 +130,14 @@ def _fit(
     expected = adaptive_fitting.POLICY if adaptive_fitting.enabled() else None
     if policy.get("adaptive_fitting") != expected:
         raise ValueError("Adaptive fitting mode differs from the registered policy")
+    progress = "progress_fitting" in policy
+    if progress and (
+        expected is not None or policy["progress_fitting"] != fit_progress.POLICY
+    ):
+        raise ValueError("Different or conflicting progress policy")
+    primary = policy["calls_per_start"]
+    reserve = policy["retry_calls_per_start"]
+    total = primary + reserve
     c, train = packet["contract"], packet["train"]
     if integrated_roster.forbidden_uses(c, spec):
         raise ValueError("Unscreened forbidden input")
@@ -143,9 +152,10 @@ def _fit(
             c,
             spec,
             train,
-            calls_per_start=policy["calls_per_start"],
+            calls_per_start=total if progress else primary,
             seed=policy["seed"],
             guarded=policy.get("guarded", False),
+            **({"progress_reserve": reserve} if progress else {}),
         ),
     )
     retry = storage.checkpoint(
@@ -170,10 +180,9 @@ def _fit(
     if not reasons and "responses" in packet:
         reasons = joint_construction.check(packet["responses"], spec, train, chosen)
     calls = original["search_calls"] + retry["search_calls"]
-    if (
-        original["search_calls"] > 2 * policy["calls_per_start"]
-        or retry["search_calls"] > 2 * policy["retry_calls_per_start"]
-    ):
+    if progress:
+        progress_record = fit_progress.account(original, retry, primary, reserve)
+    elif original["search_calls"] > 2 * primary or retry["search_calls"] > 2 * reserve:
         raise ValueError("Search exceeded the registered budget")
     return chosen, {
         "id": label,
@@ -191,6 +200,7 @@ def _fit(
         "numerical_agreement": chosen["numerical_agreement"],
         "search_calls": calls,
         "retry_calls": retry["search_calls"],
+        **({"progress": progress_record} if progress else {}),
         "sensitivity_calls": (original["information"] or {}).get("calls", 0)
         + retry["information_calls"],
         "information": (chosen["information"] or {}).get("status"),

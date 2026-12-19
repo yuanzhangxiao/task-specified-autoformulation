@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from autoformalism.research import adaptive_fitting, fit_progress, fit_protection
 from autoformalism.research import candidate_fitting as fitting
-from autoformalism.research import fit_protection
 from autoformalism.staged_topology import content_hash
 
 PROTOCOL = "integrated-recovery-1"
@@ -87,8 +87,9 @@ def retry(
         "input_sha256"
     ] != content_hash([contract, spec, train]):
         raise ValueError("Different training fold, graph or fitting protocol")
+    budget = original.get("progress_budget")
     if calls_per_start is None:
-        calls_per_start = original["calls_per_start"]
+        calls_per_start = (budget or {}).get("reserve") or original["calls_per_start"]
     if type(calls_per_start) is not int or calls_per_start < 6:
         raise ValueError("Expected at least six retry calls per start")
     receipt = {
@@ -106,6 +107,22 @@ def retry(
     if original["decision"]["action"] not in _PENDING:
         return receipt
     steps, warm = _starts(original)
+    if budget:
+        if (
+            budget["policy"] != fit_progress.POLICY
+            or calls_per_start != budget["reserve"]
+        ):
+            raise ValueError("Different registered retry reserve")
+        left = adaptive_fitting.remaining(
+            original["attempts"], original["calls_per_start"], len(warm)
+        )
+        calls_per_start = min(calls_per_start, min(left))
+        receipt.update(calls_per_start=calls_per_start, remaining_before_retry=left)
+        if calls_per_start < 6:
+            return receipt | {"reason": "insufficient_remaining_budget"}
+        warm, receipt["restarted"] = fit_progress.retry_starts(
+            original, spec["formula"]["parameters"], warm
+        )
     trial = fitting._fit_candidate(
         contract,
         spec,
@@ -116,6 +133,7 @@ def retry(
         grids=(steps,),
         warm=warm,
         guarded=original.get("guarded", False),
+        **({"progress_reserve": 0} if budget else {}),
     )
     trial["continued_from"] = receipt["parent_sha256"]
     receipt.update(

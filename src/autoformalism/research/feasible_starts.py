@@ -78,6 +78,7 @@ def search(
     anchor: Point | None = None,
     avoid: Point | None = None,
     reserve: int = 0,
+    soft_limit: int | None = None,
 ) -> dict:
     """Keep successful solves unchanged and charge any rescue to this start.
 
@@ -91,7 +92,8 @@ def search(
     if type(reserve) is not int or reserve < 0:
         raise ValueError("Expected a nonnegative integer recovery reserve")
     x = _point(e, initial)
-    first = e.search(x, weight, limit)
+    options = {} if soft_limit is None else {"soft_limit": soft_limit}
+    first = e.search(x, weight, limit, **options)
     if first["parameters"] is not None or not e.free.any():
         return first
     limit += reserve
@@ -103,6 +105,8 @@ def search(
         "restored": False,
         "restart": None,
     }
+    if soft_limit is not None:
+        ledger["original_progress"] = first["progress"]
     calls, failures = first["calls"], first["failures"]
     # Leave room for one residual and a full finite-difference Jacobian.
     minimum = 1 + int(e.free.sum())
@@ -125,7 +129,9 @@ def search(
         )
         if probe["parameters"] is None:
             continue
-        final = e.search(trial, weight, limit - calls)
+        if soft_limit is not None:
+            options["soft_limit"] = min(limit - calls, max(minimum, soft_limit - calls))
+        final = e.search(trial, weight, limit - calls, **options)
         ledger.update(
             restart=_stats(final),
             replacement=probe["parameters"],
