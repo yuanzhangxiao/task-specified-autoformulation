@@ -16,6 +16,8 @@ from autoformalism.research import (
 )
 from autoformalism.research.input_contrast_revision import POLICY
 
+from . import runtime
+
 TOL = 2e-8
 
 
@@ -92,6 +94,7 @@ def annotate(pair: dict, curves: dict, sd: float) -> dict:
     """Additional qualification on top of the existing contrast criteria."""
     if not pair["informative"]:
         return dict(pair, resolved=False, signal_visible=False, shape=None)
+    pair = runtime.direction(pair, curves, sd)
     t, y, f = changes(pair, curves)
     measured = shape(t, y, f)
     if (

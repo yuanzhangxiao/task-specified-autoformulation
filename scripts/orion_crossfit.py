@@ -23,9 +23,10 @@ from autoformalism.research import (
     trajectory_function_fitting as solver,
 )
 from autoformalism.staged_topology import content_hash
+from scripts.cross_response import runtime
 from scripts.orion_crossfit_geometry import Geometry
 
-PROTOCOL = "orion-crossfit-1"
+PROTOCOL = "orion-crossfit-2"
 SLOTS = ("joint", "selective", "increments", "absolute")
 
 
@@ -46,7 +47,8 @@ def _engine(model: dict, rows: list[dict]):
         c["target_domains"].values()
     ) <= {"unspecified", "nonnegative", "positive"}:
         raise ValueError("Unknown or missing target domain")
-    engine = fitting._Engine(c, s, rows, fitting.analyze_support(c, s, rows), 0)
+    factory = runtime.engine_class(model)
+    engine = factory(c, s, rows, fitting.analyze_support(c, s, rows), 0)
     if model["layout"] != {
         k: sorted(v) for k, v in forecast.inputs(rows[0]).items() if k != "time"
     }:
@@ -305,7 +307,7 @@ def _candidate(model, engine, point, ref, geom, info, check):
     candidate.update(fit=fit, pin=info["pin"])
     candidate["artifact_sha256"] = content_hash(candidate)
     try:
-        predictions = forecast.predict(
+        predictions = runtime.predict(
             candidate, [forecast.inputs(r) for r in engine.train]
         )
     except ValueError:
@@ -361,6 +363,7 @@ def solve(
     if not anchor:
         return finish("ineligible", "seed did not admit a training replay")
     reference = fitting._describe(e, *anchor)
+    runtime.adjust(reference, anchor[1]["curves"], e.scales)
     y0 = _predictions(anchor[1], e.names)
     geom = Geometry(e, reference, y0, slot)
     if geom.focus_output is None:

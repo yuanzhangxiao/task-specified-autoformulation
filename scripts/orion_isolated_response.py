@@ -11,10 +11,10 @@ from autoformalism.research import trajectory_function_fitting as solver
 from autoformalism.research.input_contrast_revision import POLICY
 from autoformalism.staged_topology import content_hash
 from scripts import orion_crossfit as joint
-from scripts.cross_response import audit, measure, structure
+from scripts.cross_response import audit, measure, runtime, structure
 from scripts.orion_crossfit_geometry import Geometry, _cap, _gram, _linear
 
-PROTOCOL = "isolated-response-1"
+PROTOCOL = "isolated-response-2"
 # Local response recipe, parameter units multiplier. All start at the parent.
 SLOTS = (("wave", 0, 1.0), ("wide", 0, 4.0), ("increments", 2, 4.0), ("levels", 3, 4.0))
 NUMERIC = (ArithmeticError, RuntimeError, np.linalg.LinAlgError)
@@ -101,7 +101,7 @@ def _identity(parent: dict, candidate: dict, private: list[str]) -> list[str]:
     structure.verify(candidate)
     if any(
         candidate.get(k) != parent.get(k)
-        for k in ("spec", "contract", "layout", "guarded")
+        for k in ("spec", "contract", "layout", "guarded", "domain_policy")
     ):
         raise ValueError("Refit changed the supplied graph or contract")
     a, b = parent["fit"], candidate["fit"]
@@ -115,9 +115,7 @@ def _identity(parent: dict, candidate: dict, private: list[str]) -> list[str]:
 
 def _fixed_predictions(model: dict, rows: list[dict], target: str) -> dict:
     """Serialize each protected trajectory from an initial-readings-only forecast."""
-    predictions = integrated_forecast.predict(
-        model, [integrated_forecast.inputs(r) for r in rows]
-    )
+    predictions = runtime.predict(model, [integrated_forecast.inputs(r) for r in rows])
     fixed = {}
     for name in sorted(set(model["contract"]["targets"]) - {target}):
         traces = []

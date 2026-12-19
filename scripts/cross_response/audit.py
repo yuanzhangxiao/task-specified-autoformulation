@@ -13,7 +13,7 @@ from autoformalism.staged_topology import content_hash
 from scripts import orion_crossfit
 from scripts.graph_release import guard_replay, protected
 
-from . import measure, structure
+from . import measure, runtime, structure
 
 
 def baseline(model: dict, rows: list[dict]) -> tuple[dict, dict]:
@@ -62,6 +62,7 @@ def inspect(
         model["contract"] != parent["contract"]
         or model["layout"] != parent["layout"]
         or model.get("guarded") != parent.get("guarded")
+        or model.get("domain_policy") != parent.get("domain_policy")
         or model["fit"]["scales"] != reference["scales"]
         or model["fit"]["rk4_substeps"] != parent["fit"]["rk4_substeps"]
     ):
@@ -98,9 +99,7 @@ def inspect(
     reasons.update(common_admission.qualify(c, s, f, rows, replay)["reasons"])
     predictions = [r["predicted"] for r in replay["curves"]]
     try:
-        blind = integrated_forecast.predict(
-            model, [integrated_forecast.inputs(r) for r in rows]
-        )
+        blind = runtime.predict(model, [integrated_forecast.inputs(r) for r in rows])
         if blind != predictions:
             reasons.add("input-only forecast changed")
         _reported_domain(model, blind)

@@ -158,7 +158,7 @@ def _job(params):
         warm = None
         if parent is None:
             state = "unchanged"
-        elif ex["engine"] != "protected":
+        elif ex["engine"] not in ("protected", "signed"):
             state = "unsupported"
         else:
             warm, attempts = refine(folder, pin, parent, rows, second)

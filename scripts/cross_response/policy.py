@@ -13,14 +13,13 @@ import numpy as np
 
 from autoformalism.fitting.public_fitting import _lock
 from autoformalism.rebuttal.prefit_replay import sealed_write
-from autoformalism.research import integrated_forecast
 from autoformalism.staged_topology import content_hash
 from scripts import orion_crossfit, orion_training
 from scripts.graph_release import frozen, guard_replay, locks, release
 
-from . import audit, design, measure, parents, projection, structure
+from . import audit, design, measure, parents, projection, runtime, structure
 
-VERSION = "one-round-response-1"
+VERSION = "one-round-response-2"
 LIMIT = 60
 SOURCES = (
     "__init__",
@@ -31,6 +30,7 @@ SOURCES = (
     "policy",
     "projection",
     "structure",
+    "runtime",
 )
 NUMERICAL = (ValueError, ArithmeticError, RuntimeError, np.linalg.LinAlgError)
 
@@ -44,6 +44,7 @@ def implementation() -> dict:
     return {
         "frozen": frozen.implementation(),
         "protocol": VERSION,
+        "signed": runtime.orion_signed.implementation(),
         "scripts": {p.name: content_hash(p.read_text()) for p in sorted(paths)},
     }
 
@@ -301,7 +302,7 @@ def deploy(parent: dict, decision: dict, arm: str = "selected") -> Callable:
     structure.verify(model)
 
     def predict(events):
-        forecasts = integrated_forecast.predict(model, events)
+        forecasts = runtime.predict(model, events)
         audit._reported_domain(model, forecasts)
         return forecasts
 

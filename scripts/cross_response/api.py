@@ -13,13 +13,12 @@ from pathlib import Path
 
 from autoformalism.fitting.public_fitting import _lock
 from autoformalism.rebuttal.prefit_replay import sealed_read, sealed_write
-from autoformalism.research import integrated_forecast
 from autoformalism.staged_topology import content_hash
 from scripts.graph_release import locks, release, research
 
-from . import audit, isolation, policy, strict, structure
+from . import audit, isolation, policy, runtime, strict, structure
 
-VERSION = "experimental-response-1"
+VERSION = "experimental-response-2"
 
 
 def identity():
@@ -168,7 +167,7 @@ def predict(root: Path, events: list[dict]) -> dict:
     if item:
         model = item["model"]
         structure.verify(model)
-        challenger = integrated_forecast.predict(model, events)
+        challenger = runtime.predict(model, events)
         audit._reported_domain(model, challenger)
         if config["mode"] == "exact":
             m = parent["payload"]["choice"]["model"]

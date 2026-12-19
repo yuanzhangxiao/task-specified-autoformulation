@@ -7,17 +7,16 @@ from pathlib import Path
 
 from autoformalism.fitting.public_fitting import _lock
 from autoformalism.rebuttal.prefit_replay import sealed_read, sealed_write
-from autoformalism.research import integrated_forecast
 from autoformalism.staged_topology import content_hash
 from scripts.graph_release import locks, release, replay, score_panel
 
-from . import audit, retrospective, score, strict, structure, study
+from . import audit, retrospective, runtime, score, strict, structure, study
 
 ARMS = ("existing", "restricted", "strict")
 
 
 def _predict(model, events):
-    predictions = integrated_forecast.predict(model, events)
+    predictions = runtime.predict(model, events)
     audit._reported_domain(model, predictions)
     return predictions
 

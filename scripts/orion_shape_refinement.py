@@ -11,7 +11,7 @@ from scripts import orion_isolated_response as isolated
 from scripts.cross_response import audit, isolation, measure, structure
 from scripts.orion_crossfit_geometry import Geometry, Pair, _cap, _gram, _linear
 
-PROTOCOL = "private-shape-refinement-1"
+PROTOCOL = "private-shape-refinement-2"
 SLOTS = ("guarded_landmarks", "late_recovery")
 
 
@@ -214,8 +214,6 @@ def solve(
     )
     if not e.free.any():
         return finish("ineligible", "no isolated coordinates")
-    if model.get("guarded") and "unspecified" in e.contract["target_domains"].values():
-        return finish("ineligible", "unsupported interval domain")
     fixed = isolated._fixed_predictions(model, rows, target)
     info["protected_samples"] = {
         k: sum(len(t) // 8 for t in v) for k, v in fixed.items()
