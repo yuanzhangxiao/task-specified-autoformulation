@@ -1,0 +1,8 @@
+# What did the graph pruning actually save?
+
+This timing study is a follow-up to the completed graph enumeration and minimax comparisons. The counts and outcomes are known. Timings do not affect the release.
+
+* Run the original 72 seeded structural problems and the 60 seeded finite-dictionary problems. Use exactly the prior settings. Compare independent exhaustive enumeration with packing search for the former. Compare the original support search with and without propagation of verified row combinations for the latter. Both numerical methods still verify candidate solutions and proposed exclusions.
+* Generate the problems outside the clock. Count all work inside each solver including graph checks, numerical subproblems, construction of cuts and rational verification. Exclude checkpoint I/O, problem construction and final reference cross-checks. No claim about end-to-end scientific speedup. No concurrent timing workers. Warm each method before measurement. Alternate order within pairs. Use three passes, recording process CPU and wall time separately. Plot or report the median of the three time totals for each arm and setting. Expose slowdowns.
+* Require identical ordered solutions for the graph comparison. For numerical controls require all costs and decision statuses, work counts, and unresolved counts to reproduce the original sealed results within each method. Retain all cases. An incomplete certificate is still incomplete even if its best observed cost agrees. Retain separate timing receipts on deterministic resume. A fresh run uses another directory since observed times vary across machines and loads.
+* This is a computation study without benchmark observations, new choices or fitted challenge outcomes.
