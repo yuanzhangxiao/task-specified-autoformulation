@@ -57,7 +57,7 @@ $$
 \Phi(d+\Phi^{-1}(a)).
 $$
 
-Project onto the line connecting the two means. Its coordinate has unit variance and changes mean by $d$. Thresholding it is optimal by the [Neyman–Pearson lemma](https://web.stanford.edu/class/stats200/Lecture06.pdf). Any uniform promise over a larger model class must hold for this pair. Consequently, at 5% size, a pair closer than 2.486 in whitened units rules out 80% uniform power. A larger distance alone gives no guarantee for the composite comparison.
+Project onto the line connecting the two means. Its coordinate has unit variance and changes mean by $d$. Thresholding it is optimal by the [Neyman–Pearson lemma](https://web.stanford.edu/~lmackey/stats300a/doc/stats300a-fall15-lecture13.pdf). Any uniform promise over a larger model class must hold for this pair. Consequently, at 5% size, a pair closer than 2.486 in whitened units rules out 80% uniform power. A larger distance alone gives no guarantee for the composite comparison.
 
 We report this upper bound for the hardest pair across the original candidate list. We also find the nearest pair among surviving opposing answers. If only one answer survives, we compare those survivors with the opposing candidates from before screening. Each identified pair is a witness against a uniform power claim. This is **not** a conditional probability after selection.
 
@@ -98,6 +98,10 @@ Without a defensible error covariance, use the maximum over all omitted events a
 * The lag probe never lowered the best error on any of the 13 splits. That only tests this one extension.
 * Seven of the 37 typed claim comparisons admit at least one pair giving identical sampled predictions. The reactor and basin claims concern ongoing input use. The physical balance requirements remain outside this test.
 * On T2-easy, the four omitted training events were train_001, train_007, train_008 and train_014. The best error with the meal-to-glucose path was 0.13709536 and without it 0.13705371. Only the narrow interval between these values would compel a review of this path. No independent bound picks out that interval. The lowest error without any meal input was 0.30125732. Administered insulin and the supplied constant disposal term could each be removed with exactly unchanged predictions on these four events. None of these observations justifies changing the public specification.
+
+## Follow-up
+
+[Search coverage with protected refitting](PHASE_C_SEARCH_CERTIFICATE.md) derives the two error rates, compares posterior decisions with exclusion of entire parameter ranges and revisits the training forecasts with Orion’s recovery.
 
 ## Reproduce
 
