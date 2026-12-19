@@ -12,6 +12,7 @@ from scripts.forecast_all import (
     controls,
     effort,
     fit,
+    inspection,
     prepare,
     recover,
     report,
@@ -106,7 +107,13 @@ def test_tiny_panel_retains_refusals_and_rejects_tampering(tmp_path):
     assert numbers == fit.verify(n, b, paths)
     sealed = batch.run(p, b, n, paths)
     assert sealed["requested"] == 6
+    order = tmp_path / "order"
+    locked = inspection.lock(order, p, b, n, paths)
+    assert inspection.lock(order, p, b, n, paths) == locked
     results = score.evaluate(out, p, b, n, paths)
+    audit_gap = inspection.audit(order, p, out, paths)
+    assert audit_gap["summary"] == {"comparable": 0}
+    assert audit_gap["status"] == {"no_graph": 6}
     assert score.evaluate(out, p, b, n, paths) == results
     assert results["methods"] == {"response_reference": 6}
     assert results["science_verified"] == 5
@@ -119,7 +126,8 @@ def test_tiny_panel_retains_refusals_and_rejects_tampering(tmp_path):
     cost = effort.run(t, p, b, n, paths)
     assert cost == effort.run(t, p, b, n, paths)
     assert cost["all_arms"]["count"] == 6
-    detail = report.collect(out, p, b, n, paths, a, t, None)
+    detail = report.collect(out, p, b, n, paths, a, t, None, inspection=order)
+    assert detail["inspection"] == audit_gap
     assert len(detail["events"]) == 6 and detail["audit"] == proof
     receipt = report.render(html, detail)
     assert report.render(html, detail) == receipt

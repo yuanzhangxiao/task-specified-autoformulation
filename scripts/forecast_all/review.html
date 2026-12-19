@@ -77,6 +77,12 @@ body,button,select{font-variant-numeric:tabular-nums}#eventid{font-size:14px;ove
 <h3>Whole trajectories and individual responses</h3>
 <div id="shapes"></div><p class="small">For timing and magnitude, require a measurable dominant excursion on every output. The predicted extremum must fall in the connected interval above 80% of the observed height and its signed amplitude must agree within 20%. Intervention checks use only pairs forecast by one fit in the same group. Paired differences can include changes in other supplied signals. Missing comparisons never count as a pass.</p>
 </section>
+<section id="disagreement" hidden><h2>Can we tell which forecasts deserve a closer look?</h2>
+<p>Rank events by the squared difference between the graph and the filtered linear reference before looking at the omitted outcomes. Inspect the top 10%, sharing a tie at the cutoff equally. A random sample would find 10% of the total graph error on average.</p>
+<p id="contrastscope"></p><div id="reviewbudget"></div>
+<details><summary>Largest disagreements and the two-model bound</summary>
+<p>The squared gap uses the same scales as NMSE. At least one of the two losses must be at least a quarter of the gap. The two models may also agree and both be wrong. The midpoint is the average of two numerical forecasts and has no additional physical interpretation.</p>
+<p id="boundtext"></p><div id="largestgap"></div></details></section>
 <section id="sensitivity" hidden><h2>How did forecasts respond to an input that was constant during fitting?</h2>
 <p>For each changed input, repeat the same forecast with only that input set to its fitting value. The table shows the largest signed change in each output, in its own units, compared with that repeat. Select a task to inspect the issued trajectory.</p>
 <div id="probetable"></div><p class="small" id="probenote"></p></section>
@@ -289,6 +295,16 @@ node("p",$("increment"),"¹ Restricted to changed forecasts with both scores ava
 table("sources",metricHeader,Object.keys(S.methods).sort().map(k=>metricRow(pretty(k),G["source/"+k].primary)).concat([metricRow("Reference on all",G.all.reference),metricRow("Persistence on all",G.all.persistence)]));
 table("shapes",["Policy","Scored","All targets ≤ 0.10","Peak checks","Waveform passes","All response checks"],["registered","primary","reference","persistence"].map(k=>{const r=S.features[k];return [pretty(k),r.issued,r.every_target,r.time_and_magnitude_all_observable+" / "+r.visible_on_all_targets,r.adequate+" / "+r.informative,r.resolved+" / "+r.informative]}));
 table("percase",["Task","Prior requests issued","Old mean","All-event mean","Median","Worst","Reference","Persistence"],cases.map(c=>{const t=G["packet/"+c];return [short(c),t.registered.attempted+" / "+t.primary.requested,fmt(t.registered.mean),fmt(t.primary.mean),fmt(t.primary.median),fmt(t.primary.maximum),fmt(t.reference.mean),fmt(t.persistence.mean)]}),i=>show(ordered.find(e=>e.packet===cases[i])));
+if(data.inspection?.summary?.comparable){
+ const a=data.inspection.summary, c=a.means;
+ const pct=x=>x==null?"—":fmt(x*100)+"%";
+ $("disagreement").hidden=false;
+ text("contrastscope",a.comparable+" requests had two comparable curves. "+a.graphs_above_threshold+" graph forecasts exceeded 0.10 NMSE. All forecasts remain in the study.");
+ table("reviewbudget",["Review priority","Expected events reviewed","Share of total graph NMSE found","Share of errors above 0.10 found"],Object.entries(a.review).map(([k,x])=>[k==="pooled"?"Across variants":"Within each variant",fmt(x.budget),pct(x.loss_share),pct(x.large_error_share)]));
+ text("boundtext","For "+a.certified_by_gap+" events, disagreement alone establishes that at least one loss exceeds 0.10. The graph exceeded 0.10 in "+a.graph_also_above_in_certified+" of those cases. On the paired requests, mean NMSE was "+fmt(c.graph)+" for the graph, "+fmt(c.reference)+" for the reference and "+fmt(c.midpoint)+" for their midpoint.");
+ const large=[...data.inspection.checks].sort((x,y)=>y.gap-x.gap).slice(0,10);
+ table("largestgap",["Task","Event","Gap / 4","Graph","Reference","Midpoint"],large.map(q=>[short(q.packet),q.event,fmt(q.floor),fmt(q.graph),fmt(q.reference),fmt(q.midpoint)]),i=>show(events.find(e=>e.packet===large[i].packet&&e.event===large[i].event)));
+}
 if(data.probes?.comparisons?.length){
  const all=data.probes.comparisons;
  $("sensitivity").hidden=false;

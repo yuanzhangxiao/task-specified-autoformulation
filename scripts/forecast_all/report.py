@@ -152,6 +152,20 @@ def _files(panel: dict) -> dict:
         for q in d["pairs"]
     ]
     return {
+        **(
+            {"disagreement.csv": _csv(panel["inspection"]["checks"])}
+            if panel.get("inspection") and panel["inspection"]["checks"]
+            else {}
+        ),
+        **(
+            {
+                "input-sensitivity.json": json.dumps(
+                    panel["probes"], indent=2, sort_keys=True
+                )
+            }
+            if panel.get("probes")
+            else {}
+        ),
         "events.csv": _csv(events),
         "ablation.csv": _csv(panel["summary"]["ablation"]),
         "targets.csv": _csv(targets),
@@ -190,6 +204,7 @@ def collect(
     controls: Path | None,
     clause: Path | None = None,
     probes: Path | None = None,
+    inspection: Path | None = None,
 ) -> dict:
     locked = batch.verify(forecasts, base, numerical, paths)
     summary = sealed_read(results / "summary.json")
@@ -212,6 +227,7 @@ def collect(
         "audit": None,
         "clause": None,
         "probes": None,
+        "inspection": None,
     }
     if audit:
         proof = sealed_read(audit / "verified.json")
@@ -231,6 +247,18 @@ def collect(
         ):
             raise ValueError("Unrelated timing")
         data["timing"] = cost
+    if inspection:
+        stamp = sealed_read(inspection / "plan.json")
+        order = sealed_read(inspection / "ranking.json")
+        comparison = sealed_read(inspection / "audit.json")
+        if (
+            stamp["config"]["forecasts"] != locked["artifact_sha256"]
+            or order["plan"] != stamp["artifact_sha256"]
+            or order["artifact_sha256"] != comparison["ranking"]
+            or comparison["scores"] != ledger["artifact_sha256"]
+        ):
+            raise ValueError("Unrelated forecast comparison")
+        data["inspection"] = comparison
     if controls:
         data["controls"] = sealed_read(controls / "summary.json")["controls"]
     if probes:
@@ -356,7 +384,16 @@ def render(out: Path, data: dict) -> dict:
 
 if __name__ == "__main__":
     parser = batch.arguments()
-    for name in ("audit", "effort", "controls", "clause", "probes", "results", "out"):
+    for name in (
+        "audit",
+        "effort",
+        "controls",
+        "clause",
+        "probes",
+        "inspection",
+        "results",
+        "out",
+    ):
         parser.add_argument("--" + name, type=Path, required=name in ("results", "out"))
     a = parser.parse_args()
     payload = collect(
@@ -370,5 +407,6 @@ if __name__ == "__main__":
         a.controls,
         a.clause,
         a.probes,
+        a.inspection,
     )
     print(render(a.out, payload)["artifact_sha256"])

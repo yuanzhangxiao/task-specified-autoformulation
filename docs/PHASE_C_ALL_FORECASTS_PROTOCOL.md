@@ -195,13 +195,15 @@ python -m scripts.forecast_all.fit --base "$o/base" --root "$o/num" --workers 2 
 common=(--base "$o/base" --numerical "$o/num" --root "$o/forecasts")
 python -m scripts.forecast_all.batch "${common[@]}" --workers 2 "$p"/*/
 python -m scripts.forecast_all.sensitivity "${common[@]}" --out "$o/probes" "$p"/*/
+python -m scripts.forecast_all.inspection "${common[@]}" --out "$o/inspection" "$p"/*/
 python -m scripts.forecast_all.score "${common[@]}" --out "$o/scores" "$p"/*/
+python -m scripts.forecast_all.inspection "${common[@]}" --out "$o/inspection" --results "$o/scores" "$p"/*/
 python -m scripts.forecast_all.figure --results "$o/scores" --out "$o/figure"
 python -m scripts.forecast_all.effort "${common[@]}" --out "$o/time" "$p"/*/
 python -m scripts.forecast_all.audit --forecasts "$o/forecasts" --results "$o/scores" --out "$o/audit" "$p"/*/
 python -m scripts.forecast_all.controls --root "$o/controls"
 python -m scripts.forecast_all.clause_control --root "$o/clause"
-python -m scripts.forecast_all.report "${common[@]}" --results "$o/scores" --effort "$o/time" --audit "$o/audit" --controls "$o/controls" --clause "$o/clause" --probes "$o/probes" --out "$o/review" "$p"/*/
+python -m scripts.forecast_all.report "${common[@]}" --results "$o/scores" --effort "$o/time" --audit "$o/audit" --controls "$o/controls" --clause "$o/clause" --probes "$o/probes" --inspection "$o/inspection" --out "$o/review" "$p"/*/
 ```
 
 The audit accepts optional `--prior` for a matching freeze 3 final panel and
