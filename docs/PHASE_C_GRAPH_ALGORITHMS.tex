@@ -1,0 +1,186 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[margin=0.84in]{geometry}
+\usepackage{amsmath,amssymb,algorithm,algpseudocode,booktabs,graphicx,xcolor}
+\usepackage[hidelinks]{hyperref}
+\definecolor{nav}{HTML}{143951}
+\definecolor{sea}{HTML}{00695E}
+\newcommand{\head}[2]{\noindent\textsf{\bfseries\color{sea}AUTOFORMALISM \enspace / \enspace RESEARCH FREEZE 3 \hfill #1}\par\medskip
+{\LARGE\bfseries\color{nav}#2\par}\medskip}
+\newcommand{\req}[1]{\Statex\textbf{Input.} #1}
+\newcommand{\cut}{\mathcal C}
+\newcommand{\set}[1]{\{#1\}}
+\newcommand{\ind}{\mathbf 1}
+\newcommand{\action}[1]{\textsc{#1}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\algrenewcommand\algorithmicindent{1.2em}
+\begin{document}
+\head{19 DEC 2026}{From a public task to a reviewed ODE}
+The portable procedure accepts a controlled specification and whole training events. A separate reader supports the older Phase C prose. The reader is chosen by input format before fitting. The numbers here are fixed research budgets. Only Algorithm~2 makes an exact finite search claim.
+\begin{algorithm}[H]
+\caption{Portable construction, assessment and release}
+\begin{algorithmic}[1]
+\req{Prompt $S$, training events $D$, prespecified assessment rule $a$, fixed settings.}
+\State Parse every sentence, check measured starts, roles, signs and target order.
+\State \textbf{Abstain} on unsupported instructions. Reject malformed data.
+\State Compile required paths, disjunctions, prohibited routes and initialization restrictions.
+\For{each pair of aligned events and each output and time}
+  \State Collect all changes that can reach this observation, including past drives and initial maps.
+  \State For a gap $>2b$ under a declared absolute error bound $b$, require one such route.
+\EndFor
+\State Remove redundant supersets. For known SD use the registered statistical fitting screen.
+\State With no error law, use descriptive losses. Preserve every compulsory scientific constraint.
+\State On disputed constraints, preserve the reason and withhold unsupported predictions.
+\State Independently prepare the scientific assessment (Algorithm~4) when a law is supplied.
+\For{each target in declared dependency order, for a permitted fit}
+  \State Generate level, deviation and initial terms, fixed filters, integrals and readouts.
+  \State Try expanded operators if needed. Hold upstream forecasts fixed, never their true paths.
+  \State Apply Algorithm~2 to shortlisted columns. Fit gains and verify at both resolutions.
+\EndFor
+\If{the graph and replay stage fails numerically with no prior conflict}
+   \State Attempt continuous differential equations and edits (Algorithm~3).
+\EndIf
+\If{still eligible for bounded-error recovery}
+   \State Search fixed columns by Algorithm~2 with verified minimax witnesses (Algorithm~5).
+\EndIf
+\State Recheck all realized supports and verify domain, initial values and response probes.
+\State Review joint contradictions and incomplete searches. Never relax a ban silently.
+\State Seal the selected model and alternatives with warnings, or the reason for abstaining.
+\State \Return equations, starts, parameters, evidence, scope and deployment receipt.
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Representation.} A vertex is a supplied signal, measured output, dynamic state or algebraic readout. An initialization edge records an allowed initial dependency. A state can be shared across terms. Dynamic feedback is legal. Algebraic evaluations must remain acyclic. A required hidden path needs an intermediate dynamic vertex distinct from its endpoints.
+
+\textbf{Prediction.} Verify the receipt and input schema, solve from measured starts on the supplied schedule and check signs and numerical validity. Withhold unsupported output. Report extrapolation warnings. No later target reading is a forecast input. The prediction procedure cannot change the model.
+
+\textbf{Existing Phase C adapter.} Read the established public contract. Propose up to 24 broad candidates and the two original starts, deduplicate, then search for additions to deficient graphs. The protected fitter receives two qualifying slots. Its recovery uses intervention and shape checks. The route for unspecified signs has a smaller fitting and continuation policy. Results of these routes are reported separately from transfer on new portable packets.
+\newpage
+
+\head{GRAPH SEARCH}{Necessary edits and optimal finite supports}
+For a base graph $G_0$ and edits $i$ with additions $G_i$, positive integer prices $c_i$ and resource sets $R_i$, write
+\[
+G(P)=G_0\cup\bigcup_{i\in P}G_i,\qquad
+C(P)=\sum_{i\in P} c_i+\left|\bigcup_{i\in P}R_i\right|.
+\]
+A clause is an OR of possible transmissions. Different clauses must all hold. Let $F(G)$ denote all relevant path, memory and initial-dependency facts implied by the graph.
+
+\begin{algorithm}[H]
+\caption{Cost-first search with a certificate at interruption}
+\begin{algorithmic}[1]
+\req{Graph edits, required clauses $\cut$, bans $B$, cost limit $L$, desired count $k$, work budget.}
+\State Initialize a minimum queue with $(P=\emptyset,U=\text{all edits},\ell=0)$ and no incumbents.
+\While{work remains and some queue bound can still improve or tie the incumbents}
+  \State Pop the smallest lower bound $\ell$ with selected edits $P$ and undecided edits $U$.
+  \State Discard if $B\cap F(G(P))\ne\emptyset$ or an admissible numerical bound fails.
+  \State Find missing clauses $\mathcal V$ in $\cut$ or request a valid separating clause.
+  \If{$\mathcal V\ne\emptyset$}
+    \State Discard if any clause cannot be met even in $G(P\cup U)$.
+    \For{each failed clause $A$}
+       \State Collect the remaining edits $J_A$ able to supply a last missing link.
+       \State Include new dynamic vertices or initialization dependencies where relevant.
+    \EndFor
+    \State Pack disjoint $J_A$ in ascending size, retaining an admissible bound
+    \Statex \hspace{4em}$\displaystyle \ell\gets\max\{\ell,C(P)+\sum_{A\text{ packed}}\min_{i\in J_A} c_i\}$.
+    \State Set the ordered branch $J$ to a smallest $J_A$.
+  \Else
+    \State Verify this concrete support. Keep the best $k$ by cost and edit tuple.
+    \State Learn any certified exclusions. Set $J$ to all undecided edits.
+  \EndIf
+  \For{each $i$ in $J$}
+    \State $P'\gets P\cup\{i\}$, $U'\gets U\setminus\{j\in J: j\text{ at or before }i\}$.
+    \State Queue $(P',U',\max\{\ell,C(P')\})$ if the bound permits a tie or better within $L$.
+  \EndFor
+\EndWhile
+\State \Return incumbents, minimum pending bound, unresolved numerical work and decision status.
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Guarantee.} A successful path must enter the settled suffix via some last new edge, or activate a required vertex or initialization. Thus every feasible extension hits each corresponding frontier. Disjoint frontiers require distinct charges even with shared resources. Partitioning children by their first chosen edit covers each remaining completion once. Under monotone additions and valid exclusions, exhaustive completion or a minimum pending bound strictly above the $k$th incumbent certifies the ordered top $k$ for a fixed predicate. Equality alone can leave ties open. Unresolved lower-cost numerical attempts prevent an optimization certificate.
+
+\textbf{Limits.} This decision problem contains set cover. With $m$ optional edits at most $2^m$ selected subsets arise. Cost, graph facts and local numerical callbacks can differ across problems. The certificate applies to the finite search that ran, conditional on the input columns and predicates.
+\newpage
+
+\head{CONSTRUCTION AND REVISION}{From graph choices to coupled rollouts}
+Use elapsed time divided by median training duration and training scales for every signal. Dynamics of a nominated memory take the form $z'=\lambda(h(x)-z)$, $z(0)=0$. Serial memories can share a rate. Additional terms include products, transformations after a memory and output modulation. These mathematical templates bound the operator class.
+
+\begin{algorithm}[H]
+\caption{Continuous extension with automatic revision}
+\begin{algorithmic}[1]
+\req{Training data $D$, graph constraints, two interpolation conventions and solver budgets.}
+\For{each interpolation rule in left-held and linear}
+   \For{each output $y$}
+      \State Generate admissible driver roles, target feedback, dynamic paths and permitted starting values.
+      \State Enumerate constant, linear, square, cube, product, saturation, Hill, tanh and sine forms.
+      \State Seed shape and decay parameters. Integrate columns over observed time intervals.
+      \State Rank at most 2,400 columns by incremental fit to output changes and reserve simple paths.
+      \State Search 16 operators with Algorithm~2 using at most six terms, cost 16 and 12,000 nodes.
+      \State Retain up to nine local hypotheses, including promising unresolved candidates.
+   \EndFor
+   \State Assemble a beam of width 36. Recheck each whole graph and discard inadmissible systems.
+\EndFor
+\State Nominate up to 12 distinct joint parents, preserving alternatives across cost and interpolation.
+\State Optimize gains, rates and shape by free simulation with sensitivities. Audit on a finer mesh.
+\For{each parent with usable target diagnostics and each equation}
+  \For{each option to retain its terms or remove one}
+    \State Let $X$ be the retained integrated columns, $d$ the measured increments, $z$ a new column.
+    \State Compute $r=(I-P_X)d$ and $v=(I-P_X)z$ with an orthogonal projection.
+    \State Rank additions within cost by $\Delta=(v^\top r)^2/(v^\top v)$ when $v\ne0$.
+    \State Consider deletion alone. Reject duplicates and any resulting graph violating a constraint.
+    \State Order edits by $\log(L_{\rm local}+0.1L_{\rm worst}+L_{\rm other}+10^{-4})+0.25C$.
+  \EndFor
+\EndFor
+\State Refit in that order until 16 total joint slots. Recheck the full system after every edit.
+\State Require an active graph, measured starts, sample signs, numerical agreement and fit adequacy.
+\State Within the prescribed loss slack prefer lower cost. Keep up to three models of winning cost.
+\State \Return candidates with work records or an explicit refusal.
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Derivation.} Minimizing $\|r-bv\|^2$ over $b$ gives the stated gain, with zero improvement for a redundant column. Given $n$ intervals, $k$ retained terms and $p$ candidates the projection costs $O(nk^2+nkp)$ for one block. This optimality is local at the proposed rates. The edit score, shortlists and budgets are design choices. A local gain can worsen an unseen free rollout.
+
+\textbf{Fitting.} The optimizer receives up to 60 evaluations and 24 for conditional continuation. A coarse grid uses three substeps per interval and the check grid eight. With no error declaration the per-target mean and worst-event fitting thresholds are 0.01 and 0.05 in normalized units. Scientific testing and held-event evaluation use different criteria.
+\newpage
+
+\head{SPECIFICATION ASSESSMENT}{How fitted equations inform scientific review}
+\begin{algorithm}[H]
+\caption{A fitted predictive mixture and simultaneous graph clauses}
+\begin{algorithmic}[1]
+\req{Known target scales, exact design and starts, a preassigned statistical rule and $\alpha=0.025$.}
+\State Split whole training events by a fixed hash into fitting $A$ and assessment $B$.
+\State Relax disputed graph requirements on $A$. Fit predictors and challengers, including persistence.
+\State Seal predictions on the designs of $B$ before using post-start responses in this assessment.
+\State For independent Gaussian noise whiten the responses and forecasts by their declared SDs.
+\State For that Gaussian law set $w_j\propto 2^{-C_j/2}$ and $r_j\propto w_j\exp(-\|Y-f_j\|^2/2)$ in the named bank.
+\State For that law score each claim $H$ by $\sum_j r_j \ind\{G_j\models H\}$ when both sides are represented.
+\State Fix a test mixture $q$ with diffuse alternatives for the Gaussian test.
+\For{each queried set $D$ of absent graph facts, beginning with the largest}
+    \State Merge all observations forced equal by $D$. Compute centered contrast coordinates $V$.
+    \If{the registered rule is independent Gaussian}
+       \State Verify $q_V(V)/\phi(V)>1/\alpha$ using a conservative arithmetic lower bound.
+    \Else
+       \State Use the preselected disjoint pairs under joint sign symmetry and no Gaussian posterior.
+       \State Require six positive projections in the prespecified directions, or leave the set open.
+    \EndIf
+    \State A local nonrejection blocks all smaller absence sets. Keep unvisited branches open.
+\EndFor
+\State Reject an absence set only when it and every superset pass their local rejection rules.
+\State Reduce to necessary disjunctions. Flag violated bans and review each remaining graph.
+\State Withhold unsupported point probabilities. Show assumptions, alternatives and unresolved work.
+\end{algorithmic}
+\end{algorithm}
+For a true intersection the Gaussian contrast has the standard normal law. The density ratio has mean one under that law. The paired rule spends at most $2^{-6}$. If any false clause is issued, the intersection of all true absences had to be rejected locally. Thus the probability of one or more erroneous necessities is at most $\alpha$ for one fixed assessment. This result does not calibrate the posterior probability of a proposed graph.
+
+\begin{algorithm}[H]
+\caption{Evidence from bounded-error fits in a fixed dictionary}
+\begin{algorithmic}[1]
+\req{Measured changes $r$, frozen columns $X$, support $S$ and absolute error bound $b$.}
+\State Solve $\min_a\|r-X_S a\|_\infty$. Verify the proposed gains exactly on the stored rows.
+\State Otherwise seek $z$ with $X_S^\top z=0$ and $|z^\top r|>b\|z\|_1$ using the dual's active rows.
+\State If verified, require some $i$ with $z^\top X_i\ne0$. Propagate this OR into Algorithm~2.
+\State Without a verified solution or exclusion, record unresolved work.
+\end{algorithmic}
+\end{algorithm}
+An optional research extension derives several disjunctions before the first LP by projecting onto the span of all terms except one basis direction. It is evaluated separately from freeze 3.
+\end{document}
