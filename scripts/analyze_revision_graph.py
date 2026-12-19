@@ -14,6 +14,7 @@ from pathlib import Path
 from autoformalism.fitting.public_fitting import _lock
 from autoformalism.rebuttal.prefit_replay import sealed_read, sealed_write
 from autoformalism.research import coupled_blocks, equation_scopes
+from autoformalism.research.structural_span import Family
 from autoformalism.staged_topology import content_hash
 from scripts import load_feedback_fit
 from scripts import run_adaptive_rehearsal as archive
@@ -21,8 +22,13 @@ from scripts import run_adaptive_rehearsal as archive
 
 def reach(spec: dict, fit: dict) -> dict[str, list[str]]:
     """Propagate initialization dependencies first, then all declared ODE paths."""
-    keys = set(fit["parameters"])
-    family = coupled_blocks._verified(spec, fit, sorted(keys))
+    family = coupled_blocks._verified(spec, fit, sorted(fit["parameters"]))
+    return declared_reach(family, spec["graph"]["sources"])
+
+
+def declared_reach(family: Family, sources: dict) -> dict[str, list[str]]:
+    """Include inactive dependencies even when screening an unfitted start."""
+    keys = set(family.parameters)
     initial: dict[str, set[str]] = {}
     for state in family.initial_order:
         initial[state] = set()
@@ -30,7 +36,7 @@ def reach(spec: dict, fit: dict) -> dict[str, list[str]]:
             initial[state].update(coupled_blocks._names(family.initial[state]) & keys)
             for source in family.rules[state].get("state_initials", ()):
                 initial[state].update(initial[source])
-    paths = equation_scopes._paths(spec["graph"]["sources"])
+    paths = equation_scopes._paths(sources)
     result = {key: set() for key in keys}
     for name, expression in family.equations.items():
         owners = (coupled_blocks._names(expression) & keys) | initial.get(name, set())

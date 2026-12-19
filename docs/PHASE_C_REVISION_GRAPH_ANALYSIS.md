@@ -1,5 +1,7 @@
 # What can the existing fitter change independently?
 
+[Combining graph and nonlinear bounds with the best available fit](PHASE_C_REFIT_OPPORTUNITY.md) shows when a narrow repair cannot win and why the broader refit can still matter.
+
 [Dependency graph](PHASE_C_REVISION_PATHS.md) · [Protected fitting experiment](PHASE_C_ADAPTIVE_FITTING.md) · [Analysis code](../scripts/analyze_revision_graph.py) · [Training results](../output/orion-graph-capacity-20261218/summary.json)
 
 The graph can answer two questions about an existing repair. Which outputs are guaranteed to stay fixed when we change a specified set of coefficients? How many discrepancies could we possibly correct **independently** by moving the coefficients? Neither question requires selecting a new model.

@@ -1,0 +1,12 @@
+# Refit screening and freeze recommendation for Astra
+
+18 December 2026 · [Method, results and reproduction](../../docs/PHASE_C_REFIT_OPPORTUNITY.md) · [Local training audit](../../output/orion-refit-bounds-20261218/verified/summary.json)
+
+**Leave the protected fitter and unrestricted recovery enabled.** Pause further optimization of call counts. The new screen is useful for explaining why a repair should widen to additional equations. It has no authority to remove a model from the scientific comparison.
+
+- Given a verified start, the [screen](../../scripts/refit_opportunity.py) follows all declared paths, including initialization dependencies. It combines unreachable-output error, per-output history, shared-response and flux floors, the joint affine floor and an optional finite RK4 box. An eligible incumbent must have the same training rows, scales, grid and competition. Only a strictly worse floor in a pure NMSE contest can exclude that exact search region.
+- A single cutoff excludes 66 of 204 unrestricted fits but wipes out 52 of 104 starting mechanism groups counted within folds. Preserving a winner per group excludes zero. Two further local exclusions cannot be promoted to unrestricted exclusions. Forty-two same-equation finalists gave 36 clean pairs and zero unrestricted exclusions.
+- In T2-hard fold 0, `p02` at its weaker pooled start cannot match the better start by changing glucose alone. The floor is 0.15291 against 0.092895. A broader refit matched the incumbent. Three other broader T2-hard attempts beat both pooled starts. Their finalists still lacked numerical agreement.
+- Affine updates are worth considering as **additional starting points**. Of 180 available blocks, 140 unconstrained and 136 locally bounded updates improved their own training loss by at least 1%. These trials did not check every protection or mechanism label. Recompute eligibility, trajectories, between-sample domains, intervention responses and mechanism labels before any promotion. Preserve the original protected route.
+
+For a final candidate, focus on the supported but unresolved T2 fits and the CSTR-hard worst-event error. The original split can cover at most 54/70 events with its current evidence requirement, even with perfect fitting. A separate training diagnostic could preserve the unique input contrast, but the original split and its abstentions must remain visible. Lock the warning and abstention policy and run a clean and resumed rehearsal before blind evaluation. No official validation or test outcomes entered this audit.
