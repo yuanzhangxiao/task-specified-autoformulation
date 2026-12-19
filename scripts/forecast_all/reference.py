@@ -9,6 +9,8 @@ on all times after zero with an equal weight per fitting event.
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 from scipy.signal import lfilter
 
@@ -19,6 +21,20 @@ from scripts.orion_signed import joint
 TIMES = (1 / 4, 1 / 16, 1, 1 / 64)
 SIZES = (1, 2, 4)
 RIDGE = (1e-8, 1e-5, 1e-2, 1.0)
+
+
+def explicit_signs(prompt: str, targets: list[str]) -> dict[str, str]:
+    """Keep an isolated domain statement even if another clause is unsupported."""
+    claims = {y: set() for y in targets}
+    for sentence in re.split(r"\.\s+|\n+", prompt.strip()):
+        match = re.fullmatch(
+            rf"({language.ID}) (?i:must (?:remain|stay|be)) "
+            r"(?i:(nonnegative|positive|unrestricted))",
+            sentence.strip().removesuffix("."),
+        )
+        if match and match[1] in claims:
+            claims[match[1]].add(match[2].lower())
+    return {k: next(iter(v)) for k, v in claims.items() if len(v) == 1}
 
 
 def roles(prompt: str, rows: list[dict]) -> dict:
@@ -36,7 +52,7 @@ def roles(prompt: str, rows: list[dict]) -> dict:
             # Incomplete controlled-language parsing can hide a prohibition.
             return {
                 "basis": "starts_only",
-                "domains": {},
+                "domains": explicit_signs(prompt, targets),
                 "permitted": {y: [y] for y in targets},
             }
         for fact in parsed["excluded"]:
@@ -46,6 +62,7 @@ def roles(prompt: str, rows: list[dict]) -> dict:
     else:
         reading = joint.prose_reader.incumbent(prompt, rows)
         basis = "channel_roles_only"
+        domains = explicit_signs(prompt, targets)
         if reading:
             _, c = reading
             domains = c["target_domains"]

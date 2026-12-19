@@ -255,6 +255,7 @@ function draw(){
  if(proof.interpretation==="channel_roles_only")flags.push("The public mechanism could not be interpreted. This numerical reference uses only the data roles.");
  if(e.scores[e.source].status==="undefined_normalization")flags.push("The normalized error is unavailable for at least one output. See the raw errors below.");
  if(e.fallback_after_failure)flags.push("A numerical attempt failed. Check the record below.");
+ if ((e.unassessed_domains||[]).length) flags.push("Sign not assessed for "+e.unassessed_domains.join(", "));
  e.training_warnings.forEach(w=>flags.push("Training — "+w));
  (e.scores[e.source].warnings||[]).forEach(w=>flags.push("Forecast — "+w));
  if(flags.length){const warn=node("div",$("eventsummary"),null,"box note");flags.forEach(f=>node("div",warn,f))}

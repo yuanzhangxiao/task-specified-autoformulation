@@ -110,6 +110,7 @@ def test_flat_fitting_target_still_keeps_forecast_and_raw_error():
         "attempts": {"persistence": shot, "response_reference": shot},
         "support": {"unvaried_in_training": []},
         "fallback_after_failure": False,
+        "unassessed_domains": ["y"],
     }
     fit = {
         "original_route": "abstain",
@@ -128,4 +129,6 @@ def test_flat_fitting_target_still_keeps_forecast_and_raw_error():
     assert audit._check_metric(rec, obs["targets"], pred, scales) == 0.0
     assert summary["groups"]["all"]["primary"]["missing"] == 1
     assert summary["methods"] == {"response_reference": 1}
+    assert summary["unassessed_domains"] == 1
+    assert summary["domain_or_grid_warnings"] == 0
     assert summary["ablation"][-1]["sources"] == {"response_reference": 1}

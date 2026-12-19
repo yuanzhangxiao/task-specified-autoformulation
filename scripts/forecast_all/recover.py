@@ -13,7 +13,7 @@ from autoformalism.staged_topology import content_hash
 from scripts.graph_release import locks, pool, protected
 from scripts.orion_signed import engine, joint
 
-from . import graph
+from . import graph, history
 
 
 def group(reason: str, receipt: dict) -> str:
@@ -82,7 +82,13 @@ def _score(pool_: list, rows: list[dict], history: list) -> dict | None:
 
 
 def continue_fit(
-    root: Path, work: Path, prompt: str, rows: list[dict], frozen: dict, plan: str
+    root: Path,
+    work: Path,
+    prompt: str,
+    rows: list[dict],
+    frozen: dict,
+    plan: str,
+    saved: history.Saved,
 ) -> dict:
     """Return a diagnostic model or a documented need for the common reference."""
     info = {
@@ -118,7 +124,7 @@ def continue_fit(
             "specs"
         ]
     else:
-        specs, folder = graph.roster(base, signed, c)
+        specs = [spec for spec, _ in saved]
     scales = {
         name: max(
             float(np.std(np.concatenate([r["targets"][name] for r in rows]))), 1e-8
@@ -131,7 +137,7 @@ def continue_fit(
     for index, spec in enumerate(specs):
         label = f"p{index:02d}"
         audit, added = graph.input_closure(c, spec, rows)
-        runs = [] if fresh else graph.stored(folder, label, signed)
+        runs = [] if fresh else list(saved[index][1])
         # A name check that failed before any simulation may be repeated
         # only with quantities that are present in the public static schema.
         blocked = (

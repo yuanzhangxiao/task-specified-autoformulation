@@ -42,7 +42,7 @@ def difference(t: list[float], a: dict, b: dict) -> dict:
     for y in sorted(a):
         if len(a[y]) != len(t) or len(b[y]) != len(t):
             raise ValueError("Time grid mismatch")
-        delta = np.subtract(a[y], b[y])
+        delta = np.asarray(a[y], dtype=np.float64) - np.asarray(b[y], dtype=np.float64)
         k = int(np.argmax(abs(delta)))
         size = float(abs(delta[k]))
         results[y] = {

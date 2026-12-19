@@ -23,7 +23,7 @@ from scripts.cross_response import (
 )
 from scripts.graph_release import frozen, locks, precision, research
 
-from . import fit, graph, prepare, reference, support
+from . import fit, graph, history, prepare, reference, support
 
 
 def identity() -> dict:
@@ -65,7 +65,7 @@ def _numerical(root: Path, old: dict, report: dict, expected: str | None) -> dic
 
 def context(root: Path, work: Path, expected: str | None = None) -> dict:
     """Bind both reports and independently verify each proposed replacement."""
-    _, rows, old, report = prepare.source(work)
+    text, rows, old, report = prepare.source(work)
     out = _numerical(root, old, report, expected)
     study = work / "study"
     parent = sealed_read(study / "basis/public/fit/export.json")
@@ -81,6 +81,7 @@ def context(root: Path, work: Path, expected: str | None = None) -> dict:
         or old["training_only"] is not True
     ):
         raise ValueError("Different graph parent")
+    history.load(work, parent, text, rows)
     protected = api._recommend(parent, trial, strict, "exact")
     joint = policy.candidate(trial["experiment"])
     if old["choice"] != (protected["id"] if protected else None) or old[
@@ -233,6 +234,12 @@ def forecast(bundle: dict, event: dict) -> dict:
     return {
         "design": content_hash(event),
         "method": used,
+        "unassessed_domains": sorted(
+            k
+            for k in event["initial"]
+            if data["channel_scope"]["domains"].get(k)
+            not in {"positive", "nonnegative", "unrestricted"}
+        ),
         "numerical_only": used != "original",
         "fallback_after_failure": used != data["order"][0],
         "support": design,

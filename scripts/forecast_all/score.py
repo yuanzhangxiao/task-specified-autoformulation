@@ -70,7 +70,9 @@ def error(row: dict, attempt: dict, scales: dict) -> dict:
             raise ValueError("Unexpected or nonfinite forecast")
         try:
             with np.errstate(over="raise", invalid="raise", divide="raise"):
-                residual = np.subtract(pred[1:], obs[1:])
+                residual = np.asarray(pred[1:], dtype=np.float64) - np.asarray(
+                    obs[1:], dtype=np.float64
+                )
                 rmse[y] = float(np.sqrt(np.mean(residual**2)))
                 by_target[y] = (
                     float(np.mean((residual / scales[y]) ** 2))
@@ -141,6 +143,7 @@ def _fold(name: str, k: str, rows: list, ids: list, pred: dict, fit: dict) -> di
                 "assessment": fit["scientific_review"]["assessment"],
                 "repair": fit["graph_repair"],
                 "support": issued["support"],
+                "unassessed_domains": issued["unassessed_domains"],
                 "fallback_after_failure": issued["fallback_after_failure"],
                 "nmse": {kind: scores[v]["nmse"] for kind, v in methods.items()},
                 "scores": scores,
@@ -301,6 +304,7 @@ def aggregate(events: list[dict], details: list[dict], records: list[dict]) -> d
                 if s["status"] == "failed"
             )
         ),
+        "unassessed_domains": sum(bool(r["unassessed_domains"]) for r in events),
         "domain_or_grid_warnings": sum(
             bool(r["scores"][r["source"]].get("warnings")) for r in events
         ),

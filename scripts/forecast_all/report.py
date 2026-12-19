@@ -128,6 +128,7 @@ def _files(panel: dict) -> dict:
                 "scientific_status": r["assessment"],
                 "fallback": r["fallback_after_failure"],
                 "support": r["support"],
+                "unassessed_domains": r["unassessed_domains"],
                 "warnings": r["scores"][r["source"]]["warnings"],
             }
         )

@@ -80,29 +80,6 @@ def roster(base: Path, signed: bool, c: dict) -> tuple[list, Path]:
     return roster["candidates"], root
 
 
-def stored(root: Path, label: str, signed: bool) -> list[tuple[str, dict]]:
-    """Include first and continued fits, even if no terminal was confirmed."""
-    if signed:
-        paths = [root / label / "primary.json", root / label / "retry.json"]
-    else:
-        paths = [
-            root / "fits" / (label + ".json"),
-            root / "recovery" / (label + ".json"),
-        ]
-    out = []
-    for i, path in enumerate(paths):
-        if i and not path.exists():
-            continue
-        result = sealed_read(path)["result"]
-        if i and not signed:
-            for field in ("result", "declined_result"):
-                if result.get(field):
-                    out.append((field, result[field]))
-        else:
-            out.append(("retry" if i else "primary", result))
-    return out
-
-
 def endpoints(
     contract: dict, spec: dict, rows: list[dict], stage: dict
 ) -> tuple[list, list]:

@@ -98,3 +98,14 @@ def test_cli_predict_resume(packets):
     main(args)
     assert sealed_read(p / "curves.json") == record
     assert record["forecasts"][0]["method"] == "original"
+
+
+def test_unknown_domain_stays_distinct_from_violation(packets):
+    root = packets / "forbidden"
+    bundle = issue.context(root / "numerical", root / "base")
+    bundle["fit"]["channel_scope"]["domains"] = {"level": "unspecified"}
+    proposal = issue.forecast(bundle, example._event(1))
+    assert proposal["unassessed_domains"] == ["level"]
+    assert proposal["attempts"][proposal["method"]]["warnings"] == []
+    bundle["fit"]["channel_scope"]["domains"] = {"level": "unrestricted"}
+    assert issue.forecast(bundle, example._event(1))["unassessed_domains"] == []

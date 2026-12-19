@@ -14,14 +14,14 @@ from autoformalism.research.integrated_forecast import inputs
 from autoformalism.staged_topology import content_hash
 from scripts.graph_release import locks, precision, release, research
 
-from . import graph, prepare, recover, reference
+from . import graph, history, prepare, recover, reference
 
 
 def identity() -> dict:
     """Pin the old decision, the numerical reference and the graph continuation."""
     here = Path(__file__)
     return {
-        "version": "separate-forecasts-1",
+        "version": "separate-forecasts-2",
         "registered": prepare.identity(),
         "numerical": {
             p.name: content_hash(p.read_text())
@@ -29,6 +29,7 @@ def identity() -> dict:
                 here,
                 here.with_name("__init__.py"),
                 Path(graph.__file__),
+                Path(history.__file__),
                 Path(reference.__file__),
                 Path(recover.__file__),
             )
@@ -74,13 +75,14 @@ def extend(root: Path, work: Path, expected: str | None = None) -> dict:
         frozen = sealed_read(work / "study/basis/public/fit/export.json")
         if frozen["artifact_sha256"] != original["parent"]:
             raise ValueError("Frozen decision changed")
+        saved = history.load(work, frozen, text, rows)
         scope = reference.roles(text, rows)
         ref = locks.stage(root, "reference", pin, lambda: _reference(scope, rows))
         diagnostic = locks.stage(
             root,
             "continuation",
             pin,
-            lambda: recover.continue_fit(root, work, text, rows, frozen, pin),
+            lambda: recover.continue_fit(root, work, text, rows, frozen, pin, saved),
         )
         events = [inputs(r) for r in rows]
         if identity() != code or content_hash([text, rows]) != config["public"]:

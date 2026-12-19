@@ -250,3 +250,53 @@ by training. An unchanged prediction on this pair does not certify the absence
 of a pathway. If no such actual counterpart exists, the artificial curve has
 no empirical error score. The original scientific statement and the issued
 trajectory remain unchanged.
+
+## Reproducibility checks before scoring
+
+A synthetic replay exposed a missing-retry failure in the initial implementation.
+Version 2 checks every continuation against the recorded initial result and the
+full recovery record, including a declined retry. A missing required receipt
+is an invalid experiment. A retry documented as absent is valid. Repeat the
+checks on resume and at prediction time. Independently read the original
+receipts and compare numerical choices to those computed under the first
+implementation wherever both are available.
+
+Retain explicit, nonconflicting sign statements from individual sentences when
+other clauses cannot be read. Keep the interpretation unresolved. List outputs
+without a recognized domain separately from actual observed violations at
+simulation times. Convert integer measurements and forecasts to floating point
+before forming differences.
+
+## Can two forecasts help prioritize inspection?
+
+This supplementary diagnostic was specified before issuing the new forecasts.
+It never changes their order, coverage, scientific assessment or fitted parameters.
+Work only on requests with two distinct forecast sources, the issued graph and
+the filtered linear reference. Record all unavailable comparisons. Scale each
+target by the fitting subset's standard deviation and average the squared
+differences after initialization exactly as for event NMSE.
+
+For predictions \(g,r\) and an outcome \(y\), let \(L(f)=\|f-y\|^2\) in this
+weighted space. The computable squared discrepancy is \(D=\|g-r\|^2\).
+The identity
+
+\[
+\tfrac12[L(g)+L(r)]=L((g+r)/2)+D/4
+\]
+
+implies that at least one prediction has loss at least \(D/4\).
+This bound is sharp at the midpoint. It says nothing about which forecast
+is worse. Exact agreement can coexist with a large common error. The midpoint
+is a mathematical control and has no separate mechanistic interpretation.
+
+Seal the discrepancy ranking before scoring the new panel. With an inspection
+budget of one tenth of requests with two comparable predictions, measure what
+share of graph NMSE and of graph errors above 0.10 a reviewer could find.
+Use fractional weights at the cutoff, evenly shared among ties. Report a
+pooled ranking and one that allocates a tenth within each task variant. The
+expected share for uniform sampling in either design is 10% whenever the
+denominator is positive. These are descriptive development measures.
+Measure both errors and check the identity against the actual midpoint
+only after the original predictions have been scored. Count how often
+\(D/4>0.10\) and the larger loss exceeds that threshold. The ranking can
+direct an investigation. It is never a reason to drop a forecast.
