@@ -100,3 +100,107 @@ success to an intervention without a valid within-fold comparison. Use the
 previously published descriptive thresholds from the response study for the
 peak and intervention summaries. Scores for the entire panel are descriptive
 and cannot tune this run or the numbers reported for it.
+
+## Measuring the marginal value of a forecast source
+
+The follow-up measurement was fixed before issuing or scoring the new panel.
+For the same event list, first issue persistence, then allow the response
+reference. Enable the original fit, protected revision, saved fit, refined
+checkpoint and additional fit in that order. The last three are disjoint
+ways of handling earlier refusals. Give each new source priority only when
+its simulation succeeded. Missing normalization does not change the chosen
+source. The last row must exactly reconstruct every issued source.
+
+For each step show the mean event NMSE, the mean of per-variant means, how
+many events changed and the mean before and after on those events. If the
+score is defined everywhere, an exact decomposition follows. For a roster of
+size \(N\) and the subset \(C\) that changes at a step,
+
+\[
+  \overline{L}_{\text{after}}-\overline{L}_{\text{before}}
+  =\frac{|C|}{N}
+    (\overline{L}_{\text{after},C}-\overline{L}_{\text{before},C}).
+\]
+
+For an empty change set the step contributes zero. Otherwise a small overall
+effect may conceal a large change on a few difficult events. For undefined
+scores report denominators and only pair well-defined losses. These are
+changes to the prediction procedure with fits reused. The final ablations
+must separately match search and optimization budgets when comparing solvers.
+
+## When a forecast cannot identify the right mechanism
+
+A diagnostic tests whether an input combination falls outside the affine span
+of its fitting values. Check inputs, auxiliary histories, initial values and
+static covariates separately. Subtract one training row and divide each varying
+column by its range. For the resulting matrix \(X\), keep the right singular
+vectors \(V\) with singular values above
+\(\epsilon\max(\mathrm{shape}(X))\sigma_1\) for machine epsilon \(\epsilon\).
+Flag a new scaled row \(x\) when the distance to the span exceeds the largest
+training residual plus \(\epsilon\max(\mathrm{shape}(X))(1+\|x\|)\).
+Separately mark signals with no fitting variation that change in the new
+event. These are descriptive warnings. They cannot change an equation,
+trigger a different forecast or certify support within a full-rank design.
+
+The independent [control](../scripts/forecast_all/controls.py) makes two
+claims indistinguishable. Training events have \(u=v\) and the public
+sentence prohibits an effect of \(u\) on \(y\). Two possible true systems
+\(\dot y=u\) and \(\dot y=v\) induce identical training distributions,
+including under the same Gaussian observation model. Now set \(u=t,v=-t\)
+with \(y(0)=2\). The two mean trajectories \(a,b\) diverge. For any common
+point forecast \(f\), with mean squared error over post-initial samples,
+
+\[
+\max\{L(f,a),L(f,b)\}\ \geq\ \frac{L(f,a)+L(f,b)}{2}
+=\ L(f,(a+b)/2)+\tfrac14 L(a,b).
+\]
+
+The midpoint attains the worst-case lower bound for these two alternatives
+under squared loss. The same argument after expectation applies to randomized
+rules if the training distributions coincide. This result concerns the
+noise-free means of those two specified systems. It supplies neither a prior
+on physical mechanisms nor a guarantee of performance on arbitrary systems.
+Independently varying the two signals breaks the premise. Compare both designs
+and include a unit conversion and a bounded-error control. The reporting
+rule for a possible contradiction should remain active in every case.
+
+## Reproduce
+
+Use the environment and [input schema of research freeze 3](PHASE_C_GRAPH_RELEASE.md).
+Keep the working tree, dependencies and numerical settings unchanged on resume.
+Use separate, fresh output directories. To run a new training problem or
+exercise the deliberately incorrect toy requirement, run the following from the
+repository root.
+
+```bash
+export PYTHONPATH=src:. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+r=output/forecast-example
+python -m scripts.graph_release.example --root "$r/source"
+python -m scripts.forecast_all fit --root "$r/fit" --public "$r/source/forbidden"
+python -m scripts.forecast_all predict --root "$r/fit" --events "$r/source/events.json" --out "$r/predictions.json"
+```
+
+Read the chosen key under each event's `method`, then obtain that curve from
+`attempts[method].predicted`. The original `scientific_review` travels with
+the forecast. For the multi-packet study let `p` contain only public training
+packets, one directory per variant. For a quick smoke run leave `p` as shown.
+
+```bash
+p="$r/source"
+o="$r/panel"
+python -m scripts.forecast_all.prepare --root "$o/base" --workers 2 "$p"/*/
+python -m scripts.forecast_all.fit --base "$o/base" --root "$o/num" --workers 2 "$p"/*/
+common=(--base "$o/base" --numerical "$o/num" --root "$o/forecasts")
+python -m scripts.forecast_all.batch "${common[@]}" --workers 2 "$p"/*/
+python -m scripts.forecast_all.score "${common[@]}" --out "$o/scores" "$p"/*/
+python -m scripts.forecast_all.effort "${common[@]}" --out "$o/time" "$p"/*/
+python -m scripts.forecast_all.audit --forecasts "$o/forecasts" --results "$o/scores" --out "$o/audit" "$p"/*/
+python -m scripts.forecast_all.controls --root "$o/controls"
+python -m scripts.forecast_all.report "${common[@]}" --results "$o/scores" --effort "$o/time" --audit "$o/audit" --controls "$o/controls" --out "$o/review" "$p"/*/
+```
+
+The audit accepts optional `--prior` for a matching freeze 3 final panel and
+`--study` for a matching cross-response recheck. It compares older outputs only
+after the new forecasts and scores are sealed. The HTML review includes all
+trajectories. Its accompanying archive includes event, target, intervention,
+decision and ablation tables as well as model details and scientific reviews.

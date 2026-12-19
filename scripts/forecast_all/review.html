@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Forecasts and scientific evidence · training review</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:16px;color:#183041;background:#f5f6f3;line-height:1.55;--teal:#007167;--blue:#2159a3;--red:#a34326;--muted:#536778;--edge:#d8e0df}
+*{box-sizing:border-box}body{margin:0 auto;width:min(1160px,94%);padding:32px 0 70px}
+h1,h2,h3,p{margin:0 0 10px}h1{font-size:clamp(32px,4vw,51px);line-height:1.13;letter-spacing:-1.5px;max-width:1000px}h2{font-size:25px;line-height:1.25;letter-spacing:-.6px}h3{font-size:18px}
+p{max-width:91ch}.kicker{font-weight:750;letter-spacing:.1em;text-transform:uppercase;font-size:12px;color:var(--teal);margin:5px 0 12px}
+nav{display:flex;flex-wrap:wrap;gap:18px;margin:20px 0}a{color:var(--teal);text-underline-offset:4px}
+section,.card{background:white;border:1px solid var(--edge);border-radius:13px;margin:16px 0;padding:clamp(14px,2.25vw,28px)}
+.grid,.buttons,.legend{display:flex;flex-wrap:wrap;gap:12px}.grid>*{flex:1 1 190px}.card{margin:0;padding:18px;border-top:4px solid var(--teal)}
+.big{font-size:32px;display:block;font-weight:680;font-variant-numeric:tabular-nums;line-height:1.24;margin:7px 0}
+.small,small{font-size:14px;color:var(--muted)}.scroll{overflow:auto;margin:10px 0}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}th,td{padding:9px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--edge)}
+th:first-child,td:first-child{text-align:left}th{color:#3c5666;background:#eff4f3;font-weight:600}tr:hover{background:#f1faf7}
+button,select{font:inherit;background:#fff;color:inherit;padding:7px 11px;border-radius:6px;border:1px solid #a6b9bd;max-width:100%;cursor:pointer}
+button:hover,button:focus,select:focus{background:#e7f6f2;border-color:#008574}label{display:block;font-size:14px}
+select{display:block;width:100%;font-size:15px;margin-top:3px}select#event{font-variant-numeric:tabular-nums}
+.buttons{margin:14px 0}.buttons button{font-size:14px}.legend{align-items:center;gap:15px;margin:13px 0}
+.legend b{font-size:14px}.legend label{cursor:pointer}.legend input{accent-color:currentColor;vertical-align:middle}
+.box{background:#f2f7f6;border-left:4px solid #429985;border-radius:3px;padding:12px 15px;margin:14px 0}
+.note{background:#fff3e6;border-left-color:#cb6b35}.warn{color:var(--red)}
+.chart{background:#fff;max-width:100%;position:relative;margin:18px 0}
+svg{width:100%;display:block;overflow:visible}.plot{touch-action:pan-y}.tip{display:none;position:absolute;background:#162f41ee;color:#fff;pointer-events:none;padding:10px 12px;border-radius:6px;font-size:13px;z-index:2;line-height:1.55;max-width:260px}
+summary{cursor:pointer;color:#184966;font-weight:620;padding:8px 0}details{margin:9px 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:#eef4f5;padding:16px;max-height:410px;overflow:auto}
+body,button,select{font-variant-numeric:tabular-nums}#eventid{font-size:14px;overflow-wrap:anywhere;color:#4b6275}#plotarea{display:grid;grid-template-columns:1fr}
+.pill{display:inline-block;padding:2px 8px;border-radius:6px;font-size:13px;color:#16605a;background:#e0f1ed;margin:0 5px 3px 0}
+@media(max-width:590px){body{width:95%}section{padding:12px}.card{padding:12px}.big{font-size:25px}.buttons{gap:5px}.buttons button{padding:6px}.grid{gap:8px}.grid>*{flex-basis:140px}th,td{padding:7px}}
+@media print{body{width:100%;font-size:11pt}section{break-inside:avoid}.buttons,nav,input,select{display:none}svg{max-height:250px}.scroll{overflow:visible}table{font-size:9pt}}
+</style></head>
+<body>
+<header><p class="kicker">Autoformalism &nbsp; / &nbsp; Phase C &nbsp; / &nbsp; Public training events</p>
+<h1>Forecast every event. Keep scientific uncertainty visible.</h1>
+<p id="intro"></p>
+<nav><a href="#coverage">Coverage and error</a><a href="#curves">Event explorer</a><a href="#methods">Ablations</a><a href="#variants">Task variants</a><a href="#science">Scientific assessment</a><a href="#audit">Verification</a></nav>
+</header>
+<div id="cards" class="grid"></div>
+<section id="coverage"><h2>What the previous rule left out</h2>
+<p>Each point is one complete event omitted before construction, fitting and revision. Each row uses the same error scale. Select a point to inspect its curves.</p>
+<div id="dist"></div><div id="coverTable"></div>
+<p class="small" id="distnote"></p>
+<details><summary>How to read these errors</summary>
+<p>For each target, divide each error by the standard deviation across its fitting observations. Square and average after time zero. Average the targets equally for one event, then average events equally. An NMSE of 0.1 is a descriptive threshold used in earlier reports. It never determines whether a forecast appears here.</p>
+<p>Each task has four groups of events. A new model is constructed using the other three groups. A second run on all training data gives an eventual model for future use. That full model never predicts its own observations in this score.</p>
+<p>The old average describes the events for which the earlier method issued a forecast. The all-event average includes harder requests and separately identified mathematical references. Compare methods on the same rows to assess changes in accuracy.</p>
+</details></section>
+<section id="curves"><h2>Event explorer</h2><div class="buttons" id="examples"></div>
+<div class="grid">
+<label>Task variant<select id="case"></select></label>
+<label>Forecast source<select id="kind"></select></label>
+<label>Event · highest error first<select id="event"></select></label>
+</div>
+<div class="buttons"><button id="previous">← Previous</button><button id="next">Next →</button><button id="reset">All events</button></div>
+<div id="eventid"></div><div id="eventsummary"></div>
+<div class="legend" id="legend"></div><div id="plotarea"></div>
+<div id="targetTable"></div>
+<details><summary>Supplied input histories</summary><div id="inputarea"></div></details>
+<details><summary>Equations, fitted parameters and initialization</summary><label>Displayed model<select id="model"></select></label><pre id="equations"></pre></details>
+<details><summary>Training decision, warnings and scientific evidence</summary><pre id="evidence"></pre></details>
+</section>
+<section id="methods"><h2>Matched comparisons</h2>
+<p>Exact protection allows changes to the selected output while leaving every other output equation and all of its upstream dependencies unchanged. The joint revision can move several outputs. Both begin at the same original models.</p>
+<div id="paired"></div><p id="pairednote" class="small"></p>
+<h3>What each extra step contributed</h3>
+<p>Every row covers the same requests. Start with the measured initial value. Allow each new forecast source where available and keep all the previous alternatives. The response reference fills any remaining gaps after adding graphs. The first two rows give the two stand-alone benchmarks.</p>
+<div id="increment"></div>
+<p class="small">Better and worse count only the events whose forecast source changed from the previous row. “Mean by task” gives every variant equal weight. All rows reuse fixed fits. They measure the effects of enabling predictions, including the extra fitting spent to obtain them. They cannot separate search quality from that extra budget.</p>
+<h3>Where the forecasts came from</h3><div id="sources"></div>
+<p class="small">Saved fits include cases where the optimizer did not agree across starts. Refined checkpoints keep fitted parameters and compare numerical resolutions. Additional fits continue after a missing schedule comparison or an unresolved name check. The response reference is a separately fitted linear combination of filtered supplied signals and starting values. It carries no mechanistic endorsement. Persistence repeats the observed start.</p>
+<h3>Whole trajectories and individual responses</h3>
+<div id="shapes"></div><p class="small">For timing and magnitude, require a measurable dominant excursion on every output. The predicted extremum must fall in the connected interval above 80% of the observed height and its signed amplitude must agree within 20%. Intervention checks use only pairs forecast by one fit in the same group. Paired differences can include changes in other supplied signals. Missing comparisons never count as a pass.</p>
+</section>
+<section id="variants"><h2>Every task variant</h2>
+<p>Choose a row to open that variant in the event explorer. Related variants share data and do not constitute independent replications.</p><div id="percase"></div>
+</section>
+<section id="science"><h2>When two explanations make the same prediction</h2><div id="scienceText"></div>
+<div id="twoworlds"></div><div id="controlTable"></div></section>
+<section id="audit"><h2>Verification and cost</h2><div id="verification"></div>
+<p class="small">Training-only development study. Validation and test data remain closed. The panel informed the method design in earlier work, so these numbers are descriptive. A forecast is conditional on the supplied initial values and scheduled inputs or auxiliary histories being available.</p>
+<details><summary>Result identities</summary><pre id="digest"></pre></details></section>
+<script type="application/json" id="payload">__REVIEW_DATA__</script>
+<script>
+"use strict";
+const data=JSON.parse(document.getElementById("payload").textContent);
+const $=s=>document.getElementById(s);
+const events=data.events, S=data.summary, G=S.groups;
+const old=G.previously_issued.registered, added=G.previously_declined.primary, all=G.all.primary;
+const names={original:"Original model",protected_revision:"Protected revision",joint_revision:"Joint revision",saved_fit:"Saved fit",refined_checkpoint:"Refined checkpoint",additional_fit:"Additional fit",response_reference:"Response reference",persistence:"Persistence",primary:"Issued",registered:"Registered",joint:"Joint policy",exact:"Exact policy",reference:"Response reference"};
+const pretty=k=>names[k]||k.replaceAll("_"," ");
+const fmt=x=>x==null?"—":x===0?"0":Math.abs(x)<0.0001||Math.abs(x)>=10000?x.toExponential(3):Number(x.toPrecision(4)).toString();
+const text=(id,t)=>$(id).textContent=t;
+const node=(tag,parent,t,cls)=>{const e=document.createElement(tag);if(t!=null)e.textContent=t;if(cls)e.className=cls;parent.appendChild(e);return e};
+const table=(id,head,rows,cb)=>{const holder=$(id);holder.replaceChildren();const wrap=node("div",holder,null,"scroll");const t=node("table",wrap);const tr=node("tr",node("thead",t));head.forEach(name=>node("th",tr,name));const b=node("tbody",t);rows.forEach((row,i)=>{const r=node("tr",b);row.forEach((c,j)=>{const td=node("td",r);if(cb&&j===0){const x=node("button",td,c);x.onclick=()=>cb(i)}else td.textContent=c})});};
+const opt=(select,v,t)=>{const el=node("option",select,t);el.value=String(v)};
+const button=(par,t,fn)=>{const b=node("button",par,t);b.onclick=fn;return b};
+const cases=[...new Set(events.map(e=>e.packet))].sort();
+const card=(t,v,c)=>{const el=node("div",$("cards"),null,"card");node("b",el,t);node("span",el,v,"big");node("span",el,c,"small")};
+const short=k=>k.replace(/^phase_c_/,"").replace(/_v[0-9]+$/,"").replaceAll("_"," ");
+text("intro",cases.length+" task variants · "+all.requested+" requests · "+S.science_verified+" original scientific reports checked. The new procedure forecasts whenever it can, including when the evidence is insufficient to judge a proposed mechanism.");
+card("Scored events",all.scored+" / "+all.requested,old.scored+" under the old rule");
+card("Previously issued",fmt(old.mean),"Original mean NMSE");
+card("Newly covered",fmt(added.mean),"Mean NMSE on "+added.scored+" added events");
+card("Complete panel",fmt(all.mean),"Median "+fmt(all.median)+" · worst "+fmt(all.maximum));
+const col=["#007167","#a34326","#245ba7","#6e568f","#885d04","#466652","#825288"];
+const svg=(tag,par,a,t)=>{const e=document.createElementNS("http://www.w3.org/2000/svg",tag);Object.entries(a).forEach(([k,v])=>e.setAttribute(k,v));if(t!=null)e.textContent=t;par.appendChild(e);return e};
+const metricRow=(label,a)=>[label,a.scored,fmt(a.mean),fmt(a.median),fmt(a.p90),fmt(a.maximum),a["at_most_0.1"]+" / "+a.requested];
+const metricHeader=["Group","Scored","Mean","Median","90th %","Worst","≤ 0.10"];
+const oldKey=e=>e.prior_route!=="abstain";
+const groups=[["Previous set",events.filter(oldKey)],...[...new Set(events.filter(e=>!oldKey(e)).map(e=>e.cause))].sort().map(c=>[pretty(c),events.filter(e=>e.cause===c&&!oldKey(e))])];
+const coverRows=[metricRow("Old rule on its subset",old),metricRow("New rule on same subset",G.previously_issued.primary),...groups.slice(1).map(([t,g])=>metricRow(t,G["cause/"+g[0].cause].primary)),metricRow("All new requests",added),metricRow("Complete panel",all)];
+table("coverTable",metricHeader,coverRows);
+text("distnote",G.graph.primary.scored+" forecasts came from the graph pipeline, including its diagnostic fits. "+(S.methods.response_reference||0)+" used the separate response reference. "+(S.methods.persistence||0)+" used persistence as the primary forecast. "+S.fallbacks+" requests required a substitute after a numerical failure.");
+function distribution(){
+ const box=$("dist");box.replaceChildren();const w=Math.max(440,box.clientWidth||850),left=w<650?145:200,right=w-18,bottom=22+groups.length*49;
+ const vals=events.map(e=>e.nmse.primary).filter(x=>x>0);const lo=Math.min(-2,Math.floor(Math.log10(Math.min(...vals,1)))),hi=Math.max(0,Math.ceil(Math.log10(Math.max(...vals,1))));
+ const x=v=>left+(right-left)*((v>0?Math.log10(v):lo)-lo)/(hi-lo);
+ const chart=svg("svg",box,{viewBox:"0 0 "+w+" "+(bottom+50),role:"img","aria-label":"Event errors on a logarithmic scale by earlier disposition"});
+ for(let i=lo;i<=hi;i+=Math.max(1,Math.ceil((hi-lo)/8))){const l=x(10**i);svg("line",chart,{x1:l,x2:l,y1:8,y2:bottom,stroke:"#dae3e4"});svg("text",chart,{x:l,y:bottom+18,"text-anchor":"middle",fill:"#54707d","font-size":12},fmt(10**i))}
+ svg("line",chart,{x1:x(.1),x2:x(.1),y1:8,y2:bottom,stroke:"#a34326","stroke-dasharray":"4 4"});
+ groups.forEach(([label,arr],i)=>{const h=32+i*49;svg("text",chart,{x:3,y:h+4,fill:"#344850","font-size":w<650?11:13},label+"  "+arr.length);arr.forEach((e,j)=>{if(e.nmse.primary==null)return;const c=svg("circle",chart,{cx:x(e.nmse.primary),cy:h+(j*13%31)-15,r:3.6,fill:col[i%col.length],"fill-opacity":.72});c.style.cursor="pointer";svg("title",c,{},short(e.packet)+" · "+e.event+" · "+fmt(e.nmse.primary));c.onclick=()=>show(e)})});
+ svg("text",chart,{x:(left+right)/2,y:bottom+40,"font-size":13,fill:"#4c606c","text-anchor":"middle"},"Event NMSE · log scale · lower is better"+(events.some(e=>e.nmse.primary===0)?" · zeros at left":""));
+}
+const palette={observed:"#152938",issued:"#007167",reference:"#975027",old:"#365eb0",joint:"#8d4799",persist:"#646762",driver:"#235fab"};
+const visible={observed:true,issued:true,reference:false,old:true,joint:false,persist:false};
+function chart(parent,title,t,lines){
+ const host=node("div",parent,null,"chart");node("h3",host,title);
+ const w=Math.max(397,host.clientWidth||870),h=252,l=65,r=w-18,bot=h-37,top=16;
+ const a=svg("svg",host,{class:"plot",viewBox:"0 0 "+w+" "+h,role:"img","aria-label":title+" over time"});
+ const points=lines.flatMap(x=>x.y),low=Math.min(...points),high=Math.max(...points);
+ const pad=(high-low)*.08||Math.max(1,Math.abs(low)*.02),min=low-pad,max=high+pad;
+ const X=v=>l+(r-l)*(v-t[0])/(t[t.length-1]-t[0]),Y=v=>bot-(bot-top)*(v-min)/(max-min);
+ for(let i=0;i<5;i++){
+  const val=min+(max-min)*i/4,y=Y(val);
+  svg("line",a,{x1:l,y1:y,x2:r,y2:y,stroke:"#e0e7e9"});
+  svg("text",a,{x:l-7,y:y+4,"font-size":12,fill:"#445b69","text-anchor":"end"},fmt(val));
+  const time=t[0]+(t[t.length-1]-t[0])*i/4;
+  svg("text",a,{x:X(time),y:bot+18,"font-size":12,fill:"#445b69","text-anchor":"middle"},fmt(time))
+ }
+ svg("text",a,{x:(r+l)/2,y:h-1,fill:"#526a76","text-anchor":"middle","font-size":12},"Time in task units");
+ lines.forEach(q=>svg("polyline",a,{fill:"none",stroke:q.color,"stroke-width":q.width||2.5,"stroke-linejoin":"round","stroke-dasharray":q.dash||"none",points:q.y.map((v,i)=>X(t[i]).toFixed(3)+","+Y(v).toFixed(3)).join(" ")}));
+ const marker=svg("line",a,{x1:0,x2:0,y1:top,y2:bot,stroke:"#435962",visibility:"hidden"});
+ const tip=node("div",host,null,"tip");
+ a.onpointermove=e=>{
+  const rect=a.getBoundingClientRect();let px=(e.clientX-rect.left)/rect.width;
+  const v=t[0]+(px*w-l)/(r-l)*(t[t.length-1]-t[0]);
+  let j=0;for(let i=1;i<t.length;i++){if(Math.abs(t[i]-v)<Math.abs(t[j]-v))j=i}
+  marker.setAttribute("visibility","visible");marker.setAttribute("x1",X(t[j]));marker.setAttribute("x2",X(t[j]));
+  tip.style.display="block";tip.replaceChildren();node("b",tip,"Time "+fmt(t[j]));lines.forEach(q=>node("div",tip,q.name+"  "+fmt(q.y[j])));
+  tip.style.top="28px";tip.style.left=Math.max(2,Math.min(rect.width-tip.offsetWidth-2,rect.width*px+(px>.55?-tip.offsetWidth-10:10)))+"px"
+ };a.onpointerleave=()=>{marker.setAttribute("visibility","hidden");tip.style.display="none"}
+}
+const ordered=[...events].sort((a,b)=>(b.nmse.primary??-1)-(a.nmse.primary??-1));
+let subset=[],current=null;
+opt($("case"),"","All task variants");cases.forEach(c=>opt($("case"),c,short(c)));
+opt($("kind"),"","All sources");Object.keys(S.methods).sort().forEach(c=>opt($("kind"),c,pretty(c)));
+function apply(wanted){
+ subset=ordered.filter(e=>(!$("case").value||$("case").value===e.packet)&&(!$("kind").value||$("kind").value===e.source));
+ $("event").replaceChildren();
+ subset.forEach((e,i)=>opt($("event"),i,e.event+" · "+fmt(e.nmse.primary)+" · "+short(e.packet)));
+ $("event").value=String(Math.max(0,subset.indexOf(wanted)));if(!subset.length)opt($("event"),"","No matches");
+ $("previous").disabled=$("next").disabled=subset.length<2;
+ draw();
+}
+function show(e){$("kind").value="";$("case").value=e.packet;apply(e);$("curves").scrollIntoView({block:"start"})}
+$("event").onchange=draw;$("kind").onchange=()=>apply();$("case").onchange=()=>apply();
+$("reset").onclick=()=>{$("kind").value="";$("case").value="";apply()};
+for(const [name,step] of [["previous",-1],["next",1]])$(name).onclick=()=>{if(subset.length){$("event").value=String((Number($("event").value)+step+subset.length)%subset.length);draw()}};
+function representative(label,pool,index){
+ if(pool.length)button($("examples"),label,()=>show(pool[index||0]))
+}
+const news=ordered.filter(e=>!oldKey(e));
+representative("Largest new error",news);representative("Median new error",news,Math.floor(news.length/2));
+representative("New input variation",ordered.filter(e=>e.support.unvaried_in_training.length));
+representative("Recovered checkpoint",ordered.filter(e=>e.source==="refined_checkpoint"));
+representative("Protected revision",ordered.filter(e=>e.source==="protected_revision"));
+representative("Fixed quantities",ordered.filter(e=>e.cause==="fixed covariate rejected"));
+function draw(){
+ for(const id of ["eventsummary","eventid","legend","plotarea","targetTable","inputarea","model","equations","evidence"])$(id).replaceChildren();
+ current=subset[Number($("event").value)];if(!current)return;
+ const e=current,key=e.packet+"/"+e.fold,ms=data.models[key],proof=data.science[key];
+ const pred=e.predictions;
+ text("eventid",e.packet+" · "+e.fold+" · "+e.event);
+ const head=node("div",$("eventsummary"),null,"box");
+ node("b",head,pretty(e.source)+" · NMSE "+fmt(e.nmse.primary));
+ node("div",head,"Earlier decision — "+pretty(e.prior_route)+". "+(oldKey(e)?pretty(proof.reason):"Reason — "+pretty(e.cause))+".");
+ node("div",head,"Scientific evidence — "+pretty(e.assessment)+". This decision is independent of the numerical forecast.");
+ const flags=[];
+ const sup=e.support;
+ if(sup.unvaried_in_training.length)flags.push("Previously constant signals now vary beyond training values — "+sup.unvaried_in_training.join(", "));
+ if(sup.outside_signal_range.length)flags.push("Outside training range — "+sup.outside_signal_range.join(", "));
+ if(sup.outside_initial_range.length)flags.push("Initial values outside range — "+sup.outside_initial_range.join(", "));
+ if(sup.outside_measured_start_span)flags.push("New combination of initial values");
+ if(sup.broken_signal_relations.length)flags.push("Broken exact training relations — "+sup.broken_signal_relations.join(", "));
+ Object.entries(sup.outside_joint_design||{}).forEach(([k,v])=>flags.push("New combination of "+k+" — "+v.names.join(", ")));
+ if(proof.interpretation==="channel_roles_only")flags.push("The public mechanism could not be interpreted. This numerical reference uses only the data roles.");
+ if(e.fallback_after_failure)flags.push("A numerical attempt failed. Check the record below.");
+ e.training_warnings.forEach(w=>flags.push("Training — "+w));
+ (e.scores[e.source].warnings||[]).forEach(w=>flags.push("Forecast — "+w));
+ if(flags.length){const warn=node("div",$("eventsummary"),null,"box note");flags.forEach(f=>node("div",warn,f))}
+ const series=[["observed","Observed",e.observed],["issued","Issued",pred[e.source]],["old","Original",pred.original],["joint","Joint",pred.joint_revision],["reference","Response reference",pred.response_reference],["persist","Persistence",pred.persistence]].filter(([k,n,y],i)=>y&&(i<2||y!==pred[e.source]));
+ for(const [id,n] of series){const lab=node("label",$("legend"));lab.style.color=palette[id];const box=node("input",lab);box.type="checkbox";box.checked=visible[id];box.disabled=id==="observed"||id==="issued";box.onchange=()=>{visible[id]=box.checked;plots()};node("b",lab," "+n)}
+ const targets=Object.keys(e.observed).sort();
+ function plots(){
+  $("plotarea").replaceChildren();targets.forEach(y=>{chart($("plotarea"),y+" · NMSE "+fmt(e.scores[e.source].per_target[y]),e.time,series.filter(([k])=>visible[k]).map(([id,name,values])=>({name,y:values[y],color:palette[id],dash:id==="observed"?"none":id==="issued"?"7 4":"2 4",width:id==="observed"?3.3:id==="issued"?2.6:1.7})))})
+ }
+ plots();
+ Object.entries(e.inputs).forEach(([n,x])=>chart($("inputarea"),n,e.time,[{name:n,y:x,color:palette.driver}]));
+ table("targetTable",["Forecast","Event NMSE",...targets.map(y=>y+" NMSE")],Object.entries(e.scores).map(([name,s])=>[pretty(name)+(name===e.source?" ✓":""),s.status==="failed"?"failed":fmt(s.nmse),...targets.map(n=>fmt((s.per_target||{})[n]))]));
+ Object.keys(ms).forEach(k=>opt($("model"),k,pretty(k)));
+ $("model").value=e.source;
+ const refreshModel=()=>{const m=ms[$("model").value],{equations,...extra}=m;text("equations",(Array.isArray(equations)?equations.join("\n"):JSON.stringify(equations,null,2))+"\n\n"+JSON.stringify(extra,null,2))};$("model").onchange=refreshModel;refreshModel();
+ text("evidence",JSON.stringify({forecast:sup,attempts:e.scores,original_report:proof},null,2));
+}
+const compRows=[];
+for(const [k,text] of [["previously_issued","Previous set"],["flagged_revision","Reversal flagged"]]){
+ for(const [arm,desc] of [["joint","Joint revision"],["exact","Exact protection"]]){
+ const q=S.paired[arm+"_"+k];if(q.paired)compRows.push([text+" · "+desc,q.paired,fmt(q.before.mean),fmt(q.after.mean),q.improved,q.worse,q.unchanged])}}
+for(const [k,text] of [["all","All requests"],["new_graph","Additional graph forecasts"]]){const q=S.paired[k];if(q.paired)compRows.push([text+" · against response reference",q.paired,fmt(q.before.mean),fmt(q.after.mean),q.improved,q.worse,q.unchanged])}
+table("paired",["Comparison","Pairs","Before","After","Better","Worse","Tied"],compRows);
+text("pairednote","Before and after are means over identical events. Revision rows start from the original model. The last rows start from the common response reference. Equal entries include cases where the policy kept the model.");
+table("increment",["Enabled","Scored","Mean NMSE","Mean by task","Changed","Better","Worse","Mean before¹","Mean after¹"],S.ablation.map(x=>[pretty(x.enabled),x.scored,fmt(x.mean),fmt(x.mean_by_packet),x.changed,x.better,x.worse,fmt(x.before_changed),fmt(x.after_changed)]));
+node("p",$("increment"),"¹ Restricted to changed forecasts with both scores available.","small");
+table("sources",metricHeader,Object.keys(S.methods).sort().map(k=>metricRow(pretty(k),G["source/"+k].primary)).concat([metricRow("Reference on all",G.all.reference),metricRow("Persistence on all",G.all.persistence)]));
+table("shapes",["Policy","Scored","All targets ≤ 0.10","Peak checks","Waveform passes","All response checks"],["registered","primary","reference","persistence"].map(k=>{const r=S.features[k];return [pretty(k),r.issued,r.every_target,r.time_and_magnitude_all_observable+" / "+r.visible_on_all_targets,r.adequate+" / "+r.informative,r.resolved+" / "+r.informative]}));
+table("percase",["Task","Old coverage","Old mean","All-event mean","Median","Worst","Reference","Persistence"],cases.map(c=>{const t=G["packet/"+c];return [short(c),t.registered.scored+" / "+t.primary.requested,fmt(t.registered.mean),fmt(t.primary.mean),fmt(t.primary.median),fmt(t.primary.maximum),fmt(t.reference.mean),fmt(t.persistence.mean)]}),i=>show(ordered.find(e=>e.packet===cases[i])));
+const sci=$("scienceText");
+node("p",sci,"The numerical branch cannot change the scientific report. A forecast can still be calculated when the available events leave a requirement unresolved or even contradict it. Conditional model probabilities require a supported error model and vary with the comparison set.");
+for(const [title,k] of [["All training events","full"],["Training subsets","folds"]]){
+ const d=S.by_subset[k];node("p",sci,title+" · "+Object.entries(d.assessment).map(([key,v])=>v+" "+pretty(key)).join(", ")+".","small")
+}
+if(data.controls){
+ const ctrl=data.controls.same;
+ node("h3",sci,"Independent synthetic example");
+ node("p",sci,"The prompt prohibits u from affecting y. In training, u and v always coincide. Both dy/dt = u and dy/dt = v explain the same observations, one violating the requirement and the other satisfying it. In a new event u = t and v = −t. Both inputs remain within their old ranges, yet the two explanations predict different outcomes.");
+ const t=Array.from({length:17},(_,i)=>i/16);
+ chart($("twoworlds"),"Two possible noise-free means for the new event",t,[{name:"Derivative u",color:palette.issued,y:t.map(x=>2+x*x/2)},{name:"Derivative v",color:palette.reference,y:t.map(x=>2-x*x/2)},{name:"Midpoint",color:palette.persist,dash:"4 4",y:t.map(()=>2)}]);
+ node("p",$("twoworlds"),"Green rises to 2.5 and brown falls to 1.5. The issued forecast ended at "+fmt(ctrl.different.last)+". Its mean squared error would be "+fmt(ctrl.different.mse_u)+" under the rising explanation and "+fmt(ctrl.different.mse_v)+" under the falling explanation. A shared point forecast must incur at least "+fmt(ctrl.different.minimax_if_tied)+" MSE in one of these two worlds. No probability of a mechanism follows from these numbers.","small");
+ const labels={same:"Identical inputs",units:"Unit conversion",separate_u:"Independent · u drives y",separate_v:"Independent · v drives y",bounded_u:"Bounded error · u drives y",bounded_v:"Bounded error · v drives y"};
+ table("controlTable",["Training design","Forecast","Report","New combination"],Object.keys(labels).map(k=>{const a=data.controls[k];return [labels[k],pretty(a.different.method),pretty(a.assessment.joint||a.decision),Object.keys(a.different.support.outside_joint_design||{}).length?"flagged":"—"]}))
+}
+const V=$("verification");
+node("p",V,S.science_verified+" scientific reports were compared to their originals before scoring. The new numerical branch performed "+S.by_subset.folds.extra_optimizer_calls.toLocaleString()+" additional optimizer calls on the fitting subsets and "+S.by_subset.full.extra_optimizer_calls.toLocaleString()+" on the full training sets. An optimizer call and an event forecast have different costs.");
+if(data.audit){const a=data.audit;node("p",V,"Independently recomputed "+a.events+" event scores and every available comparison. Largest absolute NMSE discrepancy was "+fmt(a.maximum_absolute_nmse_gap)+". "+(a.old_parent_matches!=null?a.old_parent_matches+" original fitting decisions matched. ":"")+"Changes in previously recorded forecast arrays or scores — "+Object.values(a.changed).reduce((a,b)=>a+b,0)+".")}
+if(data.timing){const t=data.timing;node("p",V,"Median time per event was "+fmt(t.all_arms.wall_ms.median_ms)+" ms, including the comparison forecasts and checks. Loading and verifying a fit once per group took a median "+fmt(t.load.wall_ms.median_ms)+" ms. These are local measurements under concurrent load. They exclude fitting.")}
+text("digest",JSON.stringify({results:S.artifact_sha256,ledger:S.ledger,checks:data.audit,timing:data.timing},null,2));
+distribution();apply();let rerender;window.addEventListener("resize",()=>{clearTimeout(rerender);rerender=setTimeout(()=>{distribution();draw()},150)});
+</script></body></html>

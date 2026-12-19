@@ -23,13 +23,14 @@ from scripts.cross_response import (
 )
 from scripts.graph_release import frozen, locks, precision, research
 
-from . import fit, graph, prepare, reference
+from . import fit, graph, prepare, reference, support
 
 
 def identity() -> dict:
     return {
         "fitter": fit.identity(),
         "forecast": content_hash(Path(__file__).read_text()),
+        "design": content_hash(Path(support.__file__).read_text()),
     }
 
 
@@ -64,7 +65,7 @@ def _numerical(root: Path, old: dict, report: dict, expected: str | None) -> dic
 
 def context(root: Path, work: Path, expected: str | None = None) -> dict:
     """Bind both reports and independently verify each proposed replacement."""
-    _, _, old, report = prepare.source(work)
+    _, rows, old, report = prepare.source(work)
     out = _numerical(root, old, report, expected)
     study = work / "study"
     parent = sealed_read(study / "basis/public/fit/export.json")
@@ -100,6 +101,7 @@ def context(root: Path, work: Path, expected: str | None = None) -> dict:
         structure.verify(joint["model"])
     return {
         "fit": out,
+        "span": support.monitor([fit.inputs(r) for r in rows]),
         "parent": parent,
         "joint": joint,
         "strict": protected,
@@ -222,6 +224,7 @@ def forecast(bundle: dict, event: dict) -> dict:
     design = research._warn(data["design"], event) | precision.ranges(
         data["coverage"], event
     )
+    design["outside_joint_design"] = support.changed(bundle["span"], event)
     design["unvaried_in_training"] = [
         k
         for k in design["outside_signal_range"]
