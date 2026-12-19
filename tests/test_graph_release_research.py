@@ -42,6 +42,8 @@ def test_public_run_and_start_design_flags(tmp_path, capsys):
         second["broken_signal_relations"] == ["u", "v"]
         and second["outside_measured_start_span"]
     )
+    assert second["outside_initial_range"] == ["y"]
+    assert first["outside_signal_range"] == []
     export = r.sealed_read(root / "fit" / "export.json")
     assert ans["predictions"] == r.frozen.predict(export, [a, b])
     with pytest.raises(ValueError):
@@ -66,6 +68,7 @@ def test_cli_reports_a_model_for_both_numerical_recovery_routes(tmp_path):
         save(tmp_path, text, rows)
         d = r.fit(tmp_path / name, tmp_path)
         assert d["engine"] == name and d["models"][0]["equations"]
+        assert d["models"][0]["interpolation"]
 
 
 def test_no_silent_change_of_an_unknown_constraint(tmp_path):

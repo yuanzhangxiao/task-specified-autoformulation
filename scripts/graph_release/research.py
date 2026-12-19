@@ -18,15 +18,15 @@ from autoformalism.rebuttal.prefit_replay import sealed_read, sealed_write
 from autoformalism.research.integrated_forecast import inputs
 from autoformalism.staged_topology import content_hash
 
-from . import disclosure, frozen, locks, release, start_audit
+from . import disclosure, frozen, language, locks, precision, release, start_audit
 
-PROTOCOL = "graph-research-3-report-1"
+PROTOCOL = "graph-research-3-report-2"
 
 
 def identity() -> dict:
     return {
         "protocol": PROTOCOL,
-        "implementation": locks.revision("research", "start_audit"),
+        "implementation": locks.revision("research", "start_audit", "precision"),
         "disclosure": disclosure.implementation(),
     }
 
@@ -47,6 +47,9 @@ def _models(o: dict) -> list[dict]:
         else:
             detail = {
                 "equations": m["display"],
+                "interpolation": m["rule"]
+                if o["engine"] == "continuous"
+                else "linear signals and linear transformed terms between substeps",
                 "settings": m["settings"],
                 "units": m.get(
                     "units",
@@ -113,6 +116,13 @@ def fit(root: Path, public: Path, rule: str = "gaussian") -> dict:
         body = {k: o[k] for k in ("route", "engine", "action", "reason", "mode")}
         a = o["evidence"]
         science = {k: d[k] for k in ("assessment", "statements", "scope")}
+        coverage = None
+        if o["route"] != "abstain" or a["status"] == "assessed":
+            coverage = precision.monitor([inputs(r) for r in rows])
+        if a["status"] == "assessed":
+            science["statements"] = precision.filter_report(
+                language.interpret(prompt, rows), science["statements"], coverage, rule
+            )
         if a.get("review"):
             science["review"] = a["review"]
         if a["status"] == "bounded":
@@ -148,10 +158,13 @@ def fit(root: Path, public: Path, rule: str = "gaussian") -> dict:
                     "guard_reasons": o["review"].get("reasons", []),
                     "models": _models(o),
                     "design": _space(rows) if o["route"] != "abstain" else None,
+                    "coverage": coverage,
                     "numerical_scope": o["review"].get("scope"),
                     "note": (
-                        "Compatibility leaves scientific claims open. "
-                        "Review sketches are separate from deployed models."
+                        "Challenges condition on exact supplied signals and starts. "
+                        "Review sketches are separate from deployed models. "
+                        "Several mechanisms can share a predictive path. "
+                        "Use the sealed export for replay."
                     ),
                 }
             ),
@@ -194,7 +207,10 @@ def predict(root: Path, events: list, *, alternative: int = 0) -> dict:
         "route": item["route"],
         "events": content_hash(events),
         "predictions": predictions,
-        "design_warnings": [_warn(item["design"], e) for e in events],
+        "design_warnings": [
+            _warn(item["design"], e) | precision.ranges(item["coverage"], e)
+            for e in events
+        ],
     }
 
 
