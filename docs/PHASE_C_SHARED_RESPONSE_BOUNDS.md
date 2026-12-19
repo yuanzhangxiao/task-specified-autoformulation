@@ -117,6 +117,10 @@ For illustration use prior mass equal by initial claim pattern, relative noise S
 
 The earlier observation-scale check raised warnings for all 156 fold and setting combinations. Models outside the supplied roster are also absent from the denominator. These calculations quantify **computational reliability conditional on assumptions**. They do not establish calibrated scientific probabilities. We have not modified production fitting, model selection or benchmark data. No validation or test outcomes were used.
 
+## Statistical follow-up
+
+The [calibration experiment](PHASE_C_DISCREPANCY_CALIBRATION.md) separates known measurement noise from uncertainty in frozen forecasts. It checks the mechanism probabilities on simulated systems with known answers and tests forecast intervals on whole training events.
+
 ## Reproduction
 
 Use the project Python environment and the archived fitting and assessment records. The historical dependencies are loaded from revision `b4a30367`, while the new analysis scripts are imported from the checkout. Reusing the same destination verifies immutable checkpoints. Choose a new destination for another version.
