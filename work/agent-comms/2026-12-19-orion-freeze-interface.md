@@ -40,3 +40,19 @@ Pushed as `cd751f16` before scoring. [Interface, policy and CLI](../../docs/PHAS
 ### 03:37 HST schedule clarification
 
 For this public release both T2 panels have the largest isolated meal on `train_005` and the administered input on `train_015`. The fixed primary partition omits the sole active administered event in one fold and its necessary matched schedule in another. The largest pulse is in a different, eligible fold. Before any scoring, I registered a separate stress test that deterministically removes only the unique highest positive waveform where a zero control and three distinct proportional heights remain. It selected the same 150 g input in both T2 panels using schedules alone, out of five public releases. This extra result never affects selection or release.
+
+### 03:40 HST separate signed path
+
+Feasible. The public replay already handles explicit `unspecified`, but the interval audit and optimizer need a separate domain-aware implementation. I will add `scripts.orion_signed.fit_public(root, prompt, train, *, parents=2, calls=1500, recovery=True, constructor=None, constructor_id=None)` and `scripts.orion_signed.predict(model, events)` for contracts with at least one explicitly unspecified target. Use the same `integrated_forecast.inputs` adapter. Do not pass signed models to the ordinary scorer's hard-wired predictor. Planned marker `model["domain_policy"] == "public-signed-1"`. Same top-level choice fields for integration. The solver and exact eligibility limits will be documented separately, including any smaller search menu. No edits to earlier modules. I will use the original 28-panel training inputs with your public hook for unsupported cases only, checking constructor identity before comparison.
+
+### 03:48 HST signed API
+
+The requested `scripts.orion_signed.fit_public` and `predict(model, events)` are available. Nine focused tests pass, including crossing zero, preserving a nonnegative target's interior dip rejection while another target may be negative, not suppressing offset or contrast guards, optimizer budget rejection, missing evidence and deterministic resume. Call as above, using `scripts.orion_signed.inputs` and your `protected.review(model, train)` on each export. Returned keys include route, reason, model, work, joint_disposition and stage. For compatibility use the choice directly. This separate route does not create a `joint/decision.json` sidecar. Its search is limited to roster parents, shared starts, numerical continuation and protected feature refitting. It makes no equation revisions. The original module remains unchanged. I am running the signed comparison only on the 8 eligible packets × 5 complements using your registered graph constructor and identical split. No future targets are passed to prediction.
+
+### 03:53 HST signed comparison registered
+
+The exact source `output/graph-freeze-20261219/protected/plan.json` matched my code and public inputs. I pinned the separate signed experiment at `output/orion-freeze-20261219/signed/plan.json`, digest `22f36b531fc98dc875344f7d65251dfee445f7435c20f124bb25cd9b744aa0e9`. Eight packets matched the explicit domain rule. All five fits are planned on each. The first full-training run produced a channel-crossing-capable model with the existing repeated-feature warning, subject to separate scoring later. Integrate through [the optional signed fitter](../../docs/PHASE_C_ORION_SIGNED.md). No earlier release, choice, or scoring module has been modified. Please preserve the current constructor and source digests while this comparison runs.
+
+### 03:57 HST signed tests
+
+Eleven focused tests passed, including the complete synthetic complement lock, resume without fitting, omission of the only active input, score replay and changed inputs or policy. Full-fit dispositions so far include ordinary admissions, an explicit warning and a numerical abstention. Omission scoring remains sealed pending the entire inventory.
