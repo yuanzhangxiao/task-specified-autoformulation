@@ -77,6 +77,9 @@ body,button,select{font-variant-numeric:tabular-nums}#eventid{font-size:14px;ove
 <h3>Whole trajectories and individual responses</h3>
 <div id="shapes"></div><p class="small">For timing and magnitude, require a measurable dominant excursion on every output. The predicted extremum must fall in the connected interval above 80% of the observed height and its signed amplitude must agree within 20%. Intervention checks use only pairs forecast by one fit in the same group. Paired differences can include changes in other supplied signals. Missing comparisons never count as a pass.</p>
 </section>
+<section id="sensitivity" hidden><h2>How did forecasts respond to an input that was constant during fitting?</h2>
+<p>For each changed input, repeat the same forecast with only that input set to its fitting value. The table shows the largest signed change in each output, in its own units, compared with that repeat. Select a task to inspect the issued trajectory.</p>
+<div id="probetable"></div><p class="small" id="probenote"></p></section>
 <section id="variants"><h2>Every task variant</h2>
 <p>Choose a row to open that variant in the event explorer. Related variants share data and do not constitute independent replications.</p><div id="percase"></div>
 </section>
@@ -285,6 +288,17 @@ node("p",$("increment"),"¹ Restricted to changed forecasts with both scores ava
 table("sources",metricHeader,Object.keys(S.methods).sort().map(k=>metricRow(pretty(k),G["source/"+k].primary)).concat([metricRow("Reference on all",G.all.reference),metricRow("Persistence on all",G.all.persistence)]));
 table("shapes",["Policy","Scored","All targets ≤ 0.10","Peak checks","Waveform passes","All response checks"],["registered","primary","reference","persistence"].map(k=>{const r=S.features[k];return [pretty(k),r.issued,r.every_target,r.time_and_magnitude_all_observable+" / "+r.visible_on_all_targets,r.adequate+" / "+r.informative,r.resolved+" / "+r.informative]}));
 table("percase",["Task","Prior requests issued","Old mean","All-event mean","Median","Worst","Reference","Persistence"],cases.map(c=>{const t=G["packet/"+c];return [short(c),t.registered.attempted+" / "+t.primary.requested,fmt(t.registered.mean),fmt(t.primary.mean),fmt(t.primary.median),fmt(t.primary.maximum),fmt(t.reference.mean),fmt(t.persistence.mean)]}),i=>show(ordered.find(e=>e.packet===cases[i])));
+if(data.probes?.comparisons?.length){
+ const all=data.probes.comparisons;
+ $("sensitivity").hidden=false;
+ const probes=all.map(q=>{
+  const r=events.find(e=>e.packet+"/"+e.fold===q.key&&e.event===q.event);
+  const changes=Object.entries(q.changes||{}).map(([name,value])=>name+" "+fmt(value.signed_change)).join(" · ");
+  return [short(r.packet),q.event,q.input,fmt(q.constant),changes||"Simulation failed",q.matched_omissions.length,fmt(r.nmse.primary)]
+ });
+ table("probetable",["Task","Event","Input","Fitting value","Maximum changes","Matched events","NMSE"],probes,i=>show(events.find(e=>e.packet+"/"+e.fold===all[i].key&&e.event===all[i].event)));
+ text("probenote","Matched events have exactly the altered schedule, identical initial values, other inputs and auxiliaries, and were forecast together using the same model. A simulated difference alone is a property of the equation. The fitting data contained no independent variation of this input. NMSE refers to the original event.");
+}
 const sci=$("scienceText");
 node("p",sci,"The numerical branch cannot change the scientific report. A forecast can still be calculated when the available events leave a requirement unresolved or even contradict it. Conditional model probabilities require a supported error model and vary with the comparison set.");
 for(const [title,k] of [["All training events","full"],["Training subsets","folds"]]){

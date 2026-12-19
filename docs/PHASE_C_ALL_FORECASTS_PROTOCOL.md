@@ -194,13 +194,14 @@ python -m scripts.forecast_all.prepare --root "$o/base" --workers 2 "$p"/*/
 python -m scripts.forecast_all.fit --base "$o/base" --root "$o/num" --workers 2 "$p"/*/
 common=(--base "$o/base" --numerical "$o/num" --root "$o/forecasts")
 python -m scripts.forecast_all.batch "${common[@]}" --workers 2 "$p"/*/
+python -m scripts.forecast_all.sensitivity "${common[@]}" --out "$o/probes" "$p"/*/
 python -m scripts.forecast_all.score "${common[@]}" --out "$o/scores" "$p"/*/
 python -m scripts.forecast_all.figure --results "$o/scores" --out "$o/figure"
 python -m scripts.forecast_all.effort "${common[@]}" --out "$o/time" "$p"/*/
 python -m scripts.forecast_all.audit --forecasts "$o/forecasts" --results "$o/scores" --out "$o/audit" "$p"/*/
 python -m scripts.forecast_all.controls --root "$o/controls"
 python -m scripts.forecast_all.clause_control --root "$o/clause"
-python -m scripts.forecast_all.report "${common[@]}" --results "$o/scores" --effort "$o/time" --audit "$o/audit" --controls "$o/controls" --clause "$o/clause" --out "$o/review" "$p"/*/
+python -m scripts.forecast_all.report "${common[@]}" --results "$o/scores" --effort "$o/time" --audit "$o/audit" --controls "$o/controls" --clause "$o/clause" --probes "$o/probes" --out "$o/review" "$p"/*/
 ```
 
 The audit accepts optional `--prior` for a matching freeze 3 final panel and
@@ -231,3 +232,21 @@ filtered linear reference to hold the numerical family fixed. The two worlds
 under tied training inputs must share one training packet and one forecast
 per prompt. This is a controlled illustration with one matched noise draw,
 without a claim of statistical power or a general rule to remove constraints.
+
+## When a previously constant input changes
+
+Before scoring any new event NMSE, run a separate sensitivity calculation
+on the sealed predictions. For every external input that had one value in
+the fitting subset and changes on the new event, forecast the same event
+again with only that input reset to its training value at all times. Keep
+the original method, initials and all other supplied histories fixed. If that
+method fails on the altered input, record a failure. Do not substitute another.
+Report the change in every predicted output, and identify an exact counterpart
+only among events omitted together and predicted by the same method.
+
+This is a question about the **issued equation**, independent of observed
+outcomes. A positive, zero or negative simulated response can all be unsupported
+by training. An unchanged prediction on this pair does not certify the absence
+of a pathway. If no such actual counterpart exists, the artificial curve has
+no empirical error score. The original scientific statement and the issued
+trajectory remain unchanged.

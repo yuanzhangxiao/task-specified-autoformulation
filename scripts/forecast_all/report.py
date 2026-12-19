@@ -188,6 +188,7 @@ def collect(
     effort: Path | None,
     controls: Path | None,
     clause: Path | None = None,
+    probes: Path | None = None,
 ) -> dict:
     locked = batch.verify(forecasts, base, numerical, paths)
     summary = sealed_read(results / "summary.json")
@@ -209,6 +210,7 @@ def collect(
         "timing": None,
         "audit": None,
         "clause": None,
+        "probes": None,
     }
     if audit:
         proof = sealed_read(audit / "verified.json")
@@ -230,6 +232,16 @@ def collect(
         data["timing"] = cost
     if controls:
         data["controls"] = sealed_read(controls / "summary.json")["controls"]
+    if probes:
+        evidence = sealed_read(probes / "summary.json")
+        stamp = sealed_read(probes / "plan.json")
+        if (
+            evidence["plan"] != stamp["artifact_sha256"]
+            or stamp["config"]["forecasts"] != locked["artifact_sha256"]
+            or evidence["requests"] != locked["requested"]
+        ):
+            raise ValueError("Unrelated input sensitivity analysis")
+        data["probes"] = evidence
     if clause:
         comparison = sealed_read(clause / "results.json")
         pin = sealed_read(clause / "locked.json")
@@ -306,6 +318,10 @@ def render(out: Path, data: dict) -> dict:
         }
         pin = locks.pin(out, {"panel": content_hash(data)}, code)
         files = _files(data) | {"REPORT.html": _render(data)}
+        if data.get("probes"):
+            files["input-sensitivity.json"] = json.dumps(
+                data["probes"], indent=2, sort_keys=True
+            )
         if data.get("clause"):
             files["synthetic-clause-control.json"] = json.dumps(
                 data["clause"], indent=2, sort_keys=True
@@ -339,7 +355,7 @@ def render(out: Path, data: dict) -> dict:
 
 if __name__ == "__main__":
     parser = batch.arguments()
-    for name in ("audit", "effort", "controls", "clause", "results", "out"):
+    for name in ("audit", "effort", "controls", "clause", "probes", "results", "out"):
         parser.add_argument("--" + name, type=Path, required=name in ("results", "out"))
     a = parser.parse_args()
     payload = collect(
@@ -352,5 +368,6 @@ if __name__ == "__main__":
         a.effort,
         a.controls,
         a.clause,
+        a.probes,
     )
     print(render(a.out, payload)["artifact_sha256"])
