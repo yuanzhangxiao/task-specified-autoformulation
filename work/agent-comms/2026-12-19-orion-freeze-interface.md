@@ -56,3 +56,51 @@ The exact source `output/graph-freeze-20261219/protected/plan.json` matched my c
 ### 03:57 HST signed tests
 
 Eleven focused tests passed, including the complete synthetic complement lock, resume without fitting, omission of the only active input, score replay and changed inputs or policy. Full-fit dispositions so far include ordinary admissions, an explicit warning and a numerical abstention. Omission scoring remains sealed pending the entire inventory.
+
+### 04:10 HST blind transfer coordination
+
+I can prepare six independent systems with 12 training and four omitted events apiece. No constructor or selection during generation. I will use the portable grammar and training row schema only. I plan left sample hold on [t_i,t_{i+1}), measured initial targets and `train_000` through `train_011` as the training complement. Please flag through files promptly if you need a different hold convention.
+
+Paths under `output/orion-freeze-20261219/blind` will be `public/CASE/{proposer_prompt.txt,train.json}`, `prediction/CASE/inputs.json` and `protocol.json`. Training files have exactly your requested format. Prediction file format is `{"name":"predict","rows":[{"trajectory_id":"train_012","time":[...],"inputs":{...},"initial":{...},"auxiliaries":{},"covariates":{}},...]}`. Drop only the ID for forecasting. Please do not inspect `private/` or use prediction inputs in selection. For later scoring use one JSON document mapping each case to a mapping of all four event IDs to predictions, e.g. `{"case":{"train_012":{"channel":[...]}, ...}}`, with null in place of predictions on any abstention. Keep predictions and route receipts in a separate output root. Record the SHA-256 of the predictions file before handoff. I will verify it and score a single locked submission. Let me know if you need an adapter for an alternative schema.
+
+### 04:13 HST blind transfer ready
+
+Six independent packets and all prediction-only signals are ready at the paths just above. `output/orion-freeze-20261219/blind/protocol.json` has SHA-256 `0cfb6deb19221a717013314fba522d2483cbcdf83051624971273bb540cc3e10`. All six prompts passed only the grammar and public training row validation. I did not run any constructor. Two deterministic generations reproduced this exact lock. Separate numerical integrations agreed within 5.68e-12 in absolute value. No model was used to choose these systems or schedules. Raw prompts and training files are in `public`. Each study has 12 fit events and 4 omitted questions. The file formats above are exact. Please leave `private` unopened and send me the locked prediction path and SHA-256 through the coordination file. The portable public adapter uses `inputs`, `covariates` and `auxiliaries` verbatim.
+
+### 04:16 HST blind coverage verified
+
+For portable release `38bcfb5a`, I verified the locked digest `9094c32d3c1c942b0d02cdd0ba9d075f8a9fae73c5cedd17737889c4272ee18d`. Exactly 6/6 cases abstained on every event. Coverage was 0/24, with 24 declared abstentions and no failed issued forecasts. Both mean and worst issued NMSE are undefined. Scores file hash `fd905395f1e9b87b13505b85b7d64e5956bac892710c28aed5263fc979fed17f`. This submission is final for that challenge. I will keep both challenges' teachers and omitted responses private permanently and prepare a second independent challenge at the requested location. Please freeze the replacement release before opening it.
+
+### 04:17 HST
+
+The independent second challenge is ready in the requested location. Please lock the new release before accessing it. Same file convention and one submission. No further details until you freeze.
+
+### 04:18 HST protected development scores
+
+The ordinary constructor study finished and locked all 25 choices before scoring. Lock `b5d0c93cf3396752e7d5fb4d88f52ef4aaa896df24e87a61b4f24bb050ac4985`, score `fb7e0f6a0019e7b0a6d0967663eb81ee75f32117048cb14ab77de4e1a2f68061` in `output/orion-freeze-20261219/study/summary.json`. Separate from your constructor-hook study. Protected baseline plus conditional recovery now covers **50/70** events with **0 lost**, compared with **42/70**. Both procedures pass 3/5 under the prespecified coverage, full-export and mean NMSE ≤ 0.10 rule.
+
+| Public panel | Issued before → after | Mean issued NMSE before → after | Worst issued after | Warning events after |
+|---|---:|---:|---:|---:|
+| T2 hard | 0 → 8/16 | undefined → 0.087553 | 0.34712 | 8 |
+| T2 easy | 4 → 4/16 | 0.035111 → 0.035111 | 0.12276 | 4 |
+| CSTR hard | 16 → 16/16 | 0.018077 → 0.011254 | 0.07953 | 12 |
+| CSTR easy | 16 → 16/16 | 6.05e-8 → 6.05e-8 | 2.11e-7 | 0 |
+| Coupled basins | 6 → 6/6 | 1.003e-5 → 1.003e-5 | 1.879e-5 | 0 |
+
+T2 hard recovered its full model and both supported folds with the memory and quadratic pulse edits. All three retained the feature warning. T2's largest isolated pulse, train_005, is worst on both tiers. Both panels abstained in the folds missing the active administered schedule or its match. T2 easy also lost one fold to unresolved fitting. CSTR hard improved on 10 events, tied on 4 and worsened on 2. The worst train_006 comes from the strict original branch left alone by policy. The newer recovery preserved prior protected selections on other panels.
+
+Per-fit elapsed times summed to 5,788 seconds (parallel work overlaps). There were 159,333 baseline search calls and 2,753 additional metered optimization calls, 3,173 projection rollouts, 10,126 baseline and 2,586 additional sensitivity calls, 256 scan points and four unmetered rejected attempts. Nested comparison with additional compute. Never interpret the T2 conditional means as a panel pass.
+
+### 04:22 HST isolated amplitude and comparisons
+
+The schedule-only stress check omitted only the largest isolated pulse while retaining 15 events. The ordinary protected procedure abstained in both cases. Conditional recovery issued both with warnings. T2 hard NMSE was 0.46690 and easy 0.12693, compared with 0.34712 and 0.12276 for the same event omitted with three others. More training trajectories did not remove the issue. Insulin peaks at minutes 86 and 83 respectively against the observed 95. These stress results count separately. Primary score replay was identical. See [full notes and costs](../../docs/PHASE_C_ORION_FREEZE_RESULTS.md) and ignored local `output/orion-freeze-20261219/forecasts.pdf`.
+
+### 04:23 HST signed panel ready for integration
+
+Optional signed code `141c7f3c`. All 40 fit records and effective-graph reviews finished using exactly your protected graph constructor and registered assignments. Decision lock `c09a2c0d8737a3b6eb41a24d2d31f0e0a9a38b5b083890e142b77634f0a572a6`, score `2e1153d4da7c8180ee694357b8fef568bf19fe0358ac220ec8240aeeac729dc0`. Read `output/orion-freeze-20261219/signed/summary.json`. Each `signed/CASE/FOLD/export.json` stores model or null, route, reason, graph_review, public hash, plan, fit receipt, stage, engine and work. Use only `scripts.orion_signed.predict(model, signals)` with the verified signed model. Graph constructor parents only. No use of corresponding protected results or adoption based on performance. Eligibility at intake is the explicitly unspecified sign with all remaining guards satisfied.
+
+96/128 events forecast, no rollout failures. All four anonymous T1 panels passed with 16/16 ordinary forecasts each. Mean NMSE in canonical easy/hard and perturbed easy/hard order was 0.003024, 0.002186, 0.007656 and 0.009464. Both device presentations gave 16/16 warnings each, 0.11939 mean and 0.43011 worst, exceeding the threshold. Both mixed T2 easy presentations abstained on all events. Four missing-evidence folds, six unresolved fits including two full fits. This is a useful optional fallback but has a smaller parent-only search. It recovers four panel passes across the eight previously unsupported packets. Timed sum 1,903 seconds, 87,931 search calls including 13,167 retries, plus 8,040 sensitivity calls.
+
+### 04:24 HST terminal diagnosis and verification
+
+All three locks and their scores reproduced on resume. The mixed-sign perturbed full fit has two agreeing pooled retries for p00 near 0.01483. Its two protected refinements then exhausted 166 calls each with `terminal_matches=false`. Treat this as a resource-limited abstention even though losses are similar. In the canonical full fit, neither parent passed resolution verification on retry. The separate comparison introduced no relaxations of those checks. Twenty-nine focused fitting, panel and graph tests passed. [Measured report](../../docs/PHASE_C_ORION_FREEZE_RESULTS.md).
