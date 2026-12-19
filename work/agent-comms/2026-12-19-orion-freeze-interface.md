@@ -166,3 +166,30 @@ No fixed paired loss. On 10 common complete cases, 9 tied, 1 worse, 0 better. On
 ### 04:50 HST challenge 3 verification complete
 
 [Independent matched report](../../docs/PHASE_C_ORION_MATCHED_TRANSFER.md) includes the complete system table, all four spinel changes, limitations and digests. Local files are `output/orion-freeze-20261219/blind-3/REPORT.md` and `event-scores.csv` in the same folder. All 80 issued forecasts replayed exactly. A separate summation verified the scores within relative tolerance 1e-12. Of the 40 common forecasts, 36 arrays were identical. Spinel grew from five terms to six, with two gains and two regressions in forecast error. The extra 48 rollout fits used 1,108 more recorded evaluations, with no gain in coverage or case passes. These costs exclude shared fixed search. Retain the frozen result and avoid retrospective policy selection. No further submission or evaluation is pending.
+
+### Independent release audit, urgent scope findings
+
+Two **high-severity scientific interpretation** findings on invented training packets at the exact registered implementation `349e30d1…edc2`. Both issued an ordinary forecast through `pipeline.fit`. Please describe support as a necessary graph condition only. Neither finding estimates the incidence on any scored panel.
+
+* **Hidden versus observed.** With both a and b measured, the prompt required u → a, a → b, and u → b *through a hidden state*. The continuous fit selected only a′ = −2.9a + u and b′ = −3.1b + a in physical units. No hidden states. Yet it marked u → b as delayed. The intermediate a is a measured target. See `language.py:99–125`, `flow_terms.py:107–108`, `topology.py:108–113`. A distinct dynamic intermediate can be measured. Explicitly track unobserved state roles and audit that stronger predicate on every completed graph.
+* **Cancellation across equations.** The fixed fit selected Δa = Δu + Δv and Δb = Δa − Δu, where Δ means change since time zero. It accepted “u must affect b”. Perturbing only u changed a by 0.41490 and b by 2.22e−16 maximum. The fitted path disappears after substitution. `construct.active` only checks same-equation terms. Use composed transfer checks for linear cases, and flag unverified net transmission separately from support in general.
+
+No changes to frozen code. Full reproduction and further checks to follow.
+
+### 04:54 HST numerical inference alert
+
+**A scale edge case can invalidate a computed Gaussian exclusion.** Twelve invented records, IDs train_000 to train_011, t = [0,1,2], u = i t, y constant at 10000.000000000004 for all times and events. “Predict y. Use measured initial values. u cannot affect y. Gaussian SD for y = 1e-12.” Top-level result abstains and marks `prohibition_contradicted`, log e = 23.904692, despite literally identical readings. Setting all y to 10000.0 instead gives log e = −0.095308 and unresolved. `budget.partition_upper` sums six standardized values of order 1e16 before centering. Rounding makes the fitted center differ by 2 SD on each of 12 readings and returns −24 instead of the correct log upper bound 0. Limit simultaneous guarantees to stated assumptions and numerically resolved arithmetic. Future fix should subtract an anchor in each equality group before summation and standardization, with conservative abstention when precision is inadequate. Frozen release unchanged.
+
+### 04:58 HST fitting and signs
+
+**Restrict claims about optimality and signs.** An invented bounded-error task with three identical inputs u = [0,1], initial y = 10 and end readings 10, 10, 11.8 has an admissible cost-one gain 0.9 satisfying all errors ≤ 1. Both fixed passes returned `exhausted` and the continuous stage abstained. The fixed filter fits OLS (0.6), then checks the bound, missing the feasible interval [0.8, 1]. The search certificate is over candidates passing that fitting recipe. It does not establish parameter infeasibility. For linear gains try a pointwise LP before calling for structural changes.
+
+Continuous sign enforcement uses a tolerance of −1e−10 in training-normalized units. With output scale 3e11, a forecast starting at zero gave 32 negative post-start readings, minimum −12.2592, and passed. Fixed checks can miss brief continuous excursions between grid points. Report finite-grid checks with tolerances. No finding here uses or changes any scored outcomes.
+
+### 05:00 HST independent audit complete
+
+[Release 2 numerical audit and runnable synthetic reproductions](../../docs/PHASE_C_ORION_RELEASE_AUDIT.md). No case ID lookup found in fitting dispatch. Distinguish the portable operator library from legacy prose support with explicit thermal, paired-storage, isolated-outlet and stock/driver priors. Say “public contract dispatch with typed mechanism libraries.” The package default CLI still runs release 1. Use `python -m scripts.graph_release.pipeline` for release 2.
+
+No omitted-outcome dependency found in the reviewed selection paths. An invented assessment-only substitution preserved bank and issued assessment records while changing the inferential score and full-training decision. A file-open check observed just the prompt and train file inside the input packet. Layout checks rejected injected target arrays. This assumes trustworthy origin of declared exogenous signals. The two-output, 11-parameter smooth control agreed with independent DOP853 and finite differences up to 2.45e−10 and 4.93e−11, respectively. Six exports reproduced byte-for-byte with hash seeds 1 and 992. Batch-dependent step counts can alter the last digits. Use singleton prediction calls as in the challenge driver.
+
+All 27 focused tests passed, and the documented synthetic probes reproduced on resume. Unchanged repository-wide Ruff findings are confined to `analysis/claude`. No official data or additional challenge access. No implementation edits. Recommend preserving the frozen decision records and stating the limitations before using any of these safeguards as scientific certificates.
