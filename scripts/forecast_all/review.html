@@ -39,7 +39,7 @@ body,button,select{font-variant-numeric:tabular-nums}#eventid{font-size:14px;ove
 </header>
 <div id="cards" class="grid"></div>
 <section id="coverage"><h2>What the previous rule left out</h2>
-<p>Each point is one complete event omitted before construction, fitting and revision. Each row uses the same error scale. Select a point to inspect its curves.</p>
+<p>Each point is one scorable event omitted before construction, fitting and revision. Each row uses the same error scale. Select a point to inspect its curves.</p>
 <div id="dist"></div><div id="coverTable"></div>
 <p class="small" id="distnote"></p>
 <details><summary>How to read these errors</summary>
@@ -105,7 +105,7 @@ const cases=[...new Set(events.map(e=>e.packet))].sort();
 const card=(t,v,c)=>{const el=node("div",$("cards"),null,"card");node("b",el,t);node("span",el,v,"big");node("span",el,c,"small")};
 const short=k=>k.replace(/^phase_c_/,"").replace(/_v[0-9]+$/,"").replaceAll("_"," ");
 text("intro",cases.length+" task variants · "+all.requested+" requests · "+S.science_verified+" original scientific reports checked. The new procedure forecasts whenever it can, including when the evidence is insufficient to judge a proposed mechanism.");
-card("Scored events",all.scored+" / "+all.requested,old.scored+" under the old rule");
+card("Forecasts issued",events.length+" / "+all.requested,old.requested+" under the old rule · "+all.scored+" with NMSE");
 card("Previously issued",fmt(old.mean),"Original mean NMSE");
 card("Newly covered",fmt(added.mean),"Mean NMSE on "+added.scored+" added events");
 card("Complete panel",fmt(all.mean),"Median "+fmt(all.median)+" · worst "+fmt(all.maximum));
@@ -117,7 +117,7 @@ const oldKey=e=>e.prior_route!=="abstain";
 const groups=[["Previous set",events.filter(oldKey)],...[...new Set(events.filter(e=>!oldKey(e)).map(e=>e.cause))].sort().map(c=>[pretty(c),events.filter(e=>e.cause===c&&!oldKey(e))])];
 const coverRows=[metricRow("Old rule on its subset",old),metricRow("New rule on same subset",G.previously_issued.primary),...groups.slice(1).map(([t,g])=>metricRow(t,G["cause/"+g[0].cause].primary)),metricRow("All new requests",added),metricRow("Complete panel",all)];
 table("coverTable",metricHeader,coverRows);
-text("distnote",G.graph.primary.scored+" forecasts came from the graph pipeline, including its diagnostic fits. "+(S.methods.response_reference||0)+" used the separate response reference. "+(S.methods.persistence||0)+" used persistence as the primary forecast. "+S.fallbacks+" requests required a substitute after a numerical failure.");
+text("distnote",G.graph.primary.requested+" forecasts came from the graph pipeline, including its diagnostic fits. "+(S.methods.response_reference||0)+" used the separate response reference. "+(S.methods.persistence||0)+" used persistence as the primary forecast. "+S.fallbacks+" requests required a substitute after a numerical failure.");
 function distribution(){
  const box=$("dist");box.replaceChildren();const w=Math.max(440,box.clientWidth||850),left=w<650?145:200,right=w-18,bottom=22+groups.length*49;
  const vals=events.map(e=>e.nmse.primary).filter(x=>x>0);const lo=Math.min(-2,Math.floor(Math.log10(Math.min(...vals,1)))),hi=Math.max(0,Math.ceil(Math.log10(Math.max(...vals,1))));
@@ -284,7 +284,7 @@ table("increment",["Enabled","Scored","Mean NMSE","Mean by task","Changed","Bett
 node("p",$("increment"),"¹ Restricted to changed forecasts with both scores available.","small");
 table("sources",metricHeader,Object.keys(S.methods).sort().map(k=>metricRow(pretty(k),G["source/"+k].primary)).concat([metricRow("Reference on all",G.all.reference),metricRow("Persistence on all",G.all.persistence)]));
 table("shapes",["Policy","Scored","All targets ≤ 0.10","Peak checks","Waveform passes","All response checks"],["registered","primary","reference","persistence"].map(k=>{const r=S.features[k];return [pretty(k),r.issued,r.every_target,r.time_and_magnitude_all_observable+" / "+r.visible_on_all_targets,r.adequate+" / "+r.informative,r.resolved+" / "+r.informative]}));
-table("percase",["Task","Old coverage","Old mean","All-event mean","Median","Worst","Reference","Persistence"],cases.map(c=>{const t=G["packet/"+c];return [short(c),t.registered.scored+" / "+t.primary.requested,fmt(t.registered.mean),fmt(t.primary.mean),fmt(t.primary.median),fmt(t.primary.maximum),fmt(t.reference.mean),fmt(t.persistence.mean)]}),i=>show(ordered.find(e=>e.packet===cases[i])));
+table("percase",["Task","Prior requests issued","Old mean","All-event mean","Median","Worst","Reference","Persistence"],cases.map(c=>{const t=G["packet/"+c];return [short(c),t.registered.attempted+" / "+t.primary.requested,fmt(t.registered.mean),fmt(t.primary.mean),fmt(t.primary.median),fmt(t.primary.maximum),fmt(t.reference.mean),fmt(t.persistence.mean)]}),i=>show(ordered.find(e=>e.packet===cases[i])));
 const sci=$("scienceText");
 node("p",sci,"The numerical branch cannot change the scientific report. A forecast can still be calculated when the available events leave a requirement unresolved or even contradict it. Conditional model probabilities require a supported error model and vary with the comparison set.");
 for(const [title,k] of [["All training events","full"],["Training subsets","folds"]]){

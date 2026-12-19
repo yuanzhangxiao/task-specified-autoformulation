@@ -2,6 +2,8 @@
 
 19 December 2026. Development protocol before the new panel. The previous [forecast decisions](PHASE_C_GRAPH_RELEASE.md) and [response study](PHASE_C_CROSS_RESPONSE_RESULTS.md) motivated the design. Earlier results on this training suite are known. This experiment cannot supply an independent final test.
 
+See also the [final experiment checklist](PHASE_C_PAPER_ABLATIONS.md) for the graph, optimization and scientific controls to carry forward.
+
 ## Two decisions
 
 For every well-formed event, try to return a numerical forecast. Report its source, support, warnings, first choice and any simulation failures. Keep large errors. For a specification, preserve the previous evidence, unsupported readings, contradictions, numerical uncertainty and explicit abstentions. A trajectory may be available when the interpretation or mechanism cannot be assessed. A diagnostic fit has no authority to accept a mechanism or relax a declared constraint. Never turn an imputed or missing score into a success.
@@ -193,6 +195,7 @@ python -m scripts.forecast_all.fit --base "$o/base" --root "$o/num" --workers 2 
 common=(--base "$o/base" --numerical "$o/num" --root "$o/forecasts")
 python -m scripts.forecast_all.batch "${common[@]}" --workers 2 "$p"/*/
 python -m scripts.forecast_all.score "${common[@]}" --out "$o/scores" "$p"/*/
+python -m scripts.forecast_all.figure --results "$o/scores" --out "$o/figure"
 python -m scripts.forecast_all.effort "${common[@]}" --out "$o/time" "$p"/*/
 python -m scripts.forecast_all.audit --forecasts "$o/forecasts" --results "$o/scores" --out "$o/audit" "$p"/*/
 python -m scripts.forecast_all.controls --root "$o/controls"
