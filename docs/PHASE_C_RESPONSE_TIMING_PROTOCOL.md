@@ -1,0 +1,16 @@
+# Timing and recovery after exact response preservation
+
+19 December 2026 · Exploratory continuation of the [exact preservation study](PHASE_C_EXACT_RESPONSE_PROTOCOL.md). The two earlier policies, their fits and their scores remain fixed. This continuation was designed after seeing their development results, including the early trough. Its omission comparison is descriptive. It cannot supply a new independent test.
+
+## Scope
+
+Use exactly the same full training packets and the same four training complements per packet. The earlier unmodified fit, the reversal screen and the isolated search are reused. The procedure receives no reference to a particular task, name, schedule, time, target, expected direction, or omitted outcomes. Do no work on abstentions or on data without a nominated reversal. Keep any original warnings. No validation or test files participate.
+
+## Rule
+
+1. Take the best qualifying isolated fit on the original equations under the existing rule. If none qualified, use the protected isolated checkpoint with lowest full response relative RMSE for initialization only, breaking ties by training NMSE then slot. With no such checkpoint, use the original. This starting point must have the original equations, initializers, and every coefficient that can affect another target.
+2. For each originally flagged decision try two new continuous refinements of up to 60 solver evaluations each. Only change eligible coefficients of the original graph. Protect all originally successful responses and use the same tests for direction, amplitude, timing, nominal and refined integration, eligibility, levels, and exact invariance as in the previous trial. Refuse unsupported representations. This is an extra budget. Count replays separately.
+3. Keep the previous exact policy as incumbent, including a prior abstention or an unchanged registered parent if no exact repair was available. When there was no qualifying exact repair, admit any new exact repair that passes the original tests. Otherwise require no increase in the primary relative curve RMSE or in absolute extremum timing error, and a strict improvement in one of the two. Among eligible improvements, take the smaller relative curve RMSE, then smaller timing error, then lower training NMSE, then slot order. Use the established roundoff tolerance in these comparisons. Flag changes in fitted amplitude, level loss, recovery and opposite excursion separately. This gives a local non-deterioration guarantee for timing and waveform error on one training contrast. It makes no guarantee about unseen events or later excursions.
+4. Seal the entire panel before computing new omitted-event scores. Show paired changes with the same denominators, any failed predictions, and how many new schedules can measure the nominated effect. Check exact preservation on every jointly forecast sample of every other target. Preserve the earlier result if neither edit qualifies. Distinguish a failure to make progress from a proof of infeasibility.
+
+The procedure deliberately does not require agreement on the scientific decomposition. A correct net response and identical upstream predictions can coexist with competing explanations. Report the uncertainty.
