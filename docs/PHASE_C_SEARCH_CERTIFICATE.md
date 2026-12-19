@@ -1,5 +1,7 @@
 # When is the model search sufficient to question a specification?
 
+[Follow-up experiment on computable likelihood bounds and safe fit omissions](PHASE_C_FIT_SKIPS.md)
+
 18 December 2026 · [Report](../output/specification-search-20261218/verified/REPORT.html) · [Earlier exclusion and power analysis](PHASE_C_SPECIFICATION_DIAGNOSIS.md) · [Orion's matched comparison](PHASE_C_MATCHED_REVISIONS.md)
 
 We can stop a search **for a particular decision** once all remaining possibilities lead to the same answer. A list of locally fitted equations alone cannot establish that every plausible explanation has been considered. This study separates numerical accuracy, posterior risk, and the probability of excluding the true mechanism.
