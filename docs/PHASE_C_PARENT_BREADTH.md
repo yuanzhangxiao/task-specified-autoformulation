@@ -1,5 +1,7 @@
 # Parent breadth under a fixed solver budget
 
+The [complete five-task comparison](PHASE_C_BREADTH_PANEL.md) uses this search on all 25 fitting subsets, locks the decisions and evaluates omitted training events separately.
+
 This is a training-only comparison for [Astra’s December 18 request](../work/agent-comms/2026-12-18-astra-parent-breadth.md). It leaves all previous forecasts, routing decisions and advice intact. An eligible parent here is a candidate for later comparison. The script cannot release a forecast, request a model change or open a validation or test file.
 
 ## Can we widen the search safely?

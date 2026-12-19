@@ -165,7 +165,11 @@ def _pool(
 
 def prepare(task: str, omitted: list[str]) -> dict:
     """Read only the fitting subset and preserve the guarded joint intake."""
-    text, train, data = engine._input(task, omitted)
+    return prepare_subset(*engine._input(task, omitted))
+
+
+def prepare_subset(text: str, train: list[dict], data: dict) -> dict:
+    """Build the same roster when a locked reader supplies just the fitting events."""
     read = engine.prose_reader.incumbent(text, train)
     if read is None:
         raise ValueError("Unsupported task interpretation")

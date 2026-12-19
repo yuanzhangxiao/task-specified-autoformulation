@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tracing a model revision</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f9;color:#17283d;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1040px;margin:auto;padding:34px 16px}h1{font-size:clamp(25px,4vw,38px);line-height:1.15;margin:.3em 0}
+small{font-weight:680;letter-spacing:.11em;color:#096862}h2{font-size:21px;margin:0 0 8px}p{margin:9px 0;max-width:92ch}
+article{background:white;border-radius:12px;padding:21px;margin:18px 0;border:1px solid #d9e3ec;overflow:auto}
+label{display:grid;gap:3px;font-size:14px;font-weight:600;max-width:100%}
+nav{display:flex;flex-wrap:wrap;gap:14px;margin:15px 0}
+select{font:inherit;padding:7px 10px;border:1px solid #b2c4cc;color:#16496b;background:white;border-radius:6px;max-width:100%}
+aside{display:flex;gap:9px;align-items:center;flex-wrap:wrap;font-weight:570;padding:12px 0}
+aside b{font:inherit;padding:7px 11px;background:#e7effb;color:#123c6a;border-radius:6px;overflow-wrap:anywhere}
+aside b.focus{background:#116a66;color:white}aside b.out{color:#70421d;background:#fff2df}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+td,th{border-bottom:1px solid #e6ebf2;padding:9px;text-align:right}td:first-child,th:first-child{text-align:left}
+tr:last-child td{border-bottom:none}th,.muted{color:#53627a;font-size:14px}#branch,#keys{overflow-wrap:anywhere}
+li{margin:6px 0}
+</style>
+<main>
+<small>PHASE C &nbsp; / &nbsp; EXPLANATION AFTER SELECTION</small>
+<h1>Tracing a model revision</h1>
+<p>Choose a fitted model and follow one dependency path. The path explains which outputs an equation could affect. The measurements describe a complete fit, including every coefficient that moved.</p>
+<nav><label>Training subset<select id="case"></select></label>
+<label>Model<select id="mode"><option value="current">Current pipeline</option>
+<option value="optional">Optional revision experiment</option></select></label></nav>
+<article><h2>How the current pipeline decided</h2>
+<p id="status"></p><ul id="branch"></ul><p id="trial" class="muted"></p></article>
+<div id="model">
+<article><h2>How the equations connect</h2>
+<nav><label>Equation<select id="eq"></select></label>
+<label>Upstream signal<select id="up"></select></label>
+<label>Reachable output<select id="target"></select></label></nav>
+<aside id="chain"></aside><p id="inputs"></p><p id="cycle"></p><p id="keys" class="muted"></p>
+<p class="muted">The highlighted equation connects the selected signal to the output. A repeated variable can occur in a feedback loop. The last box represents a measurement on an output. It is separate from the dynamical model.</p>
+</article>
+<article><h2>How the output was measured</h2>
+<nav><label>Omitted training event<select id="event"></select></label></nav>
+<p id="explain"></p>
+<table id="metrics"><thead id="head"></thead><tbody id="rows"></tbody></table>
+<p class="muted">All errors are lower when the fit is closer. A dash indicates an unavailable measurement. The optional comparison measures both complete fits on the same event. A negative change indicates lower error after revision.</p></article>
+</div></main>
+<script>
+const cases=MODEL_RECORDS, el=id=>document.getElementById(id), get=id=>el(id).value,
+ txt=(id,s)=>{el(id).textContent=s}, choose=(id,opts,initial)=>{
+   const s=el(id);s.replaceChildren();opts.forEach(x=>s.add(new Option(x,x)))
+   if(opts.includes(initial))s.value=initial;s.disabled=opts.length<2
+ }, readable=s=>(s||'').replaceAll('_',' '),
+ num=x=>x==null?'—':Number(x.toPrecision(6)).toString()
+function add(parent,tag,text,style=''){
+ const n=document.createElement(tag);n.textContent=text;n.className=style;el(parent).append(n)
+}
+const record=()=>cases[get('case')], graph=()=>record()[get('mode')]
+function panel(){
+ const d=record(),h=d.history,selected=h.original_selection
+ txt('status',selected?'Selected '+selected+(h.protected_recovery?' · '+readable(h.protected_recovery):''):
+     'Abstained · '+readable(d.reason||h.reason))
+ el('branch').replaceChildren()
+ for(const b of h.branches){
+   add('branch','li',b.parent+(b.ancestor_of_current?' (selected branch)':'')+' · '+readable(b.action)
+    +' · '+[...b.evidence,b.reason].filter(Boolean).join(' · '))
+ }
+ txt('trial','Optional experiment · '+readable(d.trial)+(d.changed.length?' · Edited '+d.changed.join(', '):''))
+ const names=Object.keys(graph());el('model').hidden=!names.length
+ if(!names.length)return
+ const edit=h.last_edit||{},source=edit.driver
+ choose('eq',names,(get('mode')==='optional'&&d.changed[0])||edit.equation||edit.target)
+ choose('event',Object.keys(d.events),get('event'))
+ equation(source)
+}
+function equation(source){
+ const r=graph()[get('eq')]
+ choose('up',Object.keys(r.upstream).length?Object.keys(r.upstream):['(equation itself)'],source)
+ choose('target',r.targets,get('target'));display()
+}
+function display(){
+ const d=record(),q=get('eq'),g=graph()[q],y=get('target'),early=g.upstream[get('up')]||[q]
+ el('chain').replaceChildren()
+ const walk=early.concat((g.paths[y]||[]).slice(1))
+ walk.forEach((v,i)=>{if(i)add('chain','span','→');add('chain','b',v,i===early.length-1?'focus':'')})
+ if(y){add('chain','span','→');add('chain','b','Measure '+y,'out')}
+ txt('inputs','Direct inputs to '+q+' · '+(g.active_sources.join(', ')||'none'))
+ txt('cycle','Feedback group · '+(g.cycle.length>1?g.cycle.join(', '):'no multi-equation loop'))
+ txt('keys','Equation coefficients · '+(g.keys.join(', ')||'none'))
+ const e=d.events[get('event')]?.by_output[y],optional=get('mode')==='optional'
+ el('metrics').hidden=!e
+ txt('explain',!e?(!get('event')?'The full training fit omits no events. Select a fold to see event errors.':
+     'This event has no score for the selected output.'):optional?
+     'The comparison includes changes to existing parameters. The reference is the same-equation refit.':
+     'The current pipeline forecast was locked before scoring. Switch to the optional experiment for the comparison.')
+ if(!e)return
+ const fields={nmse:'Whole-event NMSE',rmse:'Whole-event RMSE',late_rmse:'Final fifth RMSE',
+    terminal_absolute_error:'Final absolute error',peak_absolute_lag:'Peak timing error',dip_absolute_lag:'Dip timing error'}
+ for(const k of ['head','rows'])el(k).replaceChildren()
+ const labels=optional?['Measure','Refit only','With revision','Change']:['Measure','Current']
+ const heading=el('head').insertRow()
+ for(const v of labels){const th=document.createElement('th');th.textContent=v;heading.append(th)}
+ for(const [key,label] of Object.entries(fields)){
+    const row=el('rows').insertRow();row.insertCell().textContent=label
+    for(const k of optional?['control','revision','revision_minus_control']:['baseline']){
+       const value=e[k][key],cell=row.insertCell();cell.textContent=num(value)
+       if(k==='revision_minus_control'&&value)cell.style.color=value<0?'#00695c':'#ac411a'
+    }
+ }
+}
+choose('case',Object.keys(cases),'cstr-easy/fold-1')
+for(const id of ['case','mode'])el(id).onchange=panel
+el('eq').onchange=()=>equation()
+for(const id of ['up','target','event'])el(id).onchange=display
+panel()
+</script></html>
