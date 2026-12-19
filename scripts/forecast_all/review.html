@@ -303,7 +303,7 @@ if(data.inspection?.summary?.comparable){
  table("reviewbudget",["Review priority","Expected events reviewed","Share of total graph NMSE found","Share of errors above 0.10 found"],Object.entries(a.review).map(([k,x])=>[k==="pooled"?"Across variants":"Within each variant",fmt(x.budget),pct(x.loss_share),pct(x.large_error_share)]));
  text("boundtext","For "+a.certified_by_gap+" events, disagreement alone establishes that at least one loss exceeds 0.10. The graph exceeded 0.10 in "+a.graph_also_above_in_certified+" of those cases. On the paired requests, mean NMSE was "+fmt(c.graph)+" for the graph, "+fmt(c.reference)+" for the reference and "+fmt(c.midpoint)+" for their midpoint.");
  const large=[...data.inspection.checks].sort((x,y)=>y.gap-x.gap).slice(0,10);
- table("largestgap",["Task","Event","Gap / 4","Graph","Reference","Midpoint"],large.map(q=>[short(q.packet),q.event,fmt(q.floor),fmt(q.graph),fmt(q.reference),fmt(q.midpoint)]),i=>show(events.find(e=>e.packet===large[i].packet&&e.event===large[i].event)));
+ table("largestgap",["Task","Event","Gap / 4","Graph","Reference","Midpoint"],large.map(q=>[short(q.packet),q.event,fmt(q.floor),fmt(q.graph),fmt(q.reference),fmt(q.midpoint)]),i=>{visible.reference=true;show(events.find(e=>e.packet===large[i].packet&&e.event===large[i].event))});
 }
 if(data.probes?.comparisons?.length){
  const all=data.probes.comparisons;
@@ -345,6 +345,7 @@ if(data.clause){
  node("p",$("clauseTable"),"The last two rows score the very same forecasts under two possible truths. Their training data are identical. The last two columns use the same numerical family to isolate the restriction on the allowed inputs. Each result uses one draw of training noise.","small");
 }
 const V=$("verification");
+node("p",V,S.unassessed_domains+" events had at least one output without an identified sign constraint. "+S.domain_or_grid_warnings+" events had sign violations or unresolved numerical accuracy on the issued forecast. These counts can overlap.");
 node("p",V,S.science_verified+" scientific reports were compared to their originals before scoring. The new numerical branch performed "+S.by_subset.folds.extra_optimizer_calls.toLocaleString()+" additional optimizer calls on the fitting subsets and "+S.by_subset.full.extra_optimizer_calls.toLocaleString()+" on the full training sets. An optimizer call and an event forecast have different costs.");
 if(data.audit){const a=data.audit;node("p",V,"Independently recomputed "+a.events+" event scores and every available comparison. Largest absolute NMSE discrepancy was "+fmt(a.maximum_absolute_nmse_gap)+". "+(a.old_parent_matches!=null?a.old_parent_matches+" original fitting decisions matched. ":"")+"Changes in previously recorded forecast arrays or scores — "+Object.values(a.changed).reduce((a,b)=>a+b,0)+".")}
 if(data.timing){const t=data.timing;node("p",V,"Median time per event was "+fmt(t.all_arms.wall_ms.median_ms)+" ms, including the comparison forecasts and checks. Loading and verifying a fit once per group took a median "+fmt(t.load.wall_ms.median_ms)+" ms. These are local measurements under concurrent load. They exclude fitting.")}

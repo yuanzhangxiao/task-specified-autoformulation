@@ -21,7 +21,7 @@ def identity() -> dict:
     """Pin the old decision, the numerical reference and the graph continuation."""
     here = Path(__file__)
     return {
-        "version": "separate-forecasts-2",
+        "version": "separate-forecasts-3",
         "registered": prepare.identity(),
         "numerical": {
             p.name: content_hash(p.read_text())
@@ -124,8 +124,16 @@ def one(root: Path, public: Path) -> dict:
     if root.resolve().is_relative_to(public) or public.is_relative_to(root.resolve()):
         raise ValueError("Keep output separate from the public source")
     prompt, rows = release.packet(public)
-    receipt = prepare.fit_one(root / "base", prompt, rows)
-    return extend(root / "numerical", root / "base", receipt["artifact_sha256"])
+    base = root / "base"
+    # A completed original experiment must not silently rerun a missing stage.
+    if (base / "study/result.json").exists():
+        text, stored, _, _ = prepare.source(base)
+        if content_hash([text, stored]) != content_hash([prompt, rows]):
+            raise ValueError("Public packet changed on resume")
+        frozen = sealed_read(base / "study/basis/public/fit/export.json")
+        history.load(base, frozen, text, stored)
+    receipt = prepare.fit_one(base, prompt, rows)
+    return extend(root / "numerical", base, receipt["artifact_sha256"])
 
 
 def _run(root: Path, base: Path, key: str, digest: str) -> tuple:

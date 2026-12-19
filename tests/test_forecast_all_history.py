@@ -4,7 +4,7 @@ import pytest
 
 from autoformalism.rebuttal.prefit_replay import sealed_write
 from autoformalism.staged_topology import content_hash
-from scripts.forecast_all import graph, history, reference, score, sensitivity
+from scripts.forecast_all import fit, graph, history, reference, score, sensitivity
 from scripts.graph_release import example
 
 
@@ -18,15 +18,18 @@ def test_signed_stage_count_binds_omitted_and_extra_retries(tmp_path):
     }
     folder = tmp_path / "p01"
     folder.mkdir()
-    sealed_write(folder / "primary.json", {"result": first})
+    sealed_write(folder / "primary.json", {"upstream": "pin", "result": first})
 
     def read(record):
-        return history.signed_stages(tmp_path, "p01", record)
+        return history.signed_stages(tmp_path, "p01", record, "pin")
 
     assert read(choice) == [("primary", first)]
     with pytest.raises(ValueError, match="Missing recorded"):
         read(retry)
-    sealed_write(folder / "retry.json", {"result": second})
+    sealed_write(
+        folder / "retry.json",
+        {"upstream": content_hash(["pin", first]), "result": second},
+    )
     with pytest.raises(ValueError, match="Unexpected retry"):
         read(choice)
     assert read(retry) == [("primary", first), ("retry", second)]
@@ -34,6 +37,23 @@ def test_signed_stage_count_binds_omitted_and_extra_retries(tmp_path):
         read(retry | {"receipts": [content_hash(first)] * 2})
     with pytest.raises(ValueError, match="signed history"):
         read(retry | {"id": "../p01"})
+
+
+def test_consistent_result_with_foreign_upstream_fails(tmp_path):
+    first, second = {"a": 1}, {"b": 2}
+    signed = {
+        "id": "p00",
+        "stages": 2,
+        "receipts": [content_hash(first), content_hash(second)],
+    }
+    folder = tmp_path / "p00"
+    folder.mkdir()
+    sealed_write(folder / "primary.json", {"upstream": "pin", "result": first})
+    sealed_write(folder / "retry.json", {"upstream": "foreign", "result": second})
+    with pytest.raises(ValueError, match="Incorrect upstream"):
+        history.signed_stages(tmp_path, "p00", signed, "pin")
+    with pytest.raises(ValueError, match="Incorrect upstream"):
+        history.signed_stages(tmp_path, "p00", signed, "another")
 
 
 def test_protected_stages_require_recorded_decline(tmp_path):
@@ -46,14 +66,17 @@ def test_protected_stages_require_recorded_decline(tmp_path):
     }
     (tmp_path / "fits").mkdir()
     (tmp_path / "recovery").mkdir()
-    sealed_write(tmp_path / "fits/p00.json", {"result": first})
+    sealed_write(tmp_path / "fits/p00.json", {"upstream": "pin", "result": first})
 
     def read(record):
-        return history.protected_stages(tmp_path, "p00", record)
+        return history.protected_stages(tmp_path, "p00", record, "pin")
 
     with pytest.raises(ValueError, match="Missing recorded"):
         read(row)
-    sealed_write(tmp_path / "recovery/p00.json", {"result": second})
+    sealed_write(
+        tmp_path / "recovery/p00.json",
+        {"upstream": content_hash(["pin", first]), "result": second},
+    )
     assert read(row) == [
         ("primary", first),
         ("declined_result", second["declined_result"]),
@@ -92,3 +115,39 @@ def test_metrics_do_not_square_fixed_width_integers():
     assert v["rmse"]["x"] == 5e9 and v["nmse"] == 1
     p = sensitivity.difference([0, 1], {"x": [0, 10**19]}, {"x": [0, -(10**19)]})
     assert p["x"]["signed_change"] == 2e19
+
+
+def test_reference_fit_converts_before_subtracting_large_integers():
+    rows = [example._train(0), example._train(1)]
+    for row in rows:
+        curve = row["targets"]["level"]
+        row["targets"]["level"] = [-9 * 10**18] + [9 * 10**18] * (len(curve) - 1)
+    control = [
+        dict(r, targets={"level": [float(y) for y in r["targets"]["level"]]})
+        for r in rows
+    ]
+    rule = {"permitted": {"level": ["level"]}}
+    assert reference.fit(rule, rows) == reference.fit(rule, control)
+
+
+def test_cli_preflight_before_cached_fit(tmp_path, monkeypatch):
+    example.make(tmp_path / "source")
+    root = tmp_path / "fast"
+    (root / "base/study").mkdir(parents=True)
+    (root / "base/study/result.json").write_text("already complete")
+    public = tmp_path / "source/public"
+    prompt, rows = fit.release.packet(public)
+    monkeypatch.setattr(fit.prepare, "source", lambda *args: (prompt, rows, None, None))
+    monkeypatch.setattr(fit, "sealed_read", lambda *args: {})
+
+    def fail(*args):
+        raise ValueError("incomplete history")
+
+    monkeypatch.setattr(history, "load", fail)
+    monkeypatch.setattr(
+        fit.prepare, "fit_one", lambda *args: pytest.fail("must not train")
+    )
+    with pytest.raises(ValueError, match="incomplete history"):
+        fit.one(root, public)
+    with pytest.raises(ValueError, match="packet changed"):
+        fit.one(root, tmp_path / "source/forbidden")

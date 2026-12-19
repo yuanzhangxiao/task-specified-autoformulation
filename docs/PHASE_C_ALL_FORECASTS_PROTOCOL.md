@@ -259,7 +259,11 @@ A synthetic replay exposed a missing-retry failure in the initial implementation
 Version 2 checks every continuation against the recorded initial result and the
 full recovery record, including a declined retry. A missing required receipt
 is an invalid experiment. A retry documented as absent is valid. Repeat the
-checks on resume and at prediction time. Independently read the original
+checks on resume and at prediction time. Version 3 also reconstructs the
+upstream keys for these primary and continuation stages. A cached single-packet
+fit checks its complete history before re-entering the original fitter. A
+missing stage must not silently appear because the fitter ran again.
+Independently read the original
 receipts and compare numerical choices to those computed under the first
 implementation wherever both are available.
 
@@ -267,7 +271,7 @@ Retain explicit, nonconflicting sign statements from individual sentences when
 other clauses cannot be read. Keep the interpretation unresolved. List outputs
 without a recognized domain separately from actual observed violations at
 simulation times. Convert integer measurements and forecasts to floating point
-before forming differences.
+before forming differences in the reference and evaluation code.
 
 ## Can two forecasts help prioritize inspection?
 

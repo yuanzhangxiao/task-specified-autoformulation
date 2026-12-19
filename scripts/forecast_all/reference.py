@@ -146,7 +146,11 @@ def _sample(events: list[dict], rows: list[dict], targets: list[str]) -> tuple:
         ys.append(
             w
             * np.column_stack(
-                [np.subtract(r["targets"][k][1:], e["initial"][k]) for k in targets]
+                [
+                    np.asarray(r["targets"][k][1:], dtype=float)
+                    - float(e["initial"][k])
+                    for k in targets
+                ]
             )
         )
     a = np.vstack(xs)
@@ -172,7 +176,9 @@ def fit(scope: dict, rows: list[dict]) -> dict:
         part = _sample(events[:i] + events[i + 1 :], rows[:i] + rows[i + 1 :], names)
         a = _matrix(part[0], e)
         for j, n in enumerate(names):
-            actual = np.subtract(rows[i]["targets"][n][1:], e["initial"][n])
+            actual = np.asarray(rows[i]["targets"][n][1:], dtype=float) - float(
+                e["initial"][n]
+            )
             for q, size in enumerate(SIZES):
                 cols = _columns(part[0], permitted[n], size)
                 coeff = np.column_stack(
