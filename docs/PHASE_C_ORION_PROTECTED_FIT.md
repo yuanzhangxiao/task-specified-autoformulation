@@ -58,3 +58,14 @@ Registration verifies the training release and binds the complement hashes. Orde
 Compare error on common events, coverage gains, lost forecasts and the largest errors. Report issued-only errors for incomplete panels. This split is prospective conditional on an already studied training set. It cannot substitute for independent data. No choice is adjusted after viewing a score.
 
 The per-job timer records elapsed wall seconds in each stage, including verification. Parallel job times overlap. Separate the guarded search counts from sensitivity work and projection rollouts. A rejected numerical attempt can fail before returning a count, so the ledger explicitly counts unmetered attempts. Timers include that work on uninterrupted first executions. They do not reconstruct time spent in a process that crashed.
+
+## Separate amplitude check
+
+This secondary diagnostic asks how much the largest-pulse result depends on omitting other events at the same time. It uses the same policy. It cannot replace a primary result or change a release decision. The design was added after inspecting the registered inputs and before observing any new omitted outcomes.
+
+Group nonnegative inputs that start at zero by channel, time grid, fixed covariates, other input schedules and normalized waveform. Require a zero control under that input context. Hold out the unique global maximum height only when three distinct smaller positive heights remain in its group. If multiple channels qualify, take the largest ratio to the next peak and break ties by channel and event identifiers. The design does not match measured auxiliaries or target readings. Recovery still applies its own stricter contrast tests. A missing family of waveforms is recorded as inapplicable.
+
+```bash
+python -m scripts.orion_amplitude --root output/orion-freeze-20261219/amplitude \
+  --workers 2 "${dirs[@]}"
+```
