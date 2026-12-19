@@ -1,6 +1,6 @@
 # Bounds for nonlinear fitting
 
-18 December 2026 · [Training results and plots](../output/nonlinear-search-20261218/REPORT.html) · [Previous affine tests](PHASE_C_FIT_SKIPS.md)
+18 December 2026 · [Training results and plots](../output/nonlinear-search-20261218/REPORT.html) · [Shared coefficients and Bayesian assessment](PHASE_C_SHARED_RESPONSE_BOUNDS.md) · [Previous affine tests](PHASE_C_FIT_SKIPS.md)
 
 ## What decision is protected?
 
