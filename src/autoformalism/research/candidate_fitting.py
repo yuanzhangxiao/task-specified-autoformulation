@@ -8,8 +8,8 @@ from threading import Lock
 
 import numpy as np
 
-from autoformalism.research import common_admission as gates
 from autoformalism.research import (
+    adaptive_fitting,
     common_construction,
     decay_conflict,
     fit_contrasts,
@@ -19,6 +19,7 @@ from autoformalism.research import (
     response_shape,
     structural_error,
 )
+from autoformalism.research import common_admission as gates
 from autoformalism.research import discovery_checks as checks
 from autoformalism.research import trajectory_function_fitting as solver
 from autoformalism.research.fit_feedback import feedback, landmarks
@@ -110,25 +111,40 @@ def _describe(e: Search, fit: dict, replay: dict) -> dict:
     }
 
 
-def _pooled(e: Search, budget: int, grids: tuple[int, ...] = (2, 4, 8)) -> list[dict]:
-    """Spend an equal fixed budget per start, refining unresolved grids only."""
+def _verified(e: Search, record: dict) -> bool:
+    """Independently replay one pooled checkpoint and retain its diagnostics."""
+    verified = e.replay(record)
+    if verified is None:
+        return False
+    record["report"] = _describe(e, *verified)
+    if e.guarded:
+        record["interval"] = guarded_fit.check(e, record["parameters"])
+        guarded_fit.describe(record, verified[1]["curves"])
+    return True
+
+
+def _pooled(
+    e: Search, budget: int, grids: tuple[int, ...] = (2, 4, 8), *, reserve: int = 0
+) -> list[dict]:
+    """Use the same initial allowance. An unusable checkpoint can unlock reserve."""
     w = weights(e.rows, e.names, [], [])
     attempts = []
     for index, start in enumerate(e.starts):
-        x, left = start, budget
+        x, left = start, budget + reserve
         for steps in grids:
             if e.substeps != steps:
                 e.set_resolution(steps)
-            shot = e.search(x, w, left)
+            shot = (
+                adaptive_fitting.pooled_search(
+                    e, x, w, budget, reserve, index, attempts
+                )
+                if reserve
+                else e.search(x, w, left)
+            )
             left -= shot["calls"]
             record = shot | {"start": index, "steps": steps, "stage": "pooled"}
             attempts.append(record)
-            verified = e.replay(record)
-            if verified is not None:
-                record["report"] = _describe(e, *verified)
-                if e.guarded:
-                    record["interval"] = guarded_fit.check(e, record["parameters"])
-                    guarded_fit.describe(record, verified[1]["curves"])
+            if _verified(e, record):
                 break
             if not left or "resolution_unverified" not in record.get(
                 "replay_reasons", []
@@ -136,6 +152,55 @@ def _pooled(e: Search, budget: int, grids: tuple[int, ...] = (2, 4, 8)) -> list[
                 break
             x = e.vector(shot["parameters"])
     return attempts
+
+
+def _needs_protection(record: dict) -> bool:
+    base = record["report"]
+    return bool(
+        base["points"]
+        or base["contrasts"]["strongest_rare_mismatch"]
+        or record.get("interval", {}).get("reasons")
+    )
+
+
+def _finish_pooled(e: Search, attempts: list, left: list[int]) -> None:
+    """Continue capped starts only when no replay asks for protected fitting.
+
+    Leave exactly one retained report per start. A worse continuation, a new
+    guard failure or an unverified point cannot erase the earlier checkpoint.
+    """
+    valid = [r for r in attempts if "report" in r]
+    if len(valid) != len(e.starts) or any(map(_needs_protection, valid)):
+        return
+    w = weights(e.rows, e.names, [], [])
+    for old in valid:
+        remaining = left[old["start"]]
+        if old["stop"] != "budget" or remaining <= int(e.free.sum()):
+            continue
+        if e.substeps != old["steps"]:
+            e.set_resolution(old["steps"])
+        trial = e.search(e.vector(old["parameters"]), w, remaining)
+        accept = (
+            _verified(e, trial)
+            and not _needs_protection(trial)
+            and trial["training_nmse"] <= old["training_nmse"]
+            and not fit_protection.violations(old["report"], trial["report"])
+        )
+        prior = {
+            k: old[k]
+            for k in ("parameters", "training_nmse", "stop", "calls", "failures")
+        }
+        if accept:
+            old.update(trial)
+        old["calls"] = prior["calls"] + trial["calls"]
+        old["failures"] = prior["failures"] + trial["failures"]
+        old["continuation"] = {
+            "from": prior,
+            "accepted": accept,
+            "calls": trial["calls"],
+            "stop": trial["stop"],
+            "training_nmse": trial.get("training_nmse"),
+        }
 
 
 def _score(e: Search, curves: list, search: fit_protection.ProtectedSearch) -> float:
@@ -155,6 +220,7 @@ def _refit(
     budget: int,
     *,
     interior: bool = False,
+    allowances: list[int] | None = None,
 ) -> list:
     """Freeze one feature operator and reference before either constrained solve."""
     # Limits were measured on the reference's finer grid. Starting below
@@ -212,6 +278,8 @@ def _refit(
         comparison["reserve_sd"] = gap
     attempts = []
     for old in pooled:
+        if allowances is not None:
+            search.limit = allowances[old["start"]]
         if e.guarded:
             shot = guarded_fit.solve(
                 search, anchor, rare, old["parameters"], initial=old.get("interval")
@@ -348,6 +416,8 @@ def _outcome(result: dict, action: str, reasons: list, **kwargs) -> dict:
             result["structural_error"]
         )
     result["search_calls"] = sum(a["calls"] for a in result["attempts"])
+    if "calls_per_start" in result and adaptive_fitting.enabled():
+        result["adaptive"] = adaptive_fitting.ledger(result)
     return result
 
 
@@ -458,7 +528,19 @@ def _fit_candidate(
         dict(zip(engine.keys, x.tolist(), strict=True)) for x in engine.starts
     ]
     reserve = calls_per_start // 3
-    attempts = result["attempts"] = _pooled(engine, calls_per_start - reserve, grids)
+    adaptive = adaptive_fitting.enabled()
+    attempts = result["attempts"] = _pooled(
+        engine, calls_per_start - reserve, grids, reserve=reserve if adaptive else 0
+    )
+    allowances = None
+    if adaptive:
+        allowances = adaptive_fitting.remaining(
+            attempts, calls_per_start, len(engine.starts)
+        )
+        _finish_pooled(engine, attempts, allowances)
+        allowances = adaptive_fitting.remaining(
+            attempts, calls_per_start, len(engine.starts)
+        )
     pooled = [a for a in attempts if "report" in a]
     if not pooled:
         return _outcome(result, "continue_fit", ["no checkpoint passed replay"])
@@ -471,17 +553,22 @@ def _fit_candidate(
     result["protected_needed"] = needed
     trials = []
     if needed and engine.free.any() and len(pooled) == len(engine.starts):
-        result["limits"] = fit_protection.limits(base)
-        trials = _refit(
-            engine,
-            pooled,
-            base,
-            support["rare_events"],
-            reserve,
-            interior=warm is not None,
-        )
-        attempts.extend(trials)
-        settled = settled and _agreement(trials, len(engine.starts))
+        if allowances is not None and min(allowances) == 0:
+            # A missing protected solve is never evidence of agreement.
+            settled = False
+        else:
+            result["limits"] = fit_protection.limits(base)
+            trials = _refit(
+                engine,
+                pooled,
+                base,
+                support["rare_events"],
+                reserve,
+                interior=warm is not None,
+                allowances=allowances,
+            )
+            attempts.extend(trials)
+            settled = settled and _agreement(trials, len(engine.starts))
     for a in [anchor, *trials]:
         if "report" in a:
             if engine.substeps != a["steps"]:

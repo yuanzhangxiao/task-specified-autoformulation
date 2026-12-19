@@ -221,7 +221,8 @@ def test_diagnostic_reuse_and_invalidation(monkeypatch):
         calls.append("diagnosis")
         return assess(*args)
 
-    def stop(*args):
+    def stop(*args, reserve=0):
+        assert reserve == 0
         calls.append("optimization")
         return []
 

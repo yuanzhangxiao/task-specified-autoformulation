@@ -10,6 +10,7 @@ from pathlib import Path
 from autoformalism.fitting.public_fitting import _lock, _runtime, _source_identity
 from autoformalism.rebuttal.prefit_replay import sealed_write
 from autoformalism.research import (
+    adaptive_fitting,
     candidate_fitting,
     fit_contrasts,
     integrated_forecast,
@@ -57,6 +58,8 @@ def _policy(
             probe_calls_per_start=min(120, calls),
             max_probe_arms=2,
         )
+    if adaptive_fitting.enabled():
+        policy["adaptive_fitting"] = adaptive_fitting.POLICY
     return policy
 
 
@@ -123,6 +126,9 @@ def _input(task: str, omit: list[str]) -> tuple[str, list[dict], dict]:
 def _fit(
     root: Path, label: str, pin: str, packet: dict, spec: dict, policy: dict
 ) -> tuple[dict, dict]:
+    expected = adaptive_fitting.POLICY if adaptive_fitting.enabled() else None
+    if policy.get("adaptive_fitting") != expected:
+        raise ValueError("Adaptive fitting mode differs from the registered policy")
     c, train = packet["contract"], packet["train"]
     if integrated_roster.forbidden_uses(c, spec):
         raise ValueError("Unscreened forbidden input")
