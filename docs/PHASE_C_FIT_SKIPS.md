@@ -1,6 +1,6 @@
 # When can the pipeline skip a fit?
 
-18 December 2026 · [Training report with paired fits](../output/affine-search-20261218/REPORT.html) · [Earlier search analysis](PHASE_C_SEARCH_CERTIFICATE.md)
+18 December 2026 · [Training report with paired fits](../output/affine-search-20261218/REPORT.html) · [Nonlinear extensions](PHASE_C_NONLINEAR_BOUNDS.md) · [Earlier search analysis](PHASE_C_SEARCH_CERTIFICATE.md)
 
 **A skip protects a particular result.** A fit can be unnecessary for winning the lowest error and essential for comparing competing hypotheses. Keep the fitting and specification decisions separate. Nothing in these runs changes the release rule or uses validation or test data.
 
