@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass
 
 import numpy as np
@@ -12,6 +13,7 @@ from autoformalism.research import (
     integrated_roster,
     joint_construction,
     specification_revision,
+    trajectory_function_fitting,
 )
 from autoformalism.staged_topology import content_hash
 
@@ -21,7 +23,7 @@ from .search import Edit, Problem, search
 from .topology import Clause, Fact, Graph, public_clauses
 
 POLICY = {
-    "version": "graph-roster-1",
+    "version": "graph-roster-2",
     "width": 24,
     "seed_width": 2,
     "edit_budget": 4,
@@ -77,10 +79,11 @@ def compile_cuts(contract: dict, train: list[dict]) -> Constraints:
 
 
 def _options(
-    graph: Graph, train: list[dict], endpoints: list[str]
+    graph: Graph, train: list[dict], contract: dict
 ) -> tuple[tuple[Edit, ...], list[dict]]:
     """Add a direct edge or a first-order memory to a receiving equation."""
     options, records = [], []
+    endpoints = contract["targets"]
     signals = train[0]["inputs"] | train[0]["auxiliaries"]
     reserved = set(signals) | {s for e in graph.edges for s in e} | set(graph.states)
     variable = sorted(
@@ -116,7 +119,63 @@ def _options(
                         "form": form,
                     }
                 )
+    # A different measured start can propagate through the evolving state,
+    # or through an independently decaying record of the starting value.
+    # The latter is only permitted for causal maps, never common preparation.
+    for u in sorted(endpoints):
+        starts = [r["targets"][u][0] for r in train]
+        if max(starts) == min(starts):
+            continue
+        for y in sorted(endpoints):
+            if y == u:
+                continue
+            step = {"driver": u, "target": y, "baseline": float(np.median(starts))}
+            if {u, y} <= graph.states and (u, y) not in graph.edges:
+                options.append(
+                    Edit(f"cross_{len(options)}", Graph(edges=frozenset({(u, y)})))
+                )
+                records.append(step | {"form": "direct"})
+            if contract["initialization_mode"] == "shared_causal_initialization":
+                label = f"start_{len(options)}"
+                while label in reserved:
+                    label += "x"
+                reserved.add(label)
+                delta = Graph(
+                    frozenset({label}),
+                    frozenset({(label, label), (label, y)}),
+                    frozenset({(u, label)}),
+                )
+                options.append(Edit(label, delta, 2, frozenset({label})))
+                records.append(step | {"form": "initial"})
     return tuple(options), records
+
+
+def _initial_memory(spec: dict, step: dict, names: set[str], train: list[dict]) -> dict:
+    """Nest the original equation at zero gain and expose a causal initial map."""
+    child = deepcopy(spec)
+    g, formula = child["graph"], child["formula"]
+    u, y = step["driver"], step["target"]
+    prefix = "initialEdit"
+    reserved = names | set(g["sources"]) | set(formula["parameters"])
+    while any(n.startswith(prefix) for n in reserved):
+        prefix += "x"
+    state, rate, gain = prefix + "Z", prefix + "LogRate", prefix + "Gain"
+    g["variable_types"][state] = "differential"
+    g["initializers"][state] = {
+        "mode": "map",
+        "public_initials": [u],
+        "state_initials": [],
+    }
+    g["sources"][state] = [state]
+    g["sources"][y] = sorted([*g["sources"][y], state])
+    formula["initializers"][state] = f"{u}-({step['baseline']})"
+    formula["equations"][state] = f"-exp({rate})*{state}"
+    formula["equations"][y] += f"+{gain}*{state}"
+    span = float(np.median([r["time"][-1] - r["time"][0] for r in train]))
+    formula["parameters"].update({rate: float(np.log(4 / span)), gain: 0.0})
+    child["formula"] = trajectory_function_fitting.validate_formula(g, formula)
+    child["revision"] = step | {"free": [rate, gain]}
+    return child
 
 
 def _extend(
@@ -124,10 +183,23 @@ def _extend(
 ) -> tuple[list[dict], dict]:
     """Use exact graph completion to nominate unfitted nested alternatives."""
     graph = Graph.from_spec(spec)
-    edits, record = _options(graph, train, contract["targets"])
+    edits, record = _options(graph, train, contract)
     p = Problem(graph, edits, constraints.required, constraints.forbidden)
+
+    def minimal(picked, _remaining):
+        # Once a chosen edit is redundant, it remains so in every feasible
+        # extension. Prohibitions can only become harder as edges are added.
+        return not any(
+            p.eligible(p.graph(picked[:i] + picked[i + 1 :]))
+            for i in range(len(picked))
+        )
+
     result = search(
-        p, keep=POLICY["solutions"], nodes=POLICY["nodes"], budget=POLICY["edit_budget"]
+        p,
+        keep=POLICY["solutions"],
+        nodes=POLICY["nodes"],
+        budget=POLICY["edit_budget"],
+        can_complete=minimal,
     )
     names = set(train[0]["inputs"] | train[0]["auxiliaries"] | train[0]["covariates"])
     candidates, traces = [], []
@@ -137,6 +209,9 @@ def _extend(
         trace = {"steps": path, "cost": solution.cost, "reasons": []}
         traces.append(trace)
         for step in path:
+            if step["form"] == "initial":
+                proposed = _initial_memory(proposed, step, names, train)
+                continue
             proposed = input_contrast_revision.edit(
                 proposed,
                 proposed["formula"],
@@ -151,6 +226,7 @@ def _extend(
             contract, proposed
         )
         if not trace["reasons"]:
+            proposed["construction_edits"] = path
             trace["spec_sha256"] = content_hash(proposed)
             candidates.append(proposed)
     return candidates, {
@@ -178,6 +254,7 @@ def generate(plan: dict, train: list[dict], limit: int) -> dict:
             full.setdefault(meta["spec_sha256"], (spec, meta))
     audit = []
     nominees = []
+    assigned = set()
     for k, (spec, meta) in enumerate(full.values()):
         graph = Graph.from_spec(spec)
         entry = {
@@ -193,6 +270,16 @@ def generate(plan: dict, train: list[dict], limit: int) -> dict:
             repairs, entry["completion"] = _extend(
                 spec, plan["original"], train, constraints
             )
+
+            def signature(model):
+                return tuple(
+                    (step["driver"], step["target"], step["form"])
+                    for step in model["construction_edits"]
+                )
+
+            if repairs:
+                repairs.sort(key=lambda r: signature(r) in assigned)
+                assigned.add(signature(repairs[0]))
             for j, r in enumerate(repairs):
                 nominees.append(
                     (

@@ -51,3 +51,30 @@ def test_resume_identity_cannot_be_reused_across_different_policies(tmp_path):
         locks.pin(tmp_path, {"a": 1}, locks.revision("topology"))
     with pytest.raises(ValueError, match="plan differs"):
         locks.stage(tmp_path, "job", "different", fail)
+
+
+def test_different_measured_start_can_drive_a_state_or_an_initial_map():
+    c, spec, train = _case()
+    c.update(targets=["w", "y"], initialization_mode="shared_causal_initialization")
+    spec["graph"]["variable_types"]["w"] = "differential"
+    spec["graph"]["initializers"]["w"] = {"mode": "observed_initial", "channel": "w"}
+    spec["graph"]["sources"]["w"] = ["w"]
+    spec["formula"]["equations"]["w"] = "-w"
+    for i, r in enumerate(train):
+        r["targets"]["w"] = [i, 0.0, 0.0, 0.0]
+        r["targets"]["y"][1] += i
+    graph = Graph.from_spec(spec)
+    constraints = pool.compile_cuts(c, train)
+    assert not constraints.admissible(graph)
+    edits, steps = pool._options(graph, train, c)
+    idx = [
+        i
+        for i, step in enumerate(steps)
+        if step["driver"] == "w" and step["target"] == "y"
+    ]
+    assert [steps[i]["form"] for i in idx] == ["direct", "initial"]
+    assert all(constraints.admissible(graph | edits[i].graph) for i in idx)
+    child = pool._initial_memory(spec, steps[idx[1]], set(train[0]["inputs"]), train)
+    assert constraints.admissible(Graph.from_spec(child))
+    c["initialization_mode"] = "common_hidden_preparation"
+    assert all(step["form"] != "initial" for step in pool._options(graph, train, c)[1])
