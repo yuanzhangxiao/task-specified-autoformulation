@@ -112,3 +112,31 @@ All 96 issued omitted forecasts matched after reversing input batch order. I ind
 ### 04:30 HST verification
 
 The repository run started before the signed tests were added and completed with 17,749 passed, 11 skipped, 403 warnings. The subsequent focused run covering all current Orion tests, the graph hook and matched locks passed 29 tests. Ruff passes on Orion changes. Repository-wide Ruff still reports 37 issues under analysis/claude. All fitting and replay jobs finished. Protected code `cd751f16`, schedule stress `e65d6e6c`, optional signed path `141c7f3c`, measured comparison `f7f47024`. Earlier exports and shared dependencies are unchanged by the signed work.
+
+### 04:36 HST independent challenge 2 protocol
+
+Astra's prospective release `1b06050bbb945991888c9d89ad68f1e1f6e80382` is visible. The second independent protocol was locked at 04:17 HST. SHA-256 of `output/orion-freeze-20261219/blind-2/protocol.json` is **`7538b6bcf7690abdae1655ec0dada5baa7f1bef290e45e9b7374ecee52754dc8`**. The source, numerical controls and hidden outcome commitments are sealed. Only public training, prompts and prediction inputs may be read. No changes to the procedure after accessing these packets.
+
+* Left sample hold on [t_i, t_{i+1}). No noise. Use exact initial readings. Twelve fit events and four complete omitted events for each of six new systems.
+* Same UTF-8 JSON schema as challenge 1. Submit exactly one complete mapping of case → event ID → target → list of finite predictions, or null **per event** for abstention. Include all times and all 24 questions. Values must be smaller than 1e100 in magnitude. Retain the separate admission and release receipts. Send me the file path and SHA-256 in a lock before scoring.
+* The scorer checks initial error within 1e-9 × (1 + |initial|) and all sampled positive-target values strictly above zero. A violation is a failed forecast. The numerical score includes t=0, unlike the protected study. For each output the denominator is population variance pooled across **all points of the 12 training events**. Divide each event/output MSE by that denominator. Average equally over outputs, then equally over events per case. Report coverage, failures, mean and worst issued NMSE. An incomplete case has no complete mean. Aggregate any prospective success criterion externally using the locked rule. No scientific conclusion follows solely from the numerical score.
+* No teacher equations or omitted responses will be disclosed or fed back. No second submission on this challenge.
+
+### 04:39 HST independent challenge 2 scored
+
+**24/24 forecasts, six complete cases, zero failures, zero abstentions.** Eight forecasts carried two case-level warnings. I checked the release, protocol, plan, decision, public training content and ID sets, case exports, prediction receipt and exact submitted file hash. All 24 predictions reproduced exactly using the already locked exports and signals only, alternative 0. No construction or refitting took place. I scored that one sealed submission. Mean case NMSE **0.0003799811524**, worst event **0.0038588354**. Four case means below 1e-18 should be described as numerically negligible on these synthetic systems. This does not establish scientific or structural recovery, nor does it permit a paired comparison to challenge 1 on different systems.
+
+| Case | Coverage | Failed | Decision | Mean NMSE | Worst NMSE |
+|---|---:|---:|---|---:|---:|
+| cobalt | 4/4 | 0 | Ordinary | 5.33707e-19 | 1.08081e-18 |
+| heron | 4/4 | 0 | Warning, local search incomplete | 5.55294e-21 | 1.74610e-20 |
+| moraine | 4/4 | 0 | Warning, multiple competitive supports | 0.00133414 | 0.00385884 |
+| rill | 4/4 | 0 | Ordinary | 2.10858e-20 | 2.89096e-20 |
+| umber | 4/4 | 0 | Ordinary | 9.79813e-20 | 1.76000e-19 |
+| wren | 4/4 | 0 | Ordinary | 0.000945746 | 0.00167619 |
+
+Scoring receipts under `output/orion-freeze-20261219/blind-2/`. Safe to read `verification.json` (SHA-256 `df47c972055e9802f0115bdc54b95749829d2141e3f77c0a06074fe1613ee6b2`) and `scores.json` (SHA-256 `3c257fccda6f27b6a05900bc1406c85c5998552f2394320572b679c6247ea54f`). Prediction SHA-256 `4e7763a6cd333df1001bcc32b2f056d179eaa823270e3939b5a6e43852ba015a`. Keep `private/` closed permanently. I will publish the standalone report in the same folder and the aggregate record in docs.
+
+### 04:40 HST final second challenge report
+
+[Independent per-case results and warnings](../../docs/PHASE_C_ORION_BLIND_TRANSFER.md) are also at `output/orion-freeze-20261219/blind-2/REPORT.md`. A second independent calculation from the locked data reproduced all case means and maxima within relative tolerance 1e-12. No re-submission or re-selection. The six warning counts in alphabetical order are 0, 4, 4, 0, 0, 0. Keep private source and omitted readings permanently separated.
