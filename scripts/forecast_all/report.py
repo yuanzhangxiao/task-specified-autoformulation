@@ -154,6 +154,10 @@ def _files(panel: dict) -> dict:
         "events.csv": _csv(events),
         "ablation.csv": _csv(panel["summary"]["ablation"]),
         "targets.csv": _csv(targets),
+        "trajectories.jsonl": "".join(
+            json.dumps(e, allow_nan=False, sort_keys=True, separators=(",", ":")) + "\n"
+            for e in panel["events"]
+        ),
         "decisions.csv": _csv(panel["decisions"]),
         "interventions.csv": _csv(pair_rows),
         "summary.json": json.dumps(panel["summary"], indent=2, sort_keys=True),
@@ -183,6 +187,7 @@ def collect(
     audit: Path | None,
     effort: Path | None,
     controls: Path | None,
+    clause: Path | None = None,
 ) -> dict:
     locked = batch.verify(forecasts, base, numerical, paths)
     summary = sealed_read(results / "summary.json")
@@ -203,6 +208,7 @@ def collect(
         "controls": None,
         "timing": None,
         "audit": None,
+        "clause": None,
     }
     if audit:
         proof = sealed_read(audit / "verified.json")
@@ -224,6 +230,19 @@ def collect(
         data["timing"] = cost
     if controls:
         data["controls"] = sealed_read(controls / "summary.json")["controls"]
+    if clause:
+        comparison = sealed_read(clause / "results.json")
+        pin = sealed_read(clause / "locked.json")
+        if pin["artifact_sha256"] != comparison["lock"]:
+            raise ValueError("Unmatched clause control")
+        for name in ("same", "separate_u", "separate_v"):
+            a, b = (
+                comparison["results"][f"{name}/{arm}"]
+                for arm in ("specified", "omitted")
+            )
+            if a["data"] != b["data"]:
+                raise ValueError("Different observations across prompt versions")
+        data["clause"] = comparison
     index = {(a["packet"], a["event"]): a for a in ledger["events"]}
     for p in sorted(paths):
         _, rows = release.packet(p)
@@ -263,6 +282,8 @@ def collect(
                         "time": obs["time"],
                         "observed": obs["targets"],
                         "inputs": obs["inputs"],
+                        "covariates": obs["covariates"],
+                        "auxiliaries": obs["auxiliaries"],
                         "predictions": {
                             k: v["predicted"]
                             for k, v in item["attempts"].items()
@@ -285,6 +306,10 @@ def render(out: Path, data: dict) -> dict:
         }
         pin = locks.pin(out, {"panel": content_hash(data)}, code)
         files = _files(data) | {"REPORT.html": _render(data)}
+        if data.get("clause"):
+            files["synthetic-clause-control.json"] = json.dumps(
+                data["clause"], indent=2, sort_keys=True
+            )
         for name, body in files.items():
             p = out / name
             if p.is_symlink() or (p.exists() and p.read_text() != body):
@@ -300,10 +325,8 @@ def render(out: Path, data: dict) -> dict:
                     compress_type=zipfile.ZIP_DEFLATED,
                 )
         dest = out / "forecast-review.zip"
-        if (
-            dest.is_symlink()
-            or (dest.exists()
-            and dest.read_bytes() != archive.getvalue())
+        if dest.is_symlink() or (
+            dest.exists() and dest.read_bytes() != archive.getvalue()
         ):
             raise ValueError("Use a different path for a changed archive")
         if not dest.exists():
@@ -316,10 +339,18 @@ def render(out: Path, data: dict) -> dict:
 
 if __name__ == "__main__":
     parser = batch.arguments()
-    for name in ("audit", "effort", "controls", "results", "out"):
+    for name in ("audit", "effort", "controls", "clause", "results", "out"):
         parser.add_argument("--" + name, type=Path, required=name in ("results", "out"))
     a = parser.parse_args()
     payload = collect(
-        a.results, a.root, a.base, a.numerical, a.public, a.audit, a.effort, a.controls
+        a.results,
+        a.root,
+        a.base,
+        a.numerical,
+        a.public,
+        a.audit,
+        a.effort,
+        a.controls,
+        a.clause,
     )
     print(render(a.out, payload)["artifact_sha256"])

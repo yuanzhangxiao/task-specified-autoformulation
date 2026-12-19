@@ -15,6 +15,8 @@ from scripts.graph_release import locks, release
 
 
 def _scale(values: list[float]) -> float:
+    if min(values) == max(values):
+        return 0.0
     mean = fsum(values) / len(values)
     return sqrt(fsum((x - mean) ** 2 for x in values) / len(values))
 

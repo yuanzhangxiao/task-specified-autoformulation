@@ -1,0 +1,68 @@
+# Phase C experiments to retain for the paper
+
+19 December 2026 · Development ledger · [Common forecast protocol](PHASE_C_ALL_FORECASTS_PROTOCOL.md)
+
+The main comparison asks which changes improve a new trajectory given the
+same public information. A second question asks when the system has enough
+evidence to judge a scientific requirement. They need different denominators.
+The experiments below leave the official evaluation data closed.
+
+## Common design
+
+* Keep a fixed roster of requested events, even after a scientific abstention,
+  a sign violation or a large prediction error. Lock the training decisions,
+  all alternatives, and the request list before scoring. Compute full rollouts
+  from measured starts and supplied quantities. Report explicitly when the
+  experiment supplies future auxiliary histories.
+* Report mean, median, upper tail and worst event NMSE, per-target RMSE in
+  original units, rates of numerical failure, domain violations and use of a
+  substitute. Report equal-event and equal-task averages. Use identical
+  denominators, including the same substitute policy in every arm. Show the
+  graph-only counts and paired losses as well. A zero training variance leaves
+  that normalized score undefined.
+* Include response timing, signed magnitude, waveform error and changes to
+  protected outputs. For pairwise response errors both events must be predicted
+  by one fit. Mark comparisons with changing auxiliaries. Count unmeasurable
+  signals and unavailable pairs separately.
+* Show the numerical cost of construction, ranking, fitting, validation of
+  each edit, model loading and rollout separately. Keep failed starts and
+  incomplete searches in those accounts.
+* For a search-quality comparison, give each method the same generated menu
+  where appropriate and the same optimization budget. Let an arm that skips
+  expensive candidates use the spare budget on its next admissible candidates.
+  For a speed comparison require the same objective and answer, and count
+  verification time. These are two different claims.
+* Pair by underlying problem, public data, intervention and seed. Group related
+  variants and repeated episodes together. Do not treat renamed tasks, time
+  samples or overlapping training complements as independent replicates.
+  Report paired differences per system even when the available number of
+  independent systems is too small for a meaningful uncertainty interval.
+
+## Which claims need which controls?
+
+| Claim to check | Hold fixed and change one component | Evidence to retain |
+| --- | --- | --- |
+| Scientific constraints reduce unproductive search | Same states, operators and work limit. Compare public clauses alone, then early trajectory contradictions, then automatic repair. Verify all survivors against one independent checker. | Graphs considered, complete graphs rejected and why, eligible graphs, time to first fit, missed admissible graphs on exhaustible problems and final loss. [Graph construction](PHASE_C_GRAPH_SEARCH.md) |
+| A bound saves computation safely | Compare exhaustive enumeration with packing, and fixed-family fits with and without the span or verified inequality bound. Use identical operator columns and upstream predictions. | Agreement of feasible sets, best costs and ties, open cost gap on interruption, actual fits avoided, wall time including certificate cost. Keep the fixed-family scope explicit. [Computation](PHASE_C_GRAPH_COMPUTE_PROTOCOL.md) and [projection](PHASE_C_GRAPH_SPAN_PROTOCOL.md) |
+| A wider search finds a better parent | Within the same 24 nominations compare a small shortlist with a larger one under the same total evaluation budget. Separately report expanding the budget after failure. | Why the eventual winner was initially lost, eligibility, loss and cost. The earlier [width experiment](PHASE_C_RESPONSE_WIDTH.md) spent extra budget. |
+| Continuous rates or new terms matter | Compare fixed filters, continuous fitting of the same equations and subsequent expansion by residual-guided terms. Give the unchanged family extra starting points as a compute control. | New terms, latent states and parameter counts, accuracy on full events, substitution rate and loss of earlier successes. The [prefix comparison](PHASE_C_GRAPH_MATCHED_PROTOCOL.md) alone cannot separate extra search effort from better edits. |
+| Intervention evidence improves the selected edit | Begin from the same fitted graph. Compare coefficient-only refits, level-residual ranking and intervention-residual ranking under equal local slots, starts and evaluations. | Repair of the selected failure on fitting events, transfer to new interventions, failures on other responses and added parameters. Include parents for which no edit was triggered. [Response study](PHASE_C_CROSS_RESPONSE_RESULTS.md) |
+| Protecting other outputs is useful | Fix the parent and witness. Compare joint changes with restricted updates outside the other outputs' ancestors, including their initializers. Match the number of local slots in both arms. | Corrected response, maximum samplewise change in other outputs, missed feasible edits when graphs share parameters, timing and level errors of both events. Count extra private refits in the current study. [Exact protection](PHASE_C_EXACT_RESPONSE_PROTOCOL.md) |
+| Numerical recovery helps even when the specification is unresolved | With the same prior decisions, enable the separately fitted response reference, original graphs, protected revisions, saved fits, replayed checkpoints and additional fits in sequence. | Complete event roster, change in error on affected events, extra optimization and preservation of every scientific report. Implemented in [ablate.py](../scripts/forecast_all/ablate.py). |
+| The method can challenge an incorrect requirement and abstain when appropriate | Hold data fixed. Vary one public clause or the independent variation of inputs on systems with known truth. Compare design checks, joint versus marginal claims, and with versus without probability for unrepresented families. | Wrong exclusions, sensitivity, fraction unresolved, width of probability intervals, calibration when a point probability is supported, and prediction error in each group. [Calibration](PHASE_C_GRAPH_CALIBRATION.md) and [paired synthetic control](../scripts/forecast_all/clause_control.py). |
+
+## Before final evaluation
+
+1. Pin the primary estimator, substitute order, scientific assumptions, numerical
+   budgets and intervention groups. Publish the actual fit and call counts, including
+   projections, retries and checks. If an LLM is in scope, pin its prompts, model,
+   seeds, call limits, and whether its output changes the grammar.
+2. Keep a frozen-input comparison and a separately labelled sensitivity
+   comparison for order, identifiers and units. A change under renaming may expose
+   a numerical tie. Never select the most successful ordering per benchmark.
+3. Retain unrepresented-family and indistinguishable-mechanism controls. An
+   empirical forecast error can justify inspecting an equation. A claim that a
+   requirement is impossible needs an explicit argument and error assumptions.
+4. Decide what the paper will claim before opening the official evaluation.
+   Current common-roster and synthetic controls are development results. Fresh
+   interventions and genuinely budget-matched reruns are still needed.

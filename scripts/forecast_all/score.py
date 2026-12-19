@@ -45,10 +45,12 @@ def _identity() -> dict:
 
 def _scales(train: list[dict]) -> dict:
     """No arbitrary scores for an unvarying training output."""
-    return {
-        y: float(np.std(np.concatenate([r["targets"][y] for r in train])))
-        for y in sorted(train[0]["targets"])
-    }
+    result = {}
+    for y in sorted(train[0]["targets"]):
+        values = np.concatenate([r["targets"][y] for r in train])
+        # Even a repeated decimal can have a nonzero computed standard deviation.
+        result[y] = 0.0 if np.ptp(values) == 0 else float(np.std(values))
+    return result
 
 
 def error(row: dict, attempt: dict, scales: dict) -> dict:

@@ -196,11 +196,35 @@ python -m scripts.forecast_all.score "${common[@]}" --out "$o/scores" "$p"/*/
 python -m scripts.forecast_all.effort "${common[@]}" --out "$o/time" "$p"/*/
 python -m scripts.forecast_all.audit --forecasts "$o/forecasts" --results "$o/scores" --out "$o/audit" "$p"/*/
 python -m scripts.forecast_all.controls --root "$o/controls"
-python -m scripts.forecast_all.report "${common[@]}" --results "$o/scores" --effort "$o/time" --audit "$o/audit" --controls "$o/controls" --out "$o/review" "$p"/*/
+python -m scripts.forecast_all.clause_control --root "$o/clause"
+python -m scripts.forecast_all.report "${common[@]}" --results "$o/scores" --effort "$o/time" --audit "$o/audit" --controls "$o/controls" --clause "$o/clause" --out "$o/review" "$p"/*/
 ```
 
 The audit accepts optional `--prior` for a matching freeze 3 final panel and
 `--study` for a matching cross-response recheck. It compares older outputs only
 after the new forecasts and scores are sealed. The HTML review includes all
-trajectories. Its accompanying archive includes event, target, intervention,
+trajectories. The accompanying `trajectories.jsonl` has one line per training
+event, including the inputs, observations and every successful forecast. The
+chosen forecast is `predictions[source]`. The archive also includes event, target, intervention,
 decision and ablation tables as well as model details and scientific reviews.
+
+## Follow-up control for a conflicting requirement
+
+This separate development control was motivated by seeing the preceding
+toy results. Keep all real prompts and the deployed prediction rule fixed.
+Take the three synthetic designs with independent Gaussian observation error
+and unit scales from the control above. For the exact same data run both
+versions of the public prompt, with and without the single clause prohibiting
+an influence of \(u\). Only the assessment under the original prompt has
+standing for that problem. Removing a clause in this ablation is an explicit
+change to the problem. The official prediction procedure never does this.
+
+Train on the same 32 events with slopes of magnitude 1. Predict four new
+events covering all sign combinations of slopes of magnitude 1/2. Freeze all
+six decisions and all predictions before scoring. Report the post-initial
+mean squared error against the four known mean trajectories, split into equal
+and opposite slopes. Retain the original report and separately measure the
+filtered linear reference to hold the numerical family fixed. The two worlds
+under tied training inputs must share one training packet and one forecast
+per prompt. This is a controlled illustration with one matched noise draw,
+without a claim of statistical power or a general rule to remove constraints.

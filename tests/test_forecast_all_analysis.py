@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from scripts.forecast_all import ablate, audit, effort, report
+from scripts.forecast_all import ablate, audit, effort, report, score
 
 
 def test_independent_scores_check_raw_and_normalized_errors():
@@ -90,9 +90,42 @@ def test_missing_normalization_is_never_a_reason_to_change_prediction():
         "source": "protected_revision",
         "scores": {
             "persistence": {"status": "forecast", "nmse": 1.0},
-            "protected_revision": {"status": "forecast", "nmse": None},
+            "protected_revision": {"status": "undefined_normalization", "nmse": None},
         },
     }
     assert ablate.comparison([a])[-1]["scored"] == 0
     with pytest.raises(ValueError, match="attempt ledger"):
         ablate.routes({"persistence": "failed"})
+
+
+def test_flat_fitting_target_still_keeps_forecast_and_raw_error():
+    train = [{"targets": {"y": [0.1] * 17}} for _ in range(5)]
+    obs = {"trajectory_id": "train_005", "targets": {"y": [0.1, 0.2]}}
+    pred = {"y": [0.1, 0.1]}
+    scales = score._scales(train)
+    assert scales == {"y": 0} and audit._scale([0.1] * 85) == 0.0
+    shot = {"status": "forecast", "predicted": pred, "warnings": []}
+    issued = {
+        "method": "response_reference",
+        "attempts": {"persistence": shot, "response_reference": shot},
+        "support": {"unvaried_in_training": []},
+        "fallback_after_failure": False,
+    }
+    fit = {
+        "original_route": "abstain",
+        "continuation": {"cause": "unknown"},
+        "scientific_review": {"assessment": "unknown"},
+        "graph_repair": None,
+    }
+    for i, r in enumerate(train):
+        r["trajectory_id"] = f"train_{i:03}"
+    fold = score._fold(
+        "p", "k", [*train, obs], [obs["trajectory_id"]], {"forecasts": [issued]}, fit
+    )
+    summary = score.aggregate(fold["events"], fold["details"], [])
+    rec = fold["events"][0]["scores"]["response_reference"]
+    assert rec["status"] == "undefined_normalization" and rec["rmse"]["y"] == 0.1
+    assert audit._check_metric(rec, obs["targets"], pred, scales) == 0.0
+    assert summary["groups"]["all"]["primary"]["missing"] == 1
+    assert summary["methods"] == {"response_reference": 1}
+    assert summary["ablation"][-1]["sources"] == {"response_reference": 1}

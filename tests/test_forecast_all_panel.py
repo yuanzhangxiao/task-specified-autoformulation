@@ -1,5 +1,6 @@
 """Cross-fitting and scoring safeguards, including the case of no usable signal."""
 
+import json
 from copy import deepcopy
 
 import numpy as np
@@ -123,6 +124,8 @@ def test_tiny_panel_retains_refusals_and_rejects_tampering(tmp_path):
     receipt = report.render(html, detail)
     assert report.render(html, detail) == receipt
     assert "equations.json" in receipt["files"]
+    rows = (html / "trajectories.jsonl").read_text().splitlines()
+    assert [json.loads(r) for r in rows] == detail["events"]
     assert (html / "forecast-review.zip").is_file()
     (html / "events.csv").write_text("unverified")
     with pytest.raises(ValueError, match="new location"):

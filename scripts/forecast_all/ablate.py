@@ -19,15 +19,15 @@ STAGES = (
 
 def routes(status: dict[str, str]) -> dict[str, str]:
     """Choose from status alone. Failed attempts keep the previous fallback."""
-    if status.get("persistence") != "forecast" or set(status.values()) - {
-        "forecast",
-        "failed",
-    }:
+    issued = {"forecast", "undefined_normalization"}
+    if status.get("persistence") not in issued or set(status.values()) - (
+        issued | {"failed"}
+    ):
         raise ValueError("Unexpected attempt ledger")
     chosen = "persistence"
     result = {}
     for k in STAGES:
-        if status.get(k) == "forecast":
+        if status.get(k) in issued:
             chosen = k
         result[k] = chosen
     return result

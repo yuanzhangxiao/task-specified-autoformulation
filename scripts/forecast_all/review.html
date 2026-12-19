@@ -57,7 +57,11 @@ body,button,select{font-variant-numeric:tabular-nums}#eventid{font-size:14px;ove
 <div id="eventid"></div><div id="eventsummary"></div>
 <div class="legend" id="legend"></div><div id="plotarea"></div>
 <div id="targetTable"></div>
-<details><summary>Supplied input histories</summary><div id="inputarea"></div></details>
+<details><summary>Peak timing, magnitude and matched interventions</summary>
+<p class="small" id="shapehelp"></p><div id="shapeinfo"></div>
+<label id="pairlabel">Matched pair and target<select id="whichpair"></select></label><div id="eventchecks"></div>
+</details>
+<details><summary>Inputs, auxiliary histories and fixed quantities</summary><div id="inputarea"></div></details>
 <details><summary>Equations, fitted parameters and initialization</summary><label>Displayed model<select id="model"></select></label><pre id="equations"></pre></details>
 <details><summary>Training decision, warnings and scientific evidence</summary><pre id="evidence"></pre></details>
 </section>
@@ -77,7 +81,8 @@ body,button,select{font-variant-numeric:tabular-nums}#eventid{font-size:14px;ove
 <p>Choose a row to open that variant in the event explorer. Related variants share data and do not constitute independent replications.</p><div id="percase"></div>
 </section>
 <section id="science"><h2>When two explanations make the same prediction</h2><div id="scienceText"></div>
-<div id="twoworlds"></div><div id="controlTable"></div></section>
+<div id="twoworlds"></div><div id="controlTable"></div>
+<div id="clauseText"></div><div id="clauseTable"></div></section>
 <section id="audit"><h2>Verification and cost</h2><div id="verification"></div>
 <p class="small">Training-only development study. Validation and test data remain closed. The panel informed the method design in earlier work, so these numbers are descriptive. A forecast is conditional on the supplied initial values and scheduled inputs or auxiliary histories being available.</p>
 <details><summary>Result identities</summary><pre id="digest"></pre></details></section>
@@ -177,8 +182,57 @@ representative("New input variation",ordered.filter(e=>e.support.unvaried_in_tra
 representative("Recovered checkpoint",ordered.filter(e=>e.source==="refined_checkpoint"));
 representative("Protected revision",ordered.filter(e=>e.source==="protected_revision"));
 representative("Fixed quantities",ordered.filter(e=>e.cause==="fixed covariate rejected"));
+function diagnostics(e, key){
+ const review=data.checks.find(x=>x.arm==="primary"&&x.packet+"/"+x.fold===key&&x.source===e.source&&Object.hasOwn(x.events,e.event));
+ const pane=$("eventchecks");
+ if(!review){
+   text("shapehelp","No normalized comparison is available. The raw trajectory and errors are retained.");
+   $("pairlabel").hidden=true;
+   return;
+ }
+ const r=review.events[e.event].excursions;
+ const verdict=(y)=>y===null?"—":y?"yes":"no";
+ text("shapehelp","Largest signed change from the observed starting value. Timing counts as a match when the predicted extremum has the right direction and falls in the measured 80% window. Height may differ by up to 20%.");
+ table("shapeinfo",["Output","Observed Δ","Issued Δ","Observed time","Issued time","Timing match","Height match"],Object.keys(r).map(k=>{
+   const q=r[k];return q?[k,fmt(q.actual_peak),fmt(q.fitted_peak),fmt(q.actual_time),fmt(q.fitted_time),verdict(q.timing_ok),verdict(q.magnitude_ok)]:[k,"No visible change","—","—","—","—","—"];
+ }));
+ const pairs=review.pairs.filter(q=>q.on===e.event||q.off===e.event);
+ const selector=$("whichpair");
+ $("pairlabel").hidden=!pairs.length;
+ if(!pairs.length){
+   node("p",pane,"No matched comparison in this omitted group. A missing comparison leaves the intervention response untested.","small");
+   return;
+ }
+ pairs.forEach((q,i)=>opt(selector,i,q.on+" − "+q.off+" · "+q.driver+" → "+q.target));
+ selector.value="0";
+ function compare(){
+  pane.replaceChildren();
+  const q=pairs[Number(selector.value)];
+  const find=id=>events.find(x=>x.event===id&&x.packet===e.packet&&x.fold===e.fold&&x.source===e.source);
+  const a=find(q.on), b=find(q.off);
+  const t=a.time,y=q.target;
+  const diff=(u,v)=>u.map((val,i)=>val-v[i]);
+  const lines=[
+   {name:"Observed difference",y:diff(a.observed[y],b.observed[y]),color:palette.observed,width:3},
+   {name:"Issued difference",y:diff(a.predictions[e.source][y],b.predictions[e.source][y]),color:palette.issued,dash:"7 4"},
+  ];
+  if(a.predictions.original&&b.predictions.original&&e.source!=="original"){
+   lines.push({name:"Original difference",y:diff(a.predictions.original[y],b.predictions.original[y]),color:palette.old,dash:"2 4"})
+  }
+  const msg=q.changed_auxiliaries.length?"Other supplied histories also changed ("+q.changed_auxiliaries.join(", ")+"). This limits causal interpretation.":"The other supplied histories coincide.";
+  node("p",pane,q.on+" minus "+q.off+". Both were omitted together and forecast by one fit. "+msg,"small");
+  chart(pane,"Difference in "+y+" · changed input "+q.driver,t,lines);
+  const legend=node("div",pane,null,"legend");
+  lines.forEach(s=>{node("b",legend,s.name).style.color=s.color});
+  const details=q.informative?"Observed extremum "+fmt(q.observed)+" at "+fmt(q.shape.actual_time)+". Prediction then "+fmt(q.predicted)+". Predicted extremum "+fmt(q.shape.fitted_peak)+" at "+fmt(q.shape.fitted_time)+". Relative waveform RMSE "+fmt(q.relative_rmse)+". Passed all response checks — "+verdict(q.resolved)+".":"The measured difference is too small to assess the response.";
+  node("p",pane,"Checks begin at time "+fmt(t[q.start])+". "+details,"small");
+  const other=a===e?b:a;
+  button(pane,"View "+other.event,()=>show(other));
+ }
+ selector.onchange=compare;compare();
+}
 function draw(){
- for(const id of ["eventsummary","eventid","legend","plotarea","targetTable","inputarea","model","equations","evidence"])$(id).replaceChildren();
+ for(const id of ["eventchecks","whichpair","shapeinfo","shapehelp","eventsummary","eventid","legend","plotarea","targetTable","inputarea","model","equations","evidence"])$(id).replaceChildren();
  current=subset[Number($("event").value)];if(!current)return;
  const e=current,key=e.packet+"/"+e.fold,ms=data.models[key],proof=data.science[key];
  const pred=e.predictions;
@@ -196,6 +250,7 @@ function draw(){
  if(sup.broken_signal_relations.length)flags.push("Broken exact training relations — "+sup.broken_signal_relations.join(", "));
  Object.entries(sup.outside_joint_design||{}).forEach(([k,v])=>flags.push("New combination of "+k+" — "+v.names.join(", ")));
  if(proof.interpretation==="channel_roles_only")flags.push("The public mechanism could not be interpreted. This numerical reference uses only the data roles.");
+ if(e.scores[e.source].status==="undefined_normalization")flags.push("The normalized error is unavailable for at least one output. See the raw errors below.");
  if(e.fallback_after_failure)flags.push("A numerical attempt failed. Check the record below.");
  e.training_warnings.forEach(w=>flags.push("Training — "+w));
  (e.scores[e.source].warnings||[]).forEach(w=>flags.push("Forecast — "+w));
@@ -207,8 +262,12 @@ function draw(){
   $("plotarea").replaceChildren();targets.forEach(y=>{chart($("plotarea"),y+" · NMSE "+fmt(e.scores[e.source].per_target[y]),e.time,series.filter(([k])=>visible[k]).map(([id,name,values])=>({name,y:values[y],color:palette[id],dash:id==="observed"?"none":id==="issued"?"7 4":"2 4",width:id==="observed"?3.3:id==="issued"?2.6:1.7})))})
  }
  plots();
- Object.entries(e.inputs).forEach(([n,x])=>chart($("inputarea"),n,e.time,[{name:n,y:x,color:palette.driver}]));
- table("targetTable",["Forecast","Event NMSE",...targets.map(y=>y+" NMSE")],Object.entries(e.scores).map(([name,s])=>[pretty(name)+(name===e.source?" ✓":""),s.status==="failed"?"failed":fmt(s.nmse),...targets.map(n=>fmt((s.per_target||{})[n]))]));
+ diagnostics(e,key);
+ for(const [k,label] of [["inputs","Input"],["auxiliaries","Auxiliary"]]){
+  Object.entries(e[k]).forEach(([n,x])=>chart($("inputarea"),label+" · "+n,e.time,[{name:n,y:x,color:palette.driver}]));
+ }
+ if(Object.keys(e.covariates).length)node("p",$("inputarea"),"Fixed quantities · "+Object.entries(e.covariates).map(([n,v])=>n+" = "+fmt(v)).join(" · "));
+ table("targetTable",["Forecast","Event NMSE",...targets.map(y=>y+" NMSE"),...targets.map(y=>y+" RMSE")],Object.entries(e.scores).map(([name,s])=>[pretty(name)+(name===e.source?" ✓":""),s.status==="failed"?"failed":fmt(s.nmse),...targets.map(n=>fmt((s.per_target||{})[n])),...targets.map(n=>fmt((s.rmse||{})[n]))]));
  Object.keys(ms).forEach(k=>opt($("model"),k,pretty(k)));
  $("model").value=e.source;
  const refreshModel=()=>{const m=ms[$("model").value],{equations,...extra}=m;text("equations",(Array.isArray(equations)?equations.join("\n"):JSON.stringify(equations,null,2))+"\n\n"+JSON.stringify(extra,null,2))};$("model").onchange=refreshModel;refreshModel();
@@ -240,6 +299,19 @@ if(data.controls){
  node("p",$("twoworlds"),"Green rises to 2.5 and brown falls to 1.5. The issued forecast ended at "+fmt(ctrl.different.last)+". Its mean squared error would be "+fmt(ctrl.different.mse_u)+" under the rising explanation and "+fmt(ctrl.different.mse_v)+" under the falling explanation. A shared point forecast must incur at least "+fmt(ctrl.different.minimax_if_tied)+" MSE in one of these two worlds. No probability of a mechanism follows from these numbers.","small");
  const labels={same:"Identical inputs",units:"Unit conversion",separate_u:"Independent · u drives y",separate_v:"Independent · v drives y",bounded_u:"Bounded error · u drives y",bounded_v:"Bounded error · v drives y"};
  table("controlTable",["Training design","Forecast","Report","New combination"],Object.keys(labels).map(k=>{const a=data.controls[k];return [labels[k],pretty(a.different.method),pretty(a.assessment.joint||a.decision),Object.keys(a.different.support.outside_joint_design||{}).length?"flagged":"—"]}))
+}
+if(data.clause){
+ const c=data.clause.results, holder=$("clauseText");
+ node("h3",holder,"What a wrong requirement costs");
+ node("p",holder,"Using the same synthetic observations, compare the original prohibition on u with a second prompt omitting it. These are explicitly different problems. Neither changes a benchmark. Each prompt gets four new events at half the training slopes. The table uses mean squared error against the known mean curve in the original units squared.");
+ const rows=[];
+ for(const [k,truth] of [["separate_u","u"],["separate_v","v"],["same","u"],["same","v"]]){
+  const a=c[k+"/specified"], b=c[k+"/omitted"];
+  const score=(r,m)=>fmt(r.scores[truth][m].all);
+  rows.push([k==="same"?"Tied":"Independent",truth,pretty(a.action),score(a,"issued"),score(b,"issued"),score(a,"response_reference"),score(b,"response_reference")]);
+ }
+ table("clauseTable",["Training inputs","True driver","With clause","MSE with","MSE without","Reference with","Reference without"],rows);
+ node("p",$("clauseTable"),"The last two rows score the very same forecasts under two possible truths. Their training data are identical. The last two columns use the same numerical family to isolate the restriction on the allowed inputs. Each result uses one draw of training noise.","small");
 }
 const V=$("verification");
 node("p",V,S.science_verified+" scientific reports were compared to their originals before scoring. The new numerical branch performed "+S.by_subset.folds.extra_optimizer_calls.toLocaleString()+" additional optimizer calls on the fitting subsets and "+S.by_subset.full.extra_optimizer_calls.toLocaleString()+" on the full training sets. An optimizer call and an event forecast have different costs.");
