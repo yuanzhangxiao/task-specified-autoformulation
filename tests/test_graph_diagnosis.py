@@ -71,3 +71,20 @@ def test_omissions_are_optional_and_missing_support_explicit(tmp_path):
     assert panel.check(memo, inputs(rows[0])) == {
         "unassessed": "constant_fitting_input"
     }
+
+
+def test_history_radius_uses_only_forcing_and_handles_resume(tmp_path):
+    from scripts.graph_diagnosis import coverage
+
+    packet, rows = write(tmp_path)
+    out = tmp_path / "distance"
+    req = [inputs(rows[1])]
+    first = coverage.assess(packet, out, 1 / 32, req)
+    assert first == coverage.assess(packet, out, 1 / 32, req)
+    assert first["results"]["external"]["effects"]["request-0"]["4.0"]["high"] == 0
+    with pytest.raises(ValueError):
+        coverage.assess(packet, out, 1 / 20, req)
+    with pytest.raises(ValueError):
+        coverage.assess(packet, out, 1 / 32, rows)
+    small = coverage.assess(packet, tmp_path / "internal", 1 / 32)
+    assert len(small["results"]) == 16
