@@ -62,6 +62,25 @@ def _prior(name: str, prior: Path | None, study: Path | None) -> dict:
     return compared
 
 
+def _unissued(kind: str, previous: dict, record: dict, attempts: dict) -> str:
+    """Distinguish an absent arm from a failed simulation within that arm."""
+    name = record["methods"].get(kind)
+    if previous["status"] == "abstained" and name is None:
+        return "abstained"
+    if previous["status"] == "failed" and name is not None:
+        actual = attempts[name]
+        if (
+            actual["status"] == record["scores"][name]["status"] == "failed"
+            and previous["reason"]
+            == actual["reason"]
+            == record["scores"][name]["reason"]
+            and record["nmse"][kind] is None
+            and "predicted" not in actual
+        ):
+            return "failed"
+    raise ValueError("Changed earlier comparison group or failed simulation")
+
+
 def run(
     out: Path,
     results: Path,
@@ -99,6 +118,8 @@ def run(
     verified = Counter()
     reported = Counter()
     comparisons = Counter()
+    matched_failures = Counter()
+    matched_abstentions = Counter()
     changed = Counter()
     for p in sorted(paths):
         prior_rows = _prior(p.name, prior, study)
@@ -168,8 +189,10 @@ def run(
                             abs_tol=1e-14,
                         ):
                             changed[k] += 1
-                    elif k in record["methods"]:
-                        raise ValueError("Changed earlier comparison group")
+                    elif _unissued(k, prev, record, output["attempts"]) == "failed":
+                        matched_failures[k] += 1
+                    else:
+                        matched_abstentions[k] += 1
                 reported[output["method"]] += 1
     if seen != by_id.keys() or dict(reported) != summary["methods"]:
         raise ValueError("Events failed reconstruction")
@@ -194,6 +217,8 @@ def run(
                 "maximum_absolute_nmse_gap": maximum,
                 "verified": dict(verified),
                 "compared": dict(comparisons),
+                "matched_abstentions": dict(matched_abstentions),
+                "matched_failures": dict(matched_failures),
                 "changed": dict(changed),
             },
         )

@@ -132,3 +132,24 @@ def test_flat_fitting_target_still_keeps_forecast_and_raw_error():
     assert summary["unassessed_domains"] == 1
     assert summary["domain_or_grid_warnings"] == 0
     assert summary["ablation"][-1]["sources"] == {"response_reference": 1}
+
+
+def test_audit_preserves_an_attempted_failure_instead_of_counting_an_abstention():
+    previous = {"status": "failed", "reason": "domain"}
+    record = {
+        "methods": {"joint": "joint_revision"},
+        "scores": {"joint_revision": previous},
+        "nmse": {"joint": None},
+    }
+    attempts = {"joint_revision": previous}
+    assert audit._unissued("joint", previous, record, attempts) == "failed"
+    absent = {"status": "abstained"}
+    assert audit._unissued("unused", absent, record, attempts) == "abstained"
+    with pytest.raises(ValueError, match="Changed earlier"):
+        audit._unissued("joint", absent, record, attempts)
+    with pytest.raises(ValueError, match="Changed earlier"):
+        audit._unissued("joint", previous | {"reason": "other"}, record, attempts)
+    with pytest.raises(ValueError, match="Changed earlier"):
+        audit._unissued(
+            "joint", previous, record, {"joint_revision": {"status": "forecast"}}
+        )
