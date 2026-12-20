@@ -183,7 +183,7 @@ def test_offline_end_to_end_with_one_mocked_reply(tmp_path, monkeypatch):
     from autoformalism.rebuttal.prefit_replay import sealed_read
     from autoformalism.staged_topology import content_hash
     from scripts import prompt_20b_transport as transport
-    from scripts.curve_families import prepare
+    from scripts.curve_families import ablation, prepare
     from scripts.graph_release import locks
     from tests.test_prompt_20b_transport import reply
     from tests.test_prompt_20b_transport import run as fake_worker
@@ -192,6 +192,7 @@ def test_offline_end_to_end_with_one_mocked_reply(tmp_path, monkeypatch):
     monkeypatch.setattr(prepare, "identity", lambda: {"fixture": True})
     monkeypatch.setattr(run, "ProcessPoolExecutor", ThreadPoolExecutor)
     monkeypatch.setattr(continuation, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(ablation, "ProcessPoolExecutor", ThreadPoolExecutor)
     box = positive.make("attenuation")
     key = content_hash(box)
     folder = tmp_path / "parents" / key
@@ -241,9 +242,48 @@ def test_offline_end_to_end_with_one_mocked_reply(tmp_path, monkeypatch):
     assert "Denominator" in audit["proposals"]["e00"]["slots"]["third"]
     assert (output / "REPORT.html").read_text().count("__FAMILY_DATA__") == 0
     assert len((output / "SCORES.csv").read_text().splitlines()) == 9
+    subsets = ablation.experiment(tmp_path)
+    assert len(subsets["menus"]) == 8
+    assert subsets["menus"]["000"]["mean"] == audit["stats"]["small"]["mean"]
+    assert subsets["menus"]["111"]["mean"] == audit["stats"]["three_shapes"]["mean"]
+    for m in subsets["marginal"].values():
+        assert m["same"] + m["higher"] + m["lower"] == 4
+    monkeypatch.setattr(run, "matched", lambda *args: pytest.fail("refitted ablation"))
+    assert ablation.experiment(tmp_path) == subsets
     parent = tmp_path / "controls" / "e00" / "reference.json"
     bad = sealed_read(parent)
     bad["plan"] = "another plan"
     parent.write_text(json.dumps(bad))
     with pytest.raises(ValueError):
         review.collect(tmp_path)
+
+
+def test_matched_family_counts_and_repeated_measurements():
+    from scripts.curve_families import ablation
+
+    def panel(label, a):
+        return {
+            "panel": label,
+            "baseline": 10.0,
+            "policies": {
+                k: {
+                    "nmse": a + 2.0 - int(k[0]) + int(k[1]),
+                    "fits": 6,
+                    "calls": 30,
+                    "screened": 140,
+                }
+                for k in ablation.MENUS
+            },
+        }
+
+    cases = {"a": panel("one", 0.0), "b": panel("one", 0.0), "c": panel("two", 3.0)}
+    values = ablation.summarize(cases)
+    assert values["menus"]["000"]["mean"] == pytest.approx(3.0)
+    assert values["menus"]["000"]["per_dataset"] == pytest.approx(3.5)
+    x, y, z = search.CURVES
+    assert values["marginal"][x]["lower"] == 12
+    assert values["marginal"][y]["higher"] == 12
+    assert values["marginal"][z]["same"] == 12
+    del cases["b"]["policies"]["110"]
+    with pytest.raises(ValueError, match="complete"):
+        ablation.summarize(cases)

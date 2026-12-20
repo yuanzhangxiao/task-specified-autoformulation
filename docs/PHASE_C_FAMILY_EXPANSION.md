@@ -201,6 +201,51 @@ standard deviations. This checks the numerical replay. The parents and
 edits were fitted on these same observations. No official validation or
 test data enter the comparison.
 
+### Follow-up on the individual fixed shapes
+
+All five gains over the small menu included a centered Gaussian of a
+transformed source. Appearance in the selected equation alone cannot
+establish that adding the Gaussian to the menu caused those improvements.
+For example, an alternative shape may direct the algorithm to try a
+different equation in its first round, changing the rest of the search.
+
+A separate [factorial comparison](../scripts/curve_families/ablation.py)
+holds the small menu, parents, data, starting rules, tolerances and
+optimization budgets fixed. It varies the availability of the three
+extra shapes in all eight combinations. It reuses the completed empty
+and full combinations. The other six combinations use the same
+function that binds proposed shapes, with the fixed subset supplied as
+input. No language model is queried. All models undergo the same masked
+replay. No result changes the original comparison or any future prompt.
+
+For one shape, compare its presence and absence for each of the four
+choices of the other two shapes and each of the 11 variants. These
+44 comparisons overlap. This estimates the effect of making a shape
+available within a particular search budget. It cannot establish that
+the shape represents a true physical mechanism. The analysis was
+initiated after inspection of the original results.
+
+The six additional combinations used 396 optimizer starts. A repeat
+from checkpoints reproduced the summary byte for byte. Counts below use
+an absolute NMSE tolerance of \(10^{-10}\). Lower and higher refer to the
+training error after making that shape available.
+
+| Extra shape | Lower | Same | Higher | Mean change in NMSE |
+|---|---:|---:|---:|---:|
+| \(\sin X\) | 7 | 34 | 3 | −0.00000477 |
+| \(\tanh X\) | 4 | 34 | 6 | +0.00001022 |
+| \(\exp(-X^2)\) | 14 | 28 | 2 | −0.00018923 |
+
+The small menu plus the Gaussian alone decreased mean training NMSE
+from 0.01591021 to 0.01573641, recovering 94.6% of the decrease to
+0.01572642 with all three shapes. Giving each distinct dataset one vote
+gave 94.7%. The Gaussian alone helped on the easy device and
+the named hard reactor. Both device variants used the same data.
+All three shapes together also improved two T1 variants over the small
+menu. On one of them, offering sine and tanh alone did even better
+(0.00767008 versus 0.00767754). With a fixed fitting budget, the
+search can miss a better equation already available in the larger menu.
+
 ## Independent synthetic controls
 
 These controls separate two questions. Can the algorithm exploit an
@@ -272,6 +317,7 @@ STUDY=output/family-expansion-20261220
 python -m scripts.curve_families.prepare --root "$STUDY" --models "$FITTED" --public "$PUBLIC" --workers 3
 python -m scripts.curve_families.run --root "$STUDY" --mode controls --workers 3
 python -m scripts.curve_families.continuation --root "$STUDY" --mode controls --workers 3
+python -m scripts.curve_families.ablation --root "$STUDY" --workers 3
 python -m scripts.curve_families.positive --root "$STUDY/known"
 python -m scripts.curve_families.continuation --root "$STUDY/known" --mode synthetic
 python -m scripts.curve_families.blind stage --root "$STUDY/blind"
