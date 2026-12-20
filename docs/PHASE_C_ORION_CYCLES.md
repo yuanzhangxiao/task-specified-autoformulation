@@ -113,3 +113,52 @@ ROOT=output/cycle-reproduction
 ```
 
 Scores use the four earlier identifier-only folds and omit the initial reading from error. Divide each event's MSE by the population variance of the fitting outputs, then average equally over omitted events. The full fit is separate. There is no fallback or post-hoc model mixing. Every decision and forecast must be sealed before score access. The supplementary matched controls use the same procedure as v3 and were specified in the local declaration before fitting.
+
+## Locked development results
+
+Both prompts produced identical models and scores. They represent **16 distinct events**, each omitted exactly once per prompt. The bounded cycle gave the lowest mean of the comparisons below. Its largest error exceeded that of the linear reference. The strongest improvement was on a sustained drive, while a shorter pulse remained difficult.
+
+| Forecast | Mean NMSE | Median NMSE | Worst NMSE | Lower than linear |
+|---|---:|---:|---:|---:|
+| Bounded cycle, primary | **0.39611** | **0.12575** | 2.55109 | 15/16 |
+| Same search, lowest training loss | 0.41237 | 0.23669 | 2.55111 | 14/16 |
+| Direct starts, lowest training loss | 0.40587 | 0.23669 | 2.55111 | 14/16 |
+| V3 constrained oscillator | 0.71584 | 0.15975 | 3.67413 | 11/16 |
+| Linear reference | 0.84680 | 0.77992 | **1.48698** | — |
+
+The primary improved on v3 for 12/16 events, on the v2 nested ODE for 14/16, and on the earlier fixed additive control for 13/16. That control averaged 0.61851. The primary beat direct-only and loss-only on just six events each despite better means. The source-initialized path never supplied the winning endpoint here. The small advantage in the mean over the direct starts cannot establish that individual continuation procedures improve generic predictions.
+
+| Fitting set | Retained path | Fitting NMSE | Omitted cycle | Omitted v3 | Omitted linear | Complete local convergence |
+|---|---|---:|---:|---:|---:|---|
+| Full training | Synchronized | 0.06204 | — | — | — | Yes |
+| Fold 0 | Synchronized | 0.03703 | 0.28895 | 0.22292 | 0.73742 | No |
+| Fold 1 | Direct | 0.04049 | 0.96043 | 2.16730 | 1.18717 | Yes |
+| Fold 2 | Synchronized | 0.05645 | 0.22692 | 0.28875 | 0.73037 | No |
+| Fold 3 | Direct | 0.09865 | 0.10813 | 0.18438 | 0.73225 | Restricted only |
+
+Folds 0 and 2 retained checkpoints that reached their evaluation limit. The retained fold 3 point satisfied the optimizer's local tolerance while three secondary gains were still fixed. The full model and fold 1 reported local success with active bounds. The full model's readout range missed 20.7% of the source intervals by more than $10^{-6}$ in normalized source units. Even with a good waveform, exact interpolation by those fitted parameters is inconsistent with the interval check.
+
+### Where the improvement came from
+
+In fold 1, both the short and sustained negative inputs use the **same fitted equations and initial preparation**. The following numerical explanations are retrospective. No label influenced the choice between fitted endpoints in that fold.
+
+* **Sustained drive, `train_005`.** NMSE fell from 3.67413 to 0.08392. The observation peaks occurred at 20.7, 37.0 and 54.6. V4 predicted 21.7, 38.0 and 54.4. V3 produced one prominent peak in that interval. At the sustained input of −0.75 the v4 clock multiplier approaches 1.545 and the activation rest point shifts from −0.385 to 0.430. A separate integration with the memory fixed at its limiting value gave a period of about 16.47 time units versus 24.85 at zero input. Those are simulated cycle periods measured between late upward crossings of the rest point. They agree substantially better with the observed peak spacing than the slowing in v3.
+* **Short pulse, `train_002`.** NMSE rose from 2.45924 to 2.55109. This was the one loss against linear and accounted for 40% of total cycle error. The command returned to zero at time 12. The fitted activation was already positive then and the follower continued to rise. By time 18 the memory had almost returned to zero, but the follower contributed about 1.13 to the readout argument through its gain of 2.52, compared with 0.12 from activation and about −0.002 from memory. The source stayed high. The model generated a large peak at 21.7, followed by one at 46.8. The observed output had only one prominent peak after the pulse, at 39.9. The equation overstates the persistence of the pulse-triggered response.
+* **First-response sign, `train_006`.** The initial downward deviation reached 0.191 training SD in the forecast, while the observation reached only 0.059 SD downward before turning upward. This changed which direction first crossed the 0.10 SD threshold. It was a response-amplitude and timing error. The two peak times were still close to the observed ones.
+* **Repeated forcing, `train_008`.** Despite improving NMSE from 1.753 to 0.905, the forecast had three prominent peaks against six observed. Frequency tracking under rapid forcing remains an issue.
+
+The first threshold direction agreed on 12/13 matched commands, versus 13/13 for v3 and 4/13 for linear. Mean absolute first-response lag errors were 0.765, 0.423 and 3.938 time units respectively. In contrast, late-half RMSE averaged 0.586 fitting SD for the bounded cycle, 0.802 for v3 and 0.995 for linear. Mean turn-sequence discrepancy fell from 0.1153 for v3 to 0.0941. The discrepancy uses the same monotone matching of prominent like-kind turns as v3. All three constant-command trajectories retained two prominent peaks and two troughs, with 97–100% of observed late span.
+
+### Verification and handoff
+
+The two panels took 1,600 seconds for fitting on up to four local workers. Per prompt, the five fits used 38,174 optimizer evaluations, including 13,219 direct, 12,988 synchronized, 6,601 progressive and 5,366 source-path evaluations. Diagnostic replays are additional. Each full fit used 8,426 evaluations. Independent translation into DOP853 with steps split at all input corners agreed with the primary forecasts within $4.30\times10^{-6}$ fitting SD on omitted events and $3.10\times10^{-7}$ on full replay. The independent check verified all fitting sets, ranking criteria, 32 reference predictions, denominators and scores. Cached resume on two workers reproduced the decision, forecast and score receipts.
+
+| Artifact | Content digest |
+|---|---|
+| Decisions | `2c350cc74a89e20c84d5da228fdedf774975376d7ac3af474d870c555e60d5a1` |
+| Predictions | `286e429ecf92573f074690bf1367c0f9c6e35a341bfd6fd683da7917fd00e17b` |
+| Matched controls | `e8ff16904d7539d5528fb9e7b2b513da0f5174c741f7fec1a81357e0a9168327` |
+| Scores | `ee896508d466846f14c973fce19cab9d38cffece4559e25f04e17a938c093f38` |
+| Independent replay | `ceb3ba4b0448efba9a7c743f4d21473aac55c2af6359583b05473bcf86c6ddd4` |
+
+The local development directory `output/orion-cycles-20261220/` contains `all-events.pdf`, `trajectories.pdf`, `verified.log`, `plateaus.json`, `shape.json` and `paired.json`. The all-event plot includes all failures. The four-curve example repeats the earlier study's example set. These exploratory artifacts stay outside Git. No official validation or test split was opened.
