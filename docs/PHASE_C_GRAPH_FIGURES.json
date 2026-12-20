@@ -1,0 +1,51 @@
+{
+  "titles": {
+    "phase_c_alien_device_unknown_device_mechanism_canonical_functional_easy_reset_v1": "Device \u00b7 easy",
+    "phase_c_alien_device_unknown_device_mechanism_canonical_functional_hard_reset_v1": "Device \u00b7 hard",
+    "phase_c_anonymous_system_t1_canonical_obfuscated_easy_rates_v1": "T1 \u00b7 anonymous \u00b7 easy",
+    "phase_c_anonymous_system_t1_canonical_obfuscated_hard_rates_v1": "T1 \u00b7 anonymous \u00b7 hard",
+    "phase_c_anonymous_system_t1_perturbed_obfuscated_easy_rates_v1": "T1 \u00b7 perturbed \u00b7 anonymous \u00b7 easy",
+    "phase_c_anonymous_system_t1_perturbed_obfuscated_hard_rates_v1": "T1 \u00b7 perturbed \u00b7 anonymous \u00b7 hard",
+    "phase_c_anonymous_system_t2_canonical_obfuscated_easy_rates_v1": "T2 \u00b7 anonymous \u00b7 easy",
+    "phase_c_anonymous_system_t2_canonical_obfuscated_hard_rates_v1": "T2 \u00b7 anonymous \u00b7 hard",
+    "phase_c_anonymous_system_t2_perturbed_obfuscated_easy_rates_v1": "T2 \u00b7 perturbed \u00b7 anonymous \u00b7 easy",
+    "phase_c_anonymous_system_t2_perturbed_obfuscated_hard_rates_v1": "T2 \u00b7 perturbed \u00b7 anonymous \u00b7 hard",
+    "phase_c_anonymous_system_task_canonical_obfuscated_easy_reset_v1": "CSTR \u00b7 anonymous \u00b7 easy",
+    "phase_c_anonymous_system_task_canonical_obfuscated_hard_reset_v1": "CSTR \u00b7 anonymous \u00b7 hard",
+    "phase_c_anonymous_system_task_canonical_opaque_easy_reset_v1": "Device \u00b7 anonymous \u00b7 easy",
+    "phase_c_anonymous_system_task_canonical_opaque_hard_reset_v1": "Device \u00b7 anonymous \u00b7 hard",
+    "phase_c_cstr_controlled_reactor_mechanism_canonical_named_easy_reset_v1": "CSTR \u00b7 named \u00b7 easy",
+    "phase_c_cstr_controlled_reactor_mechanism_canonical_named_hard_reset_v1": "CSTR \u00b7 named \u00b7 hard",
+    "phase_c_dalla_man_t1_canonical_named_easy_rates_v1": "T1 \u00b7 named \u00b7 easy",
+    "phase_c_dalla_man_t1_canonical_named_hard_rates_v1": "T1 \u00b7 named \u00b7 hard",
+    "phase_c_dalla_man_t1_perturbed_named_easy_rates_v1": "T1 \u00b7 perturbed \u00b7 named \u00b7 easy",
+    "phase_c_dalla_man_t1_perturbed_named_hard_rates_v1": "T1 \u00b7 perturbed \u00b7 named \u00b7 hard",
+    "phase_c_dalla_man_t2_canonical_named_easy_rates_v1": "T2 \u00b7 named \u00b7 easy",
+    "phase_c_dalla_man_t2_canonical_named_hard_rates_v1": "T2 \u00b7 named \u00b7 hard",
+    "phase_c_dalla_man_t2_perturbed_named_easy_rates_v1": "T2 \u00b7 perturbed \u00b7 named \u00b7 easy",
+    "phase_c_dalla_man_t2_perturbed_named_hard_rates_v1": "T2 \u00b7 perturbed \u00b7 named \u00b7 hard",
+    "phase_c_detention_coupled_noise0_v1": "Basin \u00b7 coupled \u00b7 clean",
+    "phase_c_detention_coupled_noise1_v1": "Basin \u00b7 coupled \u00b7 noisy",
+    "phase_c_detention_independent_noise0_v1": "Basin \u00b7 independent \u00b7 clean",
+    "phase_c_detention_independent_noise1_v1": "Basin \u00b7 independent \u00b7 noisy"
+  },
+  "example": {
+    "name": "phase_c_dalla_man_t2_canonical_named_hard_rates_v1",
+    "event": "train_015",
+    "x": "Gp",
+    "y": "I",
+    "units": {
+      "Gp": "mg/kg",
+      "I": "pmol/L"
+    },
+    "gains": [
+      15.625,
+      31.25
+    ],
+    "device": "phase_c_alien_device_unknown_device_mechanism_canonical_functional_hard_reset_v1",
+    "balance": [
+      "phase_c_anonymous_system_task_canonical_obfuscated_easy_reset_v1",
+      "phase_c_anonymous_system_task_canonical_obfuscated_hard_reset_v1"
+    ]
+  }
+}

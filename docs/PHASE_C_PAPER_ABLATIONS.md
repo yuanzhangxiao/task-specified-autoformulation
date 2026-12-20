@@ -81,3 +81,32 @@ analysis for the largest contribution.
 4. Decide what the paper will claim before opening the official evaluation.
    Current common-roster and synthetic controls are development results. Fresh
    interventions and genuinely budget-matched reruns are still needed.
+
+## Automatic graph hypotheses · 20 December
+
+See the [whole-event results and replication commands](PHASE_C_SHARED_GRAPH_RESULTS.md).
+Retain the earlier numerical reference, public panel, automatic whole-graph
+choice, strict preservation and unconditional replacement as separate
+arms. The four formerly uncovered packets now receive 64 ODE forecasts.
+Eight losses on the hard feedback system survive a smaller mean loss.
+Include worst-event error and changed command support throughout.
+
+* On the same fitting subsets, compare the ordinary signed loop with the
+  lagged inhibitor. Cross these choices with sensitivity-based ranking and
+  inner command omissions. Charge inner estimations separately. Include
+  the independent [input-group split](PHASE_C_COMMAND_EXTRAPOLATION.md)
+  to prevent command copies from crossing a partition.
+* For coupled responses, compare direct, coupled and routed structures,
+  fitting before and after adding peak constraints, loss alone, and the
+  protected choice. Keep conditional shape data for both targets. Count
+  the number of repeated peaks recovered and all active secondary inputs
+  that lose their effects. The [unexcited-input control](PHASE_C_UNEXCITED_PATHS.md)
+  separates lack of source variation from a failed numerical fit.
+* Repeat the public-role reader on related systems with names and units
+  changed. For the same paired training records, report where the selector
+  changes under anonymization despite equivalent new alternatives. Do not
+  pool a translated task with its source as independent evidence.
+* Keep the negative controls on [response windows](PHASE_C_RESPONSE_WINDOWS.md),
+  [extra memory](PHASE_C_ORION_MEMORY.md), [opposing response](PHASE_C_OPPOSING_RESPONSE.md)
+  and [turn timing](PHASE_C_TURN_DISTANCE.md). More fitting work can reduce one
+  error without improving the requested waveform on a different command.

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Automatic construction · Whole-event forecasts</title>
+<style>@@CSS@@</style>
+<header><div class="wrap">
+  <div class="mast"><span class="mark">Autoformalism</span><span>Phase C &nbsp;/&nbsp; Development study</span><span>20 December 2026</span></div>
+  <h1>Can a new equation predict a new intervention?</h1>
+  <p class="intro" id="intro"></p>
+  <div id="kpis"></div>
+</div></header>
+<nav><div class="wrap" id="nav"><a href="#coverage">Coverage</a><a href="#shape" class="feature">Two peaks</a><a href="#device" class="feature">Device</a><a href="#balance" class="feature">Balances</a><a href="#all">All variants</a><a href="#inspect">Explore curves</a><a href="#checks">Checks</a></div></nav>
+<main class="wrap">
+<section id="coverage">
+  <div class="label">01 &nbsp; / &nbsp; Omitted training events</div>
+  <h2>Where the previous procedure used a reference</h2>
+  <p>Each point of comparison uses the same observations, event groups and error scale. Lower normalized mean squared error (NMSE) is better. The automatic choice uses information available during fitting. The alternative columns show what happens when we commit to one family.</p>
+  <div class="scroll"><table id="focus"></table></div>
+  <div class="note" id="aliases"></div>
+  <div id="coverageText"></div>
+</section>
+<section id="shape" class="feature">
+  <div class="label">02 &nbsp; / &nbsp; Timing and peak count</div>
+  <h2 id="shapeTitle"></h2>
+  <p id="whichEvent"></p>
+  <div class="legend"><i class="observed"></i>Observed <i class="previous"></i>Previous <i class="revised"></i>Automatic choice</div>
+  <div class="duo"><div><h3>Fit with all events</h3><div id="fitShape"></div></div><div><h3>Forecast with this group omitted</h3><div id="omitShape"></div></div></div>
+  <p class="note" id="shapeFinding"></p>
+  <div class="scroll"><table id="shapeTable"></table></div>
+  <p id="shapeRule" class="muted"></p>
+  <details id="pulseEq"><summary>How the compact graph produces its response</summary>
+  <p>The two observed coordinates use centered, scaled units. A pulse travels through a chain with early and late release. The first output responds to the release and a delayed opposing effect of the second. The second responds both to a delayed level and to a rapid rise of the first.</p>
+  <pre>x′ = F − a x + s b z − L + Bₓ w          z′ = r(y − z)
+h′ = m(A ℓ(x) + B ℓ(x)² − h)
+y′ = k[h + (C + D ℓ(x)) R(x′) − y] + Bᵧ w</pre>
+  <p>F is the release from the transit chain. L is a centered supplied loss where available. w collects the other supplied inputs. ℓ limits large levels, and R smooths and limits positive rates. We substitute the first right-hand side for x′, so no measured future derivative enters. Each port, rate, gain and coefficient is chosen using fitting events only.</p>
+  <p id="shapeModel"></p></details>
+  <div id="ambiguity"><h3>Why a second peak can disappear</h3>
+  <p id="ambIntro"></p><div id="ambLegend" class="legend"></div><div id="ambCurve"></div><p id="ambText"></p></div>
+</section>
+<section id="device" class="feature">
+  <div class="label">03 &nbsp; / &nbsp; The difficult device</div>
+  <h2>Which response persists when the command stops?</h2>
+  <p>Alternating peaks and valleys under a constant command motivated a feedback loop. The algorithm fits an input memory, an activating state, an opposing state and the measured output. Both candidates can sustain motion. They disagree about how a new command changes its phase.</p>
+  <div class="scroll"><table id="loopTable"></table></div>
+  <p class="note" id="loopResult"></p>
+  <div id="deviceLegend" class="legend"></div><div id="deviceCases" class="duo"></div>
+  <details><summary>Why the two hypotheses can differ</summary>
+    <p>The first model combines self-excitation with nonlinear damping and delayed negative feedback. The second caps activation, with an opposing state that follows activation with a lag. A steady command and a change of command can affect this lag differently. Each model has one common initial hidden preparation and uses the observed initial output.</p>
+    <p>The selection criterion adds the training error, sensitivity to a ±2.5% rescaling of the commands and a penalty for leaving the training envelope on sustained commands. It is a heuristic for predicting reliability. The observed worst error and choice by group are shown above. See the trajectory explorer below for full equations and coefficients of the selected model.</p>
+  </details>
+</section>
+<section id="balance" class="feature">
+  <div class="label">04 &nbsp; / &nbsp; Two anonymous systems</div>
+  <h2>A balance with two internal stores</h2>
+  <p>Transport, generation and exchange are mathematical roles in the prompt. The constructor assigns drivers, compares measured and hidden stores, and tests whether activation should depend on the output. The two variants differ in the auxiliary measurements available.</p>
+  <div id="balLegend" class="legend"></div><div class="duo" id="balances"></div>
+  <p class="note" id="balanceFinding"></p>
+  <details><summary>Equation in fitted coordinates</summary>
+    <pre>y′ = b + T·u − a y + G(y) X + Q − e y
+X′ = d + S·u − [r + k G(y)] X
+Q′ = h(P·u + e y − Q)
+G(y) = exp{4[tanh(c y/4 + j) − tanh(j)]}</pre>
+    <p>y is the measured output. X supplies a source that can be depleted as generation increases. Q relaxes toward an input-driven exchange level. T, S and P determine where the external inputs enter. All paths and fitted coefficients are available in the explorer. The data alone do not establish the physical identity of either hidden state.</p>
+  </details>
+</section>
+<section id="all">
+  <div class="label">05 &nbsp; / &nbsp; Complete roster</div>
+  <h2>Every variant and every forecast</h2>
+  <p>Click a variant to inspect its events. Green and brown show decreases and increases in mean NMSE. Sort by loss to find difficult cases. Variants include repeated data under different names.</p>
+  <div class="row"><label>Sort by <select id="sort"><option value="id">Task</option><option value="selected">Highest error</option><option value="improve">Largest gain</option><option value="loss">Largest increase</option></select></label><label>Show <select id="filter"><option value="all">All variants</option><option value="changed">Changed forecasts</option><option value="focus">Formerly without a graph</option></select></label></div>
+  <div class="scroll"><table id="suite"></table></div>
+</section>
+<section id="inspect">
+  <div class="label">06 &nbsp; / &nbsp; Trajectory explorer</div>
+  <h2>Inspect one complete run</h2>
+  <div class="row"><label>Variant <select id="task"></select></label><label>Event <select id="event"></select></label>
+    <label>Comparison <select id="role"><option value="events">Omitted event</option><option value="full">Fit to all events</option></select></label></div>
+  <div class="row">
+    <label>Other curve <select id="extra"><option value="">None</option><option value="panel">First revision</option><option value="challenger">Additional family</option><option value="strict">Strict protection</option></select></label>
+    <label><input type="checkbox" id="residual"> Plot prediction minus observation</label>
+    <label><input type="checkbox" id="showOld" checked> Include previous curve</label>
+  </div>
+  <div id="caseText"></div><div id="caseLegend" class="legend"></div><div id="caseCurves"></div>
+  <div id="alerts"></div>
+  <details><summary>Inputs and available auxiliaries</summary><div class="duo" id="drivers"></div></details>
+  <details><summary>Selected equations, parameters and decision record where available</summary>
+    <p class="muted" id="caseID"></p>
+    <pre id="caseModel"></pre>
+  </details>
+</section>
+<section id="checks">
+  <div class="label">07 &nbsp; / &nbsp; Reproducibility</div><h2>What the evidence supports</h2>
+  <p id="checksText"></p>
+  <p><b>Training data only.</b> Each public packet supplies an initial specification, measured starts, driving schedules and any public auxiliaries. Each omitted event was excluded with its entire group before construction and fitting. The full fits are descriptive. Neither outcome replaces an independent evaluation. All official validation and test data remain closed for this study.</p>
+  <p><b>Bounded interpretation.</b> The new rules use channel roles, public obligations and observed behavior. A controlled vocabulary and finite mathematical families limit transfer. Earlier development runs influenced these choices. This is a comparison of procedures with different amounts of computation. It cannot establish a unique mechanism or a calibrated posterior probability.</p>
+  <p><b>Measurement.</b> Exclude the initial time, including for algebraic targets whose first outputs can differ from the measurements. Average squared error after dividing each target by its fitting standard deviation, then average targets and complete events equally. A domain warning does not delete a curve. All numbers use unrounded trajectories. Hover over a chart for sample values.</p>
+  <div class="row"><a href="events.csv">Event errors (CSV)</a><a href="targets.csv">Target errors (CSV)</a><a href="graphs.json">Fitted graphs (JSON)</a></div>
+  <details><summary>Experiment fingerprints</summary><pre id="checksID"></pre></details>
+</section></main>
+<footer class="wrap">Public training data &nbsp; · &nbsp; No score-based suppression of forecasts</footer>
+<script type="application/json" id="study">@@DATA@@</script>
+<script>@@SCRIPT@@</script>
+</html>
