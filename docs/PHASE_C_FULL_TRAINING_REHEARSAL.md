@@ -362,6 +362,11 @@ The archive SHA-256 is
 
 ## Next comparison before a freeze
 
+The [matched family comparison](PHASE_C_FAMILY_EXPANSION.md) now implements
+the third comparison on eligible terminal equations. The
+[measurement error note](PHASE_C_UNCERTAIN_STARTS.md) examines the effect
+of a noisy starting value on specification assessment.
+
 Keep three questions separate.
 
 1. **Main experiment.** Give every method the same intended interpretation

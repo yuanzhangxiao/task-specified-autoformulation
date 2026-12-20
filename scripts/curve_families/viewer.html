@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Which equation families help?</title>
+<style>
+:root{font:16px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#172c42;--sea:#00685e;--sky:#e4f2f0;--line:#d7e0e4}
+*{box-sizing:border-box}body{background:#f6f7f5;margin:0}
+main{max-width:1190px;margin:auto;padding:2.3rem clamp(14px,3vw,42px) 5rem}
+h1,h2,p{margin:0 0 .7em}h1{font:normal clamp(33px,4.7vw,56px)/1.1 Georgia,serif;letter-spacing:-1.5px}
+h2{font:normal 27px Georgia,serif}h3{margin:1.1rem 0 .4rem;font-size:16px}
+header p{max-width:82ch;color:#485970}.kicker{letter-spacing:.16em;font-size:12px;font-weight:750;text-transform:uppercase;color:var(--sea)}
+article{background:#fff;margin:1rem 0;padding:clamp(14px,2vw,27px);border:1px solid var(--line);border-radius:11px}
+.lede{font-size:18px}.hint,small{font-size:14px;color:#516278}.hint{max-width:98ch}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{border-bottom:1px solid var(--line);padding:8px 10px;text-align:right;white-space:nowrap}
+td:first-child,th:first-child{text-align:left;white-space:normal;min-width:130px}
+th{font-weight:650;color:#456079;background:#f5f8fa}
+button,select{font:inherit;cursor:pointer;color:inherit}select{padding:7px;background:#fff;border:1px solid #8d9eac;border-radius:5px;max-width:100%}
+button{background:transparent;border:0;padding:3px}td button{text-align:left}
+button:hover,button:focus{text-decoration:underline}tr.picked{background:#f0f4fa}td.best{color:#005847;background:var(--sky);font-weight:650}
+td.focused{outline:2px solid var(--sea);outline-offset:-2px}
+.ctrl,.key{display:flex;gap:12px;flex-wrap:wrap;align-items:center}label{font-size:14px}
+#caseName{overflow-wrap:anywhere}svg{display:block;width:100%;height:auto}
+.tag{font-weight:650;font-size:14px}.key{margin-top:12px;justify-content:space-between}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:8px}
+.grid button{border:1px solid var(--line);border-radius:6px;overflow:hidden;color:#41546a;font-size:12px}
+.grid button.on{border-color:var(--sea);background:#f0f7f6}.grid span{display:block;padding:4px}
+code,pre{font:13px/1.55 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;white-space:pre-wrap}
+pre{background:#f5f8fa;padding:10px 14px;border-radius:5px}
+summary{cursor:pointer;color:var(--sea);font-weight:600}details{margin-top:1rem}
+@media(max-width:700px){main{padding-top:1.25rem}.grid{grid-template-columns:1fr 1fr}.ctrl>*{max-width:100%}td,th{padding:6px}}
+</style>
+<main>
+<header>
+<p class="kicker">Phase C &nbsp; / &nbsp; equation revision &nbsp; / &nbsp; development study</p>
+<h1>Which equation families help?</h1>
+<p class="lede" id="lead"></p>
+<p id="status"></p>
+</header>
+<article>
+<h2>Equal fit budgets</h2>
+<p class="hint">Each policy starts from the same fitted equations. It can try three successive changes, with two optimization starts per change and up to 100 objective calls per start. Screening work varies. The score is mean training NMSE across eligible variants. Related variants share data and count separately. The last column gives equal weight to each numerically distinct training dataset.</p>
+<div class="scroll"><table id="totals"></table></div>
+<p id="contrast"></p>
+<details><summary>How the menus differ</summary>
+<p>Every new term is a signed gain times a centered function. For a source s, X = b tanh((s − m) / d). The center m is the median initial value, d the largest absolute deviation from m on the parent trajectories and b either 1 or 3. Y uses the same rule. They may represent the same source. The starting menu contains X and XY. A product with X = Y is allowed. “Three shapes” adds sine, hyperbolic tangent and a Gaussian. The wide menu also includes third and fourth degree products and modulation of each of the three shapes by another argument. Progressive search reaches the same wide menu in its third round.</p>
+<p>The proposer can suggest up to three symbolic families. The algorithm selects sources and scales and refits the additions with the output gains. There are no changes to initialization or to upstream equations. Every retained change must improve the training score, survive two starts, preserve the effective graph and pass domain and response checks. A retained parent may still carry warnings.</p>
+</details>
+</article>
+<article>
+<h2>Training scores by variant</h2>
+<p class="hint">Select a score to inspect its equation and all its trajectories. Lower is better. Green cells mark the lowest scores, including ties.</p>
+<div class="scroll"><table id="matrix"></table></div>
+<details><summary id="scope"></summary><div id="omitted"></div></details>
+</article>
+<article id="focus">
+<h2 id="caseName"></h2>
+<div class="ctrl"><label>Policy <select id="arm"></select></label><label>Training event <select id="event"></select></label><label><input type="checkbox" id="errors"> Show prediction errors</label></div>
+<div class="key"><div class="ctrl"><span class="tag" id="obs" style="color:#162639">● Observations</span><span class="tag" style="color:#c47832">– – Parent</span><span class="tag" style="color:#00796b">━━ Selected</span></div><span id="numbers"></span></div>
+<div id="plot"></div><div class="grid" id="gallery"></div>
+<h3>What changed</h3>
+<p id="terms"></p><p class="hint" id="warn"></p>
+<div class="scroll"><table id="moves"></table></div><p class="hint" style="margin-top:.8rem" id="paired"></p>
+<details><summary>Equations and coefficients at full precision</summary><pre id="formula"></pre></details>
+<details id="suggestions"><summary>Proposed families and checks</summary><pre id="reply"></pre></details>
+</article>
+<article id="experiment">
+<h2>Can the algorithm use a good suggestion?</h2>
+<p class="hint">For these separate synthetic controls, we supplied the same three candidate families by hand. The algorithm selected the variables, scale and coefficients from ten training schedules. The scores below use six new simulated input schedules. A correct shape was deliberately available for each nonlinear case. This measures the rest of the search procedure.</p>
+<div class="scroll"><table id="synthetic"></table></div>
+<p class="hint">All synthetic cases obey y′ = 0.12 + 0.35u − 0.31v − 0.45y + h. With X = 3 tanh(u) and Y = 3 tanh(v), the two effects outside the wide menu were h = 0.4X / (1 + Y²) and h = 0.7 sin(X) exp(−Y²). The supplied choices included both shapes and tanh(X + Y). The product case used h = 0.9 tanh(u) tanh(v).</p>
+<div id="short"><h3>Did the last term earn its place?</h3><p class="hint">Starting from the same shorter equation, the continuation control spends the same two additional fits on its existing coefficients. Both columns show NMSE on the new simulated schedules.</p><div class="scroll"><table id="shorter"></table></div></div>
+</article>
+<footer><p class="hint">The benchmark curves reproduce the selected models from initial values and supplied signals alone. All post-start target observations were masked on replay. An independent refinement from eight to sixteen numerical substeps checks the scores. No official validation or test data enter this experiment.</p><code id="identity"></code></footer>
+</main>
+<script type="application/json" id="dataset">__FAMILY_DATA__</script>
+<script>
+"use strict";
+const el=id=>document.getElementById(id), D=JSON.parse(el('dataset').textContent), tags=Object.keys(D.labels), arms=Object.keys(D.stats);
+const names={parent:'Parent',refit:'Refit only',small:'Small fixed',wide:'Wide at once',progressive:'Progressive',three_shapes:'Three shapes',proposed:'LLM + small',combined:'LLM + wide',supplied:'Supplied families'};
+const fmt=x=>x===null||x===undefined?'—':Number(x).toPrecision(5);
+function put(id,t){el(id).textContent=t}
+function node(tag,text){const x=document.createElement(tag);x.textContent=text;return x}
+function head(id,row){const tr=document.createElement('tr');for(const c of row)tr.append(node('th',c));el(id).replaceChildren(tr)}
+function row(id,items){const tr=document.createElement('tr');for(const item of items)tr.append(node('td',item));el(id).append(tr);return tr}
+function label(s){return s.replace(/^phase_c_/,'').replace(/_v1$/,'').replaceAll('_',' ')}
+const many=tags.length;
+put('lead',many+' of '+(many+Object.keys(D.excluded).length)+' initial graphs support this experiment. They use '+D.panels.length+' distinct training datasets. Each graph has a single differential output with no feedback to upstream states.');
+put('status',D.proposals&&Object.keys(D.proposals).length?'The 20B results include every eligible prompt, with unusable replies counted.':'All plotted benchmark results use deterministic algorithms. The language model has yet to run.');
+head('totals',['Policy','Improved vs parent','Better than small','Mean NMSE','On finer grid','Terms screened','Fits','Objective calls','Per dataset']);
+for(const k of arms){
+ const s=D.stats[k];row('totals',[names[k],k==='parent'?'—':s.improved+' / '+many,k==='small'?'—':s.beats_small+' / '+many,fmt(s.mean),fmt(s.mean16),s.screened,s.solves,s.calls+(s.unknown_calls?' + unrecorded':''),fmt(s.panel_mean)])
+}
+function compare(left,right){
+ const d=tags.map(t=>D.labels[t].scores[left].nmse-D.labels[t].scores[right].nmse);
+ const wins=d.filter(x=>x < -1e-10).length, losses=d.filter(x=>x > 1e-10).length;
+ return names[left]+' vs '+names[right]+' · '+wins+' lower, '+(many-wins-losses)+' tied, '+losses+' higher.'
+}
+put('contrast',[compare('three_shapes','small'),compare('wide','progressive'),...(D.stats.proposed?[compare('proposed','three_shapes'),compare('combined','wide')]:[])].join('  '));
+put('scope',Object.keys(D.excluded).length+' variants outside the scope of this edit');
+for(const [n,why] of Object.entries(D.excluded))el('omitted').append(node('p',label(n)+' · '+why));
+let current=tags[0], pick='three_shapes', idx=0;
+function table(){
+ head('matrix',['Variant',...arms.map(k=>names[k])]);
+ for(const t of tags){
+  const v=D.labels[t],line=node('tr','');if(t===current)line.className='picked';
+  const group = D.panels.findIndex(tags=>tags.includes(t))+1;
+  const title=node('td',label(v.name));title.append(document.createElement('br'),node('small','Dataset '+group));title.style.fontSize='13px';line.append(title);
+  const best=Math.min(...arms.map(k=>v.scores[k].nmse));
+  for(const k of arms){
+   const score=v.scores[k].nmse,td=node('td',''),btn=node('button',fmt(score));
+   if(score<=best+1e-10)td.className='best';
+   if(t===current&&k===pick)td.classList.add('focused');
+   btn.onclick=()=>{choose(t,k);el('focus').scrollIntoView({block:'start'})};
+   btn.title=names[k]+' · '+label(v.name);td.append(btn);line.append(td)
+  }el('matrix').append(line)
+ }
+}
+function chart(index,mini){
+ const v=D.labels[current],r=v.observations[index],p=v.scores.parent.lines[index],a=v.scores[pick].lines[index],n=r.t.length;
+ const series=[r.y,p,a].map(s=>s.map((x,i)=>x-(el('errors').checked?r.y[i]:0)));
+ const L=mini?6:78,R=mini?234:960,T=mini?5:16,B=mini?71:288;
+ let lo=Infinity,hi=-Infinity;
+ for(const values of series)for(const x of values){lo=Math.min(lo,x);hi=Math.max(hi,x)}
+ const margin=.075*(hi-lo)||.05;lo-=margin;hi+=margin;
+ const X=i=>L+(R-L)*(r.t[i]-r.t[0])/(r.t[n-1]-r.t[0]),Y=v=>B-(B-T)*(v-lo)/(hi-lo);
+ let svg='<svg role="img" aria-label="Observed and simulated responses" viewBox="0 0 '+(mini?'240 76':'990 336')+'">';
+ if(!mini){
+  for(let j=0;j<=4;j++){
+   const x=L+(R-L)*j/4,y=B-(B-T)*j/4;
+   svg+='<path d="M'+L+' '+y+'H'+R+'" stroke="#dfe6e8"/><text text-anchor="end" x="'+(L-8)+'" y="'+(y+5)+'" fill="#4e6477" font-size="14">'+fmt(lo+(hi-lo)*j/4)+'</text>';
+   svg+='<text x="'+x+'" y="310" text-anchor="middle" fill="#4e6477" font-size="14">'+Number((r.t[0]+(r.t[n-1]-r.t[0])*j/4).toPrecision(4))+'</text>'
+  }svg+='<text x="520" y="331" font-size="14" text-anchor="middle" fill="#4e6477">Time</text>'
+ }
+ for(const j of [0,1,2]){
+  const points=series[j].map((x,i)=>X(i).toFixed(2)+','+Y(x).toFixed(2)).join(' ');
+  svg+='<polyline points="'+points+'" fill="none" stroke="'+['#172a41','#c47832','#00796b'][j]+'" stroke-width="'+(mini?1.45:[1.5,2.3,2.4][j])+'" '+(j===1?'stroke-dasharray="6 4"':'')+'/>';
+ }
+ if(!mini)for(let i=0;i<n;i+=Math.max(1,Math.floor(n/50)))svg+='<circle cx="'+X(i)+'" cy="'+Y(series[0][i])+'" r="2.4" fill="#172a41"/>';
+ return svg+'</svg>'
+}
+function plots(){
+ const v=D.labels[current],r=v.observations[idx],s=v.scores[pick];
+ el('event').value=idx;
+ put('obs',el('errors').checked?'● Zero error · predicted minus observed':'● Observations');
+ put('numbers',v.output+' · NMSE '+fmt(v.scores.parent.events[r.id])+' → '+fmt(s.events[r.id]));
+ el('plot').innerHTML=chart(idx,false);
+ const panel=el('gallery');panel.replaceChildren();
+ v.observations.forEach((r,i)=>{
+  const b=node('button','');b.innerHTML=chart(i,true);b.append(node('span',r.id+' · '+fmt(s.events[r.id])));
+  if(i===idx)b.className='on';b.onclick=()=>{idx=i;plots()};panel.append(b)
+ })
+}
+function choose(tag,k){
+ current=tag;pick=k;const v=D.labels[tag],s=v.scores[k];
+ const ids=v.observations.map((r,i)=>i);
+ idx=ids.sort((i,j)=>v.scores.parent.events[v.observations[j].id]-v.scores.parent.events[v.observations[i].id])[0];
+ put('caseName',label(v.name));el('arm').value=k;
+ el('event').replaceChildren(...v.observations.map((r,i)=>new Option(r.id,i)));
+ put('terms',s.terms.length?s.terms.map(q=>q.family+' with '+q.arguments.join(', ')+' at scale '+q.scale+' and gain '+fmt(s.fit.parameters[q.gain])).join(' · '):'No new term was retained.');
+ put('warn',s.reasons.length?'Remaining warnings include '+s.reasons.join(', '):'The initial graph and initial values are unchanged. Numerical accuracy does not establish a unique mechanism.');
+ const short=s.shorter;
+ put('paired',short&&short.term?'Before the last retained addition, training NMSE was '+fmt(short.prefix_train)+'. With the same two-fit budget, the shorter equation retained '+fmt(short.refit_train)+' ('+short.status+'), compared with '+fmt(short.extension_train)+' for the extension.'+(short.status==='improved'?'':' The shorter version kept its previous coefficients.'):'');
+ put('formula',JSON.stringify({initial:v.formula,retained:s.fit,adjustable_parent_gains:v.adjustable_gains,coordinates:v.slots},null,2));
+ el('suggestions').hidden=!D.proposals[tag];put('reply',JSON.stringify(D.proposals[tag]||{},null,2));
+ head('moves',['Round','Candidate','Sources','Fits at fine resolution','Decision','Reasons']);
+ s.visits.forEach(v=>{
+  const q=v.choice;
+  const line=row('moves',[v.visit+1,q?q.family:(v.fits.length?'Refit':'—'),q?q.arguments.join(', '):'—',v.fits.map(fmt).join(' / '),v.status,v.reasons.join(', ')||'—']);
+  line.lastChild.style.whiteSpace='normal';line.lastChild.style.minWidth='11rem'
+ });
+ table();plots()
+}
+el('arm').replaceChildren(...arms.map(k=>new Option(names[k],k)));
+el('arm').onchange=()=>{const old=idx;choose(current,el('arm').value);idx=old;plots()};
+el('event').onchange=()=>{idx=Number(el('event').value);plots()};
+el('errors').onchange=plots;
+if(D.known){
+ const first=Object.values(D.known)[0], keys=[...arms.filter(k=>k in first),'supplied'];
+ head('synthetic',['Synthetic truth',...keys.map(k=>names[k])]);
+ for(const [t,v] of Object.entries(D.known))row('synthetic',[t,...keys.map(k=>fmt(v[k].fresh))]);
+ if(D.continuation){
+  head('shorter',['Truth','Before last term','Refit shorter','Add last term','Last gain']);
+  for(const [t,v] of Object.entries(D.continuation))if('term' in v)row('shorter',[t,fmt(v.prefix_fresh),fmt(v.refit_fresh),fmt(v.extension_fresh),fmt(v.coefficient)])
+ }else el('short').hidden=true;
+}else el('experiment').hidden=true;
+put('identity',Object.entries(D.receipts).map(([k,v])=>k+' · '+v).join(' / '));
+choose(current,pick)
+</script>
+</html>
