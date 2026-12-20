@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase C · Complete training rehearsal</title>
+<style>
+:root{--ink:#122936;--muted:#4e6270;--bg:#f4f6f5;--blue:#066b67;--line:#d7e1df;--coral:#b14e25;--shade:#e7f3ee}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.52 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1400px;margin:auto;padding:38px 4vw 80px}
+h1,h2,p{margin:0 0 12px}
+h1{font:500 clamp(34px,4vw,54px)/1.1 Georgia,serif;letter-spacing:-1.5px}h2{font-size:20px;line-height:1.22}
+p,small{color:var(--muted)}p{max-width:92ch}p:last-child{margin-bottom:0}
+strong{font-weight:650}a{color:var(--blue)}a:hover{color:#0e3f3b}
+.strap,small{font-size:12px}.strap{font-weight:700;color:var(--blue);text-transform:uppercase;letter-spacing:.14em;margin-bottom:9px}
+header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap}
+nav{display:flex;gap:15px;flex-wrap:wrap;font-size:13px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0}
+.tiles>div,article,aside,details{border:1px solid var(--line);border-radius:10px;background:white;padding:18px}
+.tiles>div{padding:12px 18px}.tiles strong{font-size:27px;letter-spacing:-.8px;display:block;font-weight:540}
+.choose{display:grid;grid-template-columns:minmax(240px,31%) 1fr;gap:16px;margin:16px 0}
+aside{padding:0;overflow:hidden;align-self:start}
+#list{overflow:auto;max-height:680px}aside header{padding:12px 15px;background:#edf2ef}
+button,select{font:inherit;cursor:pointer;color:inherit;border:1px solid var(--line);border-radius:5px;padding:6px 9px;background:#fcfdfc;max-width:100%}
+button:hover,select:hover{background:#edf3ef}
+button:focus-visible,select:focus-visible{outline:2px solid #18499a;outline-offset:-2px}
+#list button{border:0;border-radius:0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:1fr max-content;gap:8px;text-align:left;width:100%;padding:10px 12px;font-size:13px}
+#list button[aria-pressed=true]{background:#dcefeb;box-shadow:inset 4px 0 var(--blue)}
+#list button span:first-child{overflow-wrap:anywhere}#list small{display:block}
+.tag{display:inline-block;max-width:100%;color:var(--blue);background:var(--shade);font-size:12px;border-radius:4px;margin:0 6px 6px 0;padding:3px 7px;overflow-wrap:anywhere}
+.warn{color:#8d3c11;background:#fff0dc}
+.fields{display:flex;gap:9px;flex-wrap:wrap;align-items:end;margin:10px 0}
+label{max-width:100%;font-size:12px;color:var(--muted)}
+select{display:block;font-size:14px;color:var(--ink)}
+article{min-width:0;padding:20px}
+#title{overflow-wrap:anywhere}#chart{position:relative;touch-action:pan-y}
+#chart svg{display:block;width:100%;height:auto}
+#readout{display:block;font-size:13px;min-height:22px;margin-top:5px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:13px;color:var(--ink)}
+.legend span:before{content:'';display:inline-block;border-top:3px solid currentColor;width:19px;margin:0 6px 4px 0}
+.legend .dash:before{border-top-style:dashed}
+#scores{line-height:1.7}#proof{margin:12px 0}
+details{margin:12px 0;padding:13px 18px}
+details[open]>summary{margin-bottom:12px}
+summary{font-weight:600;cursor:pointer}
+pre{white-space:pre-wrap;word-break:break-word;max-height:430px;overflow:auto;padding:13px;margin:8px 0;background:#f4f7f8;border-radius:6px;font:12px/1.55 ui-monospace,monospace}
+.scroll{overflow:auto;max-height:340px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{text-align:right;border-bottom:1px solid var(--line);padding:6px 8px;white-space:nowrap}
+th{position:sticky;top:0;background:#eef3f3;font-weight:560}
+td:first-child,th:first-child{text-align:left}
+td button{border:0;padding:2px;color:var(--blue);text-decoration:underline}
+.explain{font-size:13px;line-height:1.55;margin:8px 0;color:var(--muted)}
+.flex{display:flex;gap:16px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}
+code{word-break:break-all}
+#caveat{border-left:3px solid #de8b4c;background:#fffbf4;padding:9px 14px;margin:5px 0 12px}
+@media(max-width:860px){main{padding:20px 14px}.choose{display:block}aside{margin-bottom:12px}#list{max-height:195px}.tiles{grid-template-columns:1fr 1fr;gap:8px}article{padding:12px}.tiles strong{font-size:23px}}
+</style>
+<main>
+<header><div class="strap">Phase C &nbsp; / &nbsp; All training events</div>
+<nav><a href="SCORES.csv">Variant scores</a><a href="EVENTS.csv">Event scores</a><a href="CONTRASTS.csv">Interventions</a></nav></header>
+<h1>How well did the equations fit?</h1>
+<p>Each variant has one model chosen using all its training events. The replay received the allowed starting values and supplied signals. All curves below come from training. Performance on new events remains unknown.</p>
+<div class="tiles" id="tiles"></div>
+<div id="intro" class="explain"></div>
+<div class="choose">
+<aside>
+<header><strong>Variants</strong><select aria-label="Sort variants" id="sort"><option value="error">Highest NMSE</option><option value="name">By name</option><option value="gain">Largest reduction</option></select></header>
+<div id="list"></div>
+</aside>
+<article>
+<div id="index" class="strap"></div>
+<h2 id="title"></h2>
+<div id="tags"></div>
+<p id="why" class="explain"></p>
+<div class="fields">
+<label>Event<select id="event"></select></label>
+<label>Target<select id="output"></select></label>
+<label>Compare with<select id="other"></select></label>
+<button id="worst">Worst event</button>
+</div>
+<div id="scores" class="explain"></div>
+<div id="legend" class="legend"></div>
+<div id="chart"></div>
+<output id="readout"></output>
+<p class="explain" id="eventnote">Move across the plot to inspect the sampled values. Axes use the public time and target units.</p>
+<div id="caveat"></div>
+<div id="proof"></div>
+<div id="table" class="scroll"></div>
+</article>
+</div>
+<details open>
+<summary>What changed when one input varied?</summary>
+<p class="explain">For each isolated input and target, show the largest observed difference between matched events. Event B has the higher input at the first change. Other potential sources must agree through the comparison time. A single contrast cannot establish the mechanism or response to another schedule.</p>
+<div class="scroll" id="pairs"></div>
+</details>
+<details>
+<summary>All matched input schedules, including changes in other signals</summary>
+<p class="explain">The initial values and all other external schedules match. Event B has the larger input excursion, with ties ordered by label. At the largest observed target difference after the change, the final column lists other supplied signals that have also differed by then. In those rows we cannot isolate the effect of this input. The relative error compares the whole response difference, including later changes.</p>
+<p><a href="MATCHED.csv">Download all schedule comparisons</a></p>
+<div id="matched" class="scroll"></div>
+</details>
+<details open>
+<summary>What is impossible if we restrict an input?</summary>
+<p class="explain">Every model receiving the same allowed history has to give the same prediction. The table shows how much error is unavoidable under each restriction, even for a predictor with unlimited flexibility. “Current only” means a previous difference in this input can no longer affect the output once its current values agree. The actual model must also obey the differential equations.</p>
+<p id="interval" class="explain"></p>
+<div class="scroll" id="limits"></div>
+<p class="explain">The maximum error columns are in training standard deviations. Between the unrestricted floor (included) and a larger restricted floor (excluded), the data contradict that restriction for the given pointwise budget. Below the unrestricted floor, check initialization and measurement precision first. A zero floor can reflect confounding or lack of input variation.</p>
+</details>
+<details id="past" open>
+<summary>Did the earlier warning improve?</summary>
+<p id="again" class="explain"></p>
+<p class="explain">Each row compares the same target on the same event at the same time. The diagnostic revisits repeated misses in the original fit, even if a later fit no longer flags that feature. The tolerance is the diagnostic’s absolute error floor. Crossing it alone does not trigger a warning. The original rule also checked recurrence and, for peaks and dips, prominence and neighboring samples. The floor is separate from measurement noise. Select an event to overlay the original curve.</p>
+<div id="recheck" class="scroll"></div>
+<p class="explain"><a href="WARNINGS.csv">Original and final values for every warned variant</a></p>
+</details>
+<details>
+<summary>Repeated errors in peaks, dips and recovery</summary>
+<p class="explain">In this fit, the same feature and target miss in the same direction in at least two events by more than the feature tolerance. The earlier fitting warning also checked agreement across usable fits. These flags describe features and do not determine whether to draw a trajectory.</p>
+<div class="scroll" id="warnings"></div>
+</details>
+<details>
+<summary>Equations, fitted parameters and initial values</summary>
+<div class="explain">The selector here inspects saved models and leaves the chosen model unchanged. A numerical reference is a fallback, and the mechanistic interpretation can be unresolved.</div>
+<select id="inspect" aria-label="Inspect equations"></select>
+<pre id="equations"></pre>
+</details>
+<details>
+<summary>Specification and graph evidence</summary>
+<p class="explain">Only requirements the reader can represent enter the path check. A possible path does not establish a measurable influence. A missing path can rule out exact interpolation if the recorded signals and starts are exact, solutions are unique, and hidden starts have no additional free differences. The field “probability” reports whether the prerequisites for a statistical assessment exist.</p>
+<pre id="prooftext"></pre>
+<details><summary>Earlier decisions and reasons for revision</summary><pre id="steps"></pre></details>
+<pre id="prompt"></pre>
+</details>
+<details>
+<summary>How to read the scores</summary>
+<p>For each target, divide the mean squared error after the start by that target’s training variance including starts. Average equally across targets for each event. The event mean gives each event equal weight. The variant mean gives each variant equal weight. A variant’s score is its mean across all its training events. The initial value is excluded from the error.</p>
+<p>A revised model may change an input response, add a state or expand feedback. The comparison curves are retained hypotheses or numerical references. A model can score well and still miss a peak, violate a required pathway or leave the science unresolved. Related variants are not independent replications.</p>
+<p>Result digest <code id="hash"></code></p>
+</details>
+</main>
+<script id="data" type="application/json"><!--data--></script>
+<script>
+"use strict";
+const by=id=>document.getElementById(id);
+const app=JSON.parse(by("data").textContent), s=app.summary, cases=app.cases;
+const fmt=x=>!Number.isFinite(x)?"—":x===0?"0":Math.abs(x)<.0001?x.toExponential(2):String(+x.toPrecision(5));
+const show=name=>name.replaceAll("_"," ");
+function put(parent,tag,text,cls) {
+ const node=document.createElement(tag);
+ if(text!==undefined) node.textContent=text;
+ if(cls) node.className=cls;
+ parent.append(node); return node;
+}
+function options(id,items,pick) {
+ const q=by(id); q.replaceChildren();
+ items.forEach(([k,v])=>{put(q,"option",v).value=k});
+ q.value=pick;
+}
+function tile(k,v){const d=put(by("tiles"),"div");put(d,"small",k);put(d,"strong",v)}
+const overall=s.event_statistics;
+tile("Variants",s.tasks);tile("Scored events",overall.scored+" / "+overall.events);
+tile("Event mean NMSE",fmt(overall.mean));tile("Variant mean NMSE",fmt(s.task_average));
+by("intro").textContent="Median event NMSE "+fmt(overall.median)+"   ·   Worst event "+fmt(overall.worst)+"   ·   "+s.fallbacks+" numerical fallbacks   ·   "+(s.scope.paths.represented||0)+" variants with all projected paths represented.";
+by("hash").textContent=app.id;
+const short=n=>show(n.replace(/^phase_c_/,"").replace(/_v[0-9]+$/,""));
+const delta=m=>m.scores[m.prior].mean-m.summary.mean;
+const worst=m=>m.summary.scores.reduce((w,r,i)=>r.nmse>m.summary.scores[w].nmse?i:w,0);
+function order(){
+ const sort=by("sort").value;
+ return cases.slice().sort((a,b)=>sort==="name"?a.label.localeCompare(b.label):sort==="gain"?delta(b)-delta(a):b.summary.mean-a.summary.mean)
+}
+let current;
+function list(){
+ const el=by("list"),position=el.scrollTop;el.replaceChildren();
+ for(const m of order()){
+  const node=put(el,"button");node.setAttribute("aria-pressed",m===current);
+  const name=put(node,"span",short(m.label));put(name,"small",show(m.chosen)+" · "+m.summary.events+" events");
+  put(node,"strong",fmt(m.summary.mean));node.onclick=()=>select(m);
+ }
+ el.scrollTop=position;
+}
+function grid(id,header,rows,link){
+ const node=by(id);node.replaceChildren();
+ if(!rows.length){put(node,"p","No applicable observations for this model.","explain");return}
+ const t=put(node,"table"),th=put(put(t,"thead"),"tr"),body=put(t,"tbody");
+ header.forEach(h=>put(th,"th",h));
+ rows.forEach((row,i)=>{
+  const tr=put(body,"tr");
+  row.forEach((v,k)=>{
+   const cell=put(tr,"td");
+   if(link&&k===0)put(cell,"button",v).onclick=()=>link(i);
+   else cell.textContent=v;
+  });
+ });
+}
+function equation(){
+ const k=by("inspect").value;
+ by("equations").textContent=JSON.stringify(current.models[k],null,2);
+}
+function jump(id,target){
+ by("event").value=current.curves.findIndex(c=>c.id===id);
+ by("output").value=target; draw();
+ by("chart").scrollIntoView({block:"center"});
+}
+function select(m){
+ current=m; list();
+ by("index").textContent="Variant "+(cases.indexOf(m)+1)+" / "+cases.length;
+ by("title").textContent=short(m.label);
+ const stats=m.summary,k=m.chosen, review=m.reviews[k], el=by("tags");
+ el.replaceChildren();
+ put(el,"span",show(k),"tag");
+ put(el,"span","Mean NMSE "+fmt(stats.mean),"tag");
+ put(el,"span",show(review.paths),review.paths==="represented"?"tag":"tag warn");
+ by("why").textContent="First decision · "+show(m.first)+(m.first_reason?" ("+show(m.first_reason)+")":"")+". "+
+ (k!==m.prior?"Before the last revision, "+show(m.prior)+" scored "+fmt(m.scores[m.prior].mean)+".":"");
+ const j=worst(m), ys=Object.keys(m.curves[j].obs);
+ const y=ys.slice().sort((u,v)=>stats.scores[j].per_target[v]-stats.scores[j].per_target[u])[0];
+ options("event",m.curves.map((c,i)=>[i,c.id]),j);
+ options("output",ys.map(x=>[x,x]),y);
+ const alt=m.order.filter(n=>n!==k);
+ const opts=m.order.map(n=>[n,show(n)]);
+ options("other",[["","No overlay"],...opts.slice(1)],m.prior!==k?m.prior:alt.includes("original")?"original":"");
+ options("inspect",opts,k);equation();
+ by("caveat").textContent=(stats.flagged===null?"No feature assessment.":stats.flagged+" of "+stats.events+" events contribute to a repeated feature miss.")+
+   (stats.pairs?" The fit retains "+stats.retained+" of "+stats.pairs+" detected reversals.":"")+
+   " Scientific conclusion · "+show(review.scientific_conclusion)+".";
+ by("proof").textContent="Training errors by saved model";
+ grid("table",["Model","Mean","Worst","Events scored","Flagged events"],m.order.map(n=>{
+  const z=m.scores[n];return [show(n)+(k===n?" ✓":""),fmt(z.mean),fmt(z.worst),z.scored+" / "+z.events,z.flagged??"—"];
+ }),i=>{by("other").value=i?m.order[i]:"";draw()});
+ const pairs=stats.contrasts||[];
+ grid("pairs",["Event A","Event B","Input","Target","Time","Observed Δ","Fitted Δ"],pairs.map(w=>[...w.pair,w.input,w.target,fmt(w.time),fmt(w.observed),fmt(w.predicted)]),i=>jump(pairs[i].pair[1],pairs[i].target));
+ const old=m.recheck;
+ by("past").hidden=!old.length;
+ if(old.length){
+  const better=old.filter(p=>p.change_in_absolute_error<0).length;
+  const ok=old.filter(p=>p.within).length;
+  by("again").textContent= (k==="original"?"The initial fit was retained. ":"")+
+    "At "+better+" of "+old.length+" locations the absolute error fell. At "+ok+" locations the final error was within the original absolute error floor.";
+  grid("recheck",["Event","Target","Feature","Time","Observed","Original","Final","Error floor","Within"],old.map(p=>[
+   p.event,p.target,show(p.feature),fmt(p.time),fmt(p.observed),fmt(p.original),fmt(p.selected),fmt(p.tolerance),p.within?"Yes":"No"
+  ]),i=>{by("other").value=k==="original"?"":"original";jump(old[i].event,old[i].target)});
+ }
+ const points=stats.repeated||[];
+ grid("warnings",["Event","Target","Feature","Time","Observed","Fitted","Difference"],points.map(p=>{
+  const r=m.curves.find(t=>t.id===p.trajectory_id),j=p.index,y=p.target;
+  return [r.id,y,show(p.kind),fmt(r.t[j]),fmt(r.obs[y][j]),fmt(r.fit[r.method][y][j]),fmt(r.fit[r.method][y][j]-r.obs[y][j])];
+ }),i=>jump(points[i].trajectory_id,points[i].target));
+ const matched=m.schedule_pairs;
+ grid("matched",["Event A","Event B","Input","Target","Time","Observed Δ","Fitted Δ","Relative error","Other signals"],matched.map(w=>[...w.pair,w.input,w.target,fmt(w.time),fmt(w.observed),fmt(w.predicted),fmt(w.relative_error),w.auxiliaries.join(", ")||"None"]),i=>jump(matched[i].pair[1],matched[i].target));
+ const d=m.bounds;
+ by("interval").textContent="Using all signals, the lower bound on the maximum error is "+fmt(d.available.max_sd_floor)+" standard deviations. The corresponding lower bound on NMSE is "+fmt(d.available.nmse_floor)+".";
+ grid("limits",["Input","Maximum · current only","Maximum · omitted","NMSE · current only","NMSE · omitted"],
+ Object.entries(d.inputs).map(([n,s])=>[n,fmt(s.current.max_sd_floor),fmt(s.omitted.max_sd_floor),fmt(s.current.nmse_floor),fmt(s.omitted.nmse_floor)]));
+ by("steps").textContent=JSON.stringify(m.steps,null,2);
+ by("prooftext").textContent=JSON.stringify(review,null,2);
+ by("prompt").textContent=m.prompt;
+ draw();
+}
+function draw(){
+ const m=current,i=+by("event").value, y=by("output").value, other=by("other").value;
+ const row=m.curves[i], sc=m.summary.scores[i], data=[
+  ["Observed",row.obs[y],"#223848"],[show(row.method),row.fit[row.method][y],"#008276"]
+ ];
+ const bad=other&&!row.fit[other];
+ if(other&&!bad&&other!==row.method)data.push([show(other),row.fit[other][y],"#be552c"]);
+ by("scores").textContent="Event NMSE "+fmt(sc.nmse)+"   ·   "+y+" NMSE "+fmt(sc.per_target[y])+"   ·   RMSE "+fmt(sc.rmse[y])+(bad?"   ·   Comparison rollout failed":"");
+ const legend=by("legend");legend.replaceChildren();
+ data.forEach(([label,,color],j)=>{put(legend,"span",label,j===2?"dash":"").style.color=color});
+ const time=row.t, last=time.length-1, chart=by("chart");chart.replaceChildren();
+ const w=Math.max(370,Math.floor(chart.clientWidth)),h=w<500?242:295;
+ const x0=68,x1=w-25, top=20, bottom=h-35;
+ let lo=Infinity,hi=-Infinity;
+ for(const [,v] of data)for(const z of v){lo=Math.min(lo,z);hi=Math.max(hi,z)}
+ const pad=(hi-lo||Math.max(1,Math.abs(hi)))*.075;lo-=pad;hi+=pad;
+ const X=t=>x0+(x1-x0)*(t-time[0])/(time[last]-time[0]);
+ const Y=v=>bottom-(bottom-top)*(v-lo)/(hi-lo);
+ function make(parent,tag,attrs,text){
+  const n=document.createElementNS("http://www.w3.org/2000/svg",tag);
+  for(const k in attrs)n.setAttribute(k,attrs[k]);
+  if(text!==undefined)n.textContent=text;
+  parent.append(n);return n;
+ }
+ const svg=make(chart,"svg",{viewBox:"0 0 "+w+" "+h,role:"img","aria-label":row.id+" · "+y+" · observations and rollouts"});
+ for(let j=0;j<=4;j++){
+  const z=lo+(hi-lo)*j/4,ty=Y(z), t=time[0]+(time[last]-time[0])*j/4;
+  make(svg,"line",{x1:x0,x2:x1,y1:ty,y2:ty,stroke:"#dfe8e6"});
+  make(svg,"text",{x:x0-8,y:ty+4,fill:"#506171","font-size":11,"text-anchor":"end"},fmt(z));
+  make(svg,"text",{x:X(t),y:bottom+18,fill:"#506171","font-size":11,"text-anchor":"middle"},fmt(t));
+ }
+ const pts=[];
+ data.forEach(([,values,color],j)=>{
+  make(svg,"polyline",{points:values.map((v,n)=>X(time[n])+","+Y(v)).join(" "),fill:"none",stroke:color,"stroke-width":j===0?3:2,"stroke-dasharray":j===2?"6 4":j===1?"9 3":"none","stroke-linejoin":"round"});
+ });
+ const line=make(svg,"line",{y1:top,y2:bottom,stroke:"#9aaea9","stroke-dasharray":"3 3"});
+ data.forEach(([,,color])=>pts.push(make(svg,"circle",{r:4,fill:color,stroke:"white","stroke-width":1})));
+ function mark(j){
+  line.setAttribute("x1",X(time[j]));line.setAttribute("x2",X(time[j]));
+  pts.forEach((p,n)=>{p.setAttribute("cx",X(time[j]));p.setAttribute("cy",Y(data[n][1][j]))});
+  by("readout").textContent=["Time "+fmt(time[j]),...data.map(([label,v])=>label+" "+fmt(v[j]))].join("   ·   ");
+ }
+ const error=j=>Math.abs(data[0][1][j]-data[1][1][j]);
+ mark(time.reduce((a,t,j)=>error(j)>error(a)?j:a,1));
+ svg.onpointermove=e=>{
+  const r=svg.getBoundingClientRect(),x=w*(e.clientX-r.left)/r.width;
+  mark(time.reduce((a,t,j)=>Math.abs(X(t)-x)<Math.abs(X(time[a])-x)?j:a,0));
+ };
+}
+by("event").onchange=by("output").onchange=by("other").onchange=draw;
+by("inspect").onchange=equation;by("sort").onchange=list;
+by("worst").onclick=()=>{by("event").value=worst(current);draw()};
+window.addEventListener("resize",draw);
+select(cases.find(c=>c.label===location.hash.slice(1))||order()[0]);
+</script>
+</html>

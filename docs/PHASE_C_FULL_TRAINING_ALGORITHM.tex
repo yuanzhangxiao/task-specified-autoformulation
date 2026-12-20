@@ -1,0 +1,34 @@
+% One-page companion to PHASE_C_GRAPH_ALGORITHMS.tex.
+% Requires algorithm, algpseudocode, amsmath and amssymb.
+\begin{algorithm}[H]
+\caption{Construct, revise and select one ranked model set per public task}
+\linespread{1.12}\selectfont
+\begin{algorithmic}[1]
+\Statex \textbf{Input}\quad Public specification $S$, all training events $D$, fixed libraries and budgets.
+\Statex \textbf{Output}\quad Ranked executable models $\mathcal R$, diagnostics and separate scientific decisions.
+\State Interpret $S$ and validate target, input, auxiliary and initial-value roles against $D$.
+\State Record supported obligations and any gaps in interpretation.
+\State When applicable, compare aligned events and track all differing sources through time $t$.
+\State Under shared causal starts and pointwise error $b_y$, a gap $>2b_y$ needs a differing source.
+\State Keep conditional bounds descriptive when no observation-error assumptions are supplied.
+\State Construct admissible graphs using the available roles and supported requirements.
+\State Fit shared coefficients on $D$. Check numerical agreement, domains and interventions.
+\State Keep the primary fit, reasons for review and available alternatives. Fit numerical references.
+\For{each applicable revision stage in the fixed order}
+    \For{each allowed attempt within the stage budget}
+        \State Diagnose incomplete fits, repeated shape errors and input-response discrepancies.
+        \State Generate a candidate graph edit, function change or numerical retry.
+        \State Apply available necessary checks and fit remaining candidates on $D$.
+        \State Compare with the incumbent by the stage rule. Retain decision evidence.
+    \EndFor
+\EndFor
+\State Fix $\mathcal R$ in priority order for all requests. Save equations, coefficients and initializers.
+\State Check paths and conditional incompatibilities again on each saved model.
+\State For independent assessment, build a separate predictor set without the assessment outcomes.
+\For{each request with time, supplied signals, fixed context and allowed starting observations}
+    \State Try $\mathcal R$ in order until a numerically valid trajectory is available.
+    \State Record the model used, any fallback, unsupported conditions and numerical failures.
+\EndFor
+\State Save all predictions before scoring. Preserve unresolved scientific decisions.
+\end{algorithmic}
+\end{algorithm}
