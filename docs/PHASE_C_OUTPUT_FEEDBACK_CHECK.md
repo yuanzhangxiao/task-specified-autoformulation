@@ -129,3 +129,143 @@ difference at each time. The mean observed difference across commands
 projected onto the nonnegative half-line minimizes squared error in this
 relaxation. Both bounds can be evaluated on the newly simulated signals
 after issuing all forecasts. They are descriptive, never part of fitting.
+
+## Evidence after locking the predictions
+
+The training decisions and both forecast ledgers above were recorded
+in `46730406` before outcome generation. The two follow-up studies
+answer different questions. Only the ordinary fits made forecasts.
+The separate equality-constrained refits used additional work to test
+whether the new graphs were capable of the observed behavior.
+
+### Training evidence for a graph change
+
+| System | Starting NMSE | Best further term in original menu | Best added feedback | Chosen by the check | Calls, original menu / feedback |
+|---|---:|---:|---:|---|---:|
+| Hard device | .017831 | .016232 | .015023 | Keep starting fit | 152 / 289 |
+| Rotating oscillator | .000334 | .000238 | .000315 | Keep starting fit | 362 / 400 |
+| Feedback cascade | .107426 | .104668 | .098996 | Add measured output to memory derivative | 125 / 295 |
+
+The table reports all six research trials per system. None failed
+integration or admission. One feedback trial on the hard device and one
+original-menu trial on rotation reached the call limit. Only the cascade
+would pay for its three feedback trials under the diagnostic rule. For
+the other two, no order contradiction above numerical resolution means
+the data did not compel this extension. The smaller training errors in
+those two rows illustrate what the rule does not optimize.
+
+In the cascade, the run starting at −.16 rose to .064924 at time 1.2.
+The run starting at −.02 reached only .053690, under the same input
+through that time. A second pair reversed at time .9. **Both pairs involve
+event 003.** The check found evidence on 7/8 single deletions and 5/8
+grouped deletions. Removing 003 removed the only evidence available
+to this particular test. The automatic decision used all eight events.
+
+The strongest reversal requires at least .005617 absolute error somewhere
+in any graph with no path back to the measured state, under the stated
+assumptions. The entire order constraint guaranteed only .00000582 NMSE
+on the training data. This small lower bound cannot explain the full
+training loss. No claim about the true hidden state names follows.
+
+### Is the new graph capable of the observed reversals?
+
+The selected edge entered the input memory with fitted coefficient
+.06521. The model still gave the wrong direction at both training
+observations. Here the difference means output from the lower start
+minus output from the higher start. Positive means the order reversed.
+
+| Training comparison | At 1.2, 000 minus 003 | At .9, 003 minus 002 | NMSE |
+|---|---:|---:|---:|
+| Observed | +.011234 | +.006028 | – |
+| Previous graph | −.01374 | −.03506 | .107426 |
+| Add output to memory, ordinary fit | −.00790 | −.02387 | .098996 |
+| Same equations with both differences constrained | +.011234 | +.006028 | .112927 |
+
+Requiring the two values during fitting also succeeded for feedback
+into activation and inhibition, with NMSE .113179 and .109445. All three
+reached their extra 180-call limit. The largest discrepancy between
+required and independently simulated differences was .000021 training
+SD. The experiment establishes feasibility for three different graphs.
+It neither identifies a unique edge nor proves any minimum cost of
+reproducing the reversals. When a small effect matters, the optimizer
+may need to preserve it explicitly even after construction allows it.
+
+### New paired schedules
+
+Average equally over the 16 commands. Each command contributes the mean
+of its two post-start NMSEs. Difference error uses their difference
+trajectory divided by the same training SD before squaring. A robust
+crossing exceeds twice the numerical tolerance. For rotation, nine
+raw reversals were below \(8\,10^{-12}\) SD. None exceeded the threshold
+of .002 SD. Simulator replay on the two training panels differed by
+less than \(8\,10^{-10}\) SD. All models produced both verified
+trajectories for every pair.
+
+| System | Forecast | Mean NMSE | Difference error | Crossings / 16 |
+|---|---|---:|---:|---:|
+| Cascade | Simple refit | 1.320210 | 1.431884 | 0 |
+| | Previous broad model | .809317 | 1.441715 | 0 |
+| | Further original term | .745857 | 1.441625 | 0 |
+| | **Feedback, selected** | **.602892** | **1.008061** | **16** |
+| | Simulated | – | – | 16 |
+| Rotation | Simple refit | .163734 | <1e−15 | 0 |
+| | **Previous staged model, selected** | .002154 | <1e−15 | 0 |
+| | Further original term | **.000750** | <1e−15 | 0 |
+| | Feedback | .000884 | .000051 | 16 |
+| | Simulated | – | – | 0 |
+
+For the cascade the selected feedback model improved average NMSE
+on 14/16 pairs relative to the previous graph and 15/16 relative to
+one more original term. Even so, its worst pair was slightly worse
+than the previous graph's worst pair (1.163 vs 1.143). Mean peak
+overtaking was .884 SD against 2.524 observed. A reversal anywhere in
+the run is a weaker condition than reproducing the right time and
+size. Thus all 16 new pairs can cross even though the same model missed
+the two specific training observations. The lower bounds on NMSE on
+these new commands are .196353 for preserved order and .198177 for
+the more restrictive shared difference. They do not account for all
+remaining error.
+
+A later sensitivity check accounted for repeated prefixes. On 12 of the 16
+cascade schedules the observed reversal was already present before the
+first change of input. These are not 16 independent discoveries of a
+mechanism. Starting each score at the first changed input knot and keeping
+all earlier choices fixed gave .845265 for the previous graph, .762464
+for one more original term and .604219 with feedback. The latter beat
+each alternative on 14 of the 16 schedules. This descriptive calculation
+does not replace the original forecast comparison.
+
+For rotation, feedback would have reduced the original model's NMSE
+but introduced false crossings averaging .0118 SD in peak size. The
+check avoided those. A further original term did better still. The
+decision whether the **graph needs to change** can therefore be
+separated from deciding whether to optimize an existing family further.
+
+These two control systems are small, observed during development and
+structurally related to the admitted task class. Neither constitutes
+an external evaluation of the hard device. No search rule was adjusted
+using these paired outcomes.
+
+## Reproduce
+
+For each public packet let `public` point to its training directory,
+`full` to the complete training fit in the family study, and `run` to
+a new output prefix outside those directories. The modules check input,
+model, code and receipt identities and resume from matching checkpoints.
+
+```bash
+python -m scripts.graph_family.return_study --public "$public" --full "$full" --root "$run-return"
+python -m scripts.graph_family.feasibility --public "$public" --full "$full" --fit "$run-return" --root "$run-feasible"
+```
+
+Only the two separate synthetic controls have scoring generators.
+First issue and lock both forecast sets. Then use the corresponding
+generator name, `rotation` or `feedback`, for scoring only.
+
+```bash
+python -m scripts.graph_family.paired_starts --public "$public" --full "$full" --fit "$run-return" --root "$run-paired"
+python -m scripts.graph_family.paired_outcomes --system "$generator" --public "$public" --full "$full" --fit "$run-return" --issued "$run-paired" --root "$run-scored"
+```
+
+The score receipts are `f7c7d68a95af525b86467951ea1a2544fa75a57f6fff33d8613cc0c81eaf5db9`
+for rotation and `c3490c4d43686e33ef08d58d981d00e231cffe44b8b616830f6372467117145d` for the cascade.

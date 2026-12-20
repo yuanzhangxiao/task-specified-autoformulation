@@ -217,3 +217,18 @@ would change the question.
   Keep hindsight terms and hindsight graph choices out of the competition.
   Retain the original per-event records when applying a later numerical
   sensitivity check.
+
+### Does the graph test identify a limitation that parameter fitting cannot resolve?
+
+Use the [output feedback study](PHASE_C_OUTPUT_FEEDBACK_CHECK.md) as a
+development example. On matched known inputs with unequal measured starts
+and common hidden preparation, a reversal can exclude every model without
+a path back from the measured differential state. Compare the triggered
+edit against three equal-budget alternatives from the existing vocabulary
+and an unconditional opening of feedback. Include cases with no informative
+pairs. Measure false crossings as well as forecast error on new commands.
+Repeated common input prefixes can replicate one observation. Report the
+number of distinct comparisons before the input changes and include the
+post-change error separately. A successful equality-constrained refit
+of the same graph diagnoses the role of the objective. Its extra fitting
+cost and its access to the constraint must be counted explicitly.

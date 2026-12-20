@@ -342,3 +342,121 @@ ead7ddd1aa418058d345d6cf92a60a63d08757644318e16b3a3b509c10ab2afe
 a5ebb65e1b37d6230d57ed0d2aa64019198fcc59cdea3afe6e2e5e8995bd6c63
 d7ec6454ba225104599cd654ed354b97bbd5035a670683c1eadc77ee93c54f82
 ```
+
+### Outcomes on new commands
+
+The [forecast record](PHASE_C_NEW_COMMAND_PLAN.md) and the two selection
+decisions above preceded outcome generation (commit `1c3a5c14`). The
+generators reproduced their own training data to within
+\(8\,10^{-10}\) training standard deviations. All issued scores were
+numerically verified. A candidate can fail during a search without the
+retained graph failing to produce a forecast. Five of 288 internal trials
+were rejected on rotation and 22 of 288 on the cascade. Full fits on
+the two controls rejected zero of 36 each. The maximum local numerical
+ranking gap was .00470 in the cascade complete fit. We cannot certify
+that every shortlist on these controls was locally optimal.
+
+| System | Method | Training | Omit by ID | Omit similar commands | 32 new commands | Wins vs. default |
+|---|---|---:|---:|---:|---:|---:|
+| Rotation | Original | .058313 | .40294 | .46247 | .180177 | 0 |
+| | Continue fitting | .048218 | .37691 | .46922 | .174456 | 0 |
+| | Broad, chosen by internal checks | .000463 | .04030 | .11935 | .002690 | 7 |
+| | Staged, default | .000334 | .12427 | .07663 | .001808 | – |
+| | Reweighted, supplementary | .035570 | – | – | .153905 | 0 |
+| Cascade | Original | .234299 | 1.69789 | 1.79995 | 1.841999 | 10 |
+| | Continue fitting | .220642 | 1.60624 | 1.87766 | .701866 | 31 |
+| | Broad, chosen by both | .107426 | 1.64383 | 1.60986 | 1.711555 | – |
+| | Staged | .115928 | 1.68788 | 1.76304 | 1.583156 | 20 |
+| | Reweighted, supplementary | .091795 | – | – | 1.252070 | 26 |
+
+**Using omissions for selection did not help here.** On the rotating
+oscillator, the worst internal average differed by only .00492 between
+broad and staged. Broad won one internal design and staged the other.
+The more conservative choice lost on 25 of 32 new commands. Allowing
+early stopping selected round five of broad search and increased mean
+new-command loss to .003854. On the cascade both choices and both
+budgets selected the same graph. Every candidate's mean exceeded 1.60
+on both internal designs. Relative ranking can prefer a model even when
+all available models struggle.
+
+**Selection can depend on very few observations.** Leave the fitted models
+unchanged and remove just one event's contribution from both internal
+score tables. The decision switches in one of eight checks on rotation and
+two of eight on the cascade. That is a sensitivity analysis of the score,
+separate from removing an intervention before fitting.
+
+**Why the cascade was difficult.** Orion independently replayed the
+predictions and scores. For each event, squared error decomposes exactly
+into squared mean error, squared difference of temporal standard deviations
+and \(2\sigma_y\sigma_{\hat y}(1-\rho)\) using time averages after the start.
+After normalization and averaging over the new commands, broad search
+gave .00313 + .00159 + 1.70683. Continued fitting gave .00385 + .01159 +
+.68642. Most error came from misaligned waveforms. A larger term menu
+improved matching the training data without fixing that issue.
+The [follow-up](PHASE_C_OUTPUT_FEEDBACK_CHECK.md) tests a structural
+restriction shared by all four models.
+
+Both controls use the same automatic procedure but only two systems.
+Their new commands have different shapes and starts from those used in
+the internal comparisons, which also had only six events per fit. The
+choice made using all the data can win at one system and fail badly
+at another. There is no justification for making either successful
+omissions or the best training error a standard for final accuracy.
+
+## How an omission can affect the delivered model
+
+The optional command comparison really does change the forecast in this
+case. Reissuing the same 16 requests from the two stored decisions gives
+the following exact matches to the per-model records. These are replays of
+the fitting inputs, with no future targets, for a software check only.
+
+| Training option | Recommended model | Other model retained | Issued and matched |
+|---|---|---|---:|
+| Complete data only | Broad, round six | – | 16/16 |
+| Include internal comparisons | Original | Broad, round six | 16/16 |
+
+The [classifier for a missing return path](PHASE_C_OUTPUT_FEEDBACK_CHECK.md)
+instead uses all trajectories to generate a graph edit. Removing one
+training run from the cascade erased all evidence of a specific missing
+dependency. That sensitivity is reported separately. The actual graph
+revision used all inputs, states and starts available in training.
+
+Use the installed scientific Python environment in the repository root.
+Let `packet` contain the public task and training events and `work` be
+a separate output directory. The complete fit also runs all three
+revision procedures. This command has no internal omission loop.
+
+```bash
+export PYTHONPATH="$PWD/src:$PWD"
+python -m scripts.graph_family.pipeline fit "$packet" --root "$work/complete" --workers 2
+```
+
+The alternative can reuse the same complete fits. This form avoids
+repeating a complete fit or its numerical cost. For an entirely new
+run, `pipeline fit --compare-commands` performs both steps in one call
+in a separate location.
+
+```bash
+python -m scripts.graph_family.train "$packet" --mode omissions --root "$work/subsets" --workers 2
+python -m scripts.graph_family.pipeline freeze "$packet" --full "$work/complete/all" --internal "$work/subsets" --root "$work/compare" --workers 2
+```
+
+Issue a common set of input-only requests. Each entry in the JSON list
+has `initial`, `time`, `inputs`, `auxiliaries` and `covariates`. The
+first contains the measured start. Include no future target array.
+Use a separate location for each decision.
+
+```bash
+for policy in complete compare; do
+  python -m scripts.graph_family.pipeline predict "$requests" \
+    --decision "$work/$policy/review/decision.json" --root "$work/$policy-predictions" --workers 2
+done
+```
+
+For the main paper results, choose the algorithm and its search budget
+in advance. Give the deployed estimator all training evidence. Count
+every independent request, report failures and measure the resulting
+errors. Use the omission analysis to explain a decision or sensitivity
+to loss of data. Report uncertainty about scientific requirements
+separately. The [ablation plan](PHASE_C_PAPER_ABLATIONS.md) distinguishes
+library coverage, search and the use of omissions.

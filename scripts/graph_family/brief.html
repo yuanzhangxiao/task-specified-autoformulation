@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hard device · What the training data can tell us</title>
+<style>
+:root{--ink:#122e3e;--sub:#465f6d;--paper:#f6f6f2;--line:#d6e0de;--teal:#006f63;--indigo:#305eb6;--orange:#b34a22;--pale:#e8f3ef;--grey:#657785}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font:16px/1.56 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--paper)}
+header{color:#fff;background:#102e3e;padding:34px 24px 40px}
+.wrap,main,.links{max-width:1140px;margin:auto}
+main{padding:8px 20px 45px}
+nav{position:sticky;top:0;z-index:3;background:#fff;border-bottom:1px solid var(--line)}
+.links{display:flex;overflow:auto;gap:24px;padding:0 20px;white-space:nowrap}
+.links a{padding:13px 0;color:#324f5f;font-size:.88rem;text-decoration:none;font-weight:600}
+.links a:hover,.links a:focus{color:var(--teal);box-shadow:0 -3px var(--teal) inset}
+h1,h2{letter-spacing:-.035em;line-height:1.15;margin:.35em 0}
+h1{font-size:clamp(29px,4.2vw,50px);font-weight:600;max-width:995px}
+h2{font-size:clamp(24px,3.15vw,34px);font-weight:600}h3{font-size:1.12rem;margin:.1em 0 .5em;line-height:1.3}
+p{max-width:86ch;margin:.65em 0 1em}
+header p{color:#d6e5e9;max-width:81ch;margin-bottom:0;font-size:1.085rem}
+.eyebrow{font-weight:700;text-transform:uppercase;font-size:.74rem;letter-spacing:.12em;color:var(--teal)}
+header .eyebrow{color:#85daca}
+section{margin:32px 0 56px;scroll-margin:74px}
+.panel{padding:22px;background:#fff;border:1px solid var(--line);border-radius:12px;margin:16px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:17px}
+.grid>.panel{margin:4px 0}
+.ribbon{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-bottom:24px;padding:20px 4px}
+.ribbon div{padding:0 20px}
+.ribbon div+div{border-left:1px solid var(--line)}
+.big{display:block;line-height:1.35;font-size:clamp(25px,3vw,35px);letter-spacing:-.025em;color:var(--teal);font-weight:650;font-variant-numeric:tabular-nums}
+.sub,figcaption,small{font-size:.9rem;color:var(--sub)}
+aside{border-left:4px solid var(--teal);padding:12px 16px;background:var(--pale);margin:16px 0;border-radius:0 8px 8px 0}
+.note{border-left-color:#ba6e38;background:#fcf0de}
+table{border-collapse:collapse;white-space:nowrap;font-size:.91rem;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:.58em .86em;border-bottom:1px solid #e3e9e7}
+td:first-child,th:first-child{text-align:left;padding-left:0}
+tr:last-child td{border-bottom:none}
+th{font-size:.82rem;line-height:1.4;color:var(--sub)}
+tbody tr:hover{background:#f4f8f6}
+td.best,td.win{font-weight:650;color:var(--teal);background:#e0f2eb}
+td.lose{color:#a13c17;background:#fff0e9}
+.scroll{overflow:auto;max-width:100%}
+.chart{width:100%;display:block;position:relative;margin:8px auto}
+svg{display:block;width:100%;font-family:inherit;font-variant-numeric:tabular-nums}
+.controls,.legend,.key{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px}
+.controls{align-items:flex-end;margin-bottom:16px}
+.controls label{display:grid;gap:5px;color:var(--sub);font-size:.83rem;font-weight:600;min-width:125px}
+.controls select,button{font:inherit;color:var(--ink);border:1px solid #b5c6c6;padding:8px 12px;border-radius:7px;background:white;cursor:pointer;min-height:39px}
+button{font-size:.9rem}button:hover,button[aria-pressed=true]{background:var(--teal);color:white;border-color:var(--teal)}
+.legend,.key{font-size:.9rem;font-weight:500}
+.dot{display:inline-block;vertical-align:middle;width:22px;height:3px;border-radius:8px;margin-right:6px}
+.legend{margin:14px 0 3px;min-height:24px}
+.key{display:grid;grid-template-columns:repeat(16,1fr);gap:7px;margin:9px 0 18px}
+@media(max-width:1010px){.key{grid-template-columns:repeat(8,1fr)}}
+@media(max-width:535px){.key{grid-template-columns:repeat(4,1fr)}.tip{max-width:100%;white-space:pre-line;overflow-wrap:anywhere}}
+#hash{overflow-wrap:anywhere}#decision{max-width:96ch} .focusText{border:1px solid #c8e3dd;background:#f0f8f5;border-radius:12px;padding:18px 22px;margin:16px auto} .focusText p:last-child{margin:0}
+.key button{padding:6px 11px;border-radius:6px;min-height:33px;font-size:.83rem;font-variant-numeric:tabular-nums}
+.tip{position:absolute;pointer-events:none;background:#fff9ea;box-shadow:0 4px 16px #142d3b25;border:1px solid #d8d8cc;font:13px/1.65 ui-monospace,monospace;white-space:pre;top:8px;border-radius:8px;padding:8px 12px}
+details{margin:16px 0 0}summary{cursor:pointer;color:var(--teal);font-weight:600}
+pre{font:14px/1.7 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f7f6;padding:14px;border-radius:8px}
+code{font-family:ui-monospace,SFMono-Regular,monospace;font-size:.91em}
+a{color:#0c635c}.downloads a{padding-right:20px}
+[hidden]{display:none!important}
+@media(max-width:780px){body{font-size:15px}.grid,.ribbon{grid-template-columns:1fr}.ribbon{padding:4px 16px}.ribbon div{padding:12px 0}.ribbon div+div{border-left:0;border-top:1px solid var(--line)}main,header{padding-left:13px;padding-right:13px}.panel{padding:15px}.links{gap:17px;padding-left:13px}.controls label{flex:1}.controls select{max-width:100%;width:100%}section{margin:26px 0 32px}.grid>*{min-width:0}}
+@media print{nav,button,.tip,.downloads{display:none}.panel{break-inside:avoid}header{background:#fff;color:var(--ink)}header p{color:var(--sub)}body{font-size:11pt;background:white}}
+</style></head>
+<body>
+<header><div class="wrap"><div class="eyebrow">Autoformalism &nbsp; / &nbsp; 20 December 2026 &nbsp; / &nbsp; Development study</div>
+<h1>Which changes helped the hard device model?</h1>
+<p>A richer equation explains the observed responses better. The original model predicted withheld training interventions more reliably on average. We tested how using those interventions to propose equations or choose a model changes the results.</p></div></header>
+<nav><div class="links"><a href="#findings">Results</a><a href="#waves">Trajectories</a><a href="#revision">When to stop</a><a href="#information">Missing information</a><a href="#models">Equations</a><a href="#transfer">New commands</a><a href="#mechanism" id="feedbackNav">Feedback path</a><a href="#audit">Checks & files</a></div></nav>
+<main>
+<aside id="draft" hidden>Working report. Additional comparisons are still running.</aside>
+<section id="findings">
+<div class="ribbon panel"><div>Training NMSE<span class="big" id="gain"></span><small>Original and broad search, all events</small></div>
+<div>Events with lower error<span class="big" id="wins"></span><small>Original and broad search, paired</small></div>
+<div>Issued trajectories per model<span class="big" id="issued"></span><small>No request rejected for lack of support</small></div></div>
+<aside><strong>What counts as success?</strong> The main evaluation should use all training events and score every independent forecast. In the optional comparison, omitting events can actually change <a href="#revision">which model is selected</a>. In the separate <a href="#information">single deletion study</a>, it shows which observations matter. Neither use sets a pass threshold.</aside>
+<div class="eyebrow">01 &nbsp; Evidence from the same 16 interventions</div>
+<h2>Better equations helped even on the original graph</h2>
+<p>The first column uses all the available data for fitting. The other columns measure sensitivity to removing information. Each prediction starts from the measured output and supplied input, with no later output available to the solver.</p>
+<div class="panel">
+<div id="summary" class="scroll"></div>
+<p class="sub">Lower is better. Green marks the smallest value in a column. A dash means that comparison was outside the experiment. Each four-event comparison fits the other twelve. One design groups by event ID and the other keeps similar input waveforms together. All columns reuse the same 16 events.</p>
+<details><summary>What changed in each search?</summary>
+<p><strong>Original</strong> uses a filtered command, an activation state, a lagged inhibitor and a measured output. <strong>Refit only</strong> spends another twelve attempts on those equations. <strong>Same dependencies</strong> searches 119 allowed additions that preserve which variables enter each equation. <strong>New edges only</strong> searches 25 additions that allow internal states to change the speed of the input memory.</p>
+<p><strong>Broad search</strong> offers all 144 additions immediately. <strong>Staged expansion</strong> opens degree one, two and three over six rounds. Each search may add one term per round, keeping its predecessor if both trials fail to improve the verified training fit. All revision arms have the same cap of twelve nonlinear trials. <strong>Reweighted shortlist</strong> keeps the first choice from the broad search, but it can propose a different second term when one trajectory is given zero weight during ranking. Every trial is fitted on all available events. This supplementary calculation was run on complete data only. The paths are greedy. A larger menu can miss a useful path found by a smaller one.</p></details>
+</div>
+<div class="grid">
+<div class="panel"><h3>What the complete fit says</h3><p id="complete"></p><p id="domain" class="sub"></p></div>
+<div class="panel"><h3>What changes when data are scarce</h3><p id="held"></p><p class="sub">The original and revised fits support different hypotheses. The measurements do not uniquely identify the internal equations. Benchmark validation and test outcomes stayed closed.</p></div>
+</div>
+</section>
+
+<section id="waves">
+<div class="eyebrow">02 &nbsp; Event explorer</div><h2>Inspect the response to a command</h2>
+<p>Choose an intervention and the data available at fit time. The command plot below uses the same horizontal scale. Move the pointer across the response to read its values.</p>
+<div class="panel"><div class="controls">
+<label>Fitting data<select id="subset"></select></label><label>First model<select id="first"></select></label><label>Second model<select id="second"></select></label>
+<button id="improved">Largest improvement</button><button id="regressed">Largest loss</button>
+</div>
+<div class="key" id="events"></div>
+<h3 id="eventTitle"></h3><div id="traceLegend" class="legend"></div>
+<div id="response" class="chart"></div><div class="sub">Supplied command</div><div id="drive" class="chart"></div>
+<figcaption id="description"></figcaption>
+<details><summary>Peak times and magnitudes</summary><p class="sub">Each entry gives the time and height of a strict local maximum, in order of occurrence. Similar peaks can switch which one is highest. A missing small peak can have little effect on NMSE. This display is descriptive and has no role in selection.</p><div id="maxima" class="scroll"></div></details>
+<details><summary>All event scores for this fitting design</summary><div id="allScores" class="scroll"></div></details></div>
+<p><strong>Inspect event 002.</strong> The original and revised fits both miss a small local peak at time 14.8. Broad search reproduces the later peak at 40.1, close to the observed 39.9, but predicts a larger early peak. Measuring only the time of the highest point would count this as a large timing error.</p>
+<aside><strong>How to read NMSE.</strong> We average the squared error after the measured start and divide by the variance of the fitting observations, including their starts. Each event gets equal weight. Each reduced fit uses its own training scale. The CSV gives the scales, so the errors can also be compared in original units.</aside>
+</section>
+<section id="revision">
+<div class="eyebrow">03 &nbsp; A decision inside model construction</div><h2>When should a search stop revising?</h2>
+<p>The optional comparison forecasts the internally omitted events. It chooses a search procedure, then uses that procedure’s model fitted to all 16 trajectories. It never picks a different model depending on the future outcome.</p>
+<div class="panel">
+<div class="controls"><label>Revision strategy<select id="policy"><option value="broad">Broad search</option><option value="staged">Staged expansion</option><option value="refit">Refit only</option></select></label></div>
+<div class="sub">Mean NMSE, lower is better</div><div id="roundLegend" class="legend"></div>
+<div id="byRound" class="chart"></div>
+<p id="when"></p>
+<details><summary>Numerical values at each stopping point</summary><div id="stepTable" class="scroll"></div></details></div>
+<p id="decision"></p>
+<div class="focusText"><h3>Using omissions earlier, to propose an equation</h3>
+<p>In a separate experiment the first candidate is still the top choice on all runs. The algorithm reuses the trajectory and sensitivities computed at the current fitted equation. It then repeats the local ranking with one event’s weight set to zero in turn. The second candidate is the term offering the largest average gain over the first when it helps, counting zero when it does worse. Both candidates are fitted and judged on <strong>all</strong> events.</p>
+<p id="active"></p>
+<details><summary>How the two choices changed at each step</summary><div class="scroll" id="actions"></div><p>Each row compares two ways to choose the second trial at the same fitted equation on this new path. When the path changes, later rows can start from a different equation than the original broad search.</p><p id="localAccuracy"></p></details></div>
+<aside>Optimizing the larger of two average losses protects against any mixture of these two empirical intervention distributions. Future interventions may have a different distribution. The values used to choose the policy cannot also serve as an independent evaluation.</aside>
+<h3>How much could simply choosing another graph have helped?</h3>
+<p>The earlier experiment compared a driven oscillator with the current original model. In each comparison both graphs used the same training events. One command favored a different graph, while on another command both graphs failed together.</p>
+<div id="earlier" class="panel scroll"></div>
+<p class="sub">The first column uses a choice based on the fitting set and a sensitivity check. The second uses omitted commands inside that fitting set to choose between graphs. The last column lets an observer know all the withheld outcomes before choosing a graph for each group. It quantifies a limit on selection and cannot be deployed.</p>
+</section>
+<section id="information">
+<div class="eyebrow">04 &nbsp; What is lost by removing one intervention?</div>
+<h2>Why similar inputs can give different outputs</h2>
+<div class="panel" id="midpointPanel">
+<h3>Why the response to a half-strength pulse is hard to infer</h3>
+<p id="midpointText"></p>
+<div id="midLegend" class="legend"></div>
+<div id="midWave" class="chart"></div><div class="sub">Three input commands with identical measured starts</div><div id="midInput" class="chart"></div>
+<div class="controls"><label>Curves to compare<select id="midSelector"></select></label></div>
+<p id="midReason"></p>
+<details><summary>Which families does this rule out?</summary>
+<p id="midBound"></p><p>The guarantee assumes common hidden preparation, exact observations and the same other inputs. A model whose response is monotone along the line between the two commands must put the middle response between the endpoints. To reach that ordering, the nearest endpoint and the middle value must move a combined distance at least as large as the gap. Their squared errors therefore sum to at least half the squared gap. Take the largest such bound at each sample and sum over time to avoid double counting.</p>
+</details>
+</div>
+<div class="panel">
+<h3>How much can an unseen input history matter?</h3>
+<p>Imagine a small additional response that activates only for histories outside the fitting data. Two models can disagree on its sign yet be indistinguishable throughout fitting. We calculate the largest resulting uncertainty under a specified limit on how abruptly that extra response may change.</p>
+<div class="controls"><label>Sensitivity limit<select id="lip"><option value="1.0">1 · gradual</option><option value="4.0" selected>4 · intermediate</option><option value="8.0">8 · steeper</option></select></label></div>
+<p class="sub">Remove one event at a time. The interval gives the conditional worst-case loss caused by an unseen extra response. Actual omission errors, when shown, come from fitting the original graph again. They can be larger or smaller than this conditional calculation.</p>
+<div id="bounds" class="scroll"></div>
+<details><summary>Which assumptions make the calculation possible?</summary>
+<p>Normalize by the typical duration and observed command range. The history contains the current input and seven exponentially weighted memories. Let <i>d</i> be its distance from all training histories, measured by the largest absolute coordinate difference. The unknown effect is zero on the training histories, changes at most <i>L</i> units per unit of distance and has magnitude at most one training standard deviation.</p>
+<p>Let <i>p</i> start at zero and satisfy <i>p′</i> = 16 (min(1, Ld) − <i>p</i>). The two responses obtained by adding or subtracting <i>p</i> have identical training predictions. A midpoint predictor minimizes the maximum loss between them. No allowed extra effect can be larger, since the filter has a positive response to a positive input. The resulting worst-case squared loss is the mean of <i>p</i>². We bound it above and below using continuous input segments.</p>
+<p>The calculation holds for this class of possible missing effects. It cannot tell us how the actual device works. The fitted model’s own error and sensitivity to phase can be present even at zero distance. For example, the measured initial output can differ for the same input.</p></details>
+</div>
+<h3>Do the same equations survive the loss of one event?</h3><p id="stability"></p>
+<details><summary>See the terms chosen by broad search after each deletion</summary><div id="supports" class="scroll"></div><p class="sub">An arrow into m records permission to affect the memory update. The full-data expression has six additional terms. Matching edges alone leaves the functions and coefficients free to change.</p></details>
+<div id="diagnosis" class="panel" hidden><h3>Could the six terms alone have repaired the forecasts?</h3><p id="diagnosisText"></p><div id="sameFit" class="scroll"></div><p class="sub">This experiment deliberately supplies information from all events to one branch. None of those fitted models can be entered as an independent forecast.</p></div>
+<h3>What can the full training set already rule out?</h3>
+<p id="limits"></p>
+<details><summary>Why the lower bounds apply</summary><p>At each observation time we project the 16 responses onto terms in the measured start and the supplied input history up to that time. Even with different coefficients at every time, the remaining squared error cannot be removed by a map of the specified degree. A nonlinear differential equation can generate a response of higher degree than the terms in its derivative.</p></details>
+</section>
+<section id="models">
+<div class="eyebrow">05 &nbsp; Four state variables</div>
+<h2>What the equations actually changed</h2>
+<p>Each model stores a command in <i>m</i>. Activation <i>x</i> and delayed inhibition <i>v</i> form an internal feedback loop. The measured output follows the production from the loop with a first-order decay. The two proposals describe different ways in which the response timing might change. Their internal variables have no confirmed physical identities.</p>
+<div class="panel"><div class="controls"><label>Fitted model<select id="formulaChoice"></select></label></div>
+<h3 id="termsTitle"></h3><p id="terms"></p><div id="edits" class="scroll"></div>
+<details><summary>Definitions, differential equations and initial conditions</summary><pre id="equations"></pre></details>
+<details><summary>Fitted coefficients and normalizations</summary><div class="scroll" id="coefficients"></div><pre id="scales"></pre></details>
+</div>
+<p class="sub">The model export includes the exact coefficients, directions and scales. All hidden initial conditions are shared, the measured start is supplied for each run and no coefficient depends on the event identifier. A finding that a more flexible fit can explain an intervention is weaker than identifying a unique mechanism.</p>
+</section>
+<section id="transfer">
+<div class="eyebrow">06 &nbsp; Prospective development check</div>
+<h2>What happens on genuinely new commands?</h2>
+<p>For each of two separate synthetic systems, the four methods fitted the same eight training trajectories. The intervention design, candidate forecasts and decisions were fixed before generating new responses. We tried eight examples each of four command shapes. These simulated experiments do not use the hard device’s official validation or test sets.</p>
+<p class="sub">The initial four-way experiment is shown alongside two choices made from those same four models, a comparison that can also stop in an earlier round and the supplementary reweighted shortlist. The last method could not influence the earlier choices.</p>
+<div class="focusText"><h3>Did using omitted events to choose the model help?</h3><p>On the rotating oscillator it changed the choice and raised the mean error on new commands. On the feedback cascade it chose the same model as the complete fit. The simple refit beat that model on 31 of 32 commands. The next experiment asks whether the <a href="#mechanism">graph itself missed a dependency</a>.</p></div>
+<div id="external"></div>
+<div class="panel" id="extraPanel">
+<div class="controls"><label>Simulator<select id="system"><option value="rotation">Rotating oscillator</option><option value="control">Feedback cascade</option></select></label><label>New command<select id="request"></select></label><label>Compare with<select id="extraArm"></select></label></div>
+<div class="legend" id="newLegend"></div><div id="newWave" class="chart"></div><div class="sub">Supplied command</div><div id="newDrive" class="chart"></div>
+<p id="outcome"></p>
+<details><summary>Mean NMSE by command shape</summary><div class="scroll" id="shapeTable"></div></details></div>
+</section>
+<section id="mechanism" hidden>
+<div class="eyebrow">07 &nbsp; Distinguishing graph errors from fit errors</div>
+<h2>Can a lower starting value overtake a higher one?</h2>
+<p>Two runs receive exactly the same input up to a given time. Their hidden states start alike. If the measured state can only receive signals from those states, both runs have the same hidden trajectory. The measured state then obeys a scalar ODE driven by that trajectory. With unique solutions, the run that started lower cannot overtake the other.</p>
+<aside id="observedChange"></aside>
+<div class="panel"><h3>Which equations did the training evidence rule out?</h3>
+<p>Even a search with all 144 allowed additions leaves the measured output unable to influence its hidden drivers. A robust crossing prompts the algorithm to try feeding this output back to each of the three hidden states. The other two systems received the same extra trials for comparison.</p>
+<div class="scroll" id="evidenceTable"></div>
+<p class="sub">All entries are training NMSE. The baseline is the previous full-data choice. Each further search tried three single terms under the same budget. The automatic rule only opens the feedback search when required by an observed crossing. The extra trials on the hard device show room for improvement even without that evidence.</p>
+<details><summary>Which term was added?</summary>
+<p>For each bounded hidden state r, the algorithm tries adding <code>c (1 − r²) tanh(y)</code> to its derivative. It refits the coefficients jointly, starting with c = 0. The term vanishes on the boundary and uses the simulated output y. The graph test applies to a measured differential state with common hidden preparation and fully specified inputs. It cannot attribute the feedback path to a particular hidden state.</p>
+<div class="scroll" id="choiceTable"></div></details>
+</div>
+<div class="panel" id="witnessPanel">
+<h3>What an average loss can miss</h3>
+<div class="controls"><label>Feedback cascade · same command up to the last point<select id="witnessPick"></select></label></div>
+<p class="sub">Measured output from the lower start minus the output from the higher start. A value above zero shows a reversal. Each line ends at the observation under review.</p>
+<div class="legend" id="crossLegend"></div><div class="chart" id="crossWave"></div>
+<p id="crossValue"></p><p id="constraintNote"></p>
+<details><summary>Constrained training trials, excluded from new forecasts</summary>
+<div class="scroll" id="constrained"></div><p class="sub">Each used up to 180 additional objective evaluations. Each reached that limit. The reported points satisfy the differences to within 0.001 training standard deviations on independent integration. These are feasible points. We do not know the lowest possible loss under the constraints.</p></details>
+</div>
+<h3>Did the new dependency help on different inputs?</h3>
+<p>With the choices and predictions fixed, we simulated 16 more commands for each control, each at the lowest and highest initial outputs in training. The two runs of each pair share an input. This separate experiment tests the effect of the initial state. The constrained refits above play no part.</p>
+<div class="panel"><div class="controls">
+<label>Simulator<select id="pairSystem"><option value="control">Feedback cascade</option><option value="rotation">Rotating oscillator</option></select></label>
+<label>Paired command<select id="pairNumber"></select></label>
+<label>Plot<select id="pairView"><option value="gap">Difference between starts</option><option value="low">Lower start</option><option value="high">Higher start</option></select></label>
+</div>
+<div class="scroll" id="pairScores"></div>
+<p class="sub">Green marks the model selected by the crossing check. NMSE uses both starts. Difference error uses the squared error in their difference, with the same training variance. A crossing must exceed 0.002 training standard deviations. Wins compare mean NMSE with the baseline over 16 paired commands.</p>
+<div class="legend" id="pairLegend"></div><div class="chart" id="pairWave"></div>
+<div class="sub">Command supplied to both runs</div><div class="chart" id="pairDrive"></div>
+<p id="pairOutcome"></p><p id="postChanges"></p><p class="sub" id="pairBound"></p></div>
+</section>
+<section id="audit">
+<div class="eyebrow">08 &nbsp; Numerical audit</div>
+<h2>How the comparison was checked</h2>
+<div class="panel">
+<h3>Search cost on the complete dataset</h3>
+<div id="cost" class="scroll"></div><p id="costNote" class="sub"></p>
+<p class="sub">The reweighted shortlist also performed <span id="moreCost"></span> solves on reweighted approximations. On the complete dataset the final staged revision reached its 180-call limit. Solver convergence is not guaranteed even when the numerical trajectory is well resolved.</p>
+<p>Each candidate receives up to 180 nonlinear objective evaluations. The algorithm ranks potential additions by a local approximation to their effect on whole trajectories. It skips a local optimization only if a lower bound is worse than the second-best feasible local choice. The guarantee applies to this local ranking. It cannot establish that an untried nonlinear fit must fail.</p>
+</div>
+<h3>How much work did the omissions add?</h3>
+<p>Counts include the shared initial search once per training set, plus the three main revision procedures. Each call evaluates a different number of observations in the reduced sets. These counts measure fitting effort. They omit local ranking, independent integration and diagnostic controls.</p>
+<div id="effort" class="scroll"></div>
+<p id="verify"></p>
+<p id="resolution"></p>
+<aside class="note">This is a development study of systems with one signed input, one measured output and common hidden preparation. The same search code runs on every admitted case. Its bounded feedback grammar was developed with prior experiments in mind. No official test score or general-purpose guarantee of equation recovery is claimed.</aside>
+<p class="downloads"><a href="all-training-models.json" download>Seven training models</a><a href="event-nmse.csv" download>Event scores</a><a id="newFile" href="new-command-nmse.csv" download>New command scores</a><a id="pairedFile" href="paired-command-nmse.csv" download>Paired schedules</a><a href="evidence.json" download>Supporting numbers</a></p>
+<div class="sub">Report data identifier &nbsp; <code id="hash"></code></div>
+</section>
+</main>
+<script type="application/json" id="evidence">%%EVIDENCE%%</script>
+<script>
+"use strict";
+const D=JSON.parse(document.getElementById("evidence").textContent);
+const get=id=>document.getElementById(id), put=(id,str)=>{get(id).textContent=str};
+const {entries,keys,values}=Object, mean=a=>a.reduce((n,x)=>x+n,0)/a.length;
+const fmt=(x,p=5)=>x==null?"—":x===0?"0":Math.abs(x)<1e-5?x.toExponential(2):x.toFixed(p);
+const pct=x=>(100*x).toFixed(1)+"%";
+const cell=(value,style="")=>({value,style});
+function child(parent,name,content,cls){
+  const item=document.createElement(name);
+  if(content!=null)item.textContent=content;
+  if(cls)item.className=cls;
+  parent.append(item);
+  return item;
+}
+function table(id,heads,rows){
+  const root=get(id);
+  root.replaceChildren();
+  const grid=child(root,"table"), header=child(child(grid,"thead"),"tr");
+  heads.forEach(x=>child(header,"th",x).scope="col");
+  const body=child(grid,"tbody");
+  rows.forEach(row=>{
+    const line=child(body,"tr");
+    row.forEach(item=>{
+      const v=item && typeof item==="object"?item:cell(item);
+      child(line,"td",v.value,v.style);
+    });
+  });
+}
+function options(id,names,current){
+  const root=get(id);
+  root.replaceChildren();
+  entries(names).forEach(([key,name])=>root.add(new Option(name,key)));
+  if(current in names)root.value=current;
+}
+const colors=["#1c3647","#bc4a1a","#04796b","#3c5eb4"];
+function series(name,values,i){return {name,values,color:colors[i],dash:i===1?"7 4":""}}
+function legend(id,lines){
+  const el=get(id);
+  el.replaceChildren();
+  for(const line of lines){
+    const item=child(el,"span");
+    const key=child(item,"span",null,"dot");
+    key.style.background=line.dash?"repeating-linear-gradient(to right,"+line.color+" 0 7px,transparent 7px 11px)":line.color;
+    item.append(line.name);
+  }
+}
+function chart(id,x,lines,height,xlabel="Time",points=false,reference=null){
+  const box=get(id),width=Math.max(254,box.clientWidth);
+  box.replaceChildren();
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox",[0,0,width,height].join(" "));
+  svg.setAttribute("role","img");
+  svg.setAttribute("aria-label",lines.map(l=>l.name).join(", ")+" by "+xlabel.toLowerCase());
+  box.append(svg);
+  function mark(tag,attributes,label){
+    const el=document.createElementNS(svg.namespaceURI,tag);
+    for(const [k,v] of entries(attributes))el.setAttribute(k,v);
+    if(label!=null)el.textContent=label;
+    svg.append(el);
+    return el;
+  }
+  const all=lines.flatMap(l=>l.values), min=Math.min(...all), max=Math.max(...all);
+  const extra=.07*((max-min)||1), low=points?0:min-extra, high=max+extra;
+  const left=width<500?49:60, right=width-17, top=12, bottom=height-40;
+  const X=t=>left+(t-x[0])/(x[x.length-1]-x[0])*(right-left);
+  const Y=y=>bottom-(y-low)/(high-low)*(bottom-top);
+  const txt=(x,y,t,anchor="middle")=>mark("text",{x,y,"text-anchor":anchor,"font-size":12,fill:"#4d6572"},t);
+  const steps=height>190?5:2;
+  const digits=Math.min(4,Math.max(0,1-Math.floor(Math.log10((high-low)/steps))));
+  for(let i=0;i<=steps;i++){
+    const z=low+i/steps*(high-low), y=Y(z);
+    mark("line",{x1:left,x2:right,y1:y,y2:y,stroke:"#dce5e6"});
+    txt(left-7,y+4,(Math.abs(z)<.5*Math.pow(10,-digits)?0:z).toFixed(digits),"end");
+  }
+  if(low<0&&high>0)mark("line",{x1:left,x2:right,y1:Y(0),y2:Y(0),stroke:"#95aab3","stroke-dasharray":"3 3"});
+  const ticks=points?x.length-1:width>540?8:4;
+  for(let i=0;i<=ticks;i++){
+    const t=x[0]+(x[x.length-1]-x[0])*i/ticks;
+    txt(X(t),bottom+16,Number(t.toFixed(2)));
+  }
+  txt((left+right)/2,height-4,xlabel);
+  for(const line of lines){
+    const path=x.map((t,i)=>(i?"L":"M")+X(t).toFixed(2)+" "+Y(line.values[i]).toFixed(2)).join(" ");
+    mark("path",{d:path,fill:"none",stroke:line.color,"stroke-width":2.45,"stroke-linejoin":"round","stroke-dasharray":line.dash||"none"});
+    if(points)x.forEach((t,i)=>mark("circle",{cx:X(t),cy:Y(line.values[i]),r:4,fill:line.color,stroke:"white","stroke-width":1}));
+  }
+  if(reference!=null){
+    const tx=X(x[reference]);
+    mark("line",{x1:tx,x2:tx,y1:top,y2:bottom,stroke:"#695427","stroke-dasharray":"2 4","stroke-width":1.5});
+    for(const l of lines)mark("circle",{cx:tx,cy:Y(l.values[reference]),r:4.5,fill:l.color,stroke:"white","stroke-width":1.2});
+    txt(tx+7,top+12,"t = "+fmt(x[reference],1),"start");
+  }
+  const guide=mark("line",{x1:left,x2:left,y1:top,y2:bottom,stroke:"#4d6572",opacity:0});
+  const tip=child(box,"div",null,"tip");
+  tip.hidden=true;
+  svg.onpointermove=ev=>{
+    const rect=svg.getBoundingClientRect(), px=(ev.clientX-rect.left)*width/rect.width;
+    let i=0;
+    for(let j=1;j<x.length;j++)if(Math.abs(px-X(x[j]))<Math.abs(px-X(x[i])))i=j;
+    guide.setAttribute("opacity",1);
+    ["x1","x2"].forEach(k=>guide.setAttribute(k,X(x[i])));
+    tip.textContent=[xlabel+"  "+Number(x[i].toFixed(4)),...lines.map(l=>l.name+"  "+fmt(l.values[i],4))].join("\n");
+    tip.hidden=false;
+    tip.style.left=Math.max(0,Math.min(width-tip.offsetWidth,X(x[i])+(X(x[i])>width*.56?-tip.offsetWidth-8:8)))+"px";
+  };
+  svg.onpointerleave=()=>{guide.setAttribute("opacity",0);tip.hidden=true};
+}
+const designs={full:"All 16 used",fold:"Omit four events",group:"Omit similar commands",single:"Omit one event"};
+const ids=keys(D.observations).sort(), label=k=>k.replace("train_",""), arms=keys(D.titles);
+const parts=keys(designs).filter(p=>D.summary[p]), fit=D.summary.full, names=D.titles;
+const columns=parts.map(p=>designs[p]), best=p=>Math.min(...values(D.summary[p]).map(v=>v.mean));
+get("draft").hidden=D.final;
+put("gain",fmt(fit.parent.mean,4)+" → "+fmt(fit.broad.mean,4));
+put("wins",fit.broad.wins+" of "+ids.length);
+put("issued",ids.length+" of "+ids.length);
+table("summary",["Mean NMSE",...columns],arms.map(k=>[
+  names[k],...parts.map(p=>{const v=D.summary[p][k]?.mean;return cell(fmt(v),v<=best(p)+1e-8?"best":"")})
+]));
+put("complete","Broad search cut the original training error by "+pct(1-fit.broad.mean/fit.parent.mean)+". The median fell from "+fmt(fit.parent.median,4)+" to "+fmt(fit.broad.median,4)+". The highest event error fell from "+fmt(fit.parent.max,4)+" to "+fmt(fit.broad.max,4)+". Only events "+ids.filter(i=>{const s=D.panels.full[i].nmse;return s.parent<s.broad}).map(label).join(" and ")+" got worse.");
+put("domain","An independent check gave the original equations wider bounds on signed coefficients. Error fell to "+fmt(D.wide.all_signed)+". Adding nonlinear terms on the existing graph alone reached "+fmt(fit.fixed.mean)+".");
+put("held","The broad revision lost its advantage in both four-event comparisons. Allowing only new edges did best when similar commands were absent. This restricted search was a separate experiment and could not enter the four-way decision below.");
+let focusId=ids[0];
+options("subset",Object.fromEntries(parts.map(p=>[p,designs[p]])),"full");
+function resetArms(){
+  const menu=Object.fromEntries(arms.filter(a=>D.summary[get("subset").value][a]).map(a=>[a,names[a]]));
+  for(const id of ["first","second"])options(id,menu,get(id).value in menu?get(id).value:(id==="first"?"parent":"broad"));
+}
+function current(){return D.panels[get("subset").value]}
+function improvement(id){
+  const scores=current()[id].nmse;
+  return scores[get("first").value]-scores[get("second").value];
+}
+function extremes(sign){
+  focusId=ids.slice().sort((a,b)=>sign*(improvement(b)-improvement(a)))[0];
+  waves();
+}
+function waves(){
+  const p=current(), id=focusId, ob=D.observations[id], v=p[id], a=get("first").value, b=get("second").value;
+  const list=get("events");list.replaceChildren();
+  for(const e of ids){
+    const el=child(list,"button",label(e));
+    el.setAttribute("aria-pressed",String(e===id));
+    el.title=e+" · "+fmt(p[e].nmse[a],4)+" → "+fmt(p[e].nmse[b],4);
+    el.onclick=()=>{focusId=e;waves()};
+  }
+  const lines=[series("Observed",ob.target,0), series(names[a],v.curves[a],1)];
+  if(a!==b)lines.push(series(names[b],v.curves[b],2));
+  put("eventTitle","Event "+label(id)+"  ·  "+designs[get("subset").value]);
+  legend("traceLegend",lines);
+  chart("response",ob.time,lines,310);
+  chart("drive",ob.time,[series("Command",ob.input,3)],142);
+  put("description",[a,b].filter((k,i)=>i===0||a!==b).map(k=>names[k]+" NMSE "+fmt(v.nmse[k])).join("   ·   ")+"   ·   Fitting standard deviation "+fmt(v.scale,3)+".");
+  const peaks=lines.map(l=>{
+    const y=l.values, places=[];
+    for(let i=1;i<y.length-1;i++)if(y[i-1]<y[i] && y[i]>y[i+1])places.push(i);
+    return places.map(i=>fmt(ob.time[i],1)+" / "+fmt(y[i],3));
+  });
+  const count=Math.max(1,...peaks.map(v=>v.length));
+  table("maxima",["Time / height",...Array.from({length:count},(_,i)=>"Peak "+(i+1))],lines.map((l,i)=>[
+    l.name,...Array.from({length:count},(_,j)=>peaks[i][j]||"—")
+  ]));
+  table("allScores",["Event","Fit",names[a],names[b],"Drop in NMSE"],ids.map(e=>{
+    const rec=p[e], change=improvement(e);
+    return [label(e),rec.part,fmt(rec.nmse[a]),fmt(rec.nmse[b]),cell(fmt(change),change>1e-8?"win":change< -1e-8?"lose":"")];
+  }));
+}
+resetArms();
+get("improved").onclick=()=>extremes(1);
+get("regressed").onclick=()=>extremes(-1);
+get("subset").onchange=()=>{resetArms();waves()};
+for(const id of ["first","second"])get(id).onchange=waves;
+extremes(1);
+
+const roundKeys=["full","fold","group"], stages=[0,1,2,3,4,5,6];
+function rounds(){
+  const policy=get("policy").value, order=stages.map(i=>i?policy+"-"+i:"parent");
+  const lines=roundKeys.map((k,i)=>series(designs[k],order.map(key=>D.depth[k][key]),[2,3,1][i]));
+  legend("roundLegend",lines);
+  chart("byRound",stages,lines,285,"Revision round",true);
+  const mins=lines.map(l=>Math.min(...l.values));
+  table("stepTable",["Round",...lines.map(l=>l.name)],stages.map(i=>[
+    i,...lines.map((l,j)=>cell(fmt(l.values[i]),l.values[i]<=mins[j]+1e-8?"best":""))
+  ]));
+  put("when",["With all 16 events the smallest fitting error was at round ","When omitting ordinary groups it was at round ","When omitting similar commands it was at round "].map((phrase,i)=>phrase+lines[i].values.indexOf(mins[i])).join(". ")+". Round 0 is the original fit. A flat step can mean that no proposed change was accepted.");
+}
+get("policy").onchange=rounds;
+rounds();
+const rule=D.decision.fixed_budget, readable=k=>names[k]||names[k.split("-")[0]]+" at round "+k.split("-")[1];
+const added=D.alternatives, active=fit.alternative;
+const changed=added.filter(v=>v.chosen[1]!==v.ordinary[1]);
+const adopted=changed.filter(v=>v.after!==v.before && v.after.endsWith("-1")).length;
+put("active","The second nomination changed in "+changed.length+" of "+added.length+" rounds. "+(adopted?adopted+" of these new suggestions won.":"None of those replacements won its round. A different second trial still changed which equation was retained.")+" Mean NMSE moved from "+fmt(fit.broad.mean)+" to "+fmt(active.mean)+", while the worst event improved from "+fmt(fit.broad.max)+" to "+fmt(active.max)+".");
+table("actions",["Round","Top term","Ordinary second","Reweighted second","Kept"],added.map((v,i)=>[
+  i+1,v.chosen[0],v.ordinary[1],cell(v.chosen[1],v.chosen[1]===v.ordinary[1]?"":"win"),v.before===v.after?"No edit":v.scores[v.after].added
+]));
+const totals=k=>added.reduce((s,row)=>s+row[k],0);
+put("localAccuracy","The reweighting used "+totals("extra_solved")+" more local solves for "+totals("extra_screened")+" local comparisons, with no extra nonlinear trial. The largest numerical bound on loss of the second choice in its linear approximation was "+fmt(Math.max(...added.map(v=>v.conditional_gap)))+". This does not guarantee a better nonlinear fit.");
+put("decision","The default uses the best complete training fit, "+readable(rule.complete)+". The optional comparison chooses the smallest of the worst mean errors across the two designs. It chose "+readable(rule.selected)+" ("+fmt(rule.worst_mean[rule.selected])+"). Both complete fits are retained. Allowing earlier stopping would have chosen "+readable(D.decision.depth.by_design.fold)+" on event groups alone and "+readable(D.decision.depth.by_design.group)+" on similar commands alone. Combining both again favored "+readable(D.decision.depth.selected)+".");
+function hindsight(k){
+  const data=D.archive[k], groups={};
+  for(const id of ids){
+    const tag=D.panels[k][id].part;
+    (groups[tag]??=[]).push(data[id]);
+  }
+  const best=values(groups).flatMap(g=>mean(g.map(v=>v.v3))<mean(g.map(v=>v.v4))?g.map(v=>v.v3):g.map(v=>v.v4));
+  return [designs[k],...["including_segments","final"].map(x=>fmt(mean(values(data).map(v=>v[x])))),fmt(mean(best))];
+}
+table("earlier",["Earlier study","Sensitivity rule","Internal omissions","Best graph in hindsight"],["fold","group"].map(hindsight));
+const note=document.createElement("p"), avgRow=D.archive.fold;
+note.textContent="In the event groups, changing graph on event 005 could reduce NMSE from "+fmt(avgRow.train_005.v3,3)+" to "+fmt(avgRow.train_005.v4,3)+". On event 002 both graphs missed the response ("+fmt(avgRow.train_002.v3,3)+" and "+fmt(avgRow.train_002.v4,3)+").";
+get("earlier").after(note);
+const trip=D.midpoints, triple=trip.witness;
+function midpoint(){
+  if(!triple)return;
+  const key=get("midSelector").value;
+  const [a,m,b]=triple.events, time=D.observations[m].time;
+  const lines=[a,b,m].map((id,i)=>series("Event "+label(id),key==="data"?D.observations[id].target:D.panels.full[id].curves[key],i));
+  legend("midLegend",lines);
+  chart("midWave",time,lines,265,"Time",false,triple.sample);
+  chart("midInput",time,[a,b,m].map((id,i)=>series(label(id),D.observations[id].input,i)),125);
+  const [x,z,y]=lines.map(l=>l.values[triple.sample]);
+  put("midReason","At time "+fmt(triple.time,1)+" this set of curves puts the half-strength response at "+fmt(y,2)+" compared with "+fmt(x,2)+" and "+fmt(z,2)+" at the two endpoints.");
+}
+get("midpointPanel").hidden=!triple;
+if(triple){
+  const [a,m,b]=triple.events;
+  put("midpointText","The algorithm found "+trip.triples+" triples where the middle command is the exact average of the two others at every time. In the strongest example, "+label(m)+" lies halfway between "+label(a)+" and "+label(b)+". At time "+fmt(triple.time,1)+" the measured output is "+fmt(triple.gap,2)+" units outside the interval between their outputs. Interpolating between the other two responses must miss this dip.");
+  put("midBound","A model that always puts a midpoint response between the two endpoint responses has a training NMSE of at least "+fmt(trip.minimum_nmse)+" and misses at least one measurement by "+fmt(trip.minimum_max_abs,2)+" output units. It may have arbitrarily many internal states. Monotone behavior of individual ODE terms alone does not imply monotone ordering of the measured response.");
+  options("midSelector",{data:"Observed",...names},"data");
+  get("midSelector").onchange=midpoint;
+  midpoint();
+}
+function bounds(){
+  const lip=get("lip").value, all=[];
+  for(const [key,block] of entries(D.effects)){
+    if(!key.startsWith("single-"))continue;
+    for(const [id,levels] of entries(block)){
+      const interval=levels[lip];
+      all.push({id,...interval,mid:(interval.low+interval.high)/2});
+    }
+  }
+  all.sort((a,b)=>b.mid-a.mid);
+  const have=!!D.panels.single, tops=["Event","Conditional NMSE interval","Relative size"];
+  if(have)tops.push("Actual error, original","Actual error, broad");
+  table("bounds",tops,all.map(row=>{
+    const v=D.panels.single?.[row.id].nmse;
+    const pair=fmt(row.low,5)+(row.high===row.low?"":" – "+fmt(row.high,5));
+    return [label(row.id),pair,"",...(have?[fmt(v.parent),fmt(v.broad)]:[])];
+  }));
+  get("bounds").querySelectorAll("tbody tr").forEach((tr,i)=>{
+    const bar=child(tr.cells[2],"div");
+    bar.style.cssText="background:#e0ecea;width:140px;height:9px;border-radius:3px";
+    child(bar,"div").style.cssText="background:#04796b;height:100%;border-radius:3px;width:"+pct(all[i].mid/(all[0].mid||1));
+  });
+}
+get("lip").onchange=bounds;
+bounds();
+const supportRows=entries(D.variability).sort();
+if(supportRows.length){
+  const matches=supportRows.filter(([,v])=>v.same).map(([i])=>label(i));
+  const zeroes=supportRows.filter(([,v])=>v.new_sources.length===0).length;
+  put("stability","The full six added terms recurred in "+matches.length+" of 16 fits, when the omitted command was zero throughout (events "+matches.join(", ")+"). For "+zeroes+" deletions, the revised model retained all the original dependencies without adding an arrow. The effect of an event can include a change in the equation, a shift in parameters or both.");
+  table("supports",["Omitted","Shared terms","New arrows","Selected terms"],supportRows.map(([i,v])=>[
+    label(i),v.shared+" of "+D.models.broad.terms.length,v.new_sources.map(s=>s+" → m").join(", ")||"None",v.terms.join("  · ")
+  ]));
+}
+if(D.sensitivity){
+  const a=D.sensitivity.original, b=D.sensitivity.finer;
+  get("diagnosis").hidden=false;
+  put("diagnosisText","Orion reset all additions to zero and jointly refitted their coefficients and the free parent parameters on the same 15 retained events. Each solve had a budget of 720 evaluations. The first refit used terms chosen from those 15 events. The second used the six terms chosen using all 16, a hindsight comparison. The original numerical checks qualified "+a.events.length+" pairs. A later check with a finer integration grid qualified "+b.events.length+" with the same coefficients.");
+  const rows=[["Original graph","parent"],["Sequential broad search","broad"],["Joint refit with 15-event terms","clean"],["Joint refit with hindsight terms","hindsight"]];
+  table("sameFit",["Mean omitted NMSE","Qualified pairs · "+a.events.length+"*","Finer grid · "+b.events.length+" pairs"],rows.map(([text,k])=>[text,fmt(a.means[k]),fmt(b.means[k])]));
+  child(get("diagnosis"),"p","* Both refits must pass the same numerical checks to count. Across the "+b.events.length+" pairs at finer resolution, changing terms shifted omitted NMSE by "+fmt(b.term_change)+" on average in absolute value. Changing the fitting procedure with the same terms shifted it by "+fmt(b.path_change)+". Neither refit improved the mean over the original graph. These changes describe sensitivity and cannot assign fractions of error to specific causes.","sub");
+}
+put("limits","A shared affine response to past commands and the measured start cannot reach an NMSE below "+fmt(D.limits[0].nmse)+". Even with quadratic interactions the lower bound is "+fmt(D.limits[1].nmse)+", above the original nonlinear fit. Through cubic interactions the lower bound is "+fmt(D.limits[2].nmse)+", above the broad search result. At degree four it is only "+fmt(D.limits[3].nmse)+", too small to distinguish the options.");
+const explanations={
+  storage:"Speed of input memory",
+  speed:"Speed of the internal loop",
+  recovery:"Drive to the delayed inhibitor",
+  activation:"Drive to activation",
+  readout:"Measured output production"
+};
+function formulas(){
+  const id=get("formulaChoice").value;
+  const {equations:q,parameters:p,terms,orientation,scales}=D.models[id];
+  const edges=terms.filter(k=>k.startsWith("storage/")&&/[xv]/.test(k));
+  put("termsTitle",names[id]+"   ·   "+keys(p).length+" fitted coefficients");
+  const intro=terms.length?terms.length+" accepted changes. "+(edges.length?"The input memory now responds to internal dynamics through "+edges.map(k=>k.split("/")[1]).join(" and ")+".":"The variables entering each equation are unchanged."):"The input memory follows the saturated command with a constant decay rate. Internal activity does not alter how quickly this memory updates.";
+  put("terms",intro+" M is the scaled memory. Q is proportional to the difference between the saturated command and the memory. Products such as Qv multiply the two factors.");
+  get("edits").hidden=!terms.length;
+  table("edits",["Step","Term","Fitted coefficient","Affected quantity"],terms.map((key,i)=>{
+    const [block,t]=key.split("/");
+    return [i+1,t.split("").join(" × "),fmt(p[key],6),explanations[block]];
+  }));
+  const order=["s","u","f","M","q","Q","beta","W","z","C","E_storage","E_speed","E_activation","E_recovery","E_readout","speed","drive","dm/ds","dx/ds","dv/ds","dy/ds","initial","observation"];
+  put("equations",order.map(k=>k+" = "+q[k]).join("\n"));
+  table("coefficients",["Parameter","Estimate"],entries(p).map(([k,v])=>[k,v.toPrecision(10)]));
+  put("scales",JSON.stringify({scales,orientation},null,2));
+}
+options("formulaChoice",names,"broad");
+get("formulaChoice").onchange=formulas;
+formulas();
+const extraNames={parent:names.parent,refit:names.refit,broad:names.broad,staged:names.staged,fit_only:"All-data choice",comparison:"Using omissions",depth:"Choose stopping round",alternative:names.alternative};
+const systems={rotation:"Rotating oscillator",control:"Feedback cascade"};
+const shapes={sustained:"Sustained",pulse:"Pulse",periodic:"Periodic",opposite:"Opposite pulses"};
+const ready=values(D.controls).every(Boolean);
+get("extraPanel").hidden=!ready;
+get("newFile").hidden=!ready;
+function newWaves(){
+  if(!ready)return;
+  const test=D.controls[get("system").value], k=get("extraArm").value;
+  const idx=Number(get("request").value), item=test.rows[idx];
+  const lines=[series("Simulated",item.target,0),series(extraNames.fit_only,item.predictions.fit_only,1)];
+  const same=test.choices[k]===test.choices.fit_only;
+  if(!same)lines.push(series(extraNames[k],item.predictions[k],2));
+  legend("newLegend",lines);
+  chart("newWave",item.time,lines,300);
+  chart("newDrive",item.time,[series("Command",item.input,3)],130);
+  put("outcome","The complete-data choice was "+readable(test.choices.fit_only)+" (NMSE "+fmt(item.nmse.fit_only)+"). "+extraNames[k]+" chose "+readable(test.choices[k])+" (NMSE "+fmt(item.nmse[k])+")."+(same?" Both procedures use the same fitted model.":""));
+  table("shapeTable",["Method",...keys(shapes).map(a=>shapes[a])],entries(extraNames).map(([a,name])=>[name,...keys(shapes).map(j=>fmt(test.summary[a].by_shape[j].mean))]));
+}
+function sysChange(){
+  const test=D.controls[get("system").value];
+  get("extraArm").value=test.choices.comparison===test.choices.fit_only?"refit":"comparison";
+  options("request",Object.fromEntries(test.rows.map((row,i)=>[i,String(i+1).padStart(2,"0")+" · "+shapes[row.shape]])),0);
+  newWaves();
+}
+if(ready){
+  const output=get("external");
+  for(const key of keys(systems)){
+    const study=D.controls[key], info=study.summary, panel=child(output,"div",null,"panel");
+    child(panel,"h3",systems[key]);
+    const box=child(panel,"div",null,"scroll");box.id=key+"-scores";
+    const best=Math.min(...values(info).map(r=>r.all.mean).filter(m=>m!=null));
+    table(box.id,["Method","Complete fit used","Mean","Median","Worst","Wins / losses*"],entries(extraNames).map(([k,name])=>{
+      const {all,won,lost}=info[k];
+      return [name,readable(study.choices[k]),cell(fmt(all.mean),all.mean===best?"best":""),fmt(all.median),fmt(all.worst),won+" / "+lost];
+    }));
+    child(panel,"p","* Paired with the all-data choice on 32 new schedules. Ties are uncounted. "+(study.internal?"All internal fits were available.":"Internal selection was unavailable. The full-data rule was used.")+" Generator replay differed by at most "+fmt(study.error)+" training standard deviations.","sub");
+  }
+  const extra={...extraNames};delete extra.fit_only;
+  options("extraArm",extra,"comparison");
+  get("system").onchange=sysChange;
+  get("extraArm").onchange=get("request").onchange=newWaves;
+  sysChange();
+}else put("external","Awaiting both sealed sets of forecasts and independent checks.");
+table("cost",["Revision","Terms ranked","Local solves","Trials","Failed trials","Objective calls"],arms.filter(a=>D.work[a]).map(a=>{
+  const rec=D.work[a];
+  return [names[a],rec.screened,rec.solved,rec.attempted,rec.failed,rec.calls];
+}));
+const cost=D.work.broad;
+put("costNote","Every revision starts from a shared fit costing "+D.base_calls.toLocaleString("en-US")+" objective calls. Across six rounds, "+(cost.screened-cost.solved)+" of "+cost.screened+" local fits were skipped in broad search. The final local ranking gap was at most "+fmt(cost.worst_local_gap)+". Local solves and nonlinear objective calls have different costs.");
+put("moreCost",totals("extra_solved").toLocaleString("en-US")+" additional local");
+const checks=values(D.checks), n=checks.reduce((s,x)=>s+x.n,0), again=checks.reduce((s,x)=>s+x.retry,0);
+const countRows=(title,record)=>[title,record.parts,...["parent","refit","broad","staged"].map(k=>record.counts[k].toLocaleString("en-US")),record.total.toLocaleString("en-US")];
+const costRows=[["Device · complete","all"],["Device · internal comparison","omissions"],["Device · single deletions only","singles"]].filter(([_,key])=>D.effort[key]).map(([x,key])=>countRows(x,D.effort[key]));
+for(const [key,test] of entries(D.controls)){
+  if(!test)continue;
+  costRows.push(countRows(systems[key]+" · complete",test.effort.full),countRows(systems[key]+" · internal comparison",test.effort.inner));
+}
+table("effort",["Experiment","Training sets","Original","Refit only","Broad","Staged","All calls"],costRows);
+put("verify","A separate integration check revisited the nonlinear trials across all rounds on complete and grouped fits. "+again+" of "+n+" attempts needed a finer grid. "+checks.reduce((s,x)=>s+x.failed,0)+" remained unresolved in this audit. Independent forecasts used the adaptive DOP853 solver. We kept the original tolerance.");
+put("resolution","A second wording of the task with the same numerical inputs reproduced every all-data forecast exactly."+(D.fresh?" Running the broad search again from the public specification and training records reproduced all 16 chosen trajectories exactly.":""));
+put("hash",D.id);
+const additional=D.feedback||{}, evidenceReady=additional.all&&additional.control&&additional.rotation;
+const resultTitles={all:"Hard device",...systems};
+const extraOptions={complete:"Previous choice",old:"Another original term",feedback:"Feedback allowed",refit:"Original refit"};
+const symbol=a=>a==="m"?"M":a;
+function crossWave(){
+  if(!evidenceReady)return;
+  const item=additional.control.witnesses[Number(get("witnessPick").value)];
+  if(!item)return;
+  const titles={observed:"Observed",complete:"Previous choice",feedback:"With feedback",constrained:"With feedback and constraints"};
+  const list=entries(item.differences).map(([k,z],i)=>series(titles[k],z,i));
+  legend("crossLegend",list);
+  chart("crossWave",item.time,list,260);
+  const z=item.differences, t=item.time.at(-1);
+  put("crossValue","At time "+t+", the observed difference was +"+fmt(z.observed.at(-1))+". The previous model predicted "+fmt(z.complete.at(-1))+" and the feedback model predicted "+fmt(z.feedback.at(-1))+"."+(z.constrained?" Enforcing both observed differences during a separate refit gave "+fmt(z.constrained.at(-1))+" here.":""));
+}
+function pairWaves(){
+  if(!evidenceReady)return;
+  const name=get("pairSystem").value, trial=additional[name], same=trial.choices, scored=trial.prospective;
+  const row=scored.pairs[Number(get("pairNumber").value)], mode=get("pairView").value;
+  const source=mode==="gap"?row.curves:row.levels[mode];
+  const traces=[series("Simulated",source.observed,0),series("Previous choice",source[same.complete],1),series("With feedback",source[same.feedback],2),series("Another original term",source[same.old],3)];
+  legend("pairLegend",traces);
+  chart("pairWave",scored.time,traces,285);
+  chart("pairDrive",scored.time,[series("Command",row.input,3)],122);
+}
+function pairSystem(){
+  const name=get("pairSystem").value, trial=additional[name], sel=trial.choices, q=trial.prospective;
+  options("pairNumber",Object.fromEntries(q.pairs.map((o,i)=>[i,String(i+1).padStart(2,"0")+" · "+shapes[o.shape]])),0);
+  const data=q.summary;
+  table("pairScores",["Equation","NMSE","Difference error","Crossings","Wins"],entries(extraOptions).map(([stage,title])=>{
+    const k=sel[stage], v=data[k];
+    return [cell(title,sel.triggered===k?"best":""),fmt(v.mean,6),fmt(v.contrast,6),v.reversals+" / "+q.pairs.length,k===sel.complete?"—":v.mean_wins];
+  }));
+  const revised=data[sel.feedback], truth=data.observed;
+  put("pairOutcome",name==="control"?
+  "The new equation produced a crossing in all "+truth.reversals+" pairs. It still underestimated how far the outputs separated. The average maximum reversal was "+fmt(revised.peak_sd,2)+" training standard deviations against "+fmt(truth.peak_sd,2)+" observed. The model also missed the original small training crossings.":
+  "No simulated pair crossed above the numerical threshold. Forcing feedback introduced a small false crossing in every pair. The extra term from the original menu had lower error and preserved the order. The diagnostic correctly withheld the feedback edit, but it did not try the extra original term.");
+  const post=q.pairs.map(o=>o.post_input).filter(o=>o?.nmse);
+  const prefix=post.filter(o=>o.crossed_before_change).length;
+  const restricted=k=>fmt(mean(post.map(o=>o.nmse[sel[k]])),5);
+  put("postChanges",post.length?"On "+prefix+" of "+post.length+" schedules the simulated outputs had already crossed before the input changed. Repeated initial conditions can duplicate evidence. As a further check, scoring only from the first changed input sample gives NMSE "+restricted("complete")+" for the previous choice and "+restricted("feedback")+" with feedback. The equations and choices were held fixed.":"");
+  put("pairBound",name==="control"?
+  "With identical hidden starts, any model that preserves order must incur at least "+fmt(q.bounds.order_nmse)+" NMSE on these pairs. Every reversal of size d forces the two predictions to incur mean squared error of at least d²/4 at that time. The observed lower bound is smaller than the error of the revised model.":
+  "Microscopic sign changes below numerical resolution are disregarded. The bound on errors due to order alone is effectively zero here.");
+  pairWaves();
+}
+get("feedbackNav").hidden=get("pairedFile").hidden=get("mechanism").hidden=!evidenceReady;
+if(evidenceReady){
+  const caseNames=["all","rotation","control"], casc=additional.control;
+  const counts=values(casc.deletions.singles), missing=counts.filter(d=>d.status!=="return_path_required_for_tolerance");
+  const noTrigger=missing.flatMap(d=>d.removed).map(label).join(", ");
+  put("observedChange","On the feedback cascade the algorithm found two reversals in training. Both involved event "+noTrigger+". Leaving that one out removed the evidence that the graph had to change. This is a reason to retain that event in the final fit. Neither of the other systems had a conclusive reversal in training.");
+  table("evidenceTable",["System","Baseline","+ original term","+ feedback","Automatic choice"],caseNames.map(name=>{
+    const c=additional[name], z=v=>fmt(c.training[c.choices[v]].mean,6);
+    return [resultTitles[name],z("complete"),z("old"),z("feedback"),cell((c.choices.triggered===c.choices.complete?"Keep · ":"Revise · ")+z("triggered"),"best")];
+  }));
+  table("choiceTable",["System","Best original addition","Best feedback edge","Fitted c"],caseNames.map(name=>{
+    const trial=additional[name], f=trial.training[trial.choices.feedback].model.feedback;
+    return [resultTitles[name],trial.training[trial.choices.old].addition,"y → "+symbol(f.state),fmt(f.gain)];
+  }));
+  const menu=Object.fromEntries(casc.witnesses.map((d,i)=>[i,d.events.map(label).join(" and ")+" · time "+d.time.at(-1)]));
+  options("witnessPick",menu,0);
+  get("witnessPanel").hidden=!keys(menu).length;
+  get("witnessPick").onchange=crossWave;crossWave();
+  const picked=casc.choices.feedback;
+  const training=casc.training;
+  put("constraintNote","The fit with feedback lowered average training NMSE from "+fmt(training[casc.choices.complete].mean,4)+" to "+fmt(training[picked].mean,4)+". All three new equations still missed both reversals. The same equations could reproduce them when the fitter enforced the differences. For the selected edge the verified training NMSE then rose to "+fmt(casc.feasibility[picked].mean,4)+".");
+  table("constrained",["Edge","Unconstrained NMSE","Constrained NMSE","Largest difference error in SD"],entries(casc.feasibility).map(([id,v])=>["y → "+symbol(training[id].addition),fmt(training[id].mean,6),fmt(v.mean,6),fmt(v.verified_gap,7)]));
+  get("pairSystem").onchange=pairSystem;
+  get("pairView").onchange=get("pairNumber").onchange=pairWaves;
+  pairSystem();
+}
+let timer;
+addEventListener("resize",()=>{clearTimeout(timer);timer=setTimeout(()=>{waves();rounds();midpoint();newWaves();crossWave();pairWaves()},150)});
+</script>
+</body>
+</html>
