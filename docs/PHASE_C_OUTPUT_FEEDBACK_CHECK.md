@@ -95,3 +95,37 @@ Use no fitted values or future outcomes in this check.
    scoring module. The two other synthetic systems are diagnostic. No
    official validation or test observations are accessed. No further
    tuning or retry with different equations after scoring these outcomes.
+
+### Forecast lock
+
+No new paired-start outcomes were generated before the following
+forecasts and choices. Each ledger holds 16 paired schedules for each
+of four distinct equations, all with successful numerical integrations.
+
+* Rotating oscillator, staged model retained by the training diagnostic.
+  Forecast receipt `fb434adc112ee1004d3f34a010825e4331874cc6db8c704a35c4e0b718ed084d`.
+* Feedback cascade, new edge into the input memory selected.
+  Forecast receipt `2bbda1bc96fd4b3c37152033b724323f75eb998e051dbd4aa3fb105c81fb04a8`.
+
+After inspecting the training results, a question remains about all three
+new cascade models. Each improved the training average and missed both
+crossings. Check feasibility *separately* by refitting those exact equations
+with the two predicted differences constrained to their observed values
+using SLSQP. Keep the prior fit as the starting point and preserve the
+domains, shared parameters, rate pin and full-trajectory objective. Use
+at most 180 additional objective evaluations for each model and verify the
+differences independently to 0.001 training SD. These trials have **no
+vote** on any of the locked predictions. A verified point proves feasibility.
+Failure to find one has no converse implication.
+
+For the paired predictions, also measure a lower bound on the one-way
+family. At an observation where the low-start output exceeds the high-start
+output by \(d>0\), the squared error in the predicted high-minus-low
+difference is at least \(d^2\). The mean squared error across the two
+outputs must be at least \(d^2/4\). In our original family
+\(\dot y=S(h,u)-\lambda y\) the difference is also independent of input.
+Relax the exponential restriction by allowing *any* shared nonnegative
+difference at each time. The mean observed difference across commands
+projected onto the nonnegative half-line minimizes squared error in this
+relaxation. Both bounds can be evaluated on the newly simulated signals
+after issuing all forecasts. They are descriptive, never part of fitting.
