@@ -8,11 +8,13 @@ import numpy as np
 from scipy.optimize import least_squares
 
 from autoformalism.research.integrated_forecast import inputs
+from scripts.closed_response import dynamics
 from scripts.cross_response import measure
 from scripts.graph_speed import diagnostics
 from scripts.graph_speed.solver import Solver
 from scripts.shape_response import criteria
 
+from . import constraints
 from .flow import InputGraph
 
 BUDGET = 60
@@ -79,10 +81,23 @@ def responses(stage: dict, keys: list) -> dict:
 class Difference:
     """Exact first derivatives of one residual per knot plus one per extremum."""
 
-    def __init__(self, g: InputGraph, rows: list[dict], stage: dict, keys: list):
+    def __init__(
+        self, g: InputGraph, rows: list[dict], stage: dict, keys: list, *, protect=False
+    ):
         calls = {measure.key(q): q for q in stage["changes"]}
         data = {r["trajectory_id"]: r for r in rows}
         ids = sorted({j for _, u, v, _ in keys for j in (u, v)})
+        self.levels = []
+        if protect:
+            ref = g.g["external"][g.index]
+            for i, r in sorted(data.items()):
+                if not invariant(r, ref):
+                    if i not in ids:
+                        ids.append(i)
+                    truth = np.stack([r["targets"][k][1:] for k in g.labels], axis=1)
+                    self.levels.append((ids.index(i), (truth - g.center) / g.scale))
+            if not self.levels:
+                raise ValueError("No varied input")
         designs = [inputs(data[i]) for i in ids]
         self.step = Solver(g, designs, [], factor=4)
         self.blocks = []
@@ -123,21 +138,23 @@ class Difference:
         self.last = None
         self.calls = 0
 
+    def residuals(self, curves):
+        for i, j, start, k, scale, obs, peak in self.blocks:
+            delta = (curves[i][start:, k] - curves[j][start:, k]) * scale
+            delta[:, 0] -= obs
+            yield delta / np.linalg.norm(obs)
+            yield delta[[peak]] / abs(obs[peak])
+
     def matrix(self, point):
         if self.last is None or not np.array_equal(point, self.last[0]):
-            curves = self.step(point)
-            parts = []
-            for i, j, start, k, scale, obs, peak in self.blocks:
-                delta = (curves[i][start:, k] - curves[j][start:, k]) * scale
-                delta[:, 0] -= obs
-                parts.extend(
-                    [delta / np.linalg.norm(obs), delta[[peak]] / abs(obs[peak])]
-                )
+            parts = list(self.residuals(self.step(point)))
             self.last = (point.copy(), np.vstack(parts) / np.sqrt(len(self.blocks)))
             self.calls += 1
         return self.last[1]
 
     def solve(self):
+        if self.levels:
+            return constraints.solve(self, BUDGET)
         g = self.step.g
         fit = least_squares(
             lambda x: self.matrix(x)[:, 0].copy(),
@@ -180,26 +197,49 @@ def compare(prior: dict, trial: dict, keys: list, passed: bool) -> dict:
     }
 
 
+def invariant(design: dict, signal: dict) -> bool:
+    """All knots at the reference imply a zero forcing for the entire event."""
+    values = design["inputs"][signal["name"]]
+    return len(values) > 0 and all(v == signal["origin"] for v in values)
+
+
+def preserve(graph: InputGraph, designs: list[dict], curves: list[dict]) -> list[dict]:
+    """Avoid numerical drift between two realizations of the same flow."""
+    signal = graph.g["external"][graph.index]
+    same = [i for i, d in enumerate(designs) if invariant(d, signal)]
+    if same:
+        reference = dynamics.simulate(graph.model, [designs[i] for i in same])
+        for i, c in zip(same, reference, strict=True):
+            curves[i] = c
+    return curves
+
+
 def evaluate(graph: InputGraph, point, rows: list[dict], contract: dict):
     check = graph.check(contract, point)
     curves, mesh = diagnostics.refine(
         graph, [inputs(r) for r in rows], point, [], contract["scales"]
     )
+    curves = preserve(graph, [inputs(r) for r in rows], curves)
     stage = criteria.stage(
         rows, curves, contract["scales"], contract["driver"], contract["domains"]
     )
     return stage, {"graph": check, "mesh": mesh, "metrics": criteria.report(stage)}
 
 
-def attempt(original, rows, contract, prior, driver, keys, lag):
+def attempt(original, rows, contract, prior, driver, keys, lag, protect=False):
     graph = InputGraph(original, driver, lag)
     try:
-        objective = Difference(graph, rows, prior, keys)
+        objective = Difference(graph, rows, prior, keys, protect=protect)
         point, optimizer = objective.solve()
         trial, report = evaluate(graph, point, rows, contract)
     except (ArithmeticError, np.linalg.LinAlgError) as exc:
         return {"failure": str(exc)}
     review = compare(prior, trial, keys, report["graph"]["passed"])
+    # Comparing two integrations of the original system can give a spurious
+    # improvement at machine precision, even when estimation did not move.
+    if np.array_equal(point, objective.initial):
+        review["reasons"].append("unchanged")
+        review["accepted"] = False
     return {
         "driver": driver,
         "lag": lag,

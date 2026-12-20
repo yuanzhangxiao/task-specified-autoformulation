@@ -184,3 +184,52 @@ diagnostics](PHASE_C_GRAPH_FOLLOWUP.md) compare the same trajectories
 after term deletion, graph selection and timing changes. Compensation
 between errors makes a single change in NMSE insufficient to establish
 that the model reproduced the observed number of peaks.
+
+## From a new public packet to a forecast
+
+A single training call takes a directory containing only
+`proposer_prompt.txt` and `train.json`. Prediction takes a list of requests
+containing `time`, `initial`, `inputs`, `auxiliaries` and `covariates` as
+defined by the public interface. Use empty maps for unused roles. Do not
+include any target history beyond the prescribed initial values. The
+training command has no argument for a task name or family and never
+needs the comparison archive. For the mechanism and sign constraints it
+can interpret, it uses the public text. The parser, families and search
+budget still limit what the program can express.
+
+| Phase | Automatic decision | Evidence recorded |
+|---|---|---|
+| Interpret | Bind symbolic roles to supplied channels and check them against the public schema. | Requirements understood, uncertainty and reason for refusal |
+| Construct | Use the established constructor and propose additional compatible balances, signed feedback loops or coupled responses. Search graph assignments and estimate parameters anew. | Alternative equations, initial conditions, fitting records and warnings |
+| Screen | Reject numerical failures, check active edges and sampled domains, and measure intervention responses, timing, peak count and level errors. | Per-event diagnostics, including failures |
+| Choose | Compare competing whole models on fitting data under the [fixed rule](PHASE_C_SHARED_GRAPH_CHOICE.md). | Primary and alternative graphs, original scientific review |
+| Optionally revise | Detect an exact matched intervention, hold shared dynamics fixed and fit competing direct and delayed gains with separate output and response constraints. | [Before and after](PHASE_C_GRAPH_INPUT_GAINS.md) and every rejection |
+| Forecast | Seal the training decisions. Integrate using only starts and given signals. Use the recorded numerical fallback order if necessary. | A trajectory or explicit failure, method, warnings, and a separate scientific assessment |
+
+Use the commands above without a switch for the primary study. To test
+the later protected refit, choose a new directory for `FIT` and pass
+`--protect-inputs` on **fit**. The same **predict** command detects the
+recorded procedure. The selected trajectory for a request is in
+`attempts[methods.selected].predicted`. A numerical trajectory alone never
+settles the mechanism question.
+
+### Which follow-ups changed the conclusion?
+
+* The [term deletion experiment](PHASE_C_GRAPH_ATTRIBUTION.md) explains
+  why the two peaks are useful. On one full fit, deleting a term reduced
+  insulin NMSE but lost a peak. Retain the peak and intervention checks.
+* The [same family's indistinguishable gains](PHASE_C_UNEXCITED_PATHS.md)
+  show why the one nonzero input needs its own experiment. The
+  [protected refit](PHASE_C_GRAPH_INPUT_GAINS.md) uses the effect when
+  available without estimating it from a held-out outcome.
+* Extra fits for [command selection](PHASE_C_GRAPH_COMMAND_SELECTION.md)
+  helped on one split and hurt on another. [Restricting the moving
+  coefficients](PHASE_C_ORION_RESTRICTED.md) preserves unforced behavior
+  by construction. The additional speed edit was inconclusive. Keep these
+  studies separate from the primary result.
+* [Channel renaming](PHASE_C_GRAPH_RENAMING.md), [checking all possible
+  bindings](PHASE_C_GRAPH_BINDINGS.md) and [conditioning on a fixed
+  input](PHASE_C_CONSTANT_INPUT_PREDICTION.md) distinguish parser failures from an
+  inability to learn a forcing effect. See also the [new mathematical
+  systems](PHASE_C_GRAPH_TRANSFER.md) and [separate oscillator
+  control](PHASE_C_ORION_PROBE.md). They test limited transfer.

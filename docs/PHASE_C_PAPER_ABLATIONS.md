@@ -147,3 +147,33 @@ Include worst-event error and changed command support throughout.
   check apart from perturbing the equations, input schedules or initial
   states. Use the source system and intervention as the units of replication
   when reporting uncertainty.
+
+### Can one new intervention change the prediction without spoiling prior successes?
+
+Use the same compact graph, same starts and same 60-evaluation cap per fit.
+Cross a direct gain or a delayed gain with least squares or
+[separate response and level constraints](PHASE_C_GRAPH_INPUT_GAINS.md).
+Report all eligible parents, all attempts and the cost of the final independent
+trajectory check. In the primary development comparison the delayed edit
+passed in 2/11 and 6/11 eligible decisions respectively, counting duplicate
+descriptions. Neither direct edit passed. In the grouped study both delayed
+edits passed in 2/8 decisions. Preserve the pre-edit decision as a control.
+Do not report 6/11 as evidence for extrapolation.
+
+Use three distinct comparisons.
+
+* **No exposure in fitting.** Enumerate admissible paths with different gains.
+  Compare numerical and scientific outputs separately. Under a constant
+  input [52 sampled models](PHASE_C_CONSTANT_INPUT_PREDICTION.md) agreed on
+  the fitting events. Compare predictions with both an unchanged input and
+  a newly active one. Agreement on the former need not constrain the latter.
+* **One exposure in fitting.** For the canonical full fit the signed difference
+  changed from +17.359 to +15.999 against +15.992 recorded. All 15 other
+  trajectories are unchanged by construction. Quantify waveform and level
+  errors as well as the difference at its maximum. Include the [term
+  deletion](PHASE_C_GRAPH_ATTRIBUTION.md) that lowers NMSE but loses a peak.
+* **New exposure after fitting.** This comparison requires at least two
+  distinct active schedules, one excluded from all construction, fitting
+  and selection. It is unavailable in this training panel. Never substitute
+  changes on the fitting event, repeated wording, or an omitted trajectory
+  on which the input remains at its reference for this comparison.

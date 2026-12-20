@@ -122,3 +122,82 @@ In the perturbed fit both targets improved. The two training-only splits
 had no change in any **omitted** score because the single nonzero input
 event could not be in both fitting and scoring. The maximum independent
 replay error on accepted predictions was below 0.00000034 training SD.
+
+## A second optimization comparison
+
+The canonical tradeoff suggested one bounded follow-up. Keep the same
+models, proposed edits, matching, starts, maximum of 60 parameter
+evaluations per arm, and final acceptance rule. Repeat both studies with
+`--protect` and a fresh output. Use the known zero-history invariance to
+compute constraints on a smaller set of trajectories.
+
+For a parameter vector \(p\), write \(d(p)\) for each fitted contrast and
+\(d\) for the measured difference after the change starts. Let \(a\)
+be the first maximum of \(|d|\). Include two nonnegative losses per contrast
+
+\[
+ W(p)=\|d(p)-d\|^2/\|d\|^2,\qquad
+ A(p)=[d_a(p)/d_a-1]^2.
+\]
+
+Minimize the average \(W + A\) using sequential quadratic programming,
+with each \(W\), \(A\) and each target's mean level error bounded by its
+own value at the starting point. Use a small inward relative margin
+(\(10^{-7}\)) on positive losses for numerical accuracy. Use the best
+feasible improvement evaluated under the budget, otherwise return the
+start. Use the same subsequent check on every training event, including
+the discrete and path checks. No local optimum or global guarantee is
+needed for the final acceptance test.
+
+For levels we may omit any event on which the changed driver is identically
+at its training reference. The difference of the two sums of squared errors
+equals the difference restricted to all remaining events. Keep the original
+per-event normalization, including on unmatched trajectories. Check the
+contrast and level derivatives against finite differences. Report both
+optimizers including failures. The comparison is developmental.
+
+## Results with separate constraints
+
+Repeat the two study commands above with `--protect` and distinct roots.
+The primary candidate counts include both the four omissions and the full
+fit. The grouped comparison uses omissions only. The two wordings of a
+system do not constitute independent evidence.
+
+| Fit panel | Compact graphs | With a usable difference | Delayed gain accepted, least squares | Delayed gain accepted, constrained |
+|---|---:|---:|---:|---:|
+| Primary | 18/140 | 11 | 2 | 6 |
+| Grouped | 16/32 | 8 | 2 | 2 |
+
+No trial changing only direct gains passed. The six constrained primary
+replacements were the two full fits and one perturbed omission, each with
+two descriptions. The improvement in that omission was small. Both grouped
+replacements were the same perturbed split. A solver returning the original
+point cannot produce an improvement, including when rounding changes the
+reported loss. The final audit checks the recorded integration grid on
+active drives and uses the identical parent trajectory for an identically
+centered drive.
+
+For the canonical full fit the new memory changes the predicted insulin
+difference at minute 44 from **+17.359 to +15.999 pmol/L** (observed
++15.992). Relative RMS error on the insulin difference falls from 0.1467
+to 0.1217. For glucose it falls from 0.1546 to 0.1533. At the observed
+glucose trough of the difference curve the new prediction is −1.241
+for −1.347 observed. Its minimum still comes seven minutes early.
+Level NMSE for insulin changes from 0.00422810 to 0.00422016 and glucose
+remains 0.00308157 to eight decimal places. All 15 events without that
+intervention have exactly the same predicted curves as the parent.
+The check of peak counts and timing remains at 11/11 for each target.
+
+Every omitted score stayed unchanged in both panels. Independent solver
+replay of the selected curves differed by less than 0.000006 fitting SD.
+These data cannot measure improvement on another active dose. The
+calibration remains optional and separate from the primary study.
+
+For a new public packet, use a fresh directory and leave the response
+designation to the training pass. The prediction step reuses the saved
+decision without any target observations beyond the supplied starts.
+
+```bash
+python -m scripts.graph_choice fit --protect-inputs --root "$FIT" "$PUBLIC"
+python -m scripts.graph_choice predict --root "$FIT" --out "$OUT" "$REQUESTS"
+```

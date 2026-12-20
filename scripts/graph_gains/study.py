@@ -78,13 +78,13 @@ def plans(source, base, compact, paths):
     }, eligible
 
 
-def fit_one(root, tag, case):
+def fit_one(root, tag, case, protect):
     path, spec, key, *folders = case
     _, rows = parents.complement(path, spec)
     _, proposal, chosen = policy.restore(*folders)
     if key != chosen["artifact_sha256"]:
         raise ValueError("Different selected graph")
-    result = revision.refine(root / tag, proposal, chosen, rows)
+    result = revision.refine(root / tag, proposal, chosen, rows, protect=protect)
     print(tag, len(result["attempts"]), result["choice"], flush=True)
     return tag, result["artifact_sha256"]
 
@@ -170,7 +170,14 @@ def identity():
 
 
 def run(
-    root: Path, source: Path, paths: list[Path], *, base=None, compact=None, workers=1
+    root: Path,
+    source: Path,
+    paths: list[Path],
+    *,
+    base=None,
+    compact=None,
+    workers=1,
+    protect=False,
 ):
     panel.valid(root, paths)
     for folder in (source, base, compact):
@@ -179,9 +186,9 @@ def run(
     config, cases = plans(source, base, compact, paths)
     with _lock(root):
         code = identity()
-        key = locks.pin(root, config, code)
+        key = locks.pin(root, config | {"protected_training": protect}, code)
         jobs = [(root, tag, arg) for tag, arg in cases.items()]
-        model = train.execute(fit_one, jobs, workers)
+        model = train.execute(fit_one, [(*job, protect) for job in jobs], workers)
         edits = sealed_write(root / "models.json", {"plan": key, "models": model})
         frozen = train.execute(issue, [(*job, model[job[1]]) for job in jobs], workers)
         new = sealed_write(
@@ -206,5 +213,10 @@ if __name__ == "__main__":
     p.add_argument("--base", type=Path)
     p.add_argument("--compact", type=Path)
     p.add_argument("--workers", type=int, default=1)
+    p.add_argument(
+        "--protect",
+        action="store_true",
+        help="Constrain each output and matched response in training",
+    )
     p.add_argument("paths", nargs="+", type=Path)
     print(run(**vars(p.parse_args()))["artifact_sha256"])

@@ -83,3 +83,24 @@ def test_checks_parents(tmp_path):
     rows[0]["targets"]["q"][2] += 0.1
     with pytest.raises(ValueError, match="replay"):
         r.refine(tmp_path, option, selected, rows)
+
+
+def test_saved_resolution_and_exact_protection(tmp_path, monkeypatch):
+    option, selected, rows = arguments()
+    receipt = r.refine(tmp_path, option, selected, rows, protect=True)
+    trial = receipt["attempts"][receipt["choice"]]
+    trial["evidence"]["mesh"][-1]["factor"] = 8
+    uses = []
+    real = r.solver.Solver
+
+    def log(*args, **kwargs):
+        uses.append(kwargs["factor"])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(r.solver, "Solver", log)
+    events = [inputs(row) for row in rows]
+    values = r.alternative(receipt, trial, events)
+    assert uses == [8]
+    prior = r.dynamics.simulate(selected["model"], events)
+    assert values[1] == prior[1]
+    assert values[0] != prior[0]

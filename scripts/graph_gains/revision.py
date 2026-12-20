@@ -17,7 +17,7 @@ from scripts.graph_speed import diagnostics, graph, solver
 from scripts.orion_grouped import cold
 from scripts.shape_response import criteria
 
-from . import flow, local
+from . import constraints, flow, local
 
 
 def identity():
@@ -30,7 +30,16 @@ def identity():
                 Path(__file__),
                 *(
                     Path(m.__file__)
-                    for m in (flow, local, graph, solver, diagnostics, replay, cold)
+                    for m in (
+                        constraints,
+                        flow,
+                        local,
+                        graph,
+                        solver,
+                        diagnostics,
+                        replay,
+                        cold,
+                    )
                 ),
             ]
         },
@@ -52,7 +61,9 @@ def training(option: dict, selected: dict, rows: list[dict]) -> dict:
     return before
 
 
-def refine(root: Path, option: dict, selected: dict, rows: list[dict]) -> dict:
+def refine(
+    root: Path, option: dict, selected: dict, rows: list[dict], *, protect: bool = False
+) -> dict:
     """Fit one simple and one dynamic alternative per matched active input."""
     original = selected["model"]
     c = option["contract"]
@@ -61,6 +72,7 @@ def refine(root: Path, option: dict, selected: dict, rows: list[dict]) -> dict:
     pin = {
         "parent": content_hash(selected),
         "option": content_hash(option),
+        "protected_training": protect,
         "rows": content_hash(rows),
     }
     with _lock(root):
@@ -72,7 +84,9 @@ def refine(root: Path, option: dict, selected: dict, rows: list[dict]) -> dict:
                 tag = f"driver-{j}-" + ("dynamic" if lag else "original")
 
                 def fit(n=name, k=keys, dynamic=lag):
-                    return local.attempt(original, rows, c, before, n, k, dynamic)
+                    return local.attempt(
+                        original, rows, c, before, n, k, dynamic, protect
+                    )
 
                 attempts[tag] = locks.stage(root, tag, key, fit)
         choice = local.choose(attempts)
@@ -125,7 +139,9 @@ def alternative(result: dict, trial: dict, requests: list[dict], *, independent=
         raise ValueError("Changed realization")
     if independent:
         return [g.independent(q, p, []) for q in requests]
-    return solver.Solver(g, requests, [], factor=4, tangent=False).predict(p)
+    factor = trial["evidence"]["mesh"][-1]["factor"]
+    values = solver.Solver(g, requests, [], factor=factor, tangent=False).predict(p)
+    return local.preserve(g, requests, values)
 
 
 def issue_one(result: dict, request: dict) -> dict:

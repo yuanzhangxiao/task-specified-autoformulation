@@ -5,12 +5,14 @@ from pathlib import Path
 
 from autoformalism.rebuttal.prefit_replay import sealed_write
 from autoformalism.staged_topology import content_hash
+from scripts.graph_gains import driver as gains
 from scripts.graph_panel import panel
 from scripts.graph_release import release
 
 from . import bindings, commands, intervals, policy
 
 OPTIONS = {
+    gains: "--protect-inputs",
     commands: "--compare-commands",
     intervals: "--include-intervals",
     bindings: "--check-bindings",
@@ -53,6 +55,13 @@ def main():
         dest="procedure",
         const=bindings,
         help="Check all bindings of an ambiguous schedule source.",
+    )
+    options.add_argument(
+        "--protect-inputs",
+        action="store_const",
+        dest="procedure",
+        const=gains,
+        help="Fit protected gains on matched training interventions.",
     )
     predict = tasks.add_parser("predict")
     predict.add_argument("--root", type=Path, required=True)
