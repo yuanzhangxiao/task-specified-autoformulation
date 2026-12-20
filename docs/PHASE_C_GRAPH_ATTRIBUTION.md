@@ -111,3 +111,31 @@ python -m scripts.graph_attribution --root "$B/joint" --base "$B/fresh" --compac
 ```
 
 Audit record `399d7ec5b722a180d92c5d8768c4479837996e75fbce0da5e92ee2ac488ccf82`.
+
+## Sensitivity to the peak definition and peak heights
+
+On the 11 informative canonical meals, using prominence thresholds of 1%,
+2% and 5% gave the same *number of passing omitted events* for the selected
+graph, 11 for glucose and 10 for insulin. The earlier insulin model passed
+0, 0 and 2, respectively. Changing the threshold can change which peaks
+enter the comparison. The full-data fits are more sensitive. Insulin there
+passed 9, 11 and 10 across the same thresholds.
+
+At the primary 2% threshold, average absolute errors in the height of the
+largest observed peak decreased from 7.67 to 1.78 mg/kg for glucose and
+from 23.99 to 4.79 pmol/L for insulin on omitted meals. Compare the highest
+observed and predicted maxima within each event. Each meal gets equal
+weight. Smaller peaks can still be substantially misestimated.
+
+| Omitted event | Measured insulin peaks (minute, pmol/L) | Predicted insulin peaks (minute, pmol/L) |
+|---|---|---|
+| 005 | (41, 475.1), (95, 583.1) | (39, 545.8), (87, 575.2) |
+| 009 | (89, 306.5), (131, 295.5) | (87, 309.7), (129, 294.1) |
+| 010 | (151, 231.8), (205, 224.0) | (149, 229.1), (202, 221.6) |
+| 015 | (41, 245.8), (101, 297.7) | (101, 299.6) |
+
+Event 005 passes count and timing but exaggerates the first maximum by
+70.75 pmol/L. Its prominence (the height above the limiting neighboring
+trough) is 75.70 rather than 14.25 pmol/L. A peak-height criterion and
+a peak-count criterion answer different questions. This is a retrospective
+diagnostic with no new fitted or selected parameters.

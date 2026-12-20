@@ -86,3 +86,45 @@ the primary study exactly.
 | Interval decision | `9d4897773c45fdeef69acbc67865c41a9db6634b9d80123262ed44e56ef9e08d` |
 | Four requests | `2667149cf18c06c70eb8d68aeb90c3a324aae5e8682f40b7c730fa9d912a092f` |
 | Two-output response requests | `0d9b1c29d9ecb99842352df82f7b94a64c637a24970098554ef6d780b2c868b6` |
+
+## Removing all constant training commands on another system
+
+We removed every whole constant-input example from the [earlier synthetic
+oscillator](PHASE_C_GRAPH_TRANSFER.md). This leaves six fitting events.
+Keep the same four future schedules and starts. The first two commands
+that were removed also provided a contrast in initial values. Therefore
+the result should be compared **within** this restricted exercise.
+
+The ordinary feedback system gave mean NMSE .017551 on the four
+requests. The interval rule found alternating extrema in four fitting
+events. It admitted both existing families. It selected the self-excited
+loop (risk .002913 versus .106074). The omitted errors were .000919,
+.017337, .001015 and .001648, for mean .005230. The lagged inhibitor
+would have given .308577 here, despite being selected for the other
+development system. This is a second response pattern, still within
+an earlier development fixture.
+
+Reproduce this restriction with the same generator, without writing
+any benchmark. Run the CLI from above after this setup in a fresh directory.
+Generate the reference values with `answer=True` only after locking the
+output. Recompute the population variance on the six fitting responses
+and average each trajectory's squared error from the second sample on.
+
+```python
+from pathlib import Path
+import json
+from scripts import graph_transfer_check as g
+
+root = Path("restricted-example")
+root.mkdir(exist_ok=False)
+rows = [g.example("rotating", False, i, answer=True) for i in g.FIT]
+varying = [e for e in rows if any(max(x) > min(x) for x in e["inputs"].values())]
+requests = [g.example("rotating", False, i, answer=False) for i in g.UNUSED]
+(root / "proposer_prompt.txt").write_text(g.prose("rotating", False))
+(root / "train.json").write_text(json.dumps({"name": "train", "rows": varying}, sort_keys=True))
+Path("restricted-requests.json").write_text(json.dumps(requests, sort_keys=True))
+```
+
+The interval decision `259ed3a45814cf01a51a9911503d99af787cf9d3a56bd7eb479728ba1df46ae9`
+and forecasts `c627a045e2de47aad42b5a4eb9ae21fb105cd7e8a8aaa0aba1dd0c10d54b39a1`
+reproduced exactly on resume.

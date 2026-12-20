@@ -107,3 +107,26 @@ Keep this procedure optional. The extra computation did not reliably beat
 the cheaper rule. Before a comparison on unseen systems, fix whether to use
 the option for the entire study. Picking it separately after inspecting
 outer outcomes would defeat the comparison.
+
+## Standalone replay from the public files
+
+Fitting both graphs and their inner comparisons from the 16-event public
+hard-device directory took 48 min 31 s on one local worker. Neither the
+reviewed graph choices nor numerical estimates from the panel were loaded.
+The original whole-event rule found persistent turns. The 13
+distinct varying commands produced inner scores .776831 and .488878.
+Both selection methods chose the lagged inhibitor on the full fit.
+
+Every inner group record, both fitted models, both risk scores and the
+whole choice matched the independently executed panel. Using only initial
+values and prescribed forcing, both models reproduced the archived full-fit
+predictions on all 16 events exactly. Those are replay checks on the fitting
+data. For estimated predictive error use the separate omissions above.
+
+* Decision `919ec0401307c129d2144ba403c1ad17be564df18fc4accc85d18284a99acd32`.
+* Prediction `2f23a0bcf323ff74a22a0364eaa9d37e09aead65a214f8dd0ac358863374695d`.
+
+Both digests were identical on resumption. See the [interval-only
+option](PHASE_C_GRAPH_INTERVALS.md) for a less expensive alternative
+and [continuation](PHASE_C_ORION_CONTINUATION.md) for a separate check
+of local optimization.
