@@ -8,7 +8,15 @@ from autoformalism.staged_topology import content_hash
 from scripts.graph_panel import panel
 from scripts.graph_release import release
 
-from . import commands, policy
+from . import commands, intervals, policy
+
+
+def strategy(root):
+    """Do not silently change an existing procedure or skip an incomplete fit."""
+    candidates = [m for m in (intervals, commands) if (root / m.FOLDER).exists()]
+    if len(candidates) > 1:
+        raise ValueError("Conflicting review records")
+    return candidates[0] if candidates else policy
 
 
 def main():
@@ -17,7 +25,13 @@ def main():
     fit = tasks.add_parser("fit")
     fit.add_argument("--root", type=Path, required=True)
     fit.add_argument("public", type=Path)
-    fit.add_argument(
+    options = fit.add_mutually_exclusive_group()
+    options.add_argument(
+        "--include-intervals",
+        action="store_true",
+        help="Fit on whole events using evidence within constant intervals.",
+    )
+    options.add_argument(
         "--compare-commands",
         action="store_true",
         help="Compare feedback models on omitted training commands.",
@@ -29,11 +43,22 @@ def main():
     q = cli.parse_args()
     if q.action == "fit":
         panel.valid(q.root, [q.public])
-        if not q.compare_commands and (q.root / commands.FOLDER).exists():
-            raise ValueError("Existing comparison needs --compare-commands to resume")
+        present = strategy(q.root)
+        selected = (
+            commands
+            if q.compare_commands
+            else intervals
+            if q.include_intervals
+            else policy
+        )
+        if present is not policy and present is not selected:
+            required = (
+                "--compare-commands" if present is commands else "--include-intervals"
+            )
+            raise ValueError(f"Existing comparison needs {required} to resume")
         fit = policy.train(q.root, *release.packet(q.public))
-        if q.compare_commands:
-            decision = commands.review(q.root)
+        if selected is not policy:
+            decision = selected.review(q.root)
             print(
                 decision["choice"]["reason"],
                 decision["choice"]["use"],
@@ -48,14 +73,14 @@ def main():
         ):
             raise ValueError("Separate output location required")
         data = release.read_json(q.requests)
-        strategy = commands if (q.root / commands.FOLDER).exists() else policy
-        result = strategy.predict(q.root, data)
+        selected = strategy(q.root)
+        result = selected.predict(q.root, data)
         saved = sealed_write(
             q.out,
             {
                 **result,
                 "requests": content_hash(data),
-                "code": content_hash(strategy.identity()),
+                "code": content_hash(selected.identity()),
             },
         )
         print(saved["artifact_sha256"])
