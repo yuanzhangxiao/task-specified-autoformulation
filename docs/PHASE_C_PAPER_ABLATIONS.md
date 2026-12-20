@@ -177,3 +177,43 @@ Use three distinct comparisons.
   and selection. It is unavailable in this training panel. Never substitute
   changes on the fitting event, repeated wording, or an omitted trajectory
   on which the input remains at its reference for this comparison.
+
+### How much mathematical vocabulary should construction see at the start?
+
+20 December. For the main result give the practical algorithm the entire
+predeclared library compatible with the public task. Either search broadly
+or use an expansion rule fixed on development evidence. The algorithm may
+select among the methods in training. Never use the best separate test
+result after seeing the scores. Fit the deployed candidate on every
+training event and issue every forecast. Assess specification uncertainty
+separately. Requiring low error after erasing the only informative example
+would change the question.
+
+* **How to search.** Start with exactly the same graph and available
+  library. Compare continued optimization, offering all terms immediately
+  and opening the same library by degree. Match the cap on nonlinear trials
+  and report the actual nonlinear cost, projection work, discarded terms
+  and largest local ranking gap. Also give a cost frontier. The
+  [first study](PHASE_C_DEVICE_FAMILY_RESULTS.md) used six rounds of two
+  trials. It was conditional on one signed feedback family.
+* **What the library covers.** Vary the allowed vocabulary independently
+  from that comparison. Include synthetic tasks with a representable true
+  mechanism, a missing interaction on the correct graph and a missing
+  dependency. In each, compare keeping the restricted library, expanding
+  it by rule and making the full library available initially. Use a common
+  withheld set of interventions and fit cap. Record whether a proposed
+  expansion restores the missing family, whether it was selected, and
+  what the forecasting and scientific checks found. Keep reference equations
+  with the evaluator. Characterize observational equivalences before
+  scoring exact recovery. A staged opening of a fixed menu alone does
+  not measure discovery of a term outside that menu.
+* **Role of omissions.** Separate [changing one proposed edit by
+  reweighting](PHASE_C_CONSTRUCTION_WITH_OMISSIONS.md) from [using internal
+  fits to choose a procedure](PHASE_C_FAMILY_DIAGNOSTIC_PLAN.md). Compare
+  both with all-data ranking on new commands. Charge extra local solves
+  and reconstruction of the internal folds. Report performance after
+  deleting an individual training intervention in a separate sensitivity
+  table. Explicitly flag deletions that remove all exposure to an input.
+  Keep hindsight terms and hindsight graph choices out of the competition.
+  Retain the original per-event records when applying a later numerical
+  sensitivity check.

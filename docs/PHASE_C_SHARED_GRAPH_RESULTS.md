@@ -233,3 +233,9 @@ settles the mechanism question.
   inability to learn a forcing effect. See also the [new mathematical
   systems](PHASE_C_GRAPH_TRANSFER.md) and [separate oscillator
   control](PHASE_C_ORION_PROBE.md). They test limited transfer.
+* A subsequent [signed feedback experiment](PHASE_C_DEVICE_FAMILY_RESULTS.md)
+  tests expanding an equation library with and without changing graph
+  edges. Internal omissions can now affect the second proposed term or
+  select a complete-data procedure in that separate route. The 408
+  outer forecast requests in this report remain development diagnostics.
+  Their outcomes did not select the model used to predict them.
