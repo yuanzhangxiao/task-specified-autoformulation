@@ -175,3 +175,12 @@ combinations (including alternatives and full fits) differed by at most
 
 These are earlier-error-informed development comparisons with unequal
 search budgets. The official validation and test sets remain closed.
+
+## Follow-up experiments
+
+The [input grouping study](PHASE_C_COMMAND_EXTRAPOLATION.md) checks whether
+a good result depends on training with a similar input. The [downstream
+diagnostics](PHASE_C_GRAPH_FOLLOWUP.md) compare the same trajectories
+after term deletion, graph selection and timing changes. Compensation
+between errors makes a single change in NMSE insufficient to establish
+that the model reproduced the observed number of peaks.

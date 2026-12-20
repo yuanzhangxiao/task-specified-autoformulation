@@ -125,3 +125,72 @@ python -m scripts.graph_extrapolation.extension --root "$B/schedule-extrapolatio
   --source "$B/plateau-supplement" --original "$B/schedule-scored" \
   --out "$B/plateau-review" "$@"
 ```
+
+## Results on whole groups of commands
+
+All 32 fitting complements completed. All 128 requested trajectories got
+a prediction, without a simulation failure or a sampled domain warning.
+Use post-initial NMSE averaged equally by target and then by event.
+The first column evaluates the earlier forecast-all procedure on these
+same complements. The second uses the new public graph panel and its
+training choice. The third also allows oscillation evidence inside a
+constant interval. The last includes [six extra
+fits](PHASE_C_ORION_GROUPED.md) to rank two feedback hypotheses.
+
+| Training packet | Earlier | Revised | Allow constant intervals | Also compare omitted commands |
+|---|---:|---:|---:|---:|
+| Anonymous CSTR easy | .029696 | .000030 | .000030 | .000030 |
+| Anonymous CSTR hard | .087992 | .000019 | .000019 | .000019 |
+| Hard device | .994908 | .767495 | .501770 | .641401 |
+| Anonymous hard device | .994908 | .767495 | .501770 | .641401 |
+| T2 hard | .115566 | .010057 | .010057 | .010057 |
+| Anonymous T2 hard | .127642 | .010057 | .010057 | .010057 |
+| Perturbed T2 hard | .259340 | .028293 | .028293 | .028293 |
+| Anonymous perturbed T2 hard | .193145 | .028293 | .028293 | .028293 |
+
+The third column improved 60/64 predictions on the first four packets and
+64/64 on the other four relative to the earlier pipeline. Its mean across
+all 128 is .135036, versus .350400 earlier. The median falls from .080151
+to .004426. The worst error still rises from 2.75684 to 2.85624. Paired
+wordings are useful controls and should not be treated as independent
+trials. Both older and newer constructors were developed using this suite.
+
+**What the interval check changed.** For one input group there was no
+constant command spanning an entire fitting event. The whole-event trigger
+therefore sent the earlier revision down a different path. The interval
+version found sufficient evidence in six fitting events. It changed only
+four predictions, repeated in both descriptions. All four improved.
+
+| Omitted event | Revised, whole events only | Allow constant intervals |
+|---|---:|---:|
+| 000 | 1.29507 | .04863 |
+| 003 | .57262 | .06005 |
+| 014 | 1.29803 | .05152 |
+| 015 | 1.29229 | .04622 |
+
+A single changed group is modest evidence. In particular, repeating the
+wording does not supply a second numerical test. An interval can contain a
+transient damped oscillation. This is evidence to try a model and check its
+predictions. The data do not establish a persistent internal oscillator.
+
+**Peak timing.** On canonical T2 hard the earlier model passed glucose
+and insulin timing checks on 7/11 and 0/11 informative meals. The revised
+choice passed 11/11 and 9/11. Mean absolute dominant-peak errors fell from
+14.00 to 1.18 and from 32.27 to 1.82 minutes. It recovered both insulin
+peaks on 3/4 two-peak events. In event 004 it added an early peak at minute
+42. In event 015 it predicted the later peak at 100 instead of 101 minutes,
+but omitted the first one. No administered insulin varied in that fitting
+set. In both perturbed presentations the revised graph passed 11/11 glucose
+checks and 7/11 insulin checks. A small first insulin peak remained difficult.
+
+Independent DOP853 replay covered 194 primary graph-event combinations
+and 16 additional ones. Maximum discrepancies were below 6.48e-6 and
+1.65e-8 fitting SD respectively. The score digests were unchanged after
+resuming the training, prediction, verification and scoring commands.
+
+| Receipt | SHA-256 |
+|---|---|
+| All 32 training decisions | `2c4faa7cebc48d24f9f8a4eb3f9280441c0fcae94fa880f35178ead2624a54df` |
+| 128 primary predictions | `1a76533b5929dff6ffa5693143f9109fac0505d9810f2f17f6afc4bce601a456` |
+| Primary scores | `c471b9331753d73d999e3949f971eb03f8f0edad739ed5dc8c9187bae1f1107a` |
+| Interval comparison | `6e68655cc76670c5cc507fa3e78de607f301e4df6a33c2c86c35cbc4ba15b451` |

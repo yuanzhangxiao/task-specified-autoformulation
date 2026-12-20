@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What produces the peaks? · Autoformalism</title>
+<style>@@CSS@@
+#tracePlots .plot{margin-top:10px}.row{margin:18px 0}.legend i.forcing{border-color:#436f96}.legend{gap:6px}.legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.legend span i{margin:0}
+.row select{max-width:100%}.row label{min-width:0}h3{margin-top:20px}
+.digits{font-size:12px;overflow-wrap:anywhere}.intro{max-width:860px}
+#scope{color:#c0d7d7;font-size:14px;margin:20px 0 0}.hover{z-index:6}
+caption{text-align:left}.hint{font-size:.9rem;color:var(--muted);margin:.7rem 0 1rem}
+footer{overflow-wrap:anywhere}.dim{color:var(--muted)}td,th{font-size:14px}
+.twoline{line-height:1.45}
+</style>
+<header><div class="wrap">
+  <div class="mast"><span class="mark">Autoformalism</span><span>Phase C &nbsp;/&nbsp; Follow-up experiments</span><span>20 December 2026</span></div>
+  <h1>What produces the peaks?</h1>
+  <p class="intro">Trace one forecast to the terms in its equation. Then ask whether the model can predict an intervention when every copy of its input schedule is removed from fitting.</p>
+  <p id="scope"></p>
+</div></header>
+<nav><div class="wrap">
+  <a href="#paths">Peak mechanisms</a><a href="#schedules">New schedules</a><a href="#device">Feedback choice</a><a href="#timing" id="timingNav">Timing limits</a><a href="#speed">Timing edits</a><a href="#checks">Checks</a>
+</div></nav>
+<main class="wrap">
+<section id="paths">
+  <div class="label">01 &nbsp; / &nbsp; Where each contribution enters</div>
+  <h2>One peak from the rise, one from the delayed level</h2>
+  <p>The compact model has two measured outputs. A rise in the first output can affect the second quickly. A separate response to its level acts later. Select an event to see how these effects and any additional input add up.</p>
+  <div class="row">
+    <label>Public task<select id="pulse"></select></label>
+    <label>Training event<select id="example"></select></label>
+    <label>Data used<select id="side"><option value="full">Fit all events</option><option value="omitted">Omit this group</option></select></label>
+  </div>
+  <div class="note" id="pathInfo"></div>
+  <div class="duo">
+    <div>
+      <h3>Terms in the intact solution</h3>
+      <div class="legend" id="pieces"></div><div id="parts"></div>
+      <p class="hint">Add all four signed contributions, including the reference and initial value, to obtain the intact forecast. Diagnostic integrals add no fitted states.</p>
+    </div>
+    <div>
+      <h3>Delete one term and simulate again</h3>
+      <div class="legend" id="curves"></div><div id="changes"></div>
+      <div class="row"><label>Remove from the second equation<select id="path"></select></label></div>
+    </div>
+  </div>
+  <div id="nearby"></div>
+  <div class="scroll"><table id="drop"></table></div>
+  <p id="insight" class="hint"></p>
+  <p>Deleting a term leaves its other connections intact. All remaining coefficients stay fixed. Feedback may change the whole trajectory, so deleting one term can do more than subtract its plotted contribution. This explains an equation, without establishing a physiological cause.</p>
+</section>
+<section id="schedules">
+  <div class="label">02 &nbsp; / &nbsp; Public training events</div>
+  <h2>What if the input schedule is new?</h2>
+  <p>The original split grouped events by identifier. A harder check keeps every duplicate command together and groups similar commands, even when the initial measurements differ. Each group is forecast from scratch after fitting on all the others. The training variance used to normalize error is recomputed for each fit.</p>
+  <div class="scroll"><table id="panels"></table></div>
+  <div class="note" id="reading"></div>
+  <p class="hint">Original rule uses fit and sensitivity to small input changes. Segments allow sustained oscillations inside constant intervals to qualify a graph. Inner comparison makes additional independent fits to predict omitted training commands. All columns use post-start whole trajectories.</p>
+  <div class="row">
+    <label>Task<select id="task"></select></label>
+    <label>Event<select id="example2"></select></label>
+    <label>Split<select id="split"><option value="command">By command</option><option value="event">By event</option></select></label>
+  </div>
+  <div id="which" class="note"></div>
+  <div id="eventLegend" class="legend"></div>
+  <div class="duo"><div id="targets"></div><div id="stimuli"></div></div>
+</section>
+<section id="device">
+  <div class="label">03 &nbsp; / &nbsp; Feedback</div>
+  <h2>Which loop should the algorithm choose?</h2>
+  <p>Both models have four states. The first uses a cubic response and recovery. The second couples bounded activation to a slower inhibitor. Each input group receives a single model selected before its observations are scored.</p>
+  <div class="row"><label>Task<select id="deviceName"></select></label><label>Split<select id="deviceSplit"><option value="event">By event</option><option value="command">By command</option></select></label></div>
+  <div class="scroll"><table id="folds"></table></div>
+  <p class="hint">The inner errors weight each distinct changing command equally. The last two columns use the actual omitted events, so lower inner error need not imply lower outer error. Click a group to inspect its largest remaining error.</p>
+  <div id="loopNote" class="note"></div>
+  <div class="duo" id="extremes"></div>
+  <h3>How much could better selection recover?</h3>
+  <p>For these two fitted graphs, calculate the lowest error any choice could have achieved with the answers in hand. This is a diagnostic. Only the sensitivity and inner choices were available when making these forecasts.</p>
+  <div class="scroll"><table id="limits"></table></div>
+  <p class="hint">Each hindsight choice can pick a whole model for a group, a whole model for an event, or a constant weighted average for an event. The average uses one weight across all time points. All bounds are conditional on the fitted coefficients.</p>
+  <div class="note" id="hardest"></div>
+</section>
+<section id="timing">
+  <div class="label">04 &nbsp; / &nbsp; After scoring</div>
+  <h2>Could the earlier curves be fixed just by changing their timing?</h2>
+  <p>Let the old model run faster or slower at every point in an event. Give it the observations to find the most favorable change of speed. Keep the start and end fixed, keep time moving forward or paused, and use one clock for all outputs together. The trajectory can move along its existing path. It cannot change its shape in the space of all outputs.</p>
+  <div class="row"><label>Split<select id="timingSplit"><option value="event">By event</option><option value="command">By command</option></select></label></div>
+  <p class="hint">Compare the previous pipeline with the revised primary choice before the optional inner comparison. The middle columns bound the best possible NMSE for the earlier curves using the answers. The two forecast columns use the original predictions. Lower is better.</p>
+  <div class="scroll"><table id="timingTable"></table></div>
+  <div id="timingText" class="note"></div>
+  <p class="hint">At 5%, the maximum change to any time is one twentieth of that event’s duration. The next column allows any change that preserves order. Each interval comes from a lower bound and an achievable error on a piecewise-linear path. An apparent improvement within an interval is inconclusive. These adjusted curves are diagnostics only.</p>
+  <h3>How much would timing help on one event?</h3>
+  <div class="row">
+    <label>Task<select id="timingTask"></select></label>
+    <label>Event<select id="timingEvent"></select></label>
+  </div>
+  <div class="scroll"><table id="timingOne"></table></div>
+  <p id="timingDetail" class="hint"></p>
+</section>
+<section id="speed">
+  <div class="label">05 &nbsp; / &nbsp; One new coefficient</div>
+  <h2>Can a hidden state respond at a different speed?</h2>
+  <p>Scale an existing hidden equation or coupled group by a positive factor depending on an existing state. At fixed coefficients this preserves the equilibrium. Each possible edit is ranked by the local predicted reduction of the fitting loss, either directly or after subtracting sensitivity directions the current parameters can already explain.</p>
+  <div class="scroll"><table id="clock"></table></div>
+  <p class="hint">These are separate experiments on each parent graph, with the original event split. The same nonlinear fitting cap applies to a refit and to each edited graph. Protected choice can keep the parent when a previously correct peak, intervention or target deteriorates on fitting data.</p>
+  <p id="speedNote"></p>
+</section>
+<section id="checks">
+  <div class="label">06 &nbsp; / &nbsp; Interpretation</div>
+  <h2>Development evidence only</h2>
+  <p>The roster contains the eight public descriptions whose forecasts changed in the earlier 28-packet study. Several describe the same numerical system. They are checks of invariance, so they should not be counted as independent experiments. These checks do not open the official validation or test data.</p>
+  <p>All numerical trajectories remain available. A model can forecast a plausible curve even when its mechanisms remain unresolved. Performance here cannot certify the meaning of an unobserved state.</p>
+  <div id="hashes" class="digits"></div>
+</section></main>
+<script type="application/json" id="study">@@DATA@@</script>
+<script>@@SCRIPT@@</script></html>

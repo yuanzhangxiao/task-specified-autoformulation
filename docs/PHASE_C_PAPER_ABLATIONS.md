@@ -129,3 +129,21 @@ Include worst-event error and changed command support throughout.
   lowered the average error on the compact responses but worsened it on the
   feedback systems. The local optimality result is limited to the specified
   linearization.
+
+### What improves extrapolation to unfamiliar inputs?
+
+* Compare whole-event and [constant-interval evidence](PHASE_C_COMMAND_EXTRAPOLATION.md)
+  with the same outer assignments, initial conditions, graph set and
+  fitting rules. The detector changes which fits are attempted. Report
+  the number and cost of those fits separately.
+* Within the same two fitted graphs, compare training risk and [extra fits
+  withholding commands](PHASE_C_GRAPH_COMMAND_SELECTION.md) under both
+  omission schemes. Report the inner optimization cost. Fix the rule in
+  advance of an independent evaluation. In development its effect reversed
+  between the schemes. Keep the [hindsight optimum](PHASE_C_GRAPH_SELECTION_LIMIT.md)
+  and [timing limits](PHASE_C_GRAPH_RETIMING.md) outside the selection code.
+* Treat alternate prompts for the same generated trajectories as paired
+  controls, including any duplicated regressions. Keep the separate renaming
+  check apart from perturbing the equations, input schedules or initial
+  states. Use the source system and intervention as the units of replication
+  when reporting uncertainty.
