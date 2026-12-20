@@ -8,12 +8,18 @@ from autoformalism.staged_topology import content_hash
 from scripts.graph_panel import panel
 from scripts.graph_release import release
 
-from . import commands, intervals, policy
+from . import bindings, commands, intervals, policy
+
+OPTIONS = {
+    commands: "--compare-commands",
+    intervals: "--include-intervals",
+    bindings: "--check-bindings",
+}
 
 
 def strategy(root):
     """Do not silently change an existing procedure or skip an incomplete fit."""
-    candidates = [m for m in (intervals, commands) if (root / m.FOLDER).exists()]
+    candidates = [m for m in OPTIONS if (root / m.FOLDER).exists()]
     if len(candidates) > 1:
         raise ValueError("Conflicting review records")
     return candidates[0] if candidates else policy
@@ -25,16 +31,28 @@ def main():
     fit = tasks.add_parser("fit")
     fit.add_argument("--root", type=Path, required=True)
     fit.add_argument("public", type=Path)
+    fit.set_defaults(procedure=policy)
     options = fit.add_mutually_exclusive_group()
     options.add_argument(
         "--include-intervals",
-        action="store_true",
+        action="store_const",
+        dest="procedure",
+        const=intervals,
         help="Fit on whole events using evidence within constant intervals.",
     )
     options.add_argument(
         "--compare-commands",
-        action="store_true",
+        action="store_const",
+        dest="procedure",
+        const=commands,
         help="Compare feedback models on omitted training commands.",
+    )
+    options.add_argument(
+        "--check-bindings",
+        action="store_const",
+        dest="procedure",
+        const=bindings,
+        help="Check all bindings of an ambiguous schedule source.",
     )
     predict = tasks.add_parser("predict")
     predict.add_argument("--root", type=Path, required=True)
@@ -44,17 +62,9 @@ def main():
     if q.action == "fit":
         panel.valid(q.root, [q.public])
         present = strategy(q.root)
-        selected = (
-            commands
-            if q.compare_commands
-            else intervals
-            if q.include_intervals
-            else policy
-        )
+        selected = q.procedure
         if present is not policy and present is not selected:
-            required = (
-                "--compare-commands" if present is commands else "--include-intervals"
-            )
+            required = OPTIONS[present]
             raise ValueError(f"Existing comparison needs {required} to resume")
         fit = policy.train(q.root, *release.packet(q.public))
         if selected is not policy:

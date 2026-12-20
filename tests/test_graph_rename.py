@@ -65,3 +65,68 @@ def test_compare_checks_keys_and_numerical_paths():
     ]:
         with pytest.raises(ValueError):
             compare(a, bad, names, {"a": 2})
+
+
+def test_error_on_changed_labels_omits_known_start():
+    from scripts.graph_rename.omissions import measured
+
+    rows = {"targets": {"x": [4.0, 3.0, 0.0]}}
+    v = {
+        "methods": {"selected": "compact"},
+        "attempts": {
+            "compact": {
+                "status": "forecast",
+                "predicted": {"new": [1.0, 5.0, 2.0]},
+                "warnings": [],
+            }
+        },
+    }
+    assert measured(rows, v, {"x": 2.0}, "selected", {"x": "new"}) == 1.0
+    v["attempts"]["compact"]["status"] = "failed"
+    with pytest.raises(ValueError, match="Incomplete"):
+        measured(rows, v, {"x": 2.0}, "selected", {"x": "new"})
+
+
+def test_issue_has_only_omitted_designs_and_requires_the_same_choice(
+    tmp_path, monkeypatch
+):
+    from autoformalism.rebuttal.prefit_replay import sealed_read
+    from autoformalism.staged_topology import content_hash
+    from scripts.graph_rename import omissions as om
+
+    example = {
+        "trajectory_id": "train_1",
+        "time": [0, 1],
+        "inputs": {"a": [3, 3]},
+        "covariates": {},
+        "auxiliaries": {},
+        "targets": {"b": [3, 22]},
+    }
+    rows = [example, example | {"trajectory_id": "train_2"}]
+    monkeypatch.setattr(om.fit, "public", lambda p: ("", rows, {"names": {"old": "a"}}))
+
+    def predict(folder, designs):
+        assert designs == [
+            {
+                "time": [0, 1],
+                "initial": {"b": 3},
+                "inputs": {"a": [3, 3]},
+                "covariates": {},
+                "auxiliaries": {},
+            }
+        ]
+        return {"choice": "saved", "forecasts": [{}]}
+
+    monkeypatch.setattr(om.bindings, "predict", predict)
+    model = {"mapping": {"old": "a"}, "choice": "saved"}
+    key, digest = om.issue(tmp_path, "job", None, {"omit": ["train_2"]}, model)
+    assert key == "job"
+    receipt = sealed_read(tmp_path / "forecast.json")
+    assert digest == receipt["artifact_sha256"] and receipt["ids"] == ["train_2"]
+    assert receipt["requests"] == content_hash({"train_2": om.inputs(example)})
+    with pytest.raises(ValueError, match="decision"):
+        om.issue(
+            tmp_path, "job", None, {"omit": ["train_1"]}, model | {"choice": "mismatch"}
+        )
+    with pytest.raises(ValueError, match="Unmatched"):
+        om.issue(tmp_path, "job", None, {"omit": ["train_3"]}, model)
