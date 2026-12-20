@@ -51,6 +51,20 @@ The experiments below leave the official evaluation data closed.
 | Numerical recovery helps even when the specification is unresolved | With the same prior decisions, enable the separately fitted response reference, original graphs, protected revisions, saved fits, replayed checkpoints and additional fits in sequence. | Complete event roster, change in error on affected events, extra optimization and preservation of every scientific report. Implemented in [ablate.py](../scripts/forecast_all/ablate.py). |
 | Curve disagreement helps direct inspection | Rank graph and reference disagreement on inputs and fitting scales alone. Compare the top tenth to a uniform sample from the same requests, pooled and within each variant. | Comparable requests, share of total graph NMSE, share of large errors and disagreement bounds. Never treat a small gap as evidence of correct mechanisms. [Inspection](../scripts/forecast_all/inspection.py) |
 | The method can challenge an incorrect requirement and abstain when appropriate | Hold data fixed. Vary one public clause or the independent variation of inputs on systems with known truth. Compare design checks, joint versus marginal claims, and with versus without probability for unrepresented families. | Wrong exclusions, sensitivity, fraction unresolved, width of probability intervals, calibration when a point probability is supported, and prediction error in each group. [Calibration](PHASE_C_GRAPH_CALIBRATION.md) and [paired synthetic control](../scripts/forecast_all/clause_control.py). |
+| Whole trajectories and responses measure different abilities | Find exceptional drivers from request fields alone. Omit the changed event and all matched controls together. Compare to an in-sample fit to the full training set, then test on independent interventions when available. | Error on both levels, signed peak differences, the entire difference waveform and the effect of resetting just the input in the same model. Show cases with changing auxiliaries separately. [Paired protocol](PHASE_C_HELD_INPUT_PROTOCOL.md) |
+| Input roles and wording affect construction | Keep full numerical arrays fixed under a single role-preserving renaming across all events. Compare outcomes under different presentations. For a wording-only test also hold semantic content, units and assumptions fixed. | Supported interpretations, forecast source, scientific conclusion, worst change in trajectories, primary loss under both presentations and sensitivity with equal weight per numerical event. [Presentation audit](../scripts/forecast_all/presentations.py) |
+| A delayed response can change intervention accuracy | With identical names, packet, requirements and input budget, compare the same permitted input entering a derivative directly or through one fitted memory state. Repeat under neutral relabeling. Where the task requires memory, the direct version is an explicit negative control. | Per-target changes, lag, gain, intervention and level errors, start agreement and eligible model counts. Report which changes were imposed by the specification. |
+| Input interpolation affects transfer | Follow any declared rule. On tasks without one, compare linear, left-held and a single choice per model from fitting events only. | Training selection, error and sign failures by method, with the previous graph predictions held fixed in the reference comparison. |
+
+## What the development ablations already show
+
+The [408-request results](PHASE_C_ALL_FORECASTS_RESULTS.md) include two
+comparisons to retain even if they complicate the main result. Extra fitting on
+previously blocked graphs helped the most. Replaying unconfirmed fits could
+hurt the mean despite improvements on individual events. The top tenth by
+forecast disagreement concentrated errors, but one outlier accounted for half
+of the identified loss. Always report the common denominator and a sensitivity
+analysis for the largest contribution.
 
 ## Before final evaluation
 

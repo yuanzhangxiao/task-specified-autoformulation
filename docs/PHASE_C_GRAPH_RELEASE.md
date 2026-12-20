@@ -2,6 +2,8 @@
 
 **Research freeze 3 · 19 December 2026** · [Executable interface](../scripts/graph_release/research.py) · [Algorithm tables](PHASE_C_GRAPH_ALGORITHMS.tex) · [Independent forecast report](PHASE_C_ORION_FINAL_TRANSFER.md)
 
+**Subsequent forecast experiment.** The [all-event study](PHASE_C_ALL_FORECASTS_RESULTS.md) preserves the evidence and abstentions of this release. It provides separately labelled numerical predictions for all 408 requests, including the 200 that this release declined.
+
 **Decision.** Keep the estimator fixed as a reproducible research baseline for new forced dynamical systems with a declared interface. The code goes from a public specification and training events to fitted equations, competing hypotheses with warnings, or an explicit abstention. It can forecast a new event from its measured starts and supplied signals. No scientific model, human transcription, trial-specific equation menu, simulator, model API or accelerator is required to run the portable procedure. There is no claim that it understands arbitrary prose or has solved every Phase C task. We have left the official validation and test splits closed.
 
 | Component | Pinned source | Identity printed by the command below |
