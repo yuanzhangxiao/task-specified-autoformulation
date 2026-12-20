@@ -228,6 +228,16 @@ def test_offline_end_to_end_with_one_mocked_reply(tmp_path, monkeypatch):
     assert audit["stats"]["proposed"]["mean"] < 1e-8
     assert audit["stats"]["proposed"]["masked_replays"] == 10
     assert audit["panels"] == [["e00"]]
+    assert audit["nominations"] == {
+        "accepted_slots": 2,
+        "requests": 1,
+        "usable_replies": 1,
+        "new_bindings": 1,
+        "retained_outside_menu": {"proposed": 1, "combined": 1},
+    }
+    page = (output / "REPORT.html").read_text()
+    assert "A signed output responds" in page
+    assert "What 20B receives" in page
     assert "Denominator" in audit["proposals"]["e00"]["slots"]["third"]
     assert (output / "REPORT.html").read_text().count("__FAMILY_DATA__") == 0
     assert len((output / "SCORES.csv").read_text().splitlines()) == 9

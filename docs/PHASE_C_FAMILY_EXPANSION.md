@@ -278,8 +278,15 @@ python -m scripts.curve_families.blind stage --root "$STUDY/blind"
 python -m scripts.curve_families.review --root "$STUDY"
 ~~~
 
-The interactive report, CSV and audit are in `review/`. The control
-summary digest is
+The interactive report, CSV and audit are in `review/`. Select a training
+score and open **What 20B receives for this starting model** to inspect
+the verified request. The scored curves, results from other policies
+and synthetic generating functions stay outside that request. In a live
+comparison the audit distinguishes usable replies, valid slots and
+whether a selected expression was outside the wide menu after binding.
+Different syntax alone is insufficient to establish mathematical novelty.
+
+The control summary digest is
 `cad3f40146e8959a3601cbf549bcd23585fecfedafb39a98aeb293a6c4f5be07`.
 
 ### Live proposal stage

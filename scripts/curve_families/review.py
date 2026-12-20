@@ -14,6 +14,7 @@ import numpy as np
 from autoformalism.rebuttal.prefit_replay import sealed_read
 from autoformalism.research import trajectory_function_fitting as solver
 from autoformalism.staged_topology import content_hash
+from scripts import prompt_20b_transport as provider
 from scripts.phase_c_run.sheets import cell
 
 from . import fit, prepare, run, search
@@ -142,6 +143,9 @@ def collect(root: Path, generated: bool = False) -> dict:
     labels = {info["label"] for info in index["tasks"].values() if "label" in info}
     if not labels:
         raise ValueError("No eligible training case")
+    request = provider._load(root / "20b")["requests"]
+    if set(request) != labels:
+        raise ValueError("Expected one prompt per training parent")
     for mode in ["controls", "generated"] if generated else ["controls"]:
         folder = root / mode
         summary = sealed_read(folder / "summary.json")
@@ -183,7 +187,11 @@ def collect(root: Path, generated: bool = False) -> dict:
             if set(config["policies"]) != set(arms):
                 raise ValueError("Missing comparator")
             if tag not in records:
+                packet = prepare.request(case, box["patterns"])
+                if request[tag] != provider.worker.request(tag, **packet):
+                    raise ValueError("Prompt does not match training parent")
                 records[tag] = {
+                    "request": request[tag],
                     "name": name,
                     "output": case["target"],
                     "panel": panel(case["rows"]),
@@ -258,7 +266,29 @@ def collect(root: Path, generated: bool = False) -> dict:
                 )
             },
         }
+    nomination = {}
+    if generated:
+        nomination = {
+            "requests": len(proposals),
+            "accepted_slots": sum(len(p["forms"]) for p in proposals.values()),
+            "usable_replies": sum(bool(p["forms"]) for p in proposals.values()),
+            "new_bindings": sum(
+                any(v["extra_bindings"] for v in row["combined"]["visits"])
+                for row in rows
+            ),
+            "retained_outside_menu": {
+                policy: sum(
+                    any(
+                        v["outside"] and v["status"] == "improved"
+                        for v in row[policy]["visits"]
+                    )
+                    for row in rows
+                )
+                for policy in search.GENERATED
+            },
+        }
     return {
+        "nominations": nomination,
         "labels": records,
         "panels": list(panels.values()),
         "excluded": excluded,
