@@ -388,3 +388,57 @@ Keep three questions separate.
    initial library is distinct from a new primitive outside the expression
    language. Log these separately. No language model participated in this
    rehearsal.
+
+## Checking dependence on channel names
+
+To isolate a potential source of specialization, the
+[notation diagnostic](../scripts/phase_c_run/notation.py) uses a
+[reversible change of symbols](PHASE_C_GRAPH_RENAMING.md) in memory.
+It substitutes neutral symbols in reverse lexical order for target,
+input, auxiliary and fixed context names. The role order, descriptions
+apart from the replaced tokens, schedules, and values are unchanged.
+Inversion must reproduce the exact prompt. No benchmark file is changed.
+Run it separately after exporting the models.
+
+```bash
+python -m scripts.phase_c_run.notation --root "$RUN/notation" \
+  --models "$RUN/portable" "$PUBLIC"/*
+```
+
+There are three different questions.
+
+- Will the reader bind the same requirements? Compare the scope,
+  disjunctions, directed paths, targets and error assumptions after
+  substituting names. Preserve each source, destination and path type.
+- Given the **same chosen graph**, will the reachability calculation
+  give the same results? Apply the bijection to its edges, states,
+  initial dependencies and targets. Recompute the possible relations.
+- Given the **same declared channel roles**, will the data checks give
+  the same results? Repeat the grouped calculations including their
+  witnesses and all controlled statement decisions.
+
+This diagnostic performs no new optimization. It cannot establish that
+regenerating and fitting equations under new labels will produce the
+same model, or that the original projection was the intended reading.
+The [earlier eight-case experiment](PHASE_C_GRAPH_RENAMING.md) did
+repeat optimization with an earlier version of the pipeline.
+
+| Check | Same result after renaming |
+|---|---:|
+| Public reading and represented clauses | 16 / 28 variants |
+| Reachable relations in the selected graph | 28 / 28 variants |
+| Numerical floors and witnesses | 28 / 28 variants |
+| Conclusions and actions for the controlled statements | 960 / 960 comparisons |
+
+The 12 changed readings became unparsed. In the eight named T1 and T2
+variants the reader could no longer identify pathway endpoints. The four
+basin variants lost a location or local area binding. The test does not
+establish that a name is irrelevant to a scientist. It can contain
+information absent from the rest of the text. It does show that success
+on the original public instructions depends on the supplied language.
+The agreement of the other three checks is conditional on already knowing
+the graph or roles. It motivates a main comparison with intended formal
+interpretations and a separately scored test of language robustness.
+
+The notation result digest is
+`e6d7ab6076243cf171ceecf3a85ad84ae28297e377c58298cdacc90a49473999`.
