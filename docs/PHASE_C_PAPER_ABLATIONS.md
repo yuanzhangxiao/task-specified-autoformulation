@@ -110,3 +110,22 @@ Include worst-event error and changed command support throughout.
   [extra memory](PHASE_C_ORION_MEMORY.md), [opposing response](PHASE_C_OPPOSING_RESPONSE.md)
   and [turn timing](PHASE_C_TURN_DISTANCE.md). More fitting work can reduce one
   error without improving the requested waveform on a different command.
+
+### Does an additional term fix the right part of a waveform?
+
+* Compare the [complete compact graph and its path deletions](PHASE_C_GRAPH_ATTRIBUTION.md).
+  Along a fitted path, the initial term, delayed response, rising response
+  and direct inputs must add up to the second target. Rerun the whole system
+  with each incoming term removed in turn. Record changes in mean error,
+  peak count, timing, height and the dip between peaks. In one development
+  case removing a direct term lowered error but erased an observed peak.
+  Separate the effects of deleting a term at fixed coefficients and refitting
+  the restricted model. Only the first has been tested here.
+* In a [one-coefficient expansion](PHASE_C_GRAPH_SPEED.md), compare the
+  original value, fitting the same graph again, the best edit with and
+  without projection against existing derivatives, and the protected
+  choice. Match the evaluation cap and initial point, report the extra
+  derivative pass separately, and retain failures. The projected directions
+  lowered the average error on the compact responses but worsened it on the
+  feedback systems. The local optimality result is limited to the specified
+  linearization.
