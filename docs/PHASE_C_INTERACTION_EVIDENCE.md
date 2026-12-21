@@ -109,4 +109,25 @@ residuals produce a status in place of an unreliable profile.
   a common synthetic generator also share schedules. No benchmark validation
   or test outcomes enter this study.
 
+## Secondary specificity check
+
+Added after seeing the pilot proposals, before retrieving any of the 12-law
+transfer replies. A single cyclic reassignment could be unusually good or bad.
+Use every transfer reply on every other simulated equation in the same draw.
+This adds no LLM calls. Never pool the replies, select the best donor or give
+a donor's coefficients to a recipient. Fit each menu on the recipient's training
+events only. Verify the diagonal and the prespecified cyclic shift against the
+primary study. Report the average fresh error with the correct assignment and
+with each of the eleven wrong assignments weighted equally. Keep the primary
+surface versus catalog comparison above unchanged.
+
+For each prompt style let \(L_{ij}\) denote fresh NMSE on law \(i\) from
+suggestions for law \(j\), averaged over the three draws. Report the diagonal
+mean minus the off-diagonal mean. A negative difference favors matching.
+Repeat on \(L^{\rm surface}-L^{\rm catalog}\) to ask whether adding
+interaction evidence makes the suggestions more specific to their recipient.
+Also compare the diagonal with the distribution under a uniformly permuted
+assignment of the observed proposal sets. These are descriptive comparisons
+of a finite matrix. No distribution of scientific tasks is assumed.
+
 <!-- results -->

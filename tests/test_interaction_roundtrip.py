@@ -5,7 +5,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from scripts.interaction_evidence import forecast, selection, transfer
+from scripts.interaction_evidence import (
+    audit,
+    forecast,
+    selection,
+    specificity,
+    transfer,
+)
 from tests.test_prompt_20b_transport import reply, run
 
 
@@ -16,6 +22,7 @@ def test_no_scoring_before_complete_selection(tmp_path, monkeypatch):
     monkeypatch.setattr(transfer, "identity", lambda: {"prompt": 1})
     monkeypatch.setattr(selection, "identity", lambda: {"fit": 1})
     monkeypatch.setattr(selection, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(specificity, "ProcessPoolExecutor", ThreadPoolExecutor)
     transfer.freeze(tmp_path)
     with pytest.raises(ValueError, match="Incomplete"):
         selection.select(tmp_path)
@@ -38,6 +45,12 @@ def test_no_scoring_before_complete_selection(tmp_path, monkeypatch):
         b["cases"][0]["rows"][0]["arms"]["surface_combined"]["exhaustive"]["fresh"]
         < 1e-12
     )
+    result = audit.transfer_results(tmp_path)
+    assert result["calls"]["surface"]["usable"] == 2
+    specificity.fit_all(tmp_path, 1)
+    exchange = specificity.collect(tmp_path)
+    assert exchange == specificity.collect(tmp_path)
+    assert abs(exchange["rows"]["difference_combined"]["delta"]) < 1e-12
     rec = tmp_path / "selection" / "r0-00" / "result.json"
     data = json.loads(rec.read_text())
     data["value"]["scale"] = 1
