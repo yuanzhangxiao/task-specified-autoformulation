@@ -96,19 +96,28 @@ def check_held(batches: dict, jobs: list[str]) -> None:
     )
 
 
-def pinned_ssh(host: str) -> None:
+def _gpu_ssh(config: Path | None) -> list[str]:
+    return [*SSH, "-F", str(config)] if config else SSH
+
+
+def pinned_ssh(host: str, config: Path | None = None) -> None:
     """Reject an unknown host before starting the clock on a paid instance."""
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", host):
         raise ValueError("Use a configured SSH alias")
     output = subprocess.check_output(
-        [*SSH, "-G", host], text=True, env=_env(), timeout=10
+        [*_gpu_ssh(config), "-G", host], text=True, env=_env(), timeout=10
     )
     fields = dict(line.split(" ", 1) for line in output.splitlines() if " " in line)
     key = fields.get("hostkeyalias", fields["hostname"])
+    known = fields.get("userknownhostsfile", "").split()
+    where = ["-f", str(Path(known[0]).expanduser())] if known else []
     if (
         fields["port"] != "22"
         or subprocess.run(
-            ["ssh-keygen", "-F", key], capture_output=True, env=_env(), timeout=10
+            ["ssh-keygen", "-F", key, *where],
+            capture_output=True,
+            env=_env(),
+            timeout=10,
         ).returncode
     ):
         raise ValueError("Verify the GPU SSH host key before unshelving")
@@ -157,11 +166,14 @@ def loopback_port() -> str:
 
 
 @contextmanager
-def tunnel(machine: shelving.Machine, host: str) -> Iterator[str]:
+def tunnel(
+    machine: shelving.Machine, host: str, config: Path | None = None
+) -> Iterator[str]:
     """One SSH channel owns the server. EOF releases just this container."""
     port = loopback_port()
+    ssh = _gpu_ssh(config)
     for _ in range(24):
-        if subprocess.run([*SSH, host, "true"], env=_env(), timeout=15).returncode == 0:
+        if subprocess.run([*ssh, host, "true"], env=_env(), timeout=15).returncode == 0:
             break
         time.sleep(3)
     else:
@@ -179,7 +191,7 @@ def tunnel(machine: shelving.Machine, host: str) -> Iterator[str]:
         ]
     )
     proc = subprocess.Popen(
-        [*SSH, "-L", f"127.0.0.1:{port}:127.0.0.1:{port}", host, command],
+        [*ssh, "-L", f"127.0.0.1:{port}:127.0.0.1:{port}", host, command],
         env=_env(),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -242,7 +254,15 @@ def main():
     cli.add_argument("--uuid")
     cli.add_argument("--name")
     cli.add_argument("--host")
+    cli.add_argument(
+        "--ssh-config", type=Path, help="Local SSH settings for the GPU only"
+    )
     cli.add_argument("--minutes", type=int)
+    cli.add_argument(
+        "--operator-shelves",
+        action="store_true",
+        help="Use an already running dedicated VM. Its operator MUST shelve it.",
+    )
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--held-job", action="append")
     mode.add_argument("--never-submitted", action="store_true")
@@ -256,7 +276,7 @@ def main():
     ):
         cli.error("Supply a dedicated VM, time limit, and submission history")
     vm = shelving.Machine(args.uuid, args.name)
-    pinned_ssh(args.host)
+    pinned_ssh(args.host, args.ssh_config)
     loopback_port()
     with ExitStack() as stack:
         for root in args.root:
@@ -266,7 +286,12 @@ def main():
             raise ValueError("Batches changed")
         if args.held_job:
             check_held(plan["batches"], args.held_job)
-        with shelving.session(vm, args.minutes), tunnel(vm, args.host) as endpoint:
+        lease = (
+            shelving.manual(args.minutes)
+            if args.operator_shelves
+            else shelving.session(vm, args.minutes)
+        )
+        with lease, tunnel(vm, args.host, args.ssh_config) as endpoint:
             if args.held_job:
                 check_held(plan["batches"], args.held_job)
             for root in args.root:

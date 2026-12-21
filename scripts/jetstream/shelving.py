@@ -90,17 +90,38 @@ def restore(machine: Machine, note: Callable[[str], None]) -> None:
     )
 
 
+def validate_limit(minutes: int) -> None:
+    """Refuse an unbounded session before requesting the GPU."""
+    if type(minutes) is not int or not 1 <= minutes <= 30:
+        raise ValueError("Select a work limit of 1 to 30 minutes")
+    if signal.getitimer(signal.ITIMER_REAL) != (0.0, 0.0):
+        raise RuntimeError("An existing process timer prevents a bounded run")
+
+
+@contextmanager
+def manual(minutes: int) -> Iterator[None]:
+    """Bound inference on a VM whose owner explicitly handles cloud operations."""
+    validate_limit(minutes)
+    handlers = {s: signal.signal(s, _interrupt) for s in INTERRUPTS}
+    try:
+        print("MANUAL SHELVING. The operator controls this VM.", flush=True)
+        signal.setitimer(signal.ITIMER_REAL, minutes * 60)
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        for s, handler in handlers.items():
+            signal.signal(s, handler)
+        print("SHELVE THE VM NOW. No cloud operation was requested.", flush=True)
+
+
 @contextmanager
 def session(
     machine: Machine, minutes: int, note: Callable[[str], None] = print
 ) -> Iterator[None]:
     """Refuse to borrow a running VM. Always attempt to restore the initial state."""
-    if type(minutes) is not int or not 1 <= minutes <= 30:
-        raise ValueError("Select a work limit of 1 to 30 minutes")
+    validate_limit(minutes)
     if machine.state() not in SHELVED:
         raise ValueError("VM must already be shelved")
-    if signal.getitimer(signal.ITIMER_REAL) != (0.0, 0.0):
-        raise RuntimeError("An existing process timer prevents a bounded run")
     handlers = {s: signal.signal(s, _interrupt) for s in INTERRUPTS}
     try:
         note("requesting unshelve")

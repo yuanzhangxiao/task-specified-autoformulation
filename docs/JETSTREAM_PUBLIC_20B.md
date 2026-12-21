@@ -12,7 +12,8 @@ needed to qualify this route.
 Use a previously verified, idle, single-H100 `g5.xl` with the Docker image,
 offline weights, and folder layout in the
 [earlier compatibility check](JETSTREAM_CONSTRUCTION_COMPATIBILITY.md).
-The launcher requires `SHELVED` or `SHELVED_OFFLOADED`, no active cloud task,
+With OpenStack control the launcher requires `SHELVED` or `SHELVED_OFFLOADED`,
+no active cloud task,
 the specified UUID and name, and the expected instance type. It will
 refuse a running, stopped, suspended, locked, or failed VM.
 
@@ -30,6 +31,33 @@ Leave time for cleanup before expiry. Keep the credential outside the
 repository and off the VM. Configure an SSH alias for the dedicated GPU,
 with its verified host key in the local known hosts file. An alias for
 a separate CPU VM will not work.
+
+### New instance or manual cloud control
+
+When capacity permits, a separate VM can be created while preserving an
+older instance in error. For [Exosphere](https://docs.jetstream-cloud.org/ui/exo/create_instance/)
+use one full [Featured Ubuntu 24](https://docs.jetstream-cloud.org/general/featured/)
+instance with a single H100, 200 GB custom root disk, and the operator's SSH
+public key. Keep the inference port closed externally. The following one-time
+setup assumes working Docker, NVIDIA runtime, and a verified SSH alias. It
+populates an isolated cache of public files and makes no model requests.
+The instance must already be running and incurs charges throughout setup.
+
+~~~bash
+ssh "$GPU_SSH_ALIAS" 'mkdir -p "$HOME/af-construction"'
+scp scripts/jetstream/verify_weights.py "$GPU_SSH_ALIAS:af-construction/"
+ssh "$GPU_SSH_ALIAS" "timeout 18m bash -s -- $GPU_UUID" < scripts/jetstream/prime_public.sh
+~~~
+
+If the operator created a dedicated VM in Exosphere and is present to
+shelve it, add `--operator-shelves` to the launch command. This bypasses
+OpenStack operations and assumes the operator checked the allocation and
+server status. The SSH session still checks the VM UUID, GPU, image,
+weights and model. An optional `--ssh-config PATH` specifies local SSH
+settings for the GPU without changing the ACES connection. In this mode
+the operator must **shelve immediately** when the worker exits or if setup
+fails. The deadline limits inference only. There is no automatic release,
+even if the local process exits cleanly.
 
 ## Before spending credits
 
@@ -75,7 +103,8 @@ have been made on Jetstream2, **do not release the matching Slurm jobs**.
 Reconcile each held job with the local receipts. Only an entirely unstarted
 batch can return to ACES unchanged.
 
-The work timer includes startup and runs for at most 30 minutes. Success,
+In managed mode the work timer includes startup and runs for at most 30
+minutes. Success,
 failure, timeout and ordinary termination all lead to a shelving attempt.
 The launcher requires two consecutive shelved status readings and retries
 status checks for up to ten minutes. Look for `verified SHELVED_OFFLOADED`

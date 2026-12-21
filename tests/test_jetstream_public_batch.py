@@ -163,11 +163,11 @@ def test_cli_checks_before_open_and_before_sending(monkeypatch, roots):
         str(roots[0]),
     ]
     monkeypatch.setattr(sys, "argv", args)
-    monkeypatch.setattr(batch, "pinned_ssh", lambda _h: events.append("ssh"))
+    monkeypatch.setattr(batch, "pinned_ssh", lambda *_args: events.append("ssh"))
     monkeypatch.setattr(batch, "check_held", lambda *_: events.append("held"))
 
     @contextmanager
-    def staged(machine, value):
+    def staged(machine, value, *_args):
         events.append(value)
         try:
             yield URL
@@ -193,6 +193,11 @@ def test_serving_uses_private_port_and_pinned_image_only():
     assert "/var/lib/cloud/data/instance-id" in text
     assert "HF_HUB_OFFLINE=1" in text
     assert "OS_" not in text and not any(k.startswith("OS_") for k in batch._env())
+    prime = batch.SERVE.with_name("prime_public.sh")
+    subprocess.run(["bash", "-n", str(prime)], check=True)
+    assert batch.IMAGE in prime.read_text()
+    assert batch.api.worker.transport.REVISION in prime.read_text()
+    assert "openstack" not in prime.read_text()
 
 
 def test_ssh_needs_known_host_before_opening_session(monkeypatch):

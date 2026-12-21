@@ -131,3 +131,11 @@ def test_error_while_releasing_an_active_vm_is_never_success(cloud):
     ):
         data["status"] = "ERROR"
     assert "ERROR" in notes[-1] and not any("verified" in s for s in notes)
+
+
+def test_manual_shelving_never_calls_the_cloud_and_always_alerts(cloud, capsys):
+    with pytest.raises(shelving.EndSession), shelving.manual(1):
+        signal.raise_signal(signal.SIGTERM)
+    assert "SHELVE THE VM NOW" in capsys.readouterr().out
+    assert cloud[1] == []
+    assert signal.getitimer(signal.ITIMER_REAL) == (0, 0)
