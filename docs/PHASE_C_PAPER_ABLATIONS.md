@@ -232,3 +232,23 @@ number of distinct comparisons before the input changes and include the
 post-change error separately. A successful equality-constrained refit
 of the same graph diagnoses the role of the objective. Its extra fitting
 cost and its access to the constraint must be counted explicitly.
+
+### Who should expand a missing term?
+
+The [matched comparison](PHASE_C_EQUAL_EXPANSION_RESULTS.md) isolates the
+source of new terms for a known affine parent. Preserve the distinction
+between 34,107 equal term subsets, 36,051 with joint fitting of both
+blocks, and the separate cost of one language-model call. A larger
+comparison gave all methods an identical first 30 blocks. The paired
+uncertainty intervals and the example in which the two sources split a
+useful pair are important to interpreting the result.
+
+For the paper comparison, freeze the [information and evaluation
+contract](PHASE_C_FREEZE_STATUS.md). Use independent equations for any
+confirmatory claim about a policy chosen from these experiments. Keep
+every failed proposal in the numerator of failure rates and every
+requested expansion in the denominator. Include the same deterministic
+fallback and report its use. Separate predicting new trajectories from
+recovering the generating function and creating a new mathematical
+operator. Verify that data serialization preserves the order of declared
+roles before binding a finite number of terms.

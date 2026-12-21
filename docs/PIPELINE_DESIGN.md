@@ -1,5 +1,9 @@
 # Phase 1 Pipeline Design
 
+The [21 December status](PHASE_C_FREEZE_STATUS.md) distinguishes the
+existing research freeze, the complete training rehearsal and the
+[matched expansion experiments](PHASE_C_EQUAL_EXPANSION_RESULTS.md).
+
 The [six supplied-equation refits](PHASE_C_REFERENCE_REFITS.md) separate numerical recovery from automatic construction and selection across four public development tasks.
 
 The [pathway-constrained construction experiment](PHASE_C_PATHWAY_CONSTRUCTION.md) connects the staged public mechanism checks to trajectory-informed equation selection, pre-fit rejection and protected revisions. The December 6 tag is the forecasting reference.
