@@ -1,0 +1,49 @@
+"""End-to-end forecast test on an old control with stubbed responses."""
+
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+from scripts.equal_expansion import analysis, assess, panel, select
+from tests.test_equal_expansion_selection import prepared
+
+
+def control(root, monkeypatch):
+    # Keep the real evaluation schedules closed for the prospective experiment.
+    monkeypatch.setattr(panel, "TRAIN", 107)
+    monkeypatch.setattr(panel, "FRESH", 418)
+    monkeypatch.setattr(panel, "draw", lambda: (panel.Law("direction", 3, "sin"),))
+    monkeypatch.setattr(assess, "EVENTS", 3)
+    monkeypatch.setattr(assess, "ProcessPoolExecutor", ThreadPoolExecutor)
+    prepared(root, monkeypatch)
+
+
+def test_only_join_after_all_training_is_sealed(tmp_path, monkeypatch):
+    control(tmp_path, monkeypatch)
+    select.select(tmp_path, False, 4)
+    with monkeypatch.context() as ctx:
+        ctx.setattr(panel, "simulate", lambda *_: pytest.fail("opened forecast"))
+        with pytest.raises(FileNotFoundError):
+            assess.assess(tmp_path, blocks=4)
+    select.select(tmp_path, True, 4)
+    summary = assess.assess(tmp_path, blocks=4)
+    assert summary == assess.assess(tmp_path, blocks=4)
+    saved, results = assess.load(tmp_path, blocks=4)
+    assert saved == summary
+    assert saved["calls"]["usable"] == 3
+    row = results["case-000"]
+    assert row["shape"] == "sin(X+Y)"
+    stats = analysis.analyze(results, saved["calls"])
+    assert stats["coverage"]["20b"]["offered_match"] == 3
+    assert stats["results"]["all"]["methods"]["combined"]["mean"] < 1e-11
+    for response in row["draws"].values():
+        assert response["20b_proposed_match"]
+        score = response["scores"]["20b"]
+        assert score["selected_match"]
+        assert score["fresh"] < 1e-11
+        assert score["effect_relative_error"] < 1e-5
+        assert len(row["series"]["curves"][score["curve"]]) == 3
+    saved_score = tmp_path / "assess/case-000/score.json"
+    saved_score.write_text(saved_score.read_text().replace("sin(X+Y)", "X-Y"))
+    with pytest.raises(ValueError, match="digest"):
+        assess.load(tmp_path, blocks=4)
