@@ -1,10 +1,19 @@
 """End-to-end forecast test on an old control with stubbed responses."""
 
 from concurrent.futures import ThreadPoolExecutor
+from zipfile import ZipFile
 
 import pytest
 
-from scripts.equal_expansion import analysis, assess, panel, select, timing
+from scripts.equal_expansion import (
+    analysis,
+    assess,
+    panel,
+    report,
+    select,
+    timing,
+    verify,
+)
 from tests.test_equal_expansion_selection import prepared
 
 
@@ -65,3 +74,16 @@ def test_timed_comparison_requires_complete_ledger(tmp_path, monkeypatch):
     s = analysis.analyze(data, saved["calls"])
     assert s["timing"]["mean_blocks"] == 2
     assert "deterministic_time vs combined" in s["results"]["all"]["comparisons"]
+    verified = verify.check(tmp_path)
+    assert verified["results"]["comparisons"] == 15
+    assert verified["results"]["max_nmse_change"] < 1e-7
+    assert verified == verify.check(tmp_path)
+    exported = report.export(tmp_path)
+    assert exported["results"] == s["results"]
+    with ZipFile(tmp_path / "equal-expansion.zip") as bundle:
+        assert bundle.testzip() is None
+        assert len(bundle.read("compute.csv").splitlines()) == 4
+        assert len(bundle.read("schedules.csv").splitlines()) == 10
+        assert b"<!--STUDY-->" not in bundle.read("REPORT.html")
+    data["case-000"]["shape"] = "</script><b>probe</b>"
+    assert data["case-000"]["shape"] not in report.html(exported, data)
