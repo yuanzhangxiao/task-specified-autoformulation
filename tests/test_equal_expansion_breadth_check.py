@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from scripts.equal_expansion import breadth, breadth_check, panel
+from scripts.equal_expansion import breadth, breadth_check, panel, report
 from tests.test_equal_expansion_breadth import configure
 
 
@@ -29,6 +29,8 @@ def test_further_events_and_budget_audit(tmp_path, monkeypatch):
     index, rows = breadth_check.load(tmp_path)
     assert index == saved
     summary = breadth_check.summarize(rows)
+    tables = report._broad_tables(rows)
+    assert len(tables["broader-draws.csv"].splitlines()) == 16
     assert summary["draws"] == 3 and summary["max_nmse_change"] < 1e-7
     assert (
         summary["methods"]["priced"]["subsets"]

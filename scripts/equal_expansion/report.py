@@ -17,7 +17,7 @@ import numpy as np
 from autoformalism.fitting.public_fitting import _lock
 from autoformalism.rebuttal.prefit_replay import sealed_read
 
-from . import analysis, assess
+from . import analysis, assess, breadth, breadth_check, overview, prefix
 
 PLOTS = (*analysis.PRIMARY, "deterministic_time")
 HERE = Path(__file__).parent
@@ -57,6 +57,10 @@ def _trim(row: dict) -> dict:
             "blocks": item["allowance"]["blocks"],
             "chosen": item["allocation"]["combined"]["chosen_block"],
             "losses": item["allocation"]["combined"]["training_by_block"],
+            "pooled": {
+                key: item["scores"]["combined_pooled"][key]
+                for key in ("training", "fresh", "terms", "formula")
+            },
         }
     series = row["series"]
     return {
@@ -148,6 +152,35 @@ def _tables(data: dict) -> dict[str, bytes]:
     }
 
 
+def _broad_tables(data: dict) -> dict[str, bytes]:
+    """Keep supplementary scores and equations separate from the first schedules."""
+    rows = []
+    for key, law in data.items():
+        for tag, draw in law["draws"].items():
+            for arm, trial in draw["scores"].items():
+                rows.append(
+                    {
+                        "case": key,
+                        "group": law["group"],
+                        "repetition": int(tag) + 1,
+                        "seed": draw["seed"],
+                        "method": arm,
+                        "subsets": trial["subsets"],
+                        "training": trial["training"],
+                        "new": trial["fresh"],
+                        "winning_block": trial["block"] + 1,
+                        "uses_20b": any(t["source"] == "20b" for t in trial["terms"]),
+                        "quadrature_change": trial["integration_change"],
+                    }
+                )
+    return {
+        "broader-draws.csv": csv_bytes(rows),
+        "broader-models-and-scores.json.gz": gzip.compress(
+            json.dumps(data, allow_nan=False).encode(), mtime=0
+        ),
+    }
+
+
 def html(results: dict, data: dict) -> str:
     text = json.dumps(
         {"summary": results, "cases": {k: _trim(row) for k, row in data.items()}},
@@ -178,6 +211,7 @@ def export(root: Path) -> dict:
     ):
         raise ValueError("Verification is for a different evaluation")
     result["verification"] = replay["results"]
+    result["novel_inputs"] = prefix.audit(root, data, PLOTS)
     result["receipts"] = {
         kind: sealed_read(root / kind / "summary.json")["artifact_sha256"]
         for kind in (
@@ -195,6 +229,27 @@ def export(root: Path) -> dict:
     folder = root / "report"
     with _lock(folder):
         files = _tables(data)
+        if (root / "broader-results").exists():
+            receipt_extra, broader = breadth_check.load(root)
+            if set(broader) != set(data) or any(
+                broader[k]["schedules"] == data[k]["schedules"]
+                or broader[k]["group"] != data[k]["law"]["group"]
+                for k in data
+            ):
+                raise ValueError("Expected the same equations and new schedules")
+            result["breadth"] = breadth_check.summarize(broader)
+            result["receipts"]["broader-results"] = receipt_extra["artifact_sha256"]
+            files.update(_broad_tables(broader))
+            files[breadth.PLAN.name] = breadth.PLAN.read_bytes()
+            result["examples"] = {}
+            for key, first, second in overview.EXAMPLES:
+                law, _, draw, schedule = overview.example(data, first, second)
+                result["examples"][key] = {
+                    "case": law,
+                    "seed": draw["response"]["seed"],
+                    "schedule": schedule + 1,
+                }
+            files["overview.png"] = overview.make(result, data)
         files.update(
             {
                 "REPORT.html": html(result, data).encode(),

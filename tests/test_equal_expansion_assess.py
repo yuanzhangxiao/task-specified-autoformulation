@@ -80,6 +80,7 @@ def test_timed_comparison_requires_complete_ledger(tmp_path, monkeypatch):
     assert verified == verify.check(tmp_path)
     exported = report.export(tmp_path)
     assert exported["results"] == s["results"]
+    assert exported["novel_inputs"]["common_after_start"] == {"8": 3}
     with ZipFile(tmp_path / "equal-expansion.zip") as bundle:
         assert bundle.testzip() is None
         assert len(bundle.read("compute.csv").splitlines()) == 4

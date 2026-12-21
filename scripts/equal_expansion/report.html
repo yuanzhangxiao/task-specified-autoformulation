@@ -62,6 +62,8 @@ footer{padding:28px 0 54px;font-size:.84rem;overflow-wrap:anywhere;color:var(--m
 <h3>Do the results transfer between different kinds of equations?</h3>
 <div id="groups"></div>
 <p class="note">Each group contains 24 equations. The last group uses functions unavailable as literal operators, such as arctangent. A fit can still approximate them. Shading marks the smallest mean among the three methods.</p>
+<details><summary>Does the shared start of each schedule affect the result?</summary>
+<p id="prefix"></p></details>
 </section>
 <section id="pair">
 <div class="tag">02 / Paired differences</div>
@@ -76,6 +78,9 @@ footer{padding:28px 0 54px;font-size:.84rem;overflow-wrap:anywhere;color:var(--m
 <div class="tag">03 / Equation and trajectory explorer</div>
 <h2>Inspect all 72 equations</h2>
 <p>Choose an equation, a 20B draw and a new input schedule. The first view shows the equation with the largest spread in forecast NMSE across the three methods. Scores in the table average all 24 schedules for that draw.</p>
+<div class="controls"><button id="splitExample">Where pooling helped most</button>
+<button id="newExample">Where combined beat extra CPU most</button></div>
+<p class="note">These examples select the largest mean gain across equations, then the draw contributing most to it. For that draw, we show the middle schedule by signed NMSE difference. All estimates above include every equation and draw.</p>
 <div class="controls">
 <label>Order<select id="order"><option value="spread">Largest differences first</option><option value="id">Equation number</option><option value="hard">Largest combined errors</option></select></label>
 <label>Hidden effect<select id="selectlaw"></select></label>
@@ -85,6 +90,9 @@ footer{padding:28px 0 54px;font-size:.84rem;overflow-wrap:anywhere;color:var(--m
 <code id="lawtext"></code>
 <div class="figure"><div id="legend"></div><div id="chart"></div><div class="readout" id="point"></div></div>
 <div id="resultsOne"></div>
+<details id="joint"><summary>What if we allow both sources in one equation?</summary>
+<p class="note">The pooled fit searches all 36,051 subsets of up to three terms from 60 columns, compared with 34,107 for two separate blocks. It uses the same training observations and the same 20B response. The curves above display the original choices.</p>
+<p id="poolScores"></p><pre id="poolEquation" class="entry"></pre></details>
 <details open><summary>Which equations did the fitter choose?</summary><div id="equations"></div></details>
 <details><summary>Training evidence, proposed functions and the two alternatives</summary><div id="proposals"></div></details>
 <p class="small">The displayed curves are rounded to seven decimal places. All numerical comparisons use the original predictions. The simulation is noise free. Only the initial output and the supplied inputs enter a forecast.</p>
@@ -99,12 +107,19 @@ footer{padding:28px 0 54px;font-size:.84rem;overflow-wrap:anywhere;color:var(--m
 <h3>Which parts of the allocation mattered?</h3>
 <div id="checks"></div>
 <p class="note">The first row follows the registered selection rule. Pooling twelve columns lets both sources appear in one equation and costs 36,051 fits for each method. With the reserve disabled, duplicate or invalid proposals leave unused slots. The two-full-search comparison is a more expensive reference.</p>
+<div id="broader" hidden>
+<h3>Does 20B add value after a wider common search?</h3>
+<p>In an exploratory follow-up we gave every method 30 identical blocks of fixed compositions. For the last two blocks we used either more of that reserve, or one of the original proposal strategies. All methods kept the best training fit across their blocks. The deterministic alternative in the final row receives 30 further blocks in lieu of paying for a request.</p>
+<div id="widerTable"></div>
+<div class="em" id="broadResult"></div>
+<p class="note">We reused the 72 rate laws, the training events and the same 216 proposals. We drew 24 further schedules per equation after sealing these choices. Each row uses these same new schedules. Compare methods within this table. The forecast values elsewhere in the report use the original schedules. A selected extra block means it improved on the first 30 blocks. The last column counts trials whose fitted equation actually uses a 20B term.</p>
+</div>
 </section>
 <section id="recovery">
 <div class="tag">05 / Mechanism versus forecast</div>
 <h2>Did we recover the missing mathematical dependence?</h2>
 <div id="offers"></div><div id="how"></div>
-<p class="note">One possible match means a bound term reproduced the hidden rate up to a fitted multiplier on 1,024 independent input pairs. The rate error compares the entire fitted right-hand side, including changes to the affine coefficients, to the generating rate. We divide by the norm of the hidden effect. A numerical match on probes gives evidence of equivalence over this range.</p>
+<p class="note">Reserve counts show how many trials used at least one reserve term. A match means one bound term reproduced the hidden rate up to a fitted multiplier on 1,024 independent input pairs. The rate error compares the entire fitted right-hand side, including changes to the affine coefficients, to the generating rate. We divide by the norm of the hidden effect. A numerical match on probes gives evidence of equivalence over this range.</p>
 </section>
 <section id="method">
 <div class="tag">06 / Scope</div>
@@ -119,6 +134,7 @@ footer{padding:28px 0 54px;font-size:.84rem;overflow-wrap:anywhere;color:var(--m
 </main>
 <script type="application/json" id="data"><!--STUDY--></script>
 <script>
+(()=>{
 "use strict";
 const $=id=>document.getElementById(id);
 const {summary:s,cases}=JSON.parse($("data").textContent);
@@ -136,10 +152,10 @@ function grid(id,cols,body){
   '</tr></thead><tbody>'+body.map(row=>'<tr>'+row.map(cell=>'<td>'+cell+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
 }
 const ordered=methods.slice().sort((x,y)=>m[x].mean-m[y].mean);
-const top=ordered[0],next=ordered[1], diff=c[top+" vs "+next] || c[next+" vs "+top];
+const leader=ordered[0],next=ordered[1], diff=c[leader+" vs "+next] || c[next+" vs "+leader];
 const clear=diff.interval[0]*diff.interval[1]>0;
 $("cards").innerHTML=methods.map(k=>'<div class="card">'+pill(k)+'<b>'+num(m[k].mean)+'</b><small>Mean forecast NMSE · '+num(100*(1-m[k].mean/m.wide.mean))+'% reduction from the reference</small></div>').join("");
-$("headline").textContent=names[top]+" has the lowest mean error. Its advantage over "+names[next]+" is "+num(m[next].mean-m[top].mean)+" NMSE. "+
+$("headline").textContent=names[leader]+" has the lowest mean error. Its advantage over "+names[next]+" is "+num(m[next].mean-m[leader].mean)+" NMSE. "+
 (clear?"The paired 95% interval excludes zero.":"The paired 95% interval includes zero, so the ranking is uncertain.")+
 " On "+diff.practical[1]+" of "+a.n+" equations the two are within the practical margin.";
 grid("summary",["Proposal source","Training mean","Forecast mean","Median","95% interval for mean","Mean range over seeds"],
@@ -150,6 +166,8 @@ grid("groups",["Equation group","Reference",...methods.map(k=>names[k])],
   return [groups[g],num(r.wide.mean),...methods.map(k=>'<span class="'+(r[k].mean===best?"good":"")+'">'+num(r[k].mean)+'</span>')];
  }));
 const pairs=["combined vs deterministic","combined vs 20b","20b vs deterministic"];
+const audit=s.novel_inputs;
+$("prefix").textContent="The schedules begin with prescribed ramps. Matching each input history against all training histories gave "+Object.entries(audit.common_after_start).map(([k,n])=>N(n)+" schedules sharing "+k+" samples after the start").join(", ")+". Scoring only from the first new input sample onward gave mean NMSE of "+methods.map(k=>num(audit.mean[k])+" for "+names[k]).join(", ")+". This sensitivity check leaves every selected model unchanged.";
 const pretty=k=>k.split(" vs ").map(t=>names[t]).join(" − ");
 grid("paired",["Difference","Mean","Median","Numerical","Practical","Leave-one-out means"],pairs.map(k=>[
  pretty(k),signed(c[k].difference),signed(c[k].median_difference),count(c[k].numerical),count(c[k].practical),range(c[k].omission_range)]));
@@ -180,6 +198,16 @@ $("priced").textContent="On average the deterministic alternative spent "+num(cl
 grid("checks",["Allocation","Deterministic","20B","Combined"],
  [["Two separate blocks",""],["Pool the 12 new terms","_pooled"],["Disable the reserve","_pure"]].map(([label,suffix])=>[label,...methods.map(k=>num(m[k+suffix].mean))]).concat([["Choose between both full searches","—","—",num(m.two_full.mean)]]));
 const coverage=s.coverage;
+if(s.breadth){
+  $("broader").hidden=false;
+  const b=s.breadth, z=b.comparisons["combined vs deterministic"];
+  grid("widerTable",["Final slots","Term sets","Mean NMSE","Median NMSE","Used extra block","Used 20B term"],
+    ["reserve",...methods,"priced"].map(k=>{
+      const q=b.methods[k];
+      return [k==="priced"?"Deterministic, 62 blocks":names[k],N(q.subsets),num(q.mean),num(q.median),q.additional+" / "+b.draws,q.using_20b+" / "+b.draws];
+    }));
+  $("broadResult").textContent="Combined versus deterministic · "+count(z.practical)+" lower / tied / higher at the practical margin. The mean difference was "+signed(z.difference)+" (95% interval "+range(z.interval)+").";
+}
 grid("offers",["Method","Used reserve slots","Chose a reserve term","Offered a match","Chose a match","Rate error ≤ 5%"],
  methods.map(k=>[pill(k),coverage[k].reserve_used,coverage[k].using.reserve||0,coverage[k].offered_match,coverage[k].selected_match,m[k].rates_within_5pct]));
 const cc=coverage.combined;
@@ -220,6 +248,8 @@ function describe(z){
 }
 function model(){
   const row=cases[$("selectlaw").value],d=row.draws[$("draw").value];
+  $("poolScores").textContent="Combined forecast NMSE was "+num(d.scores.combined.fresh)+" with separate blocks and "+num(d.pooled.fresh)+" after pooling. Pooled training NMSE was "+num(d.pooled.training)+".";
+  $("poolEquation").textContent=describe(d.pooled);
   grid("resultsOne",["Method","Training NMSE","Forecast NMSE","Rate error","Terms added"],all.map(k=>{
     const trial=d.scores[k];
     return [pill(k),num(trial.training),num(trial.fresh),num(100*trial.effect_relative_error)+"%",trial.terms.length];
@@ -290,7 +320,25 @@ for(let k of all){
   label.append(input,names[k]);$("legend").append(label);
 }
 $("selectlaw").onchange=loadLaw;$("order").onchange=menus;$("draw").onchange=model;$("event").onchange=chart;
+function example(key, pooled){
+  $("selectlaw").value=key;
+  loadLaw();
+  const gain=d=>pooled ? d.scores.combined.fresh-d.pooled.fresh : d.scores.deterministic_time.fresh-d.scores.combined.fresh;
+  const [tag]=Object.entries(cases[key].draws).sort((a,b)=>gain(b[1])-gain(a[1]))[0];
+  $("draw").value=tag;
+  const chosen=s.examples?.[pooled?"pool":"extra"];
+  if(chosen && chosen.case===key && chosen.seed===cases[key].draws[tag].seed)$("event").value=String(chosen.schedule-1);
+  $("joint").open=pooled;
+  for(const [i,input] of Array.from($("legend").querySelectorAll("input")).entries()){
+    input.checked=["combined","deterministic",pooled?"20b":"deterministic_time"].includes(all[i]);
+    if(input.checked)enabled.add(all[i]);else enabled.delete(all[i]);
+  }
+  model();
+}
+$("splitExample").onclick=()=>example(c["combined_pooled vs combined"].most_helpful,true);
+$("newExample").onclick=()=>example(c["deterministic_time vs combined"].least_helpful,false);
 menus();
+})();
 </script>
 </body>
 </html>
