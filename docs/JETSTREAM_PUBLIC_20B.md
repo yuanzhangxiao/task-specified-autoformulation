@@ -7,6 +7,17 @@ The launcher cannot create, rebuild, repair or delete machines. Its automated
 tests use simulated cloud and model responses. A real cloud run is still
 needed to qualify this route.
 
+## Budgeting an optional run
+
+Check the [current flavor table](https://docs.jetstream-cloud.org/general/vmsizes/)
+and confirm the allocation already has H100 access before exchanging credits.
+The listed rate for a single `g5.xl` H100 is 128 GPU SUs per active hour.
+Allowing four hours including setup would require 512 GPU SUs, or 512
+ACCESS credits at the [published exchange rate](https://docs.jetstream-cloud.org/general/access/).
+Shelving stops compute charges. A stopped VM still consumes half its
+normal rate. The completed December 21 family trial used ACES for all
+17 requests and required no Jetstream2 exchange.
+
 ## Which VM is safe to use?
 
 Use a previously verified, idle, single-H100 `g5.xl` with the Docker image,

@@ -2,6 +2,110 @@
 
 [Family search](PHASE_C_FAMILY_EXPANSION.md) · [Choosing an equation](PHASE_C_EQUATION_CHOICE.md) · [Proposal exchange](../scripts/curve_families/exchange.py)
 
+## Findings from 17 requests
+
+**Keep the wide deterministic search available.** In the 11 scalar
+comparisons, adding GPT-OSS-20B suggestions to the wide library left
+every training NMSE unchanged. Against three fixed additions to a
+smaller library, 20B helped on one variant, tied on five and lost on
+five. The one win involved a function the wide search could already
+express. These results measure the effect of one reply per problem
+under a particular search budget.
+
+The three ACES jobs returned 17 replies using 69,907 tokens. Of 51
+slots, 46 contained usable forms. Ten of eleven scalar replies, all
+four simulation replies and both coupled replies had at least one.
+One device reply exhausted its 3,584 completion tokens and supplied
+no usable answer. Two other scalar replies each lost one slot to
+syntax or the operation limit. The experiment kept the original parent
+for the empty reply. No extra request was used to repair it.
+
+### Scalar training results
+
+| Search | Mean NMSE, 11 variants | Mean NMSE, 6 sets of trajectories | Expressions screened | Fitting starts |
+|---|---:|---:|---:|---:|
+| Parent | 0.0163823 | 0.0150930 | 0 | 0 |
+| Refit gains | 0.0163735 | 0.0150770 | 0 | 66 |
+| Starter | 0.0159102 | 0.0146402 | 783 | 66 |
+| Starter + three fixed | 0.0157264 | 0.0144687 | 1,899 | 66 |
+| Starter + same arity | 0.0159406 | 0.0146650 | 3,147 | 60 |
+| Starter + 20B | 0.0161833 | 0.0148860 | 3,069 | 60 |
+| Wide | 0.0157271 | 0.0144721 | 10,491 | 66 |
+| Wide + 20B | 0.0157271 | 0.0144721 | 11,589 | 60 |
+| Progressive | 0.0158914 | 0.0146241 | 4,749 | 66 |
+
+The 11 variants comprise eight T1 problems, two easy device problems
+and named CSTR-hard. Repeated numerical trajectories get equal weight
+within each of the six groups in the second mean. Every scalar comparison
+retained its direction on the finer integration grid. The 20B additions
+improved five original parents. The starter alone accounts for much of
+that improvement. Controlling for the number of input arguments gave
+one win, seven ties and three losses for 20B.
+
+* In CSTR-hard, NMSE fell from 0.0009110 to 0.0006334 with three fixed
+  additions and to 0.0006165 with the proposals. The last term was
+  \(X\tanh(X)\) in a normalized latent state. Removing it and refitting
+  the shorter equation increased NMSE to 0.0006834. The wide library
+  includes \(Y\tanh(X)\) and permits both arguments to use the same state.
+  The sequence of earlier choices can therefore matter.
+* In the two perturbed T1 variants that retained terms distinguishable
+  from every single rescaled wide term, the three fixed additions still
+  gave lower NMSE. For one of them, dropping the last proposed term
+  and refitting reduced NMSE from 0.00799147 to 0.00798876.
+* Matching proposals to their own prompt beat transferring proposals
+  from other numerical datasets on two of six datasets. The matched
+  mean was 0.0148860 and the transferred mean 0.0144608. The 110
+  additional recipient and donor combinations were
+  diagnostics. No transferred model became a recommendation.
+* The full-system screen requested expansion on 9 of 28 variants,
+  kept 10 parents and recommended the starter for 9. On the 11 scalar
+  variants it would have requested 7 calls, avoided 2 losses and missed
+  the only win. The resulting mean 0.0161527 still exceeded the starter.
+  This result gives little reason to make the screen a strict veto.
+
+### Controlled simulations
+
+On six original fresh schedules per system, the linear and product
+controls reached near-zero error with the starter. The two nonlinear
+generating terms were withheld. Neither appeared in the matched reply.
+
+| System | Starter | Starter + three fixed | Starter + 20B | Wide | Known forms |
+|---|---:|---:|---:|---:|---:|
+| Attenuation | 0.100365 | 0.098957 | 0.098904 | 0.0000414 | 2.64e-13 |
+| Oscillation | 0.158599 | 0.158599 | 0.073011 | 0.014276 | 8.45e-13 |
+
+For attenuation, the reply to the linear control reached 0.041958
+when transferred. In oscillation, the matched reply did best among
+the four replies. The [12 new input sets](PHASE_C_FAMILY_REPLICATION.md)
+showed a repeatable gain from the proposal over the small library on
+oscillation. The wide library did substantially better on average.
+The [information diagnostic](PHASE_C_FAMILY_INFORMATION.md) shows how
+separate averages can hide interactions. A separate [subset search](PHASE_C_FAMILY_SUBSETS.md)
+isolates the cost of choosing terms one at a time.
+
+### Coupled T2 revisions
+
+On canonical T2-easy, an individually acceptable 20B term lowered overall
+NMSE from 0.01211849 to 0.01209343 while worsening the predicted insulin
+difference at minute 44 from 15.840 to 12.899 pmol/L. The observed difference
+was 15.992. The difference RMSE rose from 0.446 to 1.124. Both values
+passed the earlier adequacy check. Requiring preservation of the response
+blocked every one of the 66 individual proposed changes.
+
+Using pairs held the peak near 15.840. The proposals alone reached
+0.01182842. Combined with starter terms, they reached 0.01182791,
+close to 0.01182798 for three fixed additions and 0.01182817 for the
+starter alone. The fixed substitutions matching arity reached 0.01163678.
+Comparing singles and pairs before spending the three nonlinear trials
+gave 0.01150341 with either wide menu. Both chose the same pair described
+below. On perturbed T2-easy, the initial mandatory comparison was already
+inadequate. The response-preserving search could not establish a
+successful repair there.
+
+All benchmark scores above use the training events. Only the separately
+simulated systems use new schedules. The reports do not change any
+benchmark prediction.
+
 ## Analysis plan recorded before retrieving the replies
 
 Use one cached GPT-OSS-20B reply per prompt. Each has three slots for
@@ -108,7 +212,8 @@ for mode in fixed generated; do
   python -m scripts.curve_families.compete --screen "$S" --public "$PUBLIC" --source "$A/joint-$mode" --root "$A/compete-$mode"
   python -m scripts.curve_families.interventions --screen "$S" --public "$PUBLIC" --output "$A" --mode "$mode"
 done
-python -m scripts.curve_families.trial --source "$FAMILY" --screen "$S" --output "$A"
+# Run the schedule and information checks in PHASE_C_FAMILY_REPLICATION.md first.
+python -m scripts.curve_families.trial --source "$FAMILY" --screen "$S" --output "$A" --replications
 ~~~
 
 Set `FAMILY` to the scalar study directory, `S` to the equation-choice
