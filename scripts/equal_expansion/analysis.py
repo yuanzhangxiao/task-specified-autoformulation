@@ -110,6 +110,8 @@ def _summary(rows: dict, groups: list[str]) -> dict:
             if f"deterministic_{m}" in table
         ),
     ]
+    if "deterministic_time" in table:
+        pairs.extend(("deterministic_time", k) for k in PRIMARY)
     comparisons = {}
     for x, y in pairs:
         row = difference(error[x], error[y], ids)
@@ -176,7 +178,21 @@ def analyze(data: dict, calls: dict) -> dict:
     durations = [
         v["response"]["seconds"] for v in events if v["response"]["seconds"] is not None
     ]
+    quotes = [e["allowance"] for e in events if e["allowance"] is not None]
+    timed = {}
+    if quotes:
+        if len(quotes) != len(events) or any(q["used"] > q["credit"] for q in quotes):
+            raise ValueError("Incomplete or excessive inference-time allowance")
+        timed = {
+            "mean_blocks": fmean(q["blocks"] for q in quotes),
+            "mean_supports": fmean(q["subsets"] for q in quotes),
+            "at_cap": sum(q["cap"] for q in quotes),
+            "mean_spent": fmean(q["used"] for q in quotes),
+            "mean_unspent": fmean(q["credit"] - q["used"] for q in quotes),
+            "additional_selection": sum(q["index"] >= 2 for q in quotes),
+        }
     return {
+        "timing": timed,
         "results": summary,
         "coverage": coverage,
         "calls": calls

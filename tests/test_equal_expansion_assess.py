@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from scripts.equal_expansion import analysis, assess, panel, select
+from scripts.equal_expansion import analysis, assess, panel, select, timing
 from tests.test_equal_expansion_selection import prepared
 
 
@@ -47,3 +47,21 @@ def test_only_join_after_all_training_is_sealed(tmp_path, monkeypatch):
     saved_score.write_text(saved_score.read_text().replace("sin(X+Y)", "X-Y"))
     with pytest.raises(ValueError, match="digest"):
         assess.load(tmp_path, blocks=4)
+
+
+def test_timed_comparison_requires_complete_ledger(tmp_path, monkeypatch):
+    control(tmp_path, monkeypatch)
+    monkeypatch.setattr(timing, "COUNT", 4)
+    monkeypatch.setattr(timing, "ProcessPoolExecutor", ThreadPoolExecutor)
+    select.select(tmp_path, False)
+    select.select(tmp_path, True)
+    ledger = timing.profile(tmp_path)
+    assert ledger == timing.profile(tmp_path)
+    with pytest.raises(FileNotFoundError):
+        assess.assess(tmp_path)
+    timing.allocate(tmp_path, freeze=True)
+    assess.assess(tmp_path)
+    saved, data = assess.load(tmp_path)
+    s = analysis.analyze(data, saved["calls"])
+    assert s["timing"]["mean_blocks"] == 2
+    assert "deterministic_time vs combined" in s["results"]["all"]["comparisons"]

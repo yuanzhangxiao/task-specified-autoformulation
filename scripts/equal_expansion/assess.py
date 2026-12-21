@@ -17,7 +17,7 @@ from scripts.curve_families import search, subsets
 from scripts.graph_release import locks
 from scripts.interaction_evidence import geometry, metrics
 
-from . import fit, menus, panel, select, study
+from . import fit, menus, panel, select, study, timing
 
 EVENTS = 24
 PROBE = 6122195
@@ -25,7 +25,7 @@ PROBE = 6122195
 
 def identity() -> dict:
     return {
-        "fit": select.identity(),
+        "fit": timing.identity(),
         "assessment": content_hash(Path(__file__).read_text()),
     }
 
@@ -114,6 +114,8 @@ def _evaluate(i: int, row: dict, records: dict) -> dict:
     for tag, arms in records.items():
         answer = row["draws"][tag]
         choices = fit.compare(arms)
+        if "timed" in row:
+            choices["deterministic_time"] = row["timed"][tag]
         # Post-selection diagnostics only. Neither can change a recommendation.
         for arm in menus.METHODS:
             other = 1 - arms[arm]["selection"]["2"]
@@ -125,7 +127,7 @@ def _evaluate(i: int, row: dict, records: dict) -> dict:
                 cache[key] = _score(law, box, trial, fresh, y)
             score, wave = cache[key]
             scores[arm] = score
-            if arm in (*menus.METHODS, "wide", "deterministic_32"):
+            if arm in (*menus.METHODS, "wide", "deterministic_time"):
                 curves[key] = wave.tolist()
                 scores[arm] = score | {"curve": key}
         allocation = {}
@@ -140,6 +142,7 @@ def _evaluate(i: int, row: dict, records: dict) -> dict:
                 "training_by_block": [q["training"] for q in record["blocks"][:2]],
             }
         draws[tag] = {
+            "allowance": row.get("allowance", {}).get(tag),
             "response": answer,
             "scores": scores,
             "allocation": allocation,
@@ -174,16 +177,28 @@ def _one(args):
     return key, digest
 
 
-def assess(root: Path, workers: int = 3, blocks: int = max(menus.BUDGETS)) -> dict:
-    """No simulator calls until all arms and all repetitions have verified choices."""
+def _inputs(root: Path, blocks: int) -> tuple:
+    """The full study also requires a separate seal for time-priced choices."""
     sealed, cases = select.load(root, True, blocks)
     _, sources = study.read(root / "prompts")
-    path = root / "assess"
     settings = {
         "training": sealed["artifact_sha256"],
         "events": EVENTS,
         "seed": panel.FRESH,
     }
+    if blocks == max(menus.BUDGETS):
+        receipt, models = timing.allocate(root)
+        settings["timing"] = receipt["artifact_sha256"]
+        for key in sources:
+            sources[key]["timed"] = models[key]
+            sources[key]["allowance"] = receipt["cases"][key]
+    return settings, cases, sources
+
+
+def assess(root: Path, workers: int = 3, blocks: int = max(menus.BUDGETS)) -> dict:
+    """No simulator calls until all arms and all repetitions have verified choices."""
+    settings, cases, sources = _inputs(root, blocks)
+    path = root / "assess"
     code = identity()
     # This artifact includes new synthetic observations. It is never a training input.
     with _lock(path):
@@ -206,7 +221,7 @@ def assess(root: Path, workers: int = 3, blocks: int = max(menus.BUDGETS)) -> di
         if (
             set(values) != set(cases)
             or code != identity()
-            or sealed != select.load(root, True, blocks)[0]
+            or settings != _inputs(root, blocks)[0]
         ):
             raise ValueError("Study changed during evaluation")
         calls = metrics.call_summary(
@@ -219,20 +234,15 @@ def assess(root: Path, workers: int = 3, blocks: int = max(menus.BUDGETS)) -> di
 
 def load(root: Path, blocks: int = max(menus.BUDGETS)) -> tuple[dict, dict]:
     """Require matching training and evaluation digests before reporting."""
-    training = select.load(root, True, blocks)[0]
+    settings, cases, _ = _inputs(root, blocks)
     path = root / "assess"
     saved = sealed_read(path / "summary.json")
     plan = sealed_read(path / "plan.json")
     if (
         plan["code"] != identity()
         or saved["plan"] != plan["artifact_sha256"]
-        or plan["config"]
-        != {
-            "training": training["artifact_sha256"],
-            "events": EVENTS,
-            "seed": panel.FRESH,
-        }
-        or set(saved["cases"]) != set(training["cases"])
+        or plan["config"] != settings
+        or set(saved["cases"]) != set(cases)
     ):
         raise ValueError("Changed scoring inputs")
     records = {}
