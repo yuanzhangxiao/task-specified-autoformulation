@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Was the true equation in the family? | Autoformalism</title>
+<style>
+:root{--ink:#122f43;--muted:#536b7e;--line:#d5e1e8;--accent:#086557;--bg:#f3f7f9}
+*{box-sizing:border-box} body{color:var(--ink);background:var(--bg);font:16px/1.55 system-ui,sans-serif;margin:0}
+main{width:min(1120px,95vw);margin:26px auto 60px}h1,h2,h3{line-height:1.17;letter-spacing:-.025em;margin:0 0 14px}
+h1{font-size:clamp(30px,4.1vw,48px);max-width:22em} h2{font-size:25px} h3{font-size:17px;margin-top:19px}
+.eyebrow{font-size:12px;text-transform:uppercase;font-weight:700;letter-spacing:.12em;color:var(--accent)}
+section,header{background:#fff;padding:clamp(15px,3vw,34px);border:1px solid var(--line);border-radius:14px;margin:16px 0}
+header{border-top:5px solid var(--accent)}header p{max-width:870px}p{margin:8px 0 14px}p:last-child{margin-bottom:0}
+img{width:100%;display:block;margin:8px auto 0}.lead{font-size:19px}.note,small{font-size:14px;color:var(--muted)}.note{max-width:960px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.grid article{padding:16px 19px;background:var(--bg);border-radius:9px}article h3{margin-top:0}article p{font-size:15px}
+code,.eq{font:14px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}.eq{padding:11px 14px;border-left:3px solid #81b6b0;background:#f2f8f7}
+label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:13px;color:var(--muted)}
+.filters{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0 10px}
+select,input,button{color:var(--ink);font:15px system-ui,sans-serif;border:1px solid #8b9eaf;border-radius:6px;padding:8px 11px;background:#fff;max-width:100%}
+button,select,summary{cursor:pointer}summary{color:var(--accent);font-weight:650}button{color:#155998;padding:4px 9px;font-weight:600}
+.scroll{overflow:auto;margin:10px 0 16px}table{width:100%;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums;border-collapse:collapse;text-align:right}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line)}th{font-size:13px;font-weight:620;background:var(--bg)}
+th:first-child,td:first-child,.text{text-align:left}td.form{white-space:normal;max-width:350px;min-width:185px}
+.win{color:#065c49;background:#e2f4ef;font-weight:650}.yes{color:var(--accent);font-weight:700}
+tbody tr:hover{background:#f6fbff}tr.selected{background:#e7f1fb}#rows{max-height:495px}
+#rows th{position:sticky;top:0}#details{padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:#fbfcfd}
+#details h3{margin:2px 0 8px}#details p{font-size:14px}#details details{margin:7px 0}
+details{margin-top:14px}details>div{margin-top:10px}a{color:#085990}
+@media(max-width:650px){th,td{padding:7px 9px}.lead{font-size:16px}.filters label{width:100%}main{margin:8px auto}}
+@media print{body{background:white}section,header{border:0;padding:8px}main{width:100%}#rows{max-height:none}img,table,.grid{break-inside:avoid}}
+</style>
+<main>
+<header>
+<p class="eyebrow">Autoformalism &nbsp; / &nbsp; 21 Dec 2026 &nbsp; / &nbsp; Post-hoc evaluation</p>
+<h1>Did the expanded family contain the true equation?</h1>
+<p class="lead"><strong>29 of 72</strong> equations have an exact representation somewhere in the deterministic library. For the other <strong>43</strong>, the combined method had the lowest mean error with the smaller budget. Deterministic search had the lowest with the wider budget.</p>
+<p>Only 3 exact representations reached the deterministic fitter in the smaller search and 4 in the wider one. It recovered all of them. Most of its average advantage over GPT-OSS-20B came from approximating a single difficult equation that both searches missed.</p>
+<img src="data:image/png;base64,<!--FIGURE-->" alt="Mean forecast error in the two groups. Equation 24 accounts for 88.6% and 74.0% of the difference between deterministic search and 20B.">
+<p class="note">The figure uses the original 24 evaluation schedules for each budget. Compare methods within each group. The scales differ because the two groups contain equations of different difficulty.</p>
+</header>
+<section>
+<h2>Compare methods under different definitions of coverage</h2>
+<p>All three methods get the same equation groups. The labels come from the simulator and serve only for analysis. Changing the definition regroups the original fits.</p>
+<div class="filters">
+<label>What counts as inside?
+<select id="criterion">
+<option value="catalogue">Full deterministic library</option>
+<option value="possible">Reachable at this budget</option>
+<option value="offered">Actually given to the deterministic fitter</option>
+<option value="template">Count weighted sums with other inner weights</option>
+</select></label>
+<label>Evaluation schedules
+<select id="panel">
+<option value="original">Original 24 for each budget</option>
+<option value="both">Same 48 for both budgets</option>
+<option value="first">First 24 for both budgets</option>
+<option value="second">Second 24 for both budgets</option>
+</select></label>
+</div>
+<p id="meaning" class="note"></p>
+<div id="means" class="scroll"></div>
+<p class="note">The lowest mean forecast NMSE in each row is shaded. The smaller budget searched 34,107 subsets. The wider budget searched 268,617, including 30 shared preliminary blocks. Each 20B method additionally used one proposal call per repetition. All selections used training only.</p>
+<details><summary>Paired differences, uncertainty and practical ties</summary>
+<div id="pairs" class="scroll"></div>
+<p class="note">Difference = alternative minus deterministic. Negative favors the alternative. “Close” means an absolute difference at most the larger of 0.0001 and 5% of the lower NMSE. Percentile intervals resample entire equations 10,000 times within the original generator groups. They are descriptive, especially in the tiny subgroups. The original degree of coverage was not used to design the experiment.</p>
+</details>
+<details><summary>How closely did the fitted functions approximate the true rate?</summary>
+<p>We evaluated the fitted right-hand side at 1,024 independent input pairs. Each cell counts fits with an error norm within 5% of the norm of the missing contribution. The original 48 terms alone could express none of the 72 equations exactly.</p>
+<div id="rates" class="scroll"></div>
+<p class="note">These groups always refer to the full library. The deterministic fit repeats three times per equation. On the 43 outside equations it met the 5% threshold for 28 distinct equations in the smaller search and 30 in the wider one.</p>
+</details>
+<noscript><p>Enable JavaScript for the tables or open the included CSV files.</p></noscript>
+</section>
+<section>
+<h2>What explains the difference?</h2>
+<div class="grid">
+<article><h3>24 &nbsp;·&nbsp; A missed direction</h3><code>sin(X − 2Y)</code>
+<p>The deterministic search inferred <code>X − 3Y</code>. It could combine a sine and a tanh of that direction. Its mean NMSE was 0.2243 versus 0.5385 for 20B and 0.2958 for combined at the smaller budget.</p></article>
+<article><h3>11 &nbsp;·&nbsp; A new approximation</h3><code>exp(−((2X + Y)/2)²)</code>
+<p>The library lacked the inner scale. In one draw, 20B introduced a product of an input and a sigmoid of the sum, outside the full list. Across three draws the combined error fell from 0.001924 to 0.001546.</p></article>
+<article><h3>68 &nbsp;·&nbsp; A useful shortcut</h3><code>[1 + (tanh X + tanh Y)²]⁻⁰·⁹⁹⁷³</code>
+<p>In one draw, 20B supplied <code>tanh(XY)</code> and <code>exp(−(X+Y)²)</code>. Both were in the reserve library. Getting them early helped. Combined averaged 0.008972 versus 0.015311 for deterministic search.</p></article>
+</div>
+<p>In the smaller study, dropping equation 24 reduces the mean gap between 20B and deterministic search from 0.004925 to 0.000570. For combined versus deterministic it falls from 0.001003 to 0.000010. All headline results retain that equation.</p>
+<p class="note">Equations 20 and 24 are especially hard. Both belong to the full library. They explain why the average error can be higher inside the library. This split alone cannot measure the causal effect of supplying the true term.</p>
+</section>
+<section>
+<h2>Which missing forms could 20B write?</h2>
+<p>Among the 43 absent from the deterministic library, 19 could be written in the allowed proposal language. Even before truncation, <strong>0 of 57</strong> replies could express the exact rate with the shared starting terms. Eighteen of the 19 needed different inner weights in a familiar transformation. The remaining one was <code>(X²Y)²</code>.</p>
+<div id="outside" class="scroll"></div>
+<p class="note">This table always uses the 43 outside the full deterministic library. The other 24 used arctangent, inverse hyperbolic sine or a noninteger power outside the allowed syntax. “Can write” refers to the simulator's literal expression. These comparisons measure approximation quality. The ability to invent new primitive operations remains untested.</p>
+<details><summary>Did 20B introduce new functions at all?</summary>
+<p>Across the two budgets and the two methods using 20B, 79 selected expressions reduced to 72 distinct functions after accounting for equivalences. Of these, 41 had a single deterministic equivalent, 9 had a two-term representation, and 22 had no representation using up to three terms from the full deterministic library. These are counts of selected terms, separate from the 72 simulated equations.</p>
+<p>Of the 129 combined fits outside the library at each budget, 7 used at least one such new term in the smaller search and 3 in the wider search. Use of a term does not establish that it caused an improvement.</p>
+</details>
+</section>
+<section>
+<h2>Separate check on the earlier 24-equation pilot</h2>
+<p>Here the result depends strongly on coverage. The deterministic method recovered all seven equations whose exact forms reached its fitter. Guided 20B had the lower average on the other 17. One equation, <code>sin(tanh(X) − Y²)</code>, accounts for 83% of that advantage.</p>
+<div id="pilot" class="scroll"></div>
+<p class="note">The pilot compared a fixed projection with guided 20B. The last method ran both and chose on training loss, at additional cost. Fitting counts differed, and the 12 crossed equations informed the projection rule. The pilot always uses its own schedules and its actual candidate sets. <a href="pilot.csv">Download its 24 equations and scores</a>.</p>
+</section>
+<section>
+<h2>Inspect all 72 equations</h2>
+<p class="eq">dy/dt = 0.12 + 0.35u − 0.31v − 0.45y + g[H(X,Y) − H(0,0)]<br>X = s tanh(u) &nbsp;&nbsp; Y = s tanh(v)</p>
+<p class="note">The table follows the definition and schedules chosen above. Select an equation number to inspect the true term, its representation and the fitted equations. Numbers start at 1. In the data files equation 24 is case-023.</p>
+<div class="filters">
+<label>Budget<select id="budget"><option value="primary">Smaller</option><option value="wider">Wider</option></select></label>
+<label>Group<select id="filter"><option value="all">All equations</option><option value="inside">Inside</option><option value="outside">Outside</option></select></label>
+<label>Order<select id="order"><option value="id">Equation number</option><option value="20b">Largest gap with 20B</option><option value="combined">Largest gap with combined</option></select></label>
+<label>Find a number or function<input id="find" type="search" placeholder="e.g. 24 or sin"></label>
+</div>
+<p class="note" id="count"></p>
+<div class="scroll" id="rows"></div>
+<div id="details"></div>
+</section>
+<section>
+<h2>How to read the evidence</h2>
+<p>For a law to count as covered, some permitted linear combination must reproduce its rate for every input pair. Intercept and linear input gains can change. A close match at sampled times is insufficient. The audit first looked for an exact identity, then used independent input points and interval arithmetic to exclude any remaining representation. Two sets of points gave the same labels.</p>
+<p>For example, equation 27 has the form <code>(f(X) − h(Y))²</code>. The full library can express it with <code>f² − 2fh + h²</code> even though the search never offered all the required terms together. Of the 29 covered equations, 23 have a single-term witness and 6 have a three-term witness.</p>
+<p>There were ten training events per equation. We averaged the three proposal repetitions within each equation, then averaged equations equally. The wider run reused the same proposals. A separate replay placed both sets of selected models on the same 48 schedules without refitting. This is a synthetic development study with a fixed graph, known decay and two supplied inputs.</p>
+<p class="note">The archive includes the <a href="PHASE_C_EXPANSION_COVERAGE.md">methods</a>, <a href="equations.csv">equations</a>, <a href="comparisons.csv">paired comparisons</a> and <a href="trials.csv">all fitted scores</a>.</p>
+</section>
+</main>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+"use strict";
+const {info,trials,models}=JSON.parse(document.getElementById('data').textContent);
+const get=id=>document.getElementById(id);
+const controls=['criterion','panel','budget','filter','order','find'];
+const methods=['deterministic','20b','combined'];
+const nameOf={primary:'Smaller',wider:'Wider',deterministic:'Deterministic','20b':'20B',combined:'Combined'};
+const names=methods.map(k=>nameOf[k]);
+const descriptions={
+ catalogue:'Any three terms from all 2,492 deterministic choices, including every reserve term and every direction, may combine. This is an upper bound on coverage. No method fit the whole library.',
+ possible:'Could any allowed direction estimate reach the exact equation within the budget? The original allocation and restrictions on combining terms apply.',
+ offered:'Was an exact representation among the subsets the deterministic search actually evaluated? This depends on the training evidence.',
+ template:'A broader descriptive grouping. Also count sin, tanh, sigmoid or Gaussian of a weighted sum even when the required internal weights were unavailable. The original fits still used fixed inner weights.'
+};
+const number=x=>x!==0 && Math.abs(x)<1e-5 ? x.toExponential(2):x.toFixed(6);
+const el=(tag,txt,cls='')=>{const x=document.createElement(tag);x.textContent=txt;x.className=cls;return x};
+function table(id,headers){
+ const t=document.createElement('table'), tr=t.createTHead().insertRow();
+ for(const name of headers)tr.append(el('th',name));
+ get(id).replaceChildren(t);return t.createTBody();
+}
+function add(t,labels,values=[]){
+ const r=t.insertRow();
+ for(const label of labels)r.append(el('td',label));
+ for(const n of values)r.append(el('td',number(n),n===Math.min(...values)?'win':''));
+ return r;
+}
+let focusId=24;
+const pilot=table('pilot',['Pilot','Exact form offered','Equations','Deterministic','20B','Choose on training']);
+const rates=table('rates',['Budget','Full library',...names]);
+for(const b of ['primary','wider'])for(const flag of [true,false]){
+ const counts=methods.map(m=>{
+  const r=info.rates.find(x=>x.budget===b && x.catalogue===flag && x.method===m);
+  return r.within_5pct+' / '+r.fits;
+ });
+ add(rates,[nameOf[b],flag?'Inside':'Outside',...counts]);
+}
+for(const [title,label] of [['all','All pilot cases'],['crossed','Crossed'],['random','Random']]){
+ for(const flag of [1,0]){
+  const v=info.pilot[title+'-'+flag];
+  add(pilot,[label,flag?'Yes':'No',v.n],[v.fixed,v.guided,v.selected]);
+ }
+}
+function show(law,b,p){
+ const box=get('details');box.replaceChildren();
+ if(!law)return;
+ const props=law[b], status=props.offered?'offered':props.possible?'reachable but missed':law.catalogue?'only in the full library':'outside the full library';
+ box.append(el('h3','Equation '+law.id+'  ·  '+nameOf[b]+' search  ·  '+status));
+ box.append(el('div','H = '+law.shape+'    s = '+law.scale+'    g = '+law.gain.toPrecision(6),'eq'));
+ const part=v=>v.coefficient+' × '+v.term+' [s='+v.scale+', inputs '+v.bindings.map(i=>['u','v'][i]).join(', ')+']';
+ if(law.catalogue)box.append(el('p','Exact representation after centering each term — '+law.identity.map(part).join(' + '),'eq'));
+ box.append(el('p','Deterministic nominations before binding — '+law.proposed.join(', ')));
+ const selected=trials.filter(r=>r.id===law.id && r.budget===b);
+ for(const m of methods){
+  const h=document.createElement('details'),items=selected.filter(r=>r.method===m);
+  h.append(el('summary',nameOf[m]+' · mean NMSE '+number(props.methods[m][p])));
+  const seen=new Set();
+  for(const r of items){
+   if(m==='deterministic' && seen.has(r.formula_sha256))continue;
+   seen.add(r.formula_sha256);
+   const form=models[r.formula_sha256], key=m==='deterministic'?'Shared fit':'Seed '+r.seed;
+   h.append(el('p',key+' · NMSE '+number(r[p])+' · rate error '+(100*r.rate_relative_error).toPrecision(3)+'%'+(r.used_outside?' · includes a new 20B term':'')+(r.offered?' · exact form available':'')));
+   h.append(el('div','dy/dt = '+form.equations.y,'eq'));
+   h.append(el('p',Object.entries(form.parameters).map(([k,x])=>k+' = '+x.toPrecision(7)).join('   ·   '),'note'));
+  }
+  box.append(h);
+ }
+}
+function render(){
+ const [criterion,p,b,filter,order,query]=controls.map(k=>get(k).value);
+ get('meaning').textContent=descriptions[criterion];
+ const tm=table('means',['Budget','Group','Equations',...names]);
+ const tp=table('pairs',['Budget','Group','Alternative','Difference','95% interval','Lower / close / higher']);
+ const to=table('outside',['Budget','20B can write the true term','Equations',...names]);
+ for(const budget of ['primary','wider']){
+  const t=info.tables[budget][p];
+  for(const inside of ['inside','outside']){
+   const r=t[criterion][inside], caption=inside==='inside'?'Inside':'Outside';
+   add(tm,[nameOf[budget],caption,r.n],methods.map(k=>r.methods[k].mean));
+   for(const m of methods.slice(1)){
+    const d=r.methods[m].vs_deterministic;
+    add(tp,[nameOf[budget],caption,nameOf[m],number(d.difference),d.interval.map(number).join(' to '),d.practical.join(' / ')]);
+   }
+  }
+  for(const k of ['expressible','other']){
+   const r=t.outside_detail[k];
+   add(to,[nameOf[budget],k==='expressible'?'Yes':'No',r.n],methods.map(m=>r.methods[m].mean));
+  }
+ }
+ const inside=r=>r[criterion]??r[b][criterion], q=query.trim().toLowerCase();
+ const rows=info.laws.filter(r=>(filter==='all'||inside(r)===(filter==='inside'))&&
+    (!q||(/^\d+$/.test(q)?r.id===Number(q):r.shape.toLowerCase().includes(q))));
+ if(order!=='id'){
+  const gap=r=>Math.abs(r[b].methods[order][p]-r[b].methods.deterministic[p]);
+  rows.sort((x,y)=>gap(y)-gap(x));
+ }
+ if(rows.length&&!rows.some(r=>r.id===focusId))focusId=rows[0].id;
+ const target=table('rows',['No.','H(X,Y)','s','Inside','Offered to fitter',...names]);
+ get('count').textContent=rows.length+' equations · '+get('criterion').selectedOptions[0].textContent+' · '+get('panel').selectedOptions[0].textContent;
+ for(const r of rows){
+  const tr=add(target,['',r.shape,r.scale,inside(r)?'Yes':'No',r[b].offered?'Yes':'No'],methods.map(m=>r[b].methods[m][p]));
+  tr.cells[1].className='form text eq';if(inside(r))tr.cells[3].className='yes';
+  if(r.id===focusId)tr.className='selected';
+  const button=el('button',r.id);
+  button.addEventListener('click',()=>{
+   focusId=r.id;for(const other of target.rows)other.className='';tr.className='selected';
+   show(r,b,p);get('details').scrollIntoView({block:'nearest'});
+  });tr.cells[0].append(button);
+ }
+ show(rows.find(r=>r.id===focusId),b,p);
+}
+for(const key of controls)get(key).addEventListener('input',render);
+render();
+</script>
+</html>
