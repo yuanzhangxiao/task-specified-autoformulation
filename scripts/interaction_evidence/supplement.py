@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 from html import escape
 from pathlib import Path
 from statistics import fmean, median
@@ -184,6 +185,62 @@ def examples(records: list) -> str:
     )
 
 
+def reply_comparison(records: list) -> str:
+    """Separate unsuccessful generations from the effect of usable suggestions."""
+    methods = ("plain", "guided")
+    eligible = []
+    backed = []
+    missing = []
+    for _, _, label, errors, case in records:
+        absent = [k for k in methods if not case["answers"][k]["forms"]]
+        if not absent:
+            eligible.append(errors)
+        item = dict(errors)
+        for k in absent:
+            missing.append(
+                [escape(label), LABELS[k], num(errors[k]), num(errors["wide"])]
+            )
+            item[k] = errors["wide"]
+        backed.append(item)
+    if not missing:
+        return ""
+    rows = []
+    for label, entries in (("Both usable", eligible), ("Wide fallback", backed)):
+        if entries:
+            a, b = ([r[key] for r in entries] for key in ("guided", "plain"))
+            obs = metrics.contrast(a, b)
+            rows.append(
+                [
+                    label,
+                    len(entries),
+                    num(obs["right"]),
+                    num(obs["left"]),
+                    signed(obs["delta"]),
+                    counts(obs["counts"]),
+                ]
+            )
+    return (
+        "<h4>Did a missing reply change the result?</h4>"
+        "<p>The main result retains the parent after an unusable reply. "
+        "The first sensitivity check restricts the comparison to cases with "
+        "usable proposals from both prompts. The second keeps every case and "
+        "substitutes the independently fitted wide model only on missing replies. "
+        "This alternative uses additional fitting, with no score-based switch.</p>"
+        + table(
+            [
+                "Check",
+                "Cases",
+                "Instructions",
+                "With clues",
+                "Change",
+                "Lower / tied / higher",
+            ],
+            rows,
+        )
+        + table(["Missing reply", "Method", "Parent NMSE", "Wide NMSE"], missing)
+    )
+
+
 def panel(records: list, title: str) -> str:
     """Highlight the same paired estimand on each collection of tasks."""
     values = [
@@ -251,6 +308,8 @@ def panel(records: list, title: str) -> str:
     )
     if synthetic:
         body += uptake([r[-1] for r in records], LABELS) + examples(records)
+    elif records[0][0] == "scalar":
+        body += reply_comparison(records)
     return body
 
 
@@ -413,7 +472,90 @@ def reflection_report(records: list[dict]) -> str:
     )
 
 
+def choose(training: dict[str, float]) -> str:
+    """Select using only comparable finite scores from two training fits."""
+    if set(training) != {"fixed", "guided"} or not all(
+        math.isfinite(v) and v >= 0 for v in training.values()
+    ):
+        raise ValueError("Expected both finite training losses")
+    return "fixed" if training["fixed"] + metrics.TIE < training["guided"] else "guided"
+
+
+def train_choices(folder: Path) -> dict:
+    """Read only the training files, with all model receipts required."""
+    solved, _ = summary(folder, "fit")
+    decisions = {}
+    for k, row in solved["cases"].items():
+        record = sealed_read(folder / "fit" / k / "fitted.json")
+        if record["artifact_sha256"] != row["fit"]:
+            raise ValueError("Changed training models")
+        choices = record["value"]["arms"]
+        values = {
+            a: choices[a + "_combined"]["exhaustive"]["training"][-1]
+            for a in ("guided", "fixed")
+        }
+        decisions[k] = {"train": values, "method": choose(values)}
+    return decisions
+
+
+def chosen_report(decisions: dict, scored: dict) -> tuple[str, list]:
+    """Evaluate the locked choice and also record the score of each alternative."""
+    rows = []
+    if set(scored["cases"]) != set(decisions):
+        raise ValueError("Selection and evaluation tasks differ")
+    for k, entry in decisions.items():
+        law = scored["cases"][k]
+        arms = law["arms"]
+        values = entry["train"]
+        if entry["method"] != choose(values) or any(
+            arms[name + "_combined"]["exhaustive"]["training"] != values[name]
+            for name in values
+        ):
+            raise ValueError("Selection changed after training")
+        fresh = {a: arms[a + "_combined"]["exhaustive"]["fresh"] for a in values}
+        rows.append(
+            [
+                k,
+                law["truth"],
+                values["guided"],
+                values["fixed"],
+                entry["method"],
+                fresh["guided"],
+                fresh["fixed"],
+                fresh[entry["method"]],
+            ]
+        )
+    guided = sum(r[4] == "guided" for r in rows)
+    tied = sum(abs(r[2] - r[3]) <= metrics.TIE for r in rows)
+    errors = sum(r[-1] > min(r[-3:-1]) + metrics.TIE for r in rows)
+    mean = num(fmean(r[-1] for r in rows))
+    margins = metrics.contrast(
+        [r[-1] for r in rows],
+        [r[-2] if r[4] == "guided" else r[-3] for r in rows],
+    )
+    text = (
+        "<h4>Choosing between 20B and the fixed projection on training data</h4>"
+        f"<p>The training rule chose the guided fit {guided} times "
+        f"(including {tied} ties) and the fixed fit {len(rows) - guided} times. "
+        f"The mean NMSE on new schedules was <strong>{mean}</strong>. "
+        f"The choice had higher new-schedule error than its alternative on {errors} of "
+        f"{len(rows)} equations. This retrospective comparison uses the fits from "
+        "both searches and one 20B call per case. It picks the lower training NMSE "
+        "and retains 20B for ties within 10⁻¹⁰. It never pools terms.</p>"
+        + table(
+            ["Selected vs unchosen", "Lower error", "Tied", "Higher error"],
+            [
+                ["Numerical tie at 10⁻¹⁰", *margins["counts"]],
+                ["Absolute tolerance 0.0001", *margins["abs_0001"]],
+                ["5% of the unchosen error", *margins["relative_05"]],
+            ],
+        )
+    )
+    return text, rows
+
+
 def briefing(root: Path, output: Path, p: dict) -> str:
+    choices = {k: train_choices(root / "compact" / k) for k in ("random", "crossed")}
     data = {g: read(root, g, p) for g in compact.SETS}
     records = list(observations(data, p))
     text = """<p>After the main comparison we tested an alternative to the grid.
@@ -450,8 +592,28 @@ def briefing(root: Path, output: Path, p: dict) -> str:
     to three additional terms. The benchmark cases retain the previous budgets.
     The coupled case marked unresolved already lacked the mandatory response
     in its starting model.</p>"""
+    comparison = []
+    for panel_key, label in (
+        ("random", "New compositions"),
+        ("crossed", "Original 12"),
+    ):
+        group = [r for r in records if r[0] == panel_key]
+        results = [num(fmean(r[3][a] for r in group)) for a in ("wide", *LABELS)]
+        chosen = [r[3][choices[panel_key][r[1]]["method"]] for r in group]
+        comparison.append([label, *results, num(fmean(chosen))])
+    text += (
+        "<h3>Mean forecast NMSE on new schedules</h3>"
+        + table(
+            ["Equations", "Wide", *LABELS.values(), "Pick by training NMSE"], comparison
+        )
+        + "<p>In the last column we fit the guided 20B and fixed projection "
+        "alternatives separately. We choose the lower training error and favor "
+        "20B on numerical ties. This extra comparison followed the first results. "
+        "It uses both searches and needs a prospective test.</p>"
+    )
     notes = ""
     swaps = []
+    picked = []
     for k, title in sections:
         rows = [r for r in records if r[0] == k]
         if rows:
@@ -472,6 +634,9 @@ def briefing(root: Path, output: Path, p: dict) -> str:
                 text += swap_report(exchange, data[k])
                 coords = tuple(compact.examples(k).training(0)["slots"])
                 text += reflection_report(symmetry.evaluate(data[k]["cases"], coords))
+                explanation, decisions = chosen_report(choices[k], data[k])
+                text += explanation
+                picked.extend([k, *row] for row in decisions)
                 for method in LABELS:
                     for i, line in enumerate(exchange["rows"][method]["matrix"]):
                         for j, nmse in enumerate(line):
@@ -481,6 +646,22 @@ def briefing(root: Path, output: Path, p: dict) -> str:
             notes += draw_notes(
                 root, k if k in ("crossed", "random") else "replay", rows
             )
+    with (output / "compact-selection.csv").open("w", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(
+            [
+                "group",
+                "id",
+                "shape",
+                "guided_train",
+                "fixed_train",
+                "selected",
+                "guided_fresh",
+                "fixed_fresh",
+                "selected_fresh",
+            ]
+        )
+        writer.writerows(picked)
     with (output / "compact-assignments.csv").open("w", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(

@@ -29,6 +29,26 @@ def test_usage_distinguishes_new_offers_from_selected_proportional_terms():
         supplement.adoption(slots, [], [distinct])
 
 
+def test_missing_reply_sensitivity_uses_wide_only_for_empty_answers():
+    present = {"forms": ["sin(X*Y)"]}
+    missing = {"forms": []}
+
+    def entry(guided):
+        return (
+            "scalar",
+            "id",
+            "<name>",
+            {"wide": 0.2, "guided": 0.7, "plain": 0.3},
+            {"answers": {"guided": guided, "plain": present}},
+        )
+
+    assert not supplement.reply_comparison([entry(present)])
+    text = supplement.reply_comparison([entry(missing), entry(present)])
+    assert "Both usable" in text and "Wide fallback" in text
+    assert "<name>" not in text
+    assert "0.45" in text
+
+
 def test_compact_examples_preserve_both_directions_and_ignore_ties(tmp_path):
     def record(name, loss):
         methods = ["plain", "guided"]

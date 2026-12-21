@@ -44,12 +44,19 @@ def test_sample_with_same_instruction_and_strict_fit_boundary(
     run(root / "20b", generated)
     a = compact_eval.fit(folder, panel, workers=1)
     assert compact_eval.fit(folder, panel, workers=1) == a
+    picked = supplement.train_choices(root)
+    assert not (root / "assess").exists()
     b = compact_eval.assess(folder, panel)
     assert b == compact_eval.assess(folder, panel)
     assert b["calls"]["guided"]["valid_slots"] == 4
     v = b["cases"]["case-00"]
     assert v["arms"]["fixed_combined"]["exhaustive"]["fresh"] >= 0
     result = supplement.read(tmp_path, panel, {})
+    _, evaluated = supplement.chosen_report(picked, result)
+    assert len(evaluated) == 2
+    picked["case-00"]["method"] = "other"
+    with pytest.raises(ValueError, match="Selection changed"):
+        supplement.chosen_report(picked, result)
     records = list(supplement.observations({panel: result}, {}))
     assert len(records) == 2
     assert "Fixed projection" in supplement.panel(records, "Report")
@@ -80,3 +87,12 @@ def test_sample_with_same_instruction_and_strict_fit_boundary(
     p.write_text(json.dumps(data))
     with pytest.raises(ValueError):
         compact_eval.assess(folder, panel)
+
+
+def test_choice_uses_only_comparable_training_losses():
+    assert supplement.choose({"guided": 1.0, "fixed": 0.9}) == "fixed"
+    assert supplement.choose({"guided": 1.0, "fixed": 1.0 - 1e-12}) == "guided"
+    with pytest.raises(ValueError):
+        supplement.choose({"guided": float("nan"), "fixed": 1})
+    with pytest.raises(ValueError):
+        supplement.choose({"guided": 1.0, "fixed": 0.1, "fresh": 0.01})
