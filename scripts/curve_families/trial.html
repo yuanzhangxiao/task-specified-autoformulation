@@ -61,6 +61,7 @@ img{width:100%;height:auto;display:block;margin:.6rem 0}
 <div id="synthetic"></div>
 <p class="hint">Attenuation uses X/(1+Y²). Oscillation uses sin(X) exp(−Y²). The linear and product controls can already be represented with the parent or starter terms. Small prediction errors alone cannot identify an equation uniquely.</p>
 <div id="blind"></div>
+<div id="transfer"></div>
 </article>
 <article id="joint">
 <h2>04 &nbsp; Can a change preserve a rare response?</h2>
@@ -146,6 +147,38 @@ table($("blind"),["Recipient / donor",...syn.map(([n])=>n)],syn.map(([n,r])=>[n,
 for(const [n,r] of syn){
   const d=add($("blind"),"details");add(d,"summary",n+"   ·   "+(r.idea.forms.join(" | ")||"no usable proposal"));families(d,r.idea);
   add(d,"p","Retained · "+(r.matrix[r.label].terms.map(binding).join(" | ")||"none"),"hint");
+}
+if(data.transfer){
+  const section=$("transfer"), t=data.transfer, cases=ent(t.cases);
+  const arms=["small","three_shapes","arity","proposed","wide","combined","known"];
+  const names=["Starter","Fixed three","Same arity","20B","Wide","Wide + 20B","Supplied"];
+  add(section,"h3","Do the same proposals help after refitting on new schedules?");
+  add(section,"p","Each system reuses its original reply. In each of 12 repetitions the algorithm refits on ten new schedules and forecasts six others. The table gives mean NMSE across the 12 repetitions. The same schedule draws apply to all systems.");
+  table(section,["System",...names],cases.map(([k,x])=>[k,...arms.map(a=>fmt(x.arms[a].fresh))]));
+  add(section,"p","Counts below show lower / tied / higher forecast error for the proposed menu. Each comparison gives the two methods identical training schedules. Variation across language model seeds remains unmeasured.","hint");
+  const tally=x=>[x.lower+" / "+x.tied+" / "+x.higher,shade(x.lower-x.higher)];
+  table(section,["System","20B vs starter","20B vs fixed three","20B vs same arity","Wide + 20B vs wide"],cases.map(([k,x])=>[k,...["small","three_shapes","arity"].map(a=>tally(x.proposed[a])),tally(x.combined)]));
+  for(const [name,x] of cases){
+    const d=add(section,"details");add(d,"summary",name+" · View individual schedule draws");
+    const draw=list(t.draws).filter(r=>r.name===name).sort((a,b)=>a.seed-b.seed);
+    table(d,["Training seed",...names],draw.map(r=>[r.seed,...arms.map(a=>fmt(r.results[a].fresh))]));
+    add(d,"p","Optimizer starts across the 12 draws","hint");
+    table(d,names,[arms.map(a=>x.arms[a].solves)]);
+  }
+  const d=add(section,"details");
+  add(d,"summary","What information is missing from the prompt?");
+  add(d,"p","The prompt gives mean errors separately for each variable. Different interactions can have the same averages. This offline check reconstructs the residual from exact summaries and ranks the ten existing families. It has access to the simulated responses to candidate terms. It does not use the 20B replies.");
+  const methods=["bins","probes","both","through_cubic"];
+  const obs=list(t.observed).filter(r=>r.fit), examples=obs.filter(r=>r.witness);
+  add(d,"p","On "+examples.length+" of "+obs.length+" measured variants a second error pattern preserved the displayed averages and overall RMS error while changing the highest-ranked family. These constructed patterns show ambiguity and need not be physically realizable.","hint");
+  const overall=methods.map(a=>obs.reduce((s,r)=>s+r.estimates[a].fraction,0)/obs.length);
+  const percent=v=>v==null?"—":(100*v).toFixed(1)+"%";
+  add(d,"p","Fraction of the best predicted local improvement recovered before fitting. Signed scores measure how the simulated trajectory would change after adding a term. The last column adds a cubic check suggested by the original simulations.");
+  table(d,["System","Separate averages","Signed X and XY","Both","Both plus X²Y"],[
+    ["Measured variants",...overall.map(percent)],
+    ...cases.map(([k,x])=>[k,...methods.map(a=>percent(x.information[a]?.mean))])
+  ]);
+  add(d,"p","A dash means no draw had an appreciable local gain. Each simulated average includes only draws with a gain. These rankings do not measure forecast accuracy.","hint");
 }
 for(const [name,r] of ent(data.coupled.rows)){
   add($("sites"),"h3",r.idea.location+"   ·   Parent NMSE "+fmt(r.parent?.nmse));add($("sites"),"p",name,"task");

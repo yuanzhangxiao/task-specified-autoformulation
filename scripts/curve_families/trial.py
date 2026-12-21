@@ -496,10 +496,31 @@ def render(data: dict) -> str:
     )
 
 
-def write(source: Path, screen: Path, output: Path) -> dict:
+def transfer(source: Path, output: Path, study: dict) -> dict:
+    """Attach the separate repetitions only for the same frozen requests."""
+    from . import information, replicate
+
+    inputs = replicate._ideas(source / "blind")
+    if inputs != {k: row["idea"] for k, row in study["simulated"]["rows"].items()}:
+        raise ValueError("Different proposals in the schedule comparison")
+    repetition = replicate.score(output / "replicate", source / "blind")
+    observed = information.study(source, output / "information-controls")
+    if set(observed["tasks"]) != set(study["scalar"]["rows"]):
+        raise ValueError("Different measured outputs in the summary analysis")
+    return {
+        "cases": repetition["cases"],
+        "draws": repetition["draws"],
+        "observed": observed["tasks"],
+        "receipts": [r["artifact_sha256"] for r in (repetition, observed)],
+    }
+
+
+def write(source: Path, screen: Path, output: Path, replications: bool = False) -> dict:
     out = output / "report"
     with _lock(out):
         data = collect(source, screen, output)
+        if replications:
+            data["transfer"] = transfer(source, output, data)
         code = {
             p.name: content_hash(p.read_text())
             for p in [Path(__file__), Path(__file__).with_name("trial.html")]
@@ -514,5 +535,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for flag in ("source", "screen", "output"):
         cli.add_argument("--" + flag, type=Path, required=True)
+    cli.add_argument("--replications", action="store_true")
     report = write(**vars(cli.parse_args()))
     print(report["coverage"], report["artifact_sha256"])

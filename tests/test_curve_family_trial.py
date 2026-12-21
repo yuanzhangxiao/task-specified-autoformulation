@@ -95,6 +95,36 @@ def test_report_never_renders_model_strings_as_code():
     assert json.loads(encoded) == data
 
 
+def test_schedule_report_requires_the_same_calls_and_measurements(
+    monkeypatch, tmp_path
+):
+    from scripts.curve_families import information, replicate
+
+    study = {
+        "simulated": {"rows": {"demo": {"idea": {"forms": ["X"]}}}},
+        "scalar": {"rows": {"e00": {}}},
+    }
+    monkeypatch.setattr(replicate, "_ideas", lambda _: {})
+    with pytest.raises(ValueError, match="Different proposals"):
+        trial.transfer(tmp_path, tmp_path, study)
+    monkeypatch.setattr(replicate, "_ideas", lambda _: {"demo": {"forms": ["X"]}})
+    monkeypatch.setattr(
+        replicate,
+        "score",
+        lambda *_: {
+            "artifact_sha256": "first",
+            "draws": {},
+            "cases": {},
+        },
+    )
+    record = {"artifact_sha256": "second", "tasks": {}}
+    monkeypatch.setattr(information, "study", lambda *_: record)
+    with pytest.raises(ValueError, match="Different measured outputs"):
+        trial.transfer(tmp_path, tmp_path, study)
+    record["tasks"]["e00"] = {}
+    assert trial.transfer(tmp_path, tmp_path, study)["receipts"] == ["first", "second"]
+
+
 def test_mixed_arms_report_rejections_and_require_response_preservation():
     first = {"directions": 7, "index": None}
     second = {"examined": 21, "attempts": [], "selected": None}
