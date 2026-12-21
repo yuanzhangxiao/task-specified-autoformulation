@@ -103,6 +103,16 @@ def run_block(train: Training, method: str, forms: list[str], block: int = 0) ->
     return result | {"cpu": process_time() - start, "block": block, "method": method}
 
 
+def _direct(a: np.ndarray, target: np.ndarray, fixed: int, key: tuple) -> float:
+    """Recompute a support on original rows if projection loses precision."""
+    x = a[:, [*range(fixed), *(fixed + j for j in key)]]
+    norm = np.linalg.norm(x, axis=0)
+    norm = np.where(norm > 0, norm, 1.0)
+    beta = np.linalg.lstsq(x / norm, target, rcond=subsets.RCOND)[0] / norm
+    err = x @ beta - target
+    return float(err @ err)
+
+
 def joint(train: Training, fits: list[dict]) -> dict:
     """Exhaustive joint refit, plus a replay masking unfamiliar operations."""
     p = train.problem
@@ -126,13 +136,22 @@ def joint(train: Training, fits: list[dict]) -> dict:
         beta = subsets.coefficients(a, p.target, fixed, key, losses[key])
         return {"terms": [terms[j] for j in key], "beta": beta, "loss": losses[key]}
 
-    winner = best(ids)
-    result = {"winner": winner, "offers": fits, "subsets": len(losses)}
     old = tuple(i for i, k in enumerate(terms) if k.get("old_operations", True))
-    result["old"] = winner if old == ids else best(old)
-    if all(t["source"] == "deterministic" for t in fits):
-        result["common"] = best(tuple(range(len(wide(train.pair)))))
-    return result
+
+    def select():
+        winner = best(ids)
+        result = {"winner": winner, "offers": fits, "subsets": len(losses)}
+        result["old"] = winner if old == ids else best(old)
+        if all(t["source"] == "deterministic" for t in fits):
+            result["common"] = best(tuple(range(len(wide(train.pair)))))
+        return result
+
+    try:
+        return select() | {"direct_recheck": False}
+    except ArithmeticError:
+        # Retain the original supports, cap and tie rule. Charge the extra CPU.
+        losses = {k: _direct(a, p.target, fixed, k) for k in losses}
+        return select() | {"direct_recheck": True}
 
 
 def best_index(blocks: list[dict]) -> int:

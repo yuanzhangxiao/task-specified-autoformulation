@@ -151,4 +151,4 @@ def rate(term: dict, coordinates: dict) -> np.ndarray:
     x, y = (coordinates[name] for name in term["arguments"])
     sx, sy = term["scales"]
     shape = compile_form(term["family"])
-    return shape.values(sx * x, sy * y, term["theta"])
+    return shape.values(sx * x, sy * y, term["theta"]) - term.get("center", 0.0)

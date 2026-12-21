@@ -80,11 +80,12 @@ def optimize(
     invalid = 0
     best = None
     best_loss = np.inf
+    center = 0.0
     stop = BUDGET
     penalty = np.full_like(p.residual, 1 + np.linalg.norm(p.residual))
 
     def evaluate(theta):
-        nonlocal count, invalid, best, best_loss
+        nonlocal count, invalid, best, best_loss, center
         if count >= stop:
             raise _BudgetReached
         count += 1
@@ -97,7 +98,10 @@ def optimize(
         except DomainError:
             invalid += 1
             return penalty
-        col = p.design.weights * p.design.response(z)
+        # A free intercept absorbs this training-only change of coordinates.
+        # Save the offset so that forecasts never use their own input mean.
+        offset = float(np.mean(z))
+        col = p.design.weights * p.design.response(z - offset)
         r = col - p.basis @ (p.basis.T @ col)
         norm = r @ r
         if norm <= 1e-24 * max(1.0, col @ col):
@@ -108,6 +112,7 @@ def optimize(
         if value < best_loss:
             best_loss = float(value)
             best = theta.copy()
+            center = offset
         return err
 
     trials = []
@@ -136,6 +141,7 @@ def optimize(
         return record | {"status": "no_valid_profile"}
     return record | {
         "status": "fitted",
+        "center": center,
         "profile_loss": best_loss,
         "theta": best.tolist() if explicit else [],
         "scales": [1.0, 1.0] if explicit else best.tolist(),

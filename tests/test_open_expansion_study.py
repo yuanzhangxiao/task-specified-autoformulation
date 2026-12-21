@@ -135,3 +135,26 @@ def test_formula_evaluator_and_generic_proposal_agree(group):
         f = compile_form(law.form())
         np.testing.assert_allclose(f.values(x, y, law.parameters()), law.raw(x, y))
         assert f.old_operations() == (group != "operation")
+
+
+def test_centering_and_direct_recheck(monkeypatch):
+    train = search.Training.make(_control(0, positive.make("linear")["case"]))
+    result = search.run_block(train, "deterministic", [])
+    for r in result["offers"]:
+        if r["status"] == "fitted":
+            from scripts.open_expansion.design import rate
+
+            assert abs(rate(r, train.problem.design.inputs).mean()) < 1e-10
+    original = search.subsets.losses
+
+    def perturb(*args):
+        losses = original(*args)
+        losses[()] = -1.0
+        return losses
+
+    monkeypatch.setattr(search.subsets, "losses", perturb)
+    checked = search.joint(train, result["offers"])
+    assert checked["direct_recheck"]
+    assert checked["winner"]["loss"] == pytest.approx(
+        result["winner"]["loss"], abs=1e-12
+    )
