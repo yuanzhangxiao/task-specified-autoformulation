@@ -27,6 +27,8 @@ th:first-child,td:first-child{text-align:left;font-weight:600}tr:last-child td{b
 .figure{padding:16px;margin:13px 0}.figure svg{display:block;width:100%;height:auto;overflow:visible}
 .axis{font:13px system-ui;fill:#546979}.axisname{font:600 14px system-ui;fill:#233d4c}
 .controls{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0;align-items:flex-end}
+.mix{display:flex;gap:15px 28px;align-items:center;flex-wrap:wrap;margin:15px 0}
+.mix label{flex:1;min-width:205px}.mix input{width:100%;accent-color:var(--sea)}
 label{display:grid;gap:5px;font-size:.8rem;color:#405965;font-weight:600}
 select,button{font:inherit;color:var(--ink);border-radius:6px;border:1px solid #bccdd1;background:#fff;padding:8px 9px;min-height:38px}
 button{cursor:pointer;font-size:.86rem;font-weight:600}button:hover,button.active{background:#e2f2f0;border-color:var(--sea)}
@@ -62,6 +64,16 @@ footer{padding:28px 0 54px;font-size:.84rem;overflow-wrap:anywhere;color:var(--m
 <h3>Do the results transfer between different kinds of equations?</h3>
 <div id="groups"></div>
 <p class="note">Each group contains 24 equations. The last group uses functions unavailable as literal operators, such as arctangent. A fit can still approximate them. Shading marks the smallest mean among the three methods.</p>
+<details id="mixture" hidden><summary>What if more equations need an operation outside the vocabulary?</summary>
+<p>Change the relative weight of the three groups. The two rows compare methods at the same fitting budget within each set of schedules. These are weighted averages of the observed group means. The search never saw the group labels.</p>
+<div class="mix">
+<label>Share outside the vocabulary<input id="outside" type="range" min="0" max="300" step="1" value="100"></label>
+<label>Weighted sums as a share of the rest<input id="projected" type="range" min="0" max="100" step="1" value="50"></label>
+<button type="button" id="restore">Equal shares</button></div>
+<div class="readout" id="weights" aria-live="polite"></div>
+<div id="scenario"></div>
+<p class="note">This checks sensitivity to the mix of rate laws. Sampling uncertainty can change these rankings. Results for coupled equations or new types of dynamics could differ.</p>
+</details>
 <details><summary>Does the shared start of each schedule affect the result?</summary>
 <p id="prefix"></p></details>
 </section>
@@ -129,6 +141,11 @@ footer{padding:28px 0 54px;font-size:.84rem;overflow-wrap:anywhere;color:var(--m
 <p>Each block adds six distinct terms to the same 48-term library. The common search has 18,473 subsets. Each of two blocks adds 7,817 new subsets. Every winner is checked by numerical integration. The first block wins training ties within 10⁻¹⁰, so a tie in the combined policy keeps the 20B block.</p>
 <p>The experiment was sealed before generating new evaluation schedules. We divide squared rollout errors by the training variance, excluding the supplied initial point from the error. The intervals use 10,000 paired bootstrap resamples of complete equations within the three groups. The uncertainty concerns these simulated populations. Generalization to coupled dynamics, hidden states, noise or other populations remains open.</p>
 <p>This study uses generated data exclusively. Both the deterministic and 20B choices are limited by the accepted expression grammar. The broader benchmark validation and test splits remain separate.</p>
+<details id="maps" hidden><summary>Can the order of input names change which terms are tested?</summary>
+<p>The audit held the diagnostics, physical inputs and cached replies fixed. We reversed only the order of the input map while assigning variables to terms. The table counts forecast NMSE changes greater than 10⁻¹⁰. Restoring the ordered input list in the task contract reproduced every original fit exactly.</p>
+<div id="orderAudit"></div>
+<p class="note">This tests the numerical assignment step. Rerunning a language model with changed input names could also change the proposals. No reversal was used to choose a better model.</p>
+</details>
 </section>
 <footer><b>Training and evaluation receipts</b><div id="hashes"></div></footer>
 </main>
@@ -166,6 +183,25 @@ grid("groups",["Equation group","Reference",...methods.map(k=>names[k])],
   return [groups[g],num(r.wide.mean),...methods.map(k=>'<span class="'+(r[k].mean===best?"good":"")+'">'+num(r[k].mean)+'</span>')];
  }));
 const pairs=["combined vs deterministic","combined vs 20b","20b vs deterministic"];
+if(["direction","composition","outside"].every(g=>s.results[g])){
+  $("mixture").hidden=false;
+  function reweight(){
+    const out=Number($("outside").value)/300;
+    const direction=(1-out)*Number($("projected").value)/100;
+    const weights={direction,composition:Math.max(0,1-out-direction),outside:out};
+    $("weights").textContent=Object.entries(weights).map(([k,v])=>groups[k]+" "+(v*100).toFixed(1)+"%").join("   ·   ");
+    function line(label,fn){
+      const scores=methods.map(arm=>Object.entries(weights).reduce((r,[g,w])=>r+w*fn(g,arm),0));
+      return [label,...scores.map(v=>'<span class="'+(v===Math.min(...scores)?"good":"")+'">'+num(v)+'</span>')];
+    }
+    const body=[line("34,107 term sets",(g,k)=>s.results[g].methods[k].mean)];
+    if(s.breadth)body.push(line("268,617 term sets",(g,k)=>s.breadth.methods[k].groups[g]));
+    grid("scenario",["Weighted forecast NMSE",...methods.map(k=>names[k])],body);
+  }
+  $("outside").oninput=reweight;$("projected").oninput=reweight;
+  $("restore").onclick=()=>{$("outside").value="100";$("projected").value="50";reweight();};
+  $("restore").onclick();
+}
 const audit=s.novel_inputs;
 $("prefix").textContent="The schedules begin with prescribed ramps. Matching each input history against all training histories gave "+Object.entries(audit.common_after_start).map(([k,n])=>N(n)+" schedules sharing "+k+" samples after the start").join(", ")+". Scoring only from the first new input sample onward gave mean NMSE of "+methods.map(k=>num(audit.mean[k])+" for "+names[k]).join(", ")+". This sensitivity check leaves every selected model unchanged.";
 const pretty=k=>k.split(" vs ").map(t=>names[t]).join(" − ");
@@ -198,6 +234,13 @@ $("priced").textContent="On average the deterministic alternative spent "+num(cl
 grid("checks",["Allocation","Deterministic","20B","Combined"],
  [["Two separate blocks",""],["Pool the 12 new terms","_pooled"],["Disable the reserve","_pure"]].map(([label,suffix])=>[label,...methods.map(k=>num(m[k+suffix].mean))]).concat([["Choose between both full searches","—","—",num(m.two_full.mean)]]));
 const coverage=s.coverage;
+if(s.order){
+  $("maps").hidden=false;
+  grid("orderAudit",["Method","Declared order","Map reversed","Changed trials"],methods.map(k=>{
+    const q=s.order[k];
+    return [pill(k),num(q.declared),num(q.reversed),q.changed_forecasts+" / "+q.trials];
+  }));
+}
 if(s.breadth){
   $("broader").hidden=false;
   const b=s.breadth, z=b.comparisons["combined vs deterministic"];

@@ -17,7 +17,7 @@ import numpy as np
 from autoformalism.fitting.public_fitting import _lock
 from autoformalism.rebuttal.prefit_replay import sealed_read
 
-from . import analysis, assess, breadth, breadth_check, overview, prefix
+from . import analysis, assess, binding_check, breadth, breadth_check, overview, prefix
 
 PLOTS = (*analysis.PRIMARY, "deterministic_time")
 HERE = Path(__file__).parent
@@ -229,6 +229,13 @@ def export(root: Path) -> dict:
     folder = root / "report"
     with _lock(folder):
         files = _tables(data)
+        if (root / "order-results").exists():
+            order = binding_check.load(root, receipt)
+            result["order"] = order["results"]
+            result["receipts"]["order-results"] = order["artifact_sha256"]
+            files["order-audit.json"] = json.dumps(
+                order, indent=2, allow_nan=False
+            ).encode()
         if (root / "broader-results").exists():
             receipt_extra, broader = breadth_check.load(root)
             if set(broader) != set(data) or any(
