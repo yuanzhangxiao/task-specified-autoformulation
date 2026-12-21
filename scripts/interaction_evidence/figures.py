@@ -76,6 +76,63 @@ def short(name: str) -> str:
     )
 
 
+def original(records: list[dict], path: Path) -> None:
+    """Select events by maximum absolute disagreement, with the criterion visible."""
+
+    def delta(r):
+        a, b = r["loss"]
+        return b - a
+
+    picks = [
+        ("Largest decrease", min(records, key=delta)),
+        (
+            "Largest relative increase",
+            max(records, key=lambda r: delta(r) / r["loss"][0]),
+        ),
+        ("Largest absolute increase", max(records, key=delta)),
+    ]
+    fig, axes = plt.subplots(
+        2,
+        len(picks),
+        figsize=(12, 4.6),
+        sharex="col",
+        gridspec_kw={"height_ratios": [2.35, 1], "wspace": 0.32, "hspace": 0.20},
+    )
+    for i, (caption, item) in enumerate(picks):
+        ax, lower = axes[:, i]
+        rec = item["largest"]
+        t = rec["time"]
+        start = rec["at"]
+        ax.set_title(caption + " in NMSE", loc="left", fontsize=10.8, pad=23)
+        subtitle = f"{item['key'][-2:]}    {rec['event']}   ·   {item['target']}"
+        ax.text(0, 1.045, subtitle, transform=ax.transAxes, fontsize=9)
+        ax.plot(t, rec["observed"], color=INK, label="Observed", lw=1.6)
+        ax.plot(t, rec["reference"], color=COLORS[1], label="Three fixed", lw=2.3)
+        ax.plot(t, rec["model"], color=GREEN, ls="--", label="20B", lw=1.4)
+        gap = rec["model"] - rec["reference"]
+        lower.plot(t, gap, color=VIOLET, lw=1.4)
+        lower.scatter(t[start], gap[start], color=VIOLET, s=13, zorder=5)
+        lower.axhline(0, color=INK, lw=0.85)
+        for axis in (ax, lower):
+            axis.axvline(t[start], lw=0.8, ls=":", color=VIOLET)
+            axis.tick_params(length=0, pad=5, labelsize=9)
+            axis.grid(axis="y", color=LIGHT)
+        lower.set_xlabel("Time")
+        if i == 0:
+            ax.set_ylabel("Output")
+            lower.set_ylabel("20B - fixed")
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=3,
+        frameon=False,
+        bbox_to_anchor=(0.5, 1.02),
+    )
+    save(fig, path)
+
+
 def scalar(report: dict, path: Path):
     """Separate absolute differences in NMSE from relative changes."""
     cases = [(k, v) for k, v in report["cases"].items() if v["group"] == "scalar"]

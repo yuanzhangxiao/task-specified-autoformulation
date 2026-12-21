@@ -356,6 +356,64 @@ def scalar_tables(p: dict) -> str:
     return body
 
 
+def disagreement(original: list[dict], path: Path) -> str:
+    """Describe observed differences between paired predictions in output units."""
+    path = path / "original.png"
+    figures.original(original, path)
+    rows = []
+    for item in original:
+        first, second = item["loss"]
+        peak = item["largest"]
+        name = escape(item["key"][-2:] + " · " + figures.short(item["name"]))
+        rows.append(
+            [
+                name,
+                escape(item["target"]),
+                num(first),
+                num(second),
+                signed(second - first),
+                num(item["rms"]),
+                f"{100 * item['relative']:.2f}%",
+                num(peak["peak"]),
+                "Yes" if item["identical"] else "No",
+            ]
+        )
+    same = sum(item["identical"] for item in original)
+    return (
+        f"""<h3>Did the predicted trajectories actually differ?</h3>
+        <p>The fits were identical on {same} of {len(original)} variants. Across
+        the other variants, the largest root mean square difference between
+        forecasts was {max(item["relative"] for item in original):.2%} of the
+        output standard deviation. This measures disagreement between two
+        trajectories directly. Nearly equal NMSEs alone need not imply
+        similar trajectories.</p>"""
+        + figure(
+            path,
+            "In each highlighted variant, the event shown contains the "
+            "largest gap between predictions. The dot shows that gap. The "
+            "lower axes have different scales and use the original output "
+            "units. Case numbers refer to the table below.",
+        )
+        + table(
+            [
+                "Variant",
+                "Output",
+                "Fixed NMSE",
+                "20B NMSE",
+                "Δ NMSE",
+                "RMS gap",
+                "Gap / SD",
+                "Max gap",
+                "Same model",
+            ],
+            rows,
+        )
+        + """<p class="small">The RMS gap uses equal event weights and omits
+        the initial point. The last column compares the complete stored model,
+        including fitted parameters. Absolute gaps use the units of each output.</p>"""
+    )
+
+
 def paired(data: dict, keys: list[str]):
     records = []
     for pair in keys:

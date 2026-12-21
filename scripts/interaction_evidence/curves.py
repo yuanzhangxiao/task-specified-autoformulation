@@ -18,6 +18,67 @@ from . import forecast, transfer
 CHOICES = ("wide", "catalog_combined", "surface_combined")
 
 
+def pair(reference, candidate, target: str, sd: float) -> dict:
+    """Measure the distance between predictions, distinct from the NMSE difference."""
+    if not np.isfinite(sd) or sd <= 0 or not reference["curves"]:
+        raise ValueError("Undefined scale")
+    points = []
+    for a, b in zip(reference["curves"], candidate["curves"], strict=True):
+        if any(a[k] != b[k] for k in ("observed", "trajectory_id", "time")):
+            raise ValueError("Different observations in paired replay")
+        y = np.asarray(a["observed"][target])
+        x, z = [np.asarray(row["predicted"][target]) for row in (a, b)]
+        gap = np.abs(x[1:] - z[1:])
+        if y.shape != x.shape or y.shape != z.shape or not np.isfinite(gap).all():
+            raise ValueError("Noncomparable forecast arrays")
+        points.append(
+            {
+                "ms": np.mean(gap**2),
+                "peak": np.max(gap),
+                "event": a["trajectory_id"],
+                "time": a["time"],
+                "observed": y,
+                "reference": x,
+                "model": z,
+                "at": int(1 + np.argmax(gap)),
+                "loss": [np.mean(((v[1:] - y[1:]) / sd) ** 2) for v in (x, z)],
+            }
+        )
+    loss = np.mean([q["loss"] for q in points], axis=0)
+    for actual, item in zip(loss, (reference, candidate), strict=True):
+        if not isclose(actual, item["scores"]["nmse"], abs_tol=1e-14):
+            raise ValueError("Recomputed NMSE does not match")
+    rms = float(np.sqrt(np.mean([q["ms"] for q in points])))
+    maximum = max(points, key=lambda z: z["peak"])
+    return {
+        "sd": sd,
+        "rms": rms,
+        "relative": rms / sd,
+        "largest": maximum,
+        "loss": loss,
+        "identical": reference["selected"] == candidate["selected"],
+    }
+
+
+def original(root: Path, study: dict) -> list[dict]:
+    """Verify that reported ties are the very same model and trajectory."""
+    result = []
+    for key, entry in study["cases"].items():
+        if entry["group"] != "scalar":
+            continue
+        entries = []
+        for arm in ("three_shapes", "bins_proposed"):
+            row = sealed_read(root / "reference" / key / arm / "result.json")
+            if row["artifact_sha256"] != entry["arms"][arm]["receipt"]:
+                raise ValueError("Different replayed parent or fit")
+            entries.append(row["value"])
+        data = pair(*entries, entry["target"], entry["scale"])
+        result.append(
+            data | {"name": entry["name"], "key": key, "target": entry["target"]}
+        )
+    return result
+
+
 def replay(spec: dict, events: list, sd: float, expected: float) -> np.ndarray:
     """Allow initial targets, then only the inputs. Verify the reported loss."""
     model = solver._Rollout(spec["graph"], spec["formula"], ["y"], 8)

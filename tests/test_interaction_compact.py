@@ -35,6 +35,7 @@ def test_untuned_draw_is_joint_distinct_and_legal():
 def test_pair_hides_simulator_and_requires_unmodified_prompts(
     tmp_path, monkeypatch, group
 ):
+    challenge.draw()
     monkeypatch.setattr(transfer, "N", 2)
     monkeypatch.setattr(compact, "identity", lambda: {"code": 10})
     i = compact.freeze(tmp_path, group)

@@ -69,3 +69,24 @@ def test_figure_replays_first_observation_only(tmp_path):
     traces.update(dict.fromkeys(curves.CHOICES, original))
     curves.write(path, [{"law": "linear", "seed": 1, "traces": traces}])
     assert len(path.read_text().splitlines()) == len(original) + 1
+
+
+def test_equal_scores_do_not_imply_equal_predictions():
+    def fit(x):
+        event = {
+            "time": [0, 1, 2],
+            "trajectory_id": "event",
+            "observed": {"out": [0, 1, 1]},
+            "predicted": {"out": [0, x, x]},
+        }
+        return {"curves": [event], "selected": x, "scores": {"nmse": 1}}
+
+    result = curves.pair(fit(0), fit(2), "out", 1)
+    assert not result["identical"] and result["rms"] == 2
+    assert result["relative"] == 2
+    wrong = fit(2)
+    wrong["curves"][0]["time"][-1] = 5
+    with pytest.raises(ValueError, match="Different observations"):
+        curves.pair(fit(0), wrong, "out", 1)
+    with pytest.raises(ValueError, match="NMSE"):
+        curves.pair(fit(0), fit(8), "out", 1)

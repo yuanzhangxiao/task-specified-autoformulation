@@ -11,7 +11,7 @@ from autoformalism.rebuttal.prefit_replay import sealed_read
 from autoformalism.staged_topology import content_hash
 from scripts.shape_screen.review import summary
 
-from . import audit, curves, figures, metrics, pages, specificity
+from . import audit, curves, figures, metrics, pages, specificity, supplement
 from .pages import (
     cards,
     controls,
@@ -276,6 +276,8 @@ def render(
     brief: str = "",
     assignments: dict | None = None,
     traces: list[dict] | None = None,
+    original: list[dict] | None = None,
+    extra: list[tuple[str, str, str]] | None = None,
 ) -> str:
     """Build one browsable report without external assets or embedded scripts."""
     cases = p["cases"]
@@ -298,6 +300,7 @@ def render(
     ]
     if t:
         navigation.append(("transfer", "Twelve hidden laws"))
+    navigation.extend((key, heading) for key, heading, _ in extra or [])
     navigation.append(("details", "Prompts and equations"))
     nav = "".join(f'<a href="#{k}">{v}</a>' for k, v in navigation)
     intro = (
@@ -319,7 +322,13 @@ def render(
     <p>All benchmark scores use training events. Only the simulations have
     independent schedule scores. No benchmark validation or test data entered
     these experiments.</p><nav>{nav}</nav></header><main>"""
-    body = section("01", "original", "What counts as a win?", pages.text_treatment(p))
+    body = section(
+        "01",
+        "original",
+        "What counts as a win?",
+        pages.text_treatment(p)
+        + (pages.disagreement(original, output) if original else ""),
+    )
     body += section(
         "02",
         "messages",
@@ -467,8 +476,10 @@ def render(
             + example
             + (reassignment_report(assignments) if assignments else ""),
         )
+    for i, (key, heading, fragment) in enumerate(extra or [], start=7):
+        body += section(f"{i:02d}", key, heading, fragment)
     body += section(
-        "07" if t else "06",
+        f"{len(navigation):02d}",
         "details",
         "Prompts, proposals and fitted equations",
         """<p>Open any case to inspect the available evidence, the formulas
@@ -494,14 +505,34 @@ def render(
     )
 
 
-def write(root: Path, include_transfer=False, brief=""):
+def write(root: Path, include_transfer=False, brief="", scales=False, compact=False):
+    if (scales or compact) and not include_transfer:
+        raise ValueError("Additional diagnostics require the transfer comparison")
     output = root / ("report" if include_transfer else "pilot-report")
     output.mkdir(exist_ok=True)
     data = load(root, "pilot")
     comparison = load(root, "transfer") if include_transfer else None
     assignments = matching(root / "transfer", comparison) if comparison else None
     traces = curves.verify(root / "transfer", comparison) if comparison else None
-    html = render(data, output, comparison, brief, assignments, traces)
+    original = curves.original(root / "pilot", data)
+    extra = []
+    if scales:
+        extra.append(
+            (
+                "scale",
+                "Fitting the input scale",
+                supplement.scales(root, output, comparison),
+            )
+        )
+    if compact:
+        extra.append(
+            (
+                "compact",
+                "Compact clues for 20B",
+                supplement.briefing(root, output, data),
+            )
+        )
+    html = render(data, output, comparison, brief, assignments, traces, original, extra)
     (output / "REPORT.html").write_text(html)
     with (output / "pilot.csv").open("w", newline="") as stream:
         csvout = csv.writer(stream)
@@ -563,5 +594,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--root", type=Path, required=True)
     cli.add_argument("--include-transfer", action="store_true")
+    cli.add_argument("--scales", action="store_true")
+    cli.add_argument("--compact", action="store_true")
     cli.add_argument("--brief", default="")
     print(write(**vars(cli.parse_args())))
