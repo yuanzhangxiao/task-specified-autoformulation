@@ -9,9 +9,10 @@ quantities play these roles, the scale, the sign of the effect and whether
 the term survives a complete fit.
 
 This is an isolated revision experiment on the retained training models.
-It leaves the previous decisions and benchmark data intact. The deterministic
-and synthetic controls have run. The new GPT-OSS-20B requests are staged
-locally. There are no new LLM results yet. The previous
+It leaves the previous decisions and benchmark data intact. The
+[17-request experiment](PHASE_C_FAMILY_PROPOSAL_TRIAL.md) and
+[new input schedules](PHASE_C_FAMILY_REPLICATION.md) now compare actual
+GPT-OSS-20B suggestions with these controls. The previous
 [20B study](PHASE_C_PUBLIC_INTERPRETATION.md) asked for a named source and
 one of three predetermined shapes. Its replies cannot answer the new question.
 

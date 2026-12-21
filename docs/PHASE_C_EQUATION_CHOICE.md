@@ -11,7 +11,8 @@ that this particular screen found little repeatable benefit from a change.
 It says nothing about the validity of its mechanisms.
 
 All results below use training data. The extra shapes in these measurements
-were fixed in advance. Actual GPT-OSS-20B family proposals remain untested.
+were fixed in advance. A [separate trial](PHASE_C_FAMILY_PROPOSAL_TRIAL.md)
+now evaluates GPT-OSS-20B proposals on the same training problems.
 The experiments leave the registered models and the 15 original requests
 unchanged. No recommendation depends on validation or test outcomes.
 
