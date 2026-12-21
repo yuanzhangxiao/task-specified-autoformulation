@@ -17,7 +17,7 @@ from autoformalism.rebuttal.prefit_replay import sealed_read
 from autoformalism.staged_topology import content_hash
 from scripts.graph_release import locks
 
-from . import assess, experiment, results, simulator
+from . import arguments, assess, domain, experiment, novelty, results, simulator
 
 TEMPLATE = Path(__file__).with_name("report.html")
 DOCS = experiment.PLAN.parent
@@ -121,7 +121,60 @@ def checks(files: dict[str, bytes]) -> bytes:
     ).encode()
 
 
-def build(root: Path, folder: Path) -> dict:
+def replays(root: Path, report: dict) -> dict[str, bytes]:
+    """Append post-hoc series under separate names, preserving all original values."""
+    files = {}
+    summary, models = report["summary"], report["models"]
+    for name, loc in (("domain", domain.FOLDER), ("arguments", arguments.FOLDER)):
+        path = root / loc / "audit.json"
+        if not path.exists():
+            continue
+        data = sealed_read(path)
+        if (
+            data["scores"] != summary["scored"]
+            or data["choices"]
+            != sealed_read(path.with_name("choices.json"))["artifact_sha256"]
+        ):
+            raise ValueError("Replay belongs to another score or training ledger")
+        files[name + ".json"] = (_text(data) + "\n").encode()
+        if name == "domain":
+            summary[name] = {
+                k: v for k, v in data.items() if k not in ("changes", "excluded")
+            }
+            summary[name]["excluded_count"] = len(data["excluded"])
+            summary[name]["changes"] = []
+            for r in data["changes"]:
+                k, j, m = r["case"], r["draw"], r["method"]
+                d = models[k]["draws"][j]
+                if d["scores"][m] != r["nominal"]:
+                    raise ValueError("Original score changed after training guard")
+                d["models"]["guarded_" + m] = r["model"]
+                d["scores"]["guarded_" + m] = r["guarded"]
+                summary[name]["changes"].append({"case": k, "draw": j, "method": m})
+            continue
+        if data["domain"] != summary.get("domain", {}).get("artifact_sha256"):
+            raise ValueError("Argument experiment used a different divisor check")
+        summary[name] = data["summary"]
+        for r in data["rows"]:
+            requested = r["draw"] == arguments.EXTRA
+            draw = novelty.DRAW if requested else r["draw"]
+            d = models[r["case"]]["draws"][draw]
+            m = "requested_arguments" if requested else "arguments"
+            if m in d["scores"]:
+                raise ValueError("Repeated argument replay")
+            d["models"][m] = r["winner"]
+            d["scores"][m] = r["score"]
+            d[m + "_names"] = r["proposed"]
+        for case in models.values():
+            for j, d in case["draws"].items():
+                if "arguments" not in d["scores"] or (
+                    j == novelty.DRAW and "requested_arguments" not in d["scores"]
+                ):
+                    raise ValueError("Missing argument control")
+    return files
+
+
+def build(root: Path, folder: Path, *, include_study_note: bool = False) -> dict:
     seal, records = assess.load(root)
     report = results.all_results(records)
     summary = report["summary"]
@@ -136,7 +189,7 @@ def build(root: Path, folder: Path) -> dict:
     ):
         raise ValueError("Different notation run")
     summary["notation"] = notation["summary"]
-    visuals, files, arrays = {}, {}, {}
+    visuals, files, arrays = {}, replays(root, report), {}
     files["notation.json"] = (_text(notation) + "\n").encode()
     events = []
     for key, case in report["models"].items():
@@ -170,7 +223,23 @@ def build(root: Path, folder: Path) -> dict:
             files[k + ".csv"] = _csv(v)
         else:
             files[k + ".json"] = (_text(v) + "\n").encode()
-    for name in ("PLAN", "NUMERICS", "ACCESS", "NOVELTY", "NOTATION"):
+    notes = ["PLAN", "NUMERICS", "ACCESS", "NOVELTY", "NOTATION"]
+    for key in ("domain", "arguments"):
+        if key in summary:
+            notes.append(key.upper())
+    if include_study_note:
+        results_note = (DOCS / "PHASE_C_OPEN_EXPANSION_RESULTS.md").read_text()
+        if (
+            summary["scored"] not in results_note
+            or summary.get("domain", {}).get("artifact_sha256", "-missing-")
+            not in results_note
+            or "arguments.json" not in files
+            or json.loads(files["arguments.json"])["artifact_sha256"]
+            not in results_note
+        ):
+            raise ValueError("Study note does not match these three result ledgers")
+        notes.append("RESULTS")
+    for name in notes:
         doc = DOCS / f"PHASE_C_OPEN_EXPANSION_{name}.md"
         files[doc.name] = doc.read_bytes()
     files["README.md"] = Path(__file__).with_name("package.md").read_bytes()
@@ -195,5 +264,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("root", type=Path)
     cli.add_argument("folder", type=Path)
+    cli.add_argument("--include-study-note", action="store_true")
     args = cli.parse_args()
-    print(build(args.root, args.folder))
+    print(build(args.root, args.folder, include_study_note=args.include_study_note))

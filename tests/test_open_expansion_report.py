@@ -73,3 +73,59 @@ def test_archive_rollout_from_supplied_start():
     np.testing.assert_allclose(rk4(time, u, u, start, model), want, atol=1e-10)
     with pytest.raises(ValueError, match="intervals"):
         rk4(time**2, u, u, start, model)
+
+
+def test_separate_replays_and_refuse_mismatch(tmp_path):
+    from autoformalism.rebuttal.prefit_replay import sealed_write
+    from scripts.open_expansion import arguments, domain
+
+    original = {"nmse": 0.2}
+    guarded = {"nmse": 0.1}
+    arg = {"nmse": 0.3}
+    item = {"models": {"20b": {"beta": [0]}}, "scores": {"20b": original}}
+    base = {"summary": {"scored": "initial"}, "models": {"a": {"draws": {"0": item}}}}
+    folder = tmp_path / domain.FOLDER
+    folder.mkdir()
+    decision = sealed_write(folder / "choices.json", {"seed": 1})
+    event = {
+        "case": "a",
+        "draw": "0",
+        "method": "20b",
+        "nominal": original,
+        "guarded": guarded,
+        "model": {"beta": [1]},
+    }
+    info = sealed_write(
+        folder / "audit.json",
+        {
+            "scores": "initial",
+            "choices": decision["artifact_sha256"],
+            "excluded": [],
+            "changes": [event],
+        },
+    )
+    folder = tmp_path / arguments.FOLDER
+    folder.mkdir()
+    decision = sealed_write(folder / "choices.json", {"seed": 2})
+    row = {
+        "case": "a",
+        "draw": "0",
+        "winner": {"beta": [2]},
+        "score": arg,
+        "proposed": ["log"],
+    }
+    sealed_write(
+        folder / "audit.json",
+        {
+            "scores": "initial",
+            "choices": decision["artifact_sha256"],
+            "domain": info["artifact_sha256"],
+            "rows": [row],
+            "summary": {},
+        },
+    )
+    assert sorted(report.replays(tmp_path, base)) == ["arguments.json", "domain.json"]
+    assert item["scores"] == {"20b": original, "guarded_20b": guarded, "arguments": arg}
+    base["summary"]["scored"] = "changed"
+    with pytest.raises(ValueError, match="ledger"):
+        report.replays(tmp_path, base)

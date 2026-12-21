@@ -27,16 +27,18 @@
 <div style="border-color:#8b529f"><h3>3 &nbsp; New operation</h3><p class="math">G(aX + bY)</p><p class="sub">Arctangent, inverse hyperbolic sine or a fractional power lies beyond the original deterministic search.</p></div>
 </div>
 <div class="panel">
+<p id="takeaway"></p>
 <div class="stack">
 <label>Deterministic comparison<select id="reference">
 <option value="deterministic">Same fitting caps</option><option value="time">Include inference time</option>
 <option value="registry">Give search all unary functions</option><option value="full">All 25 deterministic blocks</option>
 <option value="common">Starting library only</option></select></label>
 <label>Summary across equations<select id="stat"><option value="mean">Mean NMSE</option><option value="median">Median NMSE</option></select></label>
-<label>Compare with<select id="comp"><option value="20b">20B</option><option value="combined">Combined</option></select></label>
+<label>Compare with<select id="comp"><option value="20b">20B</option><option value="combined" selected>Combined</option></select></label>
 </div>
 <p id="focus" class="band"></p><div class="overflow" id="results"></div>
 <p class="note" id="compare-note"></p>
+<p class="note" id="warning"></p>
 <p class="note">Lower NMSE is better. Average the three independent draws first. The final column counts equations where the selected comparison method was better, practically tied, or worse than the reference. A tie means a difference no larger than the greater of 0.0001 and 5% of the smaller NMSE.</p>
 </div>
 <div class="panel charts">
@@ -62,8 +64,10 @@
 <label>New schedule<select id="event"></select></label>
 <label>Vertical axis<select id="yaxis"><option value="level">Output y</option><option value="error">Prediction − observation</option><option value="input">Prescribed signals</option></select></label></div>
 <div class="stack"><label>Reference curve<select id="ref2"></select></label><label>Proposal experiment<select id="alt"><option value="">Open prompt</option><option value="requested_">Explicit novelty request · draw 3</option></select></label>
+<label>20B curve<select id="variant"><option value="original">Original selection</option></select></label>
 <button id="worst">Largest schedule error</button><button id="next">Next equation →</button></div>
 <h3 id="case-title"></h3><div id="truth" class="mathbox math"></div><p id="true-label" class="note"></p>
+<p class="note" id="case-warning"></p>
 <svg id="trajectory" viewBox="0 0 980 332" aria-label="Forecasts under the selected input schedule"></svg>
 <div id="legend" class="legend"></div><p id="value" class="note"></p>
 <div id="fits" class="grid"></div>
@@ -83,7 +87,14 @@
 <p class="note">The first two numbers are counts of replies that contain a readable unfamiliar operation. The remaining pairs show mean forecast NMSE. The extra request was motivated by the low rate of new operations in the first batch. Results are separate from the three-draw comparison.</p></div>
 <details><summary>What did parsing errors cost?</summary><p id="reading"></p>
 <div class="overflow" id="interpretations"></div>
-<p class="note">This extra analysis reruns affected proposals and keeps the fitting caps. The first repair expands explicit local definitions and removes unambiguous labels. The last column additionally assumes that otherwise undeclared capital letters are fitted parameters. The main scores keep the original decisions.</p></details></div></section>
+<p class="note">This extra analysis reruns affected proposals and keeps the fitting caps. The first repair expands explicit local definitions and removes unambiguous labels. The last column additionally assumes that otherwise undeclared capital letters are fitted parameters. The main scores keep the original decisions.</p></details>
+<div id="arguments-panel" class="divider" hidden>
+<h3>Can 20B name the operation while the algorithm fits its argument?</h3>
+<p>The original procedure tries each suggestion with X and Y exchanged. This exploratory replay gives each of those three slots to h(A X + B Y) when the suggestion names a unary function h. The fitter chooses A and B. The three original suggestions remain available. Both procedures check for denominator crossings on the training paths.</p>
+<div class="overflow" id="arguments-table"></div>
+<p class="note" id="arguments-note"></p><div id="example-actions" class="stack"></div>
+<p class="note">Results count individual fitted draws. The new rule was developed after inspecting these data. Use the equation explorer to switch between the original and revised curves. The main comparisons above retain the original selections.</p>
+</div></div></section>
 <section id="budgets">
 <div class="meta">05 &nbsp; / &nbsp; Scope and cost</div><h2>What was held equal?</h2>
 <div class="panel"><div id="budget"></div>
@@ -102,6 +113,7 @@ const $=id=>document.getElementById(id);
 const evidence=JSON.parse($("evidence").textContent),S=evidence.summary,M=evidence.models,T=evidence.traces;
 const cases=Object.keys(M),groups=["weights","composition","operation","overall"];
 const pretty={weights:"Unknown weights",composition:"New composition",operation:"New operation",overall:"All equations",deterministic:"Deterministic",time:"Time allowance",full:"Full stream",registry:"All unary",common:"Starter only","20b":"20B",combined:"Combined","requested_20b":"20B · request","requested_combined":"Combined · request"};
+Object.assign(pretty,{guarded_20b:"20B · screened",guarded_requested_20b:"20B · request screened",arguments:"20B · fitted arguments",requested_arguments:"20B · request + fitted arguments"});
 const colors=["#2966a8","#ab641b","#8b529f"],inks=["#2458a1","#b14416","#007967"];
 const fmt=x=>x==null?"Unavailable":x===0?"0":Math.abs(x)<.0001||Math.abs(x)>1000?x.toExponential(2):Number(x.toPrecision(4)).toString();
 const num=x=>x==null?"–":Number(x.toPrecision(6)).toString(),sig=x=>x>0?"+"+fmt(x):fmt(x);
@@ -142,6 +154,13 @@ function comparison(){
  const m=$("comp").value,r=$("reference").value;
  const message={deterministic:"All methods have six expansion slots. The two methods using 20B each spend one model call per draw.",time:"The deterministic method can spend the response time of the same 20B call on additional search. The allowance uses elapsed model service seconds and single-thread CPU seconds.",full:"This sensitivity check gives deterministic search every one of its 25 blocks, regardless of measured service time.",registry:"The second library includes every unary operator the evaluator knows. Arctangent and inverse hyperbolic sine move into reach. This changes the coverage of the third group.",common:"The shared 48-column library is the starting point. It has no extra profiles or model calls."};
  put("focus",message[r]);put("compare-note","The reference column uses “"+pretty[r]+"”. The two other methods keep their original single-block budget.");
+ const conclusion=pair("overall",m,r);
+ if(conclusion){
+   const [wins,ties,losses]=conclusion.practical;
+   const approach=m==="combined"?"The combined search":"The 20B search";
+   const control={deterministic:"deterministic search",time:"the longer deterministic search",registry:"the unary function search",common:"the starting library",full:"the full deterministic search"}[r];
+   put("takeaway",approach+" did better than "+control+" on "+wins+" equations, tied within the chosen margin on "+ties+" and did worse on "+losses+".");
+ }
  table("results",["Task",pretty[r],"20B","Combined",pretty[m]+" better / close / worse"],groups.map(g=>[
    pretty[g],fmt(metric(g,r)),fmt(metric(g,"20b")),fmt(metric(g,"combined")),pair(g,m,r)?.practical.join(" / ")??"Incomplete"]));
  put("direction","A point below the diagonal favors "+pretty[m]+". Negative mean differences favor "+pretty[m]+". The table always reports paired means.");
@@ -174,6 +193,37 @@ function rates(){
 }
 const pastOutside=S.history?.outside;
 function controls(){
+ if(S.domain){
+  option($("variant"),"guarded","Training divisor check");
+  const bad=S.domain.changes.filter(r=>r.method==="20b");
+  if(bad.length){
+   let entry=bad[0],n=cases.indexOf(entry.case)+1;
+   put("warning","Numerical warning. Original 20B selection for equation "+n+", draw "+(+entry.draw+1)+" has a zero denominator between training points. The table retains the nominal score. A separate training check changes the 20B overall mean from "+fmt(S.methods.overall["20b"].mean)+" to "+fmt(S.domain.methods.overall["20b"].mean)+".");
+   $("warning").classList.add("orange");
+  }
+ }
+ if(S.arguments){
+  option($("variant"),"arguments","Fit the function argument");
+  $("arguments-panel").hidden=false;
+  table("arguments-table",["Task","Open · original → fitted","Recovered draws","Request · original → fitted","Recovered draws"],groups.map(g=>{
+   const row=[pretty[g]];
+   for(const k of ["open","requested"]){
+     const v=S.arguments[k][g];
+     row.push(fmt(v.base)+" → "+fmt(v.mean),v.recovered+" / "+v.draws);
+   }
+   return row;
+  }));
+  const p=S.arguments.requested.operation;
+  put("arguments-note","In the new-operation group the explicit request made the right unary operation available on "+p.offered+" of "+p.directly_representable+" directly representable equations. Randomly assigning these same packets across all equations would yield "+fmt(p.random_expected)+" matches on average. This measures operator availability alone.");
+  function jump(k,j,alt,variant,text){
+    let b=tag($("example-actions"),"button",text+" · equation "+(cases.indexOf(k)+1));
+    b.onclick=()=>{$("eq").value=k;$("draw").value=j;$("alt").value=alt;$("variant").value=variant;$("reference").value="deterministic";$("ref2").value="deterministic";refresh();$("worst").click();$("explorer").scrollIntoView({block:"start"});};
+  }
+  let example=cases.find(k=>M[k].law.group==="operation"&&M[k].draws["2"].scores.requested_arguments?.relative_rate<1e-5);
+  if(example)jump(example,"2","requested_","arguments","Recovered with fitted argument");
+  const err=S.domain.changes.find(r=>r.method==="20b");
+  if(err)jump(err.case,err.draw,"","guarded","Between-point denominator check");
+ }
  if(S.notation){
   const fixed=S.notation.open.syntax;
   put("reading","Of the original suggestions, "+fixed.original+" were readable immediately and "+(fixed.definition||0)+" more used explicit definitions or alternate notation. "+(fixed.coefficient_assumption||0)+" required an assumption about coefficient names."+(pastOutside?" In the earlier study, none of "+pastOutside.slots+" strings on the 24 outside-operation laws used a newly executable operation.":""));
@@ -205,7 +255,9 @@ function series(k,id,j=0){
 function current(){
  const key=$("eq").value,draw=$("draw").value,idx=+$("event").value,base=M[key],d=base.draws[draw],ref=$("reference").value;
  const prefix=$("alt").value;
- return {key,draw,idx,base,d,ref,prefix,methods:[ref,prefix+"20b",prefix+"combined"]};
+ const v=$("variant").value;
+ const arm=v==="arguments"?prefix+"arguments":v==="guarded"&&d.models["guarded_"+prefix+"20b"]?"guarded_"+prefix+"20b":prefix+"20b";
+ return {key,draw,idx,base,d,ref,prefix,methods:[ref,arm,prefix+"combined"]};
 }
 function plot(){
  const {key,draw,idx,d,methods}=current(),plot=$("trajectory"),legend=$("legend");
@@ -253,6 +305,9 @@ function describe(){
  put("case-title","Equation "+(cases.indexOf(key)+1)+" · "+pretty[law.group]+" · draw "+(+draw+1)+" · seed "+d.seed);
  put("truth","dy/dt = 0.12 + 0.35u − 0.31v − 0.45y + "+num(law.gain)+" [ H(X,Y) − "+num(base.origin)+" ]");
  put("true-label","Hidden H = "+base.formula+"   ·   "+base.parameters.map((v,i)=>"ABC"[i]+" = "+num(v)).join(", ")+"   ·   X = tanh(u), Y = tanh(v).");
+ const checked=d.scores["guarded_"+prefix+"20b"],mode=$("variant").value;
+ put("case-warning",mode==="arguments"?"Exploratory replay. Weighted arguments were offered for "+(d[prefix+"arguments_names"].join(", ")||"no unary functions")+".":checked?"The original 20B rate has a denominator crossing. Its nominal NMSE is "+fmt(d.scores[prefix+"20b"].nmse)+". The replacement selected on training data scores "+fmt(checked.nmse)+".":mode==="guarded"?"The divisor check retained the original equation.":"");
+ $("case-warning").classList.toggle("orange",Boolean(checked));
  const row=$("fits"),detail=$("model-detail");row.replaceChildren();detail.replaceChildren();
  methods.forEach((m,i)=>{
    let block=tag(row,"div"),model=d.models[m],score=d.scores[m];
@@ -293,6 +348,7 @@ $("reference").onchange=()=>{$("ref2").value=$("reference").value;refresh();};
 $("ref2").onchange=()=>{$("reference").value=$("ref2").value;refresh();};
 $("rt").onchange=rates;$("eq").onchange=refresh;$("draw").onchange=()=>{if($("draw").value!=="2")$("alt").value="";refresh();};
 $("alt").onchange=()=>{if($("alt").value)$("draw").value="2";refresh();};
+$("variant").onchange=refresh;
 $("event").onchange=plot;$("yaxis").onchange=plot;$("stat").onchange=comparison;$("comp").onchange=comparison;
 $("next").onclick=()=>{$("eq").value=cases[(cases.indexOf($("eq").value)+1)%cases.length];refresh();};
 $("worst").onclick=()=>{

@@ -81,6 +81,9 @@ def inspect(path: Path) -> dict:
         event_csv = archive.read("events.csv")
         results = archive.read("forecasts.npz")
     maximum = {}
+    screened = {}
+    secondary = {}
+    raw = {}
     check_columns = 0
     seen = set()
     with np.load(io.BytesIO(results), allow_pickle=False) as arrays:
@@ -89,7 +92,7 @@ def inspect(path: Path) -> dict:
             t, u, v, obs = (
                 arrays[key + "_" + k] for k in ("time", "u", "v", "observed")
             )
-            for d in item["draws"].values():
+            for j, d in item["draws"].items():
                 for method, model in d["models"].items():
                     entry = d["scores"][method]
                     if entry["status"] != "ok":
@@ -104,6 +107,18 @@ def inspect(path: Path) -> dict:
                         if not np.isfinite(nmse):
                             raise ArithmeticError("Failed independent rollout")
                         maximum[ident] = float(abs(nmse - entry["nmse"]))
+                    if method in ("deterministic", "combined", "20b"):
+                        raw[key, j, method] = maximum[ident]
+                        if "guarded_" + method not in d["models"]:
+                            screened[key, j, method] = maximum[ident]
+                    elif method.startswith("guarded_") and method[8:] in (
+                        "deterministic",
+                        "combined",
+                        "20b",
+                    ):
+                        screened[key, j, method[8:]] = maximum[ident]
+                    elif method.startswith("requested_") or method == "arguments":
+                        secondary[key, j, method] = maximum[ident]
                     check_columns += 1
         events = list(csv.DictReader(io.StringIO(event_csv.decode())))
         scores = {}
@@ -127,6 +142,8 @@ def inspect(path: Path) -> dict:
                 raise ValueError("Schedule score differs")
         if len(scores) != check_columns:
             raise ValueError("Missing forecasts")
+        if raw.keys() != screened.keys():
+            raise ValueError("Missing screened result")
         for m in assess.METHODS:
             for g in (*simulator.GROUPS, "overall"):
                 vals = [
@@ -140,6 +157,33 @@ def inspect(path: Path) -> dict:
                     np.testing.assert_allclose(
                         np.mean(vals), saved["mean"], rtol=1e-10, atol=1e-14
                     )
+                if "domain" in summary:
+                    checked = [
+                        scores.get((k, j, "guarded_" + m), s)
+                        for (k, j, method), s in scores.items()
+                        if method == m
+                        and (g == "overall" or models[k]["law"]["group"] == g)
+                    ]
+                    np.testing.assert_allclose(
+                        np.mean(checked),
+                        summary["domain"]["methods"][g][m]["mean"],
+                        rtol=1e-10,
+                        atol=1e-14,
+                    )
+        for mode, stats in summary.get("arguments", {}).items():
+            m = "arguments" if mode == "open" else "requested_arguments"
+            for g, entry in stats.items():
+                checked = [
+                    s
+                    for (k, j, method), s in scores.items()
+                    if method == m
+                    and (g == "overall" or models[k]["law"]["group"] == g)
+                ]
+                if len(checked) != entry["draws"]:
+                    raise ValueError("Missing argument forecast")
+                np.testing.assert_allclose(
+                    np.mean(checked), entry["mean"], rtol=1e-10, atol=1e-14
+                )
     return {
         "cases": len(models),
         "forecast_decisions": check_columns,
@@ -148,6 +192,12 @@ def inspect(path: Path) -> dict:
         "max_nmse_difference": max(maximum.values()),
         "over_1e-6": sum(x > 1e-6 for x in maximum.values()),
         "largest_case": max(maximum, key=maximum.get)[0],
+        "primary_total": len(screened),
+        "primary_raw_max_difference": max(raw.values(), default=0.0),
+        "primary_screened_max_difference": max(screened.values(), default=0.0),
+        "secondary_over_1e-6": [
+            [*idx, delta] for idx, delta in secondary.items() if delta > 1e-6
+        ],
     }
 
 

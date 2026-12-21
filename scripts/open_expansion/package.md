@@ -34,9 +34,13 @@ matched alternate prompt. No benchmark test data are included.
   numerical failures. **calls.csv** contains call statistics and measured
   CPU and model service times. **prompt_pairs.csv** gives the matched
   supplementary comparison. No raw provider responses are included.
-* The five protocol notes specify the design, numerical correction and the
-  secondary checks. **notation.json** contains the separate notation sensitivity
-  analysis. MANIFEST.sha256 verifies all enclosed files except itself.
+* The protocol notes specify the design, numerical correction and
+  secondary checks. **notation.json** contains the notation sensitivity
+  analysis. The separate **domain.json** records the training divisor
+  check and **arguments.json** records the fitted-argument replay, when
+  included. The original estimates always remain in the package.
+  The study note has the substantive interpretation and run identifiers.
+  MANIFEST.sha256 verifies all enclosed files except itself.
 
 ## Method keys
 
@@ -48,6 +52,12 @@ allowance. The suffix _old masks extended operations in the same replies.
 It retains continuous coefficients and decimal constants. The prefix
 requested_ uses the extra diversity instruction. The supplied family is
 an evaluation-only positive control. It is never eligible for selection.
+
+For the post-hoc denominator check, replace an affected method with
+its guarded_ row where present and leave unaffected rows as they were.
+The arguments and requested_arguments curves use the extra replay.
+All such curves have event records. The primary fits.csv records only
+the original three-draw decisions and their original controls.
 
 The fitting implementation applies to linearly filtered scalar outputs.
 This experiment does not establish performance on arbitrary coupled or
