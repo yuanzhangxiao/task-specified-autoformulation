@@ -7,7 +7,56 @@ import numpy as np
 import pytest
 
 from scripts.curve_families import positive
-from scripts.interaction_evidence import curves, pages, report, specificity
+from scripts.interaction_evidence import (
+    curves,
+    figures,
+    pages,
+    report,
+    specificity,
+    supplement,
+)
+
+
+def test_usage_distinguishes_new_offers_from_selected_proportional_terms():
+    slots = {key: {"text": key} for key in ("a", "b")}
+    same = {"arguments": ["a"], "family": "2*X", "scale": 1}
+    distinct = {"arguments": ["a", "b"], "family": "sin(X+Y)", "scale": 1}
+    ideas = [same["family"], distinct["family"]]
+    assert supplement.adoption(slots, ideas, [same]) == (True, False)
+    assert supplement.adoption(slots, ideas, [distinct]) == (True, True)
+    assert supplement.adoption(slots, [same["family"]], [same]) == (False, False)
+    with pytest.raises(ValueError, match="outside the offered choices"):
+        supplement.adoption(slots, [], [distinct])
+
+
+def test_compact_examples_preserve_both_directions_and_ignore_ties(tmp_path):
+    def record(name, loss):
+        methods = ["plain", "guided"]
+        case = {
+            "clue": {"separate_curves": -0.8, "one_direction": 0.6, "joint": 0.9},
+            "answers": {s: {"forms": ["<unsafe>"]} for s in methods},
+            "arms": {
+                s + "_combined": {
+                    "exhaustive": {
+                        "terms": [{"family": "sin(X)", "arguments": ["u"], "scale": 1}]
+                    }
+                }
+                for s in methods
+            },
+        }
+        return "random", "id", name, {"plain": 0.2, "guided": loss}, case
+
+    rows = [record("A", 0.1), record("B", 0.3), record("C", 0.2)]
+    html = supplement.examples(rows)
+    assert html.count("Largest decrease") == html.count("Largest increase") == 2
+    assert "<unsafe>" not in html and "&lt;unsafe&gt;" in html
+    assert "sin(X) on u, scale 1" in html
+    assert supplement.examples(rows[-1:]) == ""
+    path = tmp_path / "clues.png"
+    figures.compact_panel(rows, path)
+    assert path.read_bytes().startswith(b"\x89PNG")
+    with pytest.raises(ValueError, match="one simulation"):
+        figures.compact_panel([*rows, ("scalar",)], path)
 
 
 def test_exact_finite_permutation_mean_and_sd():

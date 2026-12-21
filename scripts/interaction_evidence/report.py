@@ -473,6 +473,10 @@ def render(
                 "Lower error lies to the left. Each point averages three draws.",
             )
             + transfer_tables(t)
+            + supplement.uptake(
+                [trial for case in t["cases"] for trial in case["rows"]],
+                {"catalog": "Catalog", "surface": "Surface"},
+            )
             + example
             + (reassignment_report(assignments) if assignments else ""),
         )

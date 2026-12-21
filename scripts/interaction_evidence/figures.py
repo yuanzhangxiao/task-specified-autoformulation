@@ -76,6 +76,72 @@ def short(name: str) -> str:
     )
 
 
+def compact_panel(records: list, path: Path) -> None:
+    """Compare the training diagnostic with paired independent errors per law."""
+    if not records or any(
+        row[0] not in {"random", "crossed"} or row[0] != records[0][0]
+        for row in records
+    ):
+        raise ValueError("Expected one simulation panel")
+    style()
+    y = np.arange(len(records))
+    labels = [row[2].replace("**2", "²").replace("*", "·") for row in records]
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10, 5.7), gridspec_kw={"wspace": 0.09})
+    scores = [
+        ("separate_curves", "Separate curves", COLORS[0], "s"),
+        ("one_direction", "One direction", VIOLET, "^"),
+        ("joint", "Joint polynomial", COLORS[1], "o"),
+    ]
+    a.axvline(0, color=INK, lw=0.95)
+    for j, (key, label, color, shape) in enumerate(scores):
+        values = [r[4]["clue"].get(key, np.nan) for r in records]
+        a.scatter(
+            y=y + 0.15 * (j - 1),
+            x=values,
+            marker=shape,
+            s=23,
+            color=color,
+            label=label,
+            zorder=3,
+        )
+    a.set_title("What the algorithm estimated", loc="left", fontsize=11)
+    a.set_xlabel("Fraction of remaining training error explained")
+    a.set_xlim(min(-0.07, a.get_xlim()[0]), 1.08)
+    plain = np.asarray([v["plain"] for *_, v, _ in records])
+    guided = np.asarray([v["guided"] for *_, v, _ in records])
+    b.hlines(y, plain, guided, linewidth=2.3, color=INK, zorder=2)
+    b.scatter(
+        plain,
+        y,
+        s=63,
+        color="white",
+        edgecolors=RUST,
+        linewidths=1.55,
+        label="Instructions",
+        zorder=3,
+    )
+    b.scatter(guided, y, s=20, color=GREEN, label="Instructions + clues", zorder=4)
+    b.set_title("How the selected models forecast", loc="left", fontsize=11)
+    b.set_xlabel("NMSE on new schedules  ·  lower is better")
+    b.set_xlim(left=-0.027 * max(b.get_xlim()[1], 1e-8))
+    for ax in (a, b):
+        ax.set_yticks(y, labels if ax is a else [""] * len(y), fontsize=9)
+        ax.tick_params(axis="y", length=0, pad=8)
+        ax.grid(axis="y", color=LIGHT, lw=0.85)
+        ax.set_axisbelow(True)
+        ax.invert_yaxis()
+        ax.legend(
+            frameon=False,
+            loc="lower left",
+            bbox_to_anchor=(-0.04, 1.082),
+            ncol=3,
+            fontsize=8.4,
+            columnspacing=0.85,
+            handletextpad=0.25,
+        )
+    save(fig, path)
+
+
 def original(records: list[dict], path: Path) -> None:
     """Select events by maximum absolute disagreement, with the criterion visible."""
 

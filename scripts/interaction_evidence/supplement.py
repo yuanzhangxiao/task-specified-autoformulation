@@ -6,15 +6,24 @@ import csv
 import json
 from html import escape
 from pathlib import Path
-from statistics import fmean
+from statistics import fmean, median
 
 from autoformalism.rebuttal.prefit_replay import sealed_read
 from autoformalism.staged_topology import content_hash
 from scripts import prompt_20b_transport as api
+from scripts.curve_families import arity, search
 from scripts.shape_screen.review import summary
 
-from . import argument_scale, compact, compact_eval, figures, metrics
-from .pages import code, counts, details, names, num, signed, table
+from . import (
+    argument_scale,
+    compact,
+    compact_eval,
+    compact_exchange,
+    figures,
+    metrics,
+    symmetry,
+)
+from .pages import code, counts, details, figure, names, num, signed, table
 
 LABELS = {
     "plain": "Instructions",
@@ -68,6 +77,111 @@ def observations(db, p):
 
 def leave_one(v):
     return [fmean(v[:i] + v[i + 1 :]) for i in range(len(v))]
+
+
+def adoption(slots: dict, proposals: list[str], terms: list[dict]) -> tuple[bool, bool]:
+    """Check if a simulator fit had or used a term beyond the wide library."""
+    menu = search.menu(slots, search.families("combined", 0, tuple(proposals)))
+    selected = []
+    for term in terms:
+        matches = [expr for expr, option in menu.items() if term == option]
+        if len(matches) != 1:
+            raise ValueError("Equation contains a term outside the offered choices")
+        selected.append({"expression": matches[0]})
+    check = arity.compare(slots, proposals, selected)
+    return check["counts"]["distinct"] > 0, any(
+        t["class"] == "distinct" for t in check["terms"]
+    )
+
+
+def uptake(trials: list[dict], labels: dict[str, str]) -> str:
+    """Explain proposal availability, fit uptake and proximity separately."""
+    # Recover the common coordinates from the frozen selections themselves.
+    keys = {
+        name
+        for trial in trials
+        for arm in trial["arms"].values()
+        for term in arm["exhaustive"]["terms"]
+        for name in term["arguments"]
+    }
+    if len(keys) != 2:
+        raise ValueError("Expected two independent coordinates across the panel")
+    slots = {s: {"text": s} for s in sorted(keys)}
+    stats = []
+    for arm, label in labels.items():
+        offered = selected = 0
+        errors = []
+        for trial in trials:
+            if "ideas" in trial:
+                entry = trial["ideas"][arm]
+                match = entry["match"]
+            else:
+                entry = trial["answers"][arm]
+                match = trial["matches"][arm]
+            opt = trial["arms"][arm + "_combined"]["exhaustive"]
+            new, kept = adoption(slots, entry["forms"], opt["terms"])
+            offered += new
+            selected += kept
+            errors.append(match.get("relative_error", 1.0))
+        stats.append([label, len(trials), offered, selected, num(median(errors))])
+    return (
+        "<h4>Which suggestions survived fitting?</h4>"
+        "<p>Count each draw once if any offered or selected term differs from "
+        "every individual wide term up to a fitted multiplier on 192 probe points. "
+        "This check allows both arguments to name the same input. A combination "
+        "of existing terms might still reproduce a new term. The last column "
+        "measures how closely the best single suggestion approximated the hidden "
+        "rate shape up to a multiplier, irrespective of selection. It is the "
+        "median relative Euclidean error across draws, with one for an empty set "
+        "and zero for a perfect match. These comparisons are retrospective.</p>"
+        + table(
+            ["Source", "Draws", "New term offered", "New term used", "Shape error"],
+            stats,
+        )
+    )
+
+
+def examples(records: list) -> str:
+    """Show both extremes of the paired change without choosing a model by it."""
+
+    def difference(row):
+        return row[3]["guided"] - row[3]["plain"]
+
+    rows = []
+    for caption, choose in [("Largest decrease", min), ("Largest increase", max)]:
+        _, _, name, values, case = choose(records, key=difference)
+        delta = values["guided"] - values["plain"]
+        if (delta if choose is min else -delta) >= -metrics.TIE:
+            continue
+        for arm in ("plain", "guided"):
+            terms = case["arms"][arm + "_combined"]["exhaustive"]["terms"]
+            rows.append(
+                [
+                    caption + "<br>" + names([name]),
+                    LABELS[arm],
+                    names(case["answers"][arm]["forms"]),
+                    names(
+                        [
+                            f"{t['family']} on {', '.join(t['arguments'])}"
+                            f", scale {t['scale']}"
+                            for t in terms
+                        ]
+                    )
+                    if terms
+                    else "No addition",
+                    num(values[arm]),
+                ]
+            )
+    if not rows:
+        return ""
+    return (
+        "<p>These examples show the largest absolute changes in each direction. "
+        "We chose them for illustration after scoring. The solver chose the "
+        "terms on training data, from the wide library and the listed proposals.</p>"
+        + table(
+            ["Hidden shape", "Prompt", "20B offered", "Solver used", "New NMSE"], rows
+        )
+    )
 
 
 def panel(records: list, title: str) -> str:
@@ -128,13 +242,16 @@ def panel(records: list, title: str) -> str:
         uses 192 independent coordinates and the original two allowed scales.
         Supplying the actual expression gave maximum fresh NMSE
         {num(max(r["oracle"]["fresh"] for *_, r in records))}.</p>"""
-    return (
+    body = (
         "<h3>"
         + escape(title)
         + "</h3>"
         + intro
         + table(["Case", "Direction", "Wide", *LABELS.values(), *more], rows)
     )
+    if synthetic:
+        body += uptake([r[-1] for r in records], LABELS) + examples(records)
+    return body
 
 
 def draw_notes(root: Path, group: str, records: list) -> str:
@@ -183,6 +300,119 @@ def draw_notes(root: Path, group: str, records: list) -> str:
     return content
 
 
+def reassignment(root: Path, group: str, scored: dict) -> dict:
+    """Attach an exchange matrix only to the corresponding locked simulation."""
+    path = root / "compact" / group
+    table_data, meta = summary(path, "specificity")
+    fit, _ = summary(path, "fit")
+    exchange, upstream = summary(path, "exchange")
+    if (
+        upstream["fit"] != fit["artifact_sha256"]
+        or meta
+        != {
+            "exchange": exchange["artifact_sha256"],
+            "assess": scored["artifact_sha256"],
+        }
+        or any(
+            sealed_read(path / stage / "plan.json")["code"]
+            != compact_exchange._identity()
+            for stage in ("exchange", "specificity")
+        )
+    ):
+        raise ValueError("Unmatched compact exchange")
+    return table_data
+
+
+def swap_report(verified: dict, scored: dict) -> str:
+    """Report all assignments with no selection from a new schedule."""
+    sources = verified["rows"]
+    rows = []
+    for key, name in LABELS.items():
+        v = sources[key]
+        rows.append(
+            [
+                name,
+                num(v["own"]),
+                num(v["others"]),
+                signed(v["delta"]),
+                sum(d < -metrics.TIE for d in v["differences"]),
+            ]
+        )
+    a = sources["guided"]["matrix"]
+    b = sources["plain"]["matrix"]
+    n = len(a)
+    i = min(range(n), key=lambda j: a[j][j] - b[j][j])
+    note = ""
+    if a[i][i] < b[i][i] - metrics.TIE:
+        count = sum(
+            j != i and abs(value - a[i][i]) <= metrics.TIE
+            for j, value in enumerate(a[i])
+        )
+        count_plain = sum(
+            j != i and abs(value - a[i][i]) <= metrics.TIE
+            for j, value in enumerate(b[i])
+        )
+        law = escape(scored["cases"][f"case-{i:02d}"]["truth"])
+        note = (
+            f"<p>For the largest decrease, <code>{law}</code>, "
+            f"{count} of {n - 1} sets proposed with clues for other equations and "
+            f"{count_plain} of {n - 1} proposed without clues for other equations "
+            "gave the same NMSE as the original guided set within 10⁻¹⁰. "
+            "A shared term can produce the same result in several sets.</p>"
+        )
+    return (
+        "<h4>Did the suggestions work best on their own equation?</h4>"
+        "<p>After seeing one large gain in the random study we refitted each "
+        "set of suggestions on each other equation. Only the proposed shapes "
+        "change. The receiving equation keeps its own training data and solver. "
+        "The other column averages all other sets, with no pooling or choosing. "
+        "A negative difference favors matching the suggestions to the task. "
+        "Parent coefficients, seed and clues can all vary between prompts.</p>"
+        + table(["Source", "Own", "Other", "Own minus other", "Lower on own"], rows)
+        + note
+        + details("Reassignment audit digest", code(verified["artifact_sha256"]))
+    )
+
+
+def reflection_report(records: list[dict]) -> str:
+    """Separate true reflections, training preferences and proposed interactions."""
+    actual = sum(len(x["true_signs"]) for x in records)
+    suggested = sum(len(x["preferred"]) for x in records)
+    correct = sum(len(x["indicated"]) for x in records)
+    informative = sum(bool(x["indicated"]) for x in records)
+    hits = [sum(x["matches"][k] is True for x in records) for k in LABELS]
+
+    def fmt(data):
+        return ", ".join(escape(k + " " + v) for k, v in data.items()) or "—"
+
+    rows = [
+        [
+            escape(r["truth"]),
+            fmt(r["true_signs"]),
+            fmt(r["preferred"]),
+            *[{True: "Yes", False: "No", None: "—"}[r["matches"][k]] for k in LABELS],
+        ]
+        for r in records
+    ]
+    return (
+        "<h4>Did the formulas capture the effect of reversing an input?</h4>"
+        f"<p>Of {actual} true sign symmetries, {correct} had the higher local "
+        f"score and beat zero. Applying that test blindly also gives "
+        f"{suggested - correct} unsupported symmetries. Neither sign restriction "
+        "has to hold. These clues are unsuitable as hard constraints.</p>"
+        f"<p>In {informative} equations with at least one correctly indicated "
+        "symmetry, we asked if any single two-input interaction could reproduce "
+        "all such symmetries. In the order shown below the counts were "
+        f"{counts(hits)}. This retrospective check probes the centered terms "
+        "at 192 independent argument pairs, allowing the solver to choose argument "
+        "order and scale. It gives no evidence that an exact formula was found.</p>"
+        + details(
+            "All sign tests",
+            table(["Hidden shape", "True", "Preferred", *LABELS.values()], rows),
+        )
+    )
+
+
 def briefing(root: Path, output: Path, p: dict) -> str:
     data = {g: read(root, g, p) for g in compact.SETS}
     records = list(observations(data, p))
@@ -221,13 +451,42 @@ def briefing(root: Path, output: Path, p: dict) -> str:
     The coupled case marked unresolved already lacked the mandatory response
     in its starting model.</p>"""
     notes = ""
+    swaps = []
     for k, title in sections:
         rows = [r for r in records if r[0] == k]
         if rows:
+            if k in ("random", "crossed"):
+                path = output / f"compact-{k}.png"
+                figures.compact_panel(rows, path)
+                text += figure(
+                    path,
+                    title + ". On the left, each training event is left out "
+                    "of the local regression in turn, while keeping the fitted parent "
+                    "fixed. Negative values indicate worse error than no local change. "
+                    "On the right, a green dot left of its ring favors giving clues. "
+                    "Overlapping markers indicate similar scores at the plotted scale.",
+                )
             text += panel(rows, title)
+            if k in ("random", "crossed"):
+                exchange = reassignment(root, k, data[k])
+                text += swap_report(exchange, data[k])
+                coords = tuple(compact.examples(k).training(0)["slots"])
+                text += reflection_report(symmetry.evaluate(data[k]["cases"], coords))
+                for method in LABELS:
+                    for i, line in enumerate(exchange["rows"][method]["matrix"]):
+                        for j, nmse in enumerate(line):
+                            swaps.append(
+                                [k, method, rows[i][2], rows[j][2], i == j, nmse]
+                            )
             notes += draw_notes(
                 root, k if k in ("crossed", "random") else "replay", rows
             )
+    with (output / "compact-assignments.csv").open("w", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(
+            ["group", "method", "receiving_shape", "source_shape", "same", "fresh"]
+        )
+        writer.writerows(swaps)
     with (output / "compact.csv").open("w", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(
