@@ -79,6 +79,19 @@ both the intervention difference and aggregate training NMSE under actual
 rollout. Report skipped checks and unresolved parents explicitly. These
 trials keep other coefficients fixed and do not enter the scalar averages.
 
+### Additional check with the old and new forms available together
+
+The original coupled experiment isolates each source of terms. In a
+practical expansion, the algorithm can reuse an old term alongside a new
+one. As a separate diagnostic, use the same protected one-term procedure
+and the same fallback to a pair on the union of the menus. Compare starter
+plus proposals to starter plus three fixed shapes and to the matched
+one- and two-argument control. Compare wide plus proposals to wide.
+Keep the chosen equation, original coefficients and candidate step sizes
+fixed. Check that the procedure reproduces the isolated fixed menus. A
+change needs an actual rollout with no detected regression in a protected
+response. Preserve any cases lacking an adequate response as unresolved.
+
 ### Reproduction
 
 Follow the linked protocols through retrieval, generated fits and checks.
@@ -87,6 +100,9 @@ has a checkpoint. Repeating the command verifies and reuses completed fits.
 
 ~~~bash
 python -m scripts.curve_families.exchange --source "$FAMILY" --root "$A/exchange" --workers 3
+python -m scripts.curve_families.arity --source "$FAMILY" --root "$A/arity" --workers 3
+python -m scripts.shape_screen.response --root "$S/proposed-response" --source "$S/source" --public "$PUBLIC" --archive "$S/suite" --checked "$S/proposed" --trials "$S/locations"
+python -m scripts.curve_families.trial --source "$FAMILY" --screen "$S" --output "$A"
 ~~~
 
 These are small, dependent samples with a single generation seed. All

@@ -8,7 +8,7 @@ import pytest
 from autoformalism.rebuttal.prefit_replay import sealed_write
 from autoformalism.staged_topology import content_hash
 from scripts import prompt_20b_transport as transport
-from scripts.curve_families import exchange, positive, prepare, run
+from scripts.curve_families import arity, exchange, positive, prepare, run, search
 from scripts.graph_release import locks
 from tests.test_prompt_20b_transport import reply
 from tests.test_prompt_20b_transport import run as fake_worker
@@ -37,6 +37,40 @@ def test_identical_training_arrays_are_excluded_and_groups_receive_equal_weight(
         exchange.comparison(costs, groups)
 
 
+def test_slot_replacement_preserves_arity_even_for_symmetric_families():
+    assert arity.substitutes([]) == []
+    assert arity.substitutes(["X*Y", "exp(X)", "Y+X"]) == [
+        "Y*sin(X)",
+        "sin(X)",
+        "Y*tanh(X)",
+    ]
+    assert arity.substitutes(["X", "X**2", "sin(X)"]) == list(search.CURVES)
+    with pytest.raises(ValueError, match="Too many"):
+        arity.substitutes(["X"] * 4)
+    with pytest.raises(ValueError, match="Undeclared"):
+        arity.substitutes(["unknown(X)"])
+
+
+def test_probe_distinguishes_negative_scales_identical_arguments_and_zero():
+    pytest.importorskip("casadi")
+    slots = {"foo": {"text": "coord1"}, "other": {"text": "coord2"}}
+    forms = ["-X**2", "X-Y", "X/(1+Y**2)"]
+    pool = search.menu(slots, tuple(forms))
+    report = arity.compare(slots, forms, [{"expression": key} for key in pool])
+    assert report["additional"] == len(pool)
+    for term, detail in zip(pool.values(), report["terms"], strict=True):
+        if term["family"] == "-X**2":
+            assert detail["class"] == "proportional"
+            assert detail["wide"]["family"] == "X*Y"
+            assert detail["ratio"] == pytest.approx(-(term["scale"] ** 2))
+        elif term["family"] == "X-Y" and len(set(term["arguments"])) == 1:
+            assert detail["class"] == "near zero"
+        else:
+            assert detail["class"] == "distinct"
+    with pytest.raises(ValueError, match="Unmatched"):
+        arity.compare(slots, [], [{"expression": "not from the original search"}])
+
+
 def test_two_by_two_diagnostic_never_transfers_fitted_models(tmp_path, monkeypatch):
     pytest.importorskip("casadi")
     source = tmp_path / "training"
@@ -44,6 +78,7 @@ def test_two_by_two_diagnostic_never_transfers_fitted_models(tmp_path, monkeypat
     monkeypatch.setattr(prepare, "identity", lambda: {"fixture": True})
     monkeypatch.setattr(run, "ProcessPoolExecutor", ThreadPoolExecutor)
     monkeypatch.setattr(exchange, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(arity, "ProcessPoolExecutor", ThreadPoolExecutor)
     pin = locks.pin(source, {}, prepare.identity())
     tasks, requests = {}, {}
     for tag, name in [("e00", "attenuation"), ("e01", "linear")]:
@@ -85,10 +120,15 @@ def test_two_by_two_diagnostic_never_transfers_fitted_models(tmp_path, monkeypat
     assert hard["e00"]["solves"] == 0 and hard["e00"]["nmse"] > 0.01
     assert hard["e01"]["nmse"] < 1e-8 and hard["e01"]["masked_replays"] == 10
     assert records["e01"]["donors"]["e00"]["nmse"] < 1e-10
+    sub = arity.study(source, tmp_path / "arity")
+    assert sub["tasks"]["e00"]["metrics"]["solves"] == 0
+    assert sub["tasks"]["e01"]["forms"] == ["Y*sin(X)"]
+    assert sub["tasks"]["e01"]["combined"]["counts"]["distinct"] > 0
     monkeypatch.setattr(
         run, "matched", lambda *_: pytest.fail("fit reused incorrectly")
     )
     assert matrix == exchange.exchange(source, folder)
+    assert sub == arity.study(source, tmp_path / "arity")
     (source / "20b/generate-responses/e00.json").unlink()
     with pytest.raises(ValueError, match="Incomplete"):
         exchange.exchange(source, folder)
