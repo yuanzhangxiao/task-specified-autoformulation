@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Which equation should change?</title>
+<style>
+:root{--ink:#122e40;--dim:#48616a;--green:#057163;--rule:#dae2df;--tint:#edf6f2;--rust:#b44018}
+*{box-sizing:border-box}body{margin:0;background:#fafaf6;color:var(--ink);font:16px/1.56 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1130px;margin:auto;padding:34px 36px 70px}
+h1,h2{font-family:Georgia,serif;font-weight:500;letter-spacing:-.03em;line-height:1.12}h1{margin:22px 0 16px;font-size:clamp(2.6rem,6vw,4.6rem)}
+h2{margin:5px 0 15px;font-size:clamp(1.6rem,3vw,2.2rem)}
+p{max-width:80ch;margin:12px 0}header>p{font-size:1.16rem;max-width:68ch}
+section{padding:33px 0 22px;border-bottom:1px solid #bfcfc8}
+a{color:var(--green);text-underline-offset:4px}
+nav{display:flex;flex-wrap:wrap;gap:14px 25px;font-size:.9rem;margin-top:28px;padding-bottom:20px;border-bottom:1px solid #bfcfc8}
+small,.muted{font-size:.88rem;color:var(--dim)}
+.kicker{letter-spacing:.12em;text-transform:uppercase;font-size:.72rem;font-weight:700;color:var(--green)}
+div.metrics{margin-top:22px;display:grid;gap:1px;grid-template-columns:repeat(4,1fr);border:1px solid var(--rule);background:var(--rule)}
+.metrics div{background:#fff;padding:15px 18px;font-size:.88rem;color:var(--dim)}
+.metrics b{color:var(--green);font:2.2rem Georgia,serif;display:block}
+.scroll{overflow-x:auto;margin:19px 0 12px;border:1px solid var(--rule);border-radius:6px;background:white}
+table{font-size:.84rem;width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:10px 12px;text-align:right;line-height:1.35;vertical-align:top}
+th{color:var(--ink);background:var(--tint);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;min-width:145px}
+td:first-child{font-weight:550;color:var(--ink);overflow-wrap:anywhere}
+td{border-top:1px solid var(--rule);color:#34505d}
+tbody tr:hover{background:#f4f8f7}
+details{padding:10px 0 0;margin:5px 0}
+summary{cursor:pointer;color:var(--green);font-weight:600;font-size:.93rem}
+aside{margin:18px 0 8px;background:#fcf2e8;border-left:3px solid var(--rust);padding:12px 18px;color:#703114}
+.bars{margin:22px 0 15px;max-width:680px}
+.bar{display:grid;grid-template-columns:155px auto;align-items:center;font-size:.87rem;margin:9px 0}
+.bar div{display:flex;gap:4px}.bar i{display:block;height:17px;flex:1;border-radius:3px}
+.win{background:var(--green)}.loss{background:var(--rust)}.tie{background:#d2dcd9}
+.legend{font-size:.83rem;color:var(--dim)}
+.legend span{display:inline-block;width:11px;height:11px;margin-right:5px;border-radius:2px}
+.legend span+span{margin-left:13px}footer{padding:20px 0}
+@media(max-width:660px){main{padding:20px 16px}div.metrics{grid-template-columns:repeat(2,1fr)}.bar{grid-template-columns:135px auto}.bar div{gap:2px}td,th{padding:8px}th:first-child,td:first-child{min-width:100px}header>p{font-size:1rem}}
+@media print{body{background:white}nav{display:none}.scroll{overflow:visible}details{display:block}table{font-size:9px}td,th{padding:5px;white-space:normal}tr{break-inside:avoid}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="kicker">Autoformalism &nbsp; / &nbsp; Phase C &nbsp; / &nbsp; Training data only</div>
+<h1>Which equation should change?</h1>
+<p>The algorithm can nominate an equation before asking for new function families. Testing the new forms early helped more often than waiting for the original choices to fail.</p>
+<div class="metrics">
+<div><b>$variants</b>variants screened</div><div><b>$events</b>training events replayed</div>
+<div><b>$sites</b>locations tested</div><div><b>$eligible</b>matched fitting comparisons</div>
+</div>
+<p class="muted">All new options here were supplied mathematically. No live 20B responses, validation scores or test outcomes entered these experiments. All original recommendations remain unchanged.</p>
+<nav><a href="#timing">Expansion timing</a><a href="#where">Equation choice</a><a href="#guard">Response checks</a><a href="#coverage">All variants</a><a href="SCORES.csv">Download CSV</a></nav>
+</header>
+<section id="timing">
+<div class="kicker">01 &nbsp; / &nbsp; Matched fits</div><h2>When should the family expand?</h2>
+<p>Each search began at the same fitted parent for that variant. The starter menu used a normalized argument and pair products. The three additional shapes were sine, tanh and a Gaussian. Each search had three visits with two fitting starts per visit. A visit could leave the equation unchanged.</p>
+<div class="bars">$bars</div>
+<div class="legend"><span class="win"></span>Lower error <span class="tie"></span>Tied <span class="loss"></span>Higher error</div>
+$timing
+<p class="muted">Each mark is a variant compared with its starter-only run. Lower training NMSE is better. Variants share training data. The largest gain came from two presentations of one easy device.</p>
+<p>The full-graph screen would have asked for more families on $requested of these $eligible variants, covering $captured of the $useful that benefited. Keep a way to explore other cases.</p>
+<details><summary>Inspect each matched comparison</summary>$scores</details>
+</section>
+<section id="where">
+<div class="kicker">02 &nbsp; / &nbsp; Coupled graphs</div><h2>Try an equation before committing to it</h2>
+<p>The screen recommended extra families in $ask cases, existing terms in $starter and keeping the model in $keep. It measures how changes to each equation propagate to every observed output. Estimates of a correction from other training events must help repeatedly.</p>
+<p>For the $n nominated models, a separate numerical comparison tried each location. It estimated one added coefficient, kept all previous ones fixed and integrated the whole system. The best location here only means the lowest training error among these tested changes, before scientific checks.</p>
+<div class="metrics">
+<div><b>$first/$n</b>best location from the flexible screen</div>
+<div><b>$simple/$n</b>best by ranking individual starter terms</div>
+<div><b>$both/$n</b>best by ranking terms from both menus</div>
+<div><b>$n</b>models with a suggested edit</div>
+</div>
+<p class="muted">The individual-term rankings use the error on omitted training events for each possible single coefficient. Only the correction leaves out that event. The original model was fitted to all training data. These comparisons are exploratory.</p>
+</section>
+<section id="guard">
+<div class="kicker">03 &nbsp; / &nbsp; Intervention accuracy</div><h2>What can an average hide?</h2>
+<p>The stricter replay supported $checked of the $n nominated models. Changes in $any_pass models passed domain, mechanism, response and error checks. We also tried half and quarter changes. Of the $passes changes that cleared those checks, $impact made at least one previously adequate comparison worse on peak error or response RMSE.</p>
+<aside><strong>$summary_cases</strong><br>In the comparison below, the response is the difference between two training trajectories at the time of their largest observed difference. A passing change can still lose accuracy. Its status alone cannot justify replacing the parent.</aside>
+$contrasts
+<p class="muted">The response check allows up to 20% relative error at that instant and 50% relative RMSE across the response. Other supplied signals may also differ between events. This is a forecast comparison, with no causal attribution.</p>
+<details><summary>Show changes within the acceptance limits</summary>
+<p>We compare absolute peak error and response RMSE for every previously adequate pair at two integration resolutions. The two rightmost columns can overlap. One measure can improve while the other worsens.</p>
+$effects</details>
+</section>
+<section id="coverage">
+<div class="kicker">04 &nbsp; / &nbsp; Coverage</div><h2>Why were some variants excluded?</h2>
+<p>The first experiment assumed a single measured differential state whose output never feeds back to the rest of the system. This made derivatives cheap to compute. The other models required coupled equations, fixed context, algebraic readouts or a different equation representation. Each excluded variant is counted under its first failing condition.</p>
+$exclusions
+<p>The expanded diagnostic evaluates every graph. The last two columns refer to the stricter replay of proposed changes. A dash means that stage did not run for that model. Names prefixed with @ identify hidden variables. “Lowest local error” identifies the best one-coefficient trial before safeguards. An edit passing replay still requires qualification by fitting.</p>
+$cases
+</section>
+<footer class="muted">Offline development experiment · Scores use observations after the start and give equal weight to events and outputs. No benchmark was modified.</footer>
+</main></body></html>
