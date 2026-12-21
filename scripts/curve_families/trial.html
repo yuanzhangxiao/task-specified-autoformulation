@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Does the equation need a new family?</title>
+<style>
+:root{font:16px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#162e43;--sea:#006958;--line:#d8e3e6}
+*{box-sizing:border-box}body{margin:0;background:#f4f6f4}main{max-width:1210px;margin:auto;padding:42px clamp(12px,3vw,36px)}
+h1,h2{font:normal 30px/1.12 Georgia,serif;letter-spacing:-.02em;margin:0 0 16px}h1{font-size:clamp(32px,5vw,52px)}
+h3{font-size:17px;margin:22px 0 7px}p{margin:0 0 12px;max-width:94ch}small,.hint{font-size:14px;color:#496178}
+article{padding:clamp(13px,2vw,28px);border-radius:12px;background:white;border:1px solid var(--line);margin:17px 0}
+header small{color:var(--sea);font-weight:700;letter-spacing:.12em;text-transform:uppercase}header p{font-size:18px}
+a,summary{color:var(--sea);cursor:pointer;font-weight:600}summary{padding:.55rem 0}details{border-top:1px solid var(--line)}
+.flow{overflow-x:auto;margin:12px 0 18px}table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{padding:8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}td:first-child,th:first-child{text-align:left}
+th{background:#f3f7f8;color:#40566c;font-weight:600}tr:hover td{box-shadow:inset 0 0 0 100px #a9b3c41a}
+td.pos{color:#005849;background:#dff4ea}td.neg{color:#873d1a;background:#fff0e5}td.own{outline:2px solid #253e5c;outline-offset:-2px}
+code{font-size:13px;color:#334a66;overflow-wrap:anywhere}summary code{color:inherit}li{margin-bottom:6px}
+img{width:100%;height:auto;display:block;margin:.6rem 0}
+.task{font-size:13px;color:#456179;overflow-wrap:anywhere}nav{display:flex;gap:14px;flex-wrap:wrap;font-size:14px}
+.results{padding:14px 16px;background:#e8f3f0;border-left:3px solid var(--sea);margin:17px 0;font-weight:550}
+@media print{body{background:white}main,article{padding:4px}article{border:none}table{font-size:10px}th,td{padding:3px}tr{break-inside:avoid}.flow{overflow:visible}}
+</style>
+<main>
+<header>
+<small>Phase C &nbsp; / &nbsp; GPT-OSS-20B &nbsp; / &nbsp; Training study</small>
+<h1>Does the equation need a new family?</h1>
+<p>The model proposes shapes such as X/(1+Y²). The algorithm assigns the inputs, estimates their effects, simulates the equations and decides which changes to keep.</p>
+<nav><a href="#scalar">Matched fits</a><a href="#swap">Exchanging proposals</a><a href="#sim">Known equations</a><a href="#joint">Coupled responses</a><a href="#calls">Coverage</a></nav>
+</header>
+<article id="scalar">
+<h2>01 &nbsp; How much did the proposals help?</h2>
+<p id="mainline" class="results"></p>
+<p>Lower whole-event NMSE is better. Each row starts from the same fitted model per task. The cap is three revisions, two starts per revision and 100 evaluations per start. The screen counts argument assignments examined across revisions. Solver counts exclude follow-up checks.</p>
+<div id="means"></div>
+<p class="hint">Each variant receives one vote in the first mean. The second gives equal weight to distinct sets of numerical trajectories, grouping alternate presentations. Both measures use training data. Benchmark validation and test data remain untouched.</p>
+<div id="wins"></div>
+<p class="hint">Positive gain means the first choice reduced error. The tie tolerance is 10⁻¹⁰. Replays hid every target measurement after the start. A sign reversal on the finer integration mesh is flagged.</p>
+<details><summary>What do the menus contain?</summary>
+<p><b>Starter</b> offers X and XY. <b>Fixed three</b> adds sin(X), tanh(X) and exp(−X²). <b>Same arity</b> matches the number of valid slots and whether each uses one or two arguments, using the fixed forms or those forms multiplied by Y. <b>Wide</b> offers ten forms including products. <b>Progressive</b> unlocks them over three rounds.</p>
+<p>For each candidate the algorithm tries existing sources, including the same source twice. Arguments are centered, normalized and compressed using tanh. The new term is centered at zero and multiplied by a fitted coefficient. A reply without a usable form keeps the starting model in its 20B arm.</p>
+</details>
+<h3>When would the algorithm spend a call?</h3>
+<p id="action"></p><div id="variants"></div>
+<p class="hint">The screen suggested a location and action using fits and a local approximation on training events. The spending comparison changes only access to 20B. All requests were made to measure missed gains and avoided losses.</p>
+<h3>Expand a row to see proposals, bindings and shorter equations</h3>
+<div id="forms"></div>
+<p class="hint">“Distinct” means the centered addition differed from every individually rescaled wide term on 192 independent numerical inputs. Agreement does not prove equivalence. This diagnostic cannot establish a physical mechanism, or rule out a sum of several wide terms.</p>
+</article>
+<article id="swap">
+<h2>02 &nbsp; Did the matching prompt matter?</h2>
+<p id="swapline" class="results"></p>
+<p>Each row is a recipient. Each column supplies only the placeholder expressions from one reply. Outlined cells use the recipient's own prompt. The table shows the percentage reduction in training NMSE relative to the starter search. Green indicates lower error and orange indicates higher error. Hover over a cell for its NMSE.</p>
+<div id="matrix"></div>
+<p class="hint">The comparison excludes all donors sharing the recipient's numerical training data. Each remaining data set has equal weight. Off-diagonal fits are diagnostic only. A single reply per prompt leaves generation variability unresolved.</p>
+</article>
+<article id="sim">
+<h2>03 &nbsp; Can the method recover a missing dependence?</h2>
+<p>We withheld the generating equations from 20B. All choices used ten simulated training events. These scores measure rollout on six fresh simulated schedules after selection. The supplied control deliberately includes the missing shapes.</p>
+<div id="synthetic"></div>
+<p class="hint">Attenuation uses X/(1+Y²). Oscillation uses sin(X) exp(−Y²). The linear and product controls can already be represented with the parent or starter terms. Small prediction errors alone cannot identify an equation uniquely.</p>
+<div id="blind"></div>
+</article>
+<article id="joint">
+<h2>04 &nbsp; Can a change preserve a rare response?</h2>
+<p>The algorithm selected these equations from systems with interacting outputs. Each trial held the existing coefficients fixed. These scores stay separate from the matched fits above.</p>
+<div id="sites"></div>
+<p class="hint">The ordinary trial uses the previous safeguards. The protected trial requires both peak and response errors to stay within the earlier numerical error ranges or improve. A pair is tried only when the protected projection finds no improving single direction. A skipped trial is unresolved.</p>
+</article>
+<article id="calls">
+<h2>05 &nbsp; Is stopping after one feasible term too early?</h2>
+<p>Exploratory follow-up after seeing the fixed-library trials. At sites with an eligible single term, compare its predicted improvement with that of the best pair that preserves the peak to first order. Test just the higher-ranked choice at three step sizes. Both choices face the same nonlinear checks. Examining pairs adds computational work.</p>
+<div id="order"></div>
+</article>
+<article>
+<h2>06 &nbsp; Which evidence was available?</h2>
+<div id="coverage"></div><p id="plan" class="hint"></p>
+</article>
+</main>
+<script type="application/json" id="facts">__TRIAL_JSON__</script>
+<script>
+"use strict";
+const data=JSON.parse(document.getElementById("facts").textContent),s=data.scalar, ids=Object.keys(s.rows);
+const $=id=>document.getElementById(id), ent=Object.entries, list=Object.values;
+function add(parent,kind,text,cls){
+  const node=document.createElement(kind);
+  if(cls)node.className=cls;
+  if(text!==undefined)node.textContent=String(text);
+  parent.appendChild(node); return node;
+}
+function table(parent,heading,rows){
+  const t=add(add(parent,"div",undefined,"flow"),"table"),head=add(add(t,"thead"),"tr");
+  for(const h of heading)add(head,"th",h);
+  const body=add(t,"tbody");
+  for(const row of rows){
+    const tr=add(body,"tr");
+    for(const v of row){
+      if(Array.isArray(v)){const td=add(tr,"td",v[0],v[1]);if(v[2])td.title=v[2]}
+      else add(tr,"td",v);
+    }
+  }
+}
+const fmt=(x,p=7)=>x==null?"—":x===0?"0":Math.abs(x)<1e-5?x.toExponential(3):x.toFixed(p);
+const shade=x=>x>1e-10?"pos":x< -1e-10?"neg":"";
+const gain=x=>[fmt(x),shade(x)];
+const menus={parent:"Starting model",refit:"Refit only",small:"Starter",three_shapes:"Starter + fixed three",arity:"Starter + same arity",proposed:"Starter + 20B",on_request:"20B only on request",progressive:"Progressive",wide:"Wide",combined:"Wide + 20B"};
+const status=(q,n)=>q.better.length+" lower, "+q.tied+" tied and "+q.worse.length+" higher across "+n+" variants";
+const panel=r=>"P"+(1+s.panels.findIndex(g=>g.includes(r)));
+const q=s.comparisons[1];
+$("mainline").textContent="Against three fixed additions, 20B produced "+status(q,ids.length)+". The mean NMSE changed from "+fmt(s.means.three_shapes.nmse)+" to "+fmt(s.means.proposed.nmse)+".";
+table($("means"),["Search","Mean NMSE","By data set","Screened","Fits","Known evaluations"],
+ ent(menus).map(([k,title])=>{const m=s.means[k];return [title,fmt(m.nmse),fmt(m.panel_nmse),m.screened,m.solves,m.calls+(m.unknown_calls?" + unknown":"")]}));
+table($("wins"),["First choice vs reference","Lower","Tied","Higher","Mean gain","By data set","Mesh flag"],s.comparisons.map(r=>[menus[r.trial]+" vs "+menus[r.baseline],r.better.length,r.tied,r.worse.length,gain(r.gain),gain(r.panel_gain),r.mesh_sensitive.join(", ")||"—"]));
+const screen=s.comparisons[4];
+$("action").textContent="The screen would use "+list(s.rows).filter(r=>r.action==="ask").length+" of "+ids.length+" calls. Compared with asking everywhere, this would miss gains on "+(screen.worse.join(", ")||"no cases")+" and avoid losses on "+(screen.better.join(", ")||"no cases")+".";
+table($("variants"),["Variant","Data","Output","Action","Starter","Fixed three","Same arity","20B","Wide","Wide + 20B"],ent(s.rows).map(([k,r])=>[[k,"",r.task],panel(k),r.output,r.action,...["small","three_shapes","arity","proposed","wide","combined"].map(n=>fmt(r.arms[n].nmse))]));
+function families(parent,idea){
+  add(parent,"p","Valid forms · "+(idea.forms.join("   |   ")||"none"),"task");
+  const failed=ent(idea.slots).filter(([k,b])=>b!=="valid");
+  if(failed.length)add(parent,"p",failed.map(([k,v])=>k+" — "+v).join(" · "),"hint");
+}
+const binding=t=>t.family+"   ("+t.arguments.join(", ")+" at scale "+t.scale+")";
+for(const [k,r] of ent(s.rows)){
+  const d=add($("forms"),"details");add(d,"summary",k+"   ·   "+r.output+"   ·   "+(r.idea.forms.join("     |     ")||"No usable proposal"));
+  add(d,"p",r.task,"task");families(d,r.idea);add(d,"p","Fixed replacements · "+(r.substitutes.join(" | ")||"none"),"task");
+  for(const [arm,c] of ent(r.checks)){
+    add(d,"h3",menus[arm]); const f=c.refit;
+    add(d,"p",c.decisions.map(v=>v.status).join("  →  ")||"Starting model retained");
+    for(let i=0;i<c.retained.length;i++){
+      const b=c.probe.terms[i], t=c.retained[i];
+      add(d,"p",binding(t)+" · "+b.class+(b.wide?" to "+binding(b.wide):""),"hint");
+    }
+    if(c.retained.length)add(d,"p","Last addition · "+fmt(f.extension_train,9)+" with the term and "+fmt(f.refit_train,9)+" after refitting without it. Shorter fit outcome — "+f.status+".","hint");
+  }
+}
+const p=s.exchange.panels;
+$("swapline").textContent="Giving each data set equal weight, the matched replies averaged "+fmt(p.own)+" versus "+fmt(p.other_panels)+" using proposals from other data sets. Matched replies had lower error on "+p.lower+" data sets, tied on "+p.tied+" and had higher error on "+p.higher+".";
+table($("matrix"),["Case",...ids],ids.map(i=>[i+" / "+panel(i),...ids.map(j=>{
+  const x=s.matrix[i][j], b=s.rows[i].arms.small.nmse, d=b-x;
+  return [b===0?"—":(Math.abs(d)<=1e-10?"0":(100*d/b).toFixed(2)),shade(d)+(i===j?" own":""),fmt(x,10)];
+})]));
+const syn=ent(data.simulated.rows);
+table($("synthetic"),["System","Starter","Fixed three","Wide","20B","Supplied"],syn.map(([n,r])=>[n,...["small","three_shapes","wide"].map(k=>fmt(r.controls[k].fresh)),fmt(r.matrix[r.label].fresh),fmt(r.controls.supplied.fresh)]));
+table($("blind"),["Recipient / donor",...syn.map(([n])=>n)],syn.map(([n,r])=>[n,...syn.map(([m,t])=>[fmt(r.matrix[t.label].fresh),n===m?"own":""])]));
+for(const [n,r] of syn){
+  const d=add($("blind"),"details");add(d,"summary",n+"   ·   "+(r.idea.forms.join(" | ")||"no usable proposal"));families(d,r.idea);
+  add(d,"p","Retained · "+(r.matrix[r.label].terms.map(binding).join(" | ")||"none"),"hint");
+}
+for(const [name,r] of ent(data.coupled.rows)){
+  add($("sites"),"h3",r.idea.location+"   ·   Parent NMSE "+fmt(r.parent?.nmse));add($("sites"),"p",name,"task");
+  families($("sites"),r.idea);
+  const terms={starter:"Starter",extra:"Fixed three",proposed:"20B"}, lines=[];
+  let contrast=null;
+  for(const [k,a] of ent(r.arms)){
+    const o=a.single;
+    function line(mode,state,nmse,pairs){
+      const p=pairs?.[0];lines.push([terms[k]+" · "+mode,state,fmt(nmse),fmt(p?.candidate,5),fmt(p?.candidate_rmse,6)]);
+      if(p)contrast=p;
+    }
+    line("ordinary",o.status,o.status==="passed"?o.nmse:null,o.protected);
+    for(const [mode,u] of [["protected",a.constrained],["pair",a.pair]]){
+      const t=u?.selected!=null?u.attempts[u.selected]:null;
+      const state=!u?"skipped":t?"passed":u.attempts.length?"rejected":"no direction";
+      line(mode,state,t?.audit.nmse,t?.protected);
+    }
+  }
+  if(contrast){const b=contrast;add($("sites"),"p","Protected response · "+b.on+" minus "+b.off+" at time "+b.peak_time+". Observed "+fmt(b.observed,5)+", parent "+fmt(b.parent,5)+". Parent response RMSE "+fmt(b.parent_rmse,6)+".","hint")}
+  table($("sites"),["Trial","Status","NMSE","Difference","Response RMSE"],lines);
+  add($("sites"),"p","Protection check · "+r.arms.proposed.protection+". Only passed changes display a new score. The difference columns show the first protected response where available.","hint");
+  const offers=["starter","three_shapes","arity","proposed","wide","combined"].filter(k=>r.expanded[k]?.directions!=null);
+  if(offers.length){
+    add($("sites"),"h3","Keeping the old forms available");
+    add($("sites"),"p","These separate trials apply the same response protection after combining old and new choices. Each trial attempts one term first and tries a pair only if every projected gain is zero.","hint");
+    table($("sites"),["Menu","Singles","Pairs","Result","NMSE","Difference","Response RMSE"],offers.map(k=>{
+      const e=r.expanded[k],p=e.protected?.[0];
+      return [menus[k],e.directions,e.pairs,e.status,fmt(e.nmse),fmt(p?.candidate,5),fmt(p?.candidate_rmse,6)]
+    }));
+    const d=add($("sites"),"details");add(d,"summary","Inspect the retained additions");
+    for(const k of offers){
+      const e=r.expanded[k]; if(!e.edits)continue;
+      add(d,"h3",menus[k]);
+      for(const t of e.edits)add(add(d,"p"),"code",Number(t.value).toPrecision(7)+" × "+t.new_term);
+    }
+  }
+}
+for(const [task,r] of ent(data.coupled.rows)){
+  if(!r.stopping)continue;
+  add($("order"),"p",task,"task");
+  table($("order"),["Menu","Pairs screened","Choice","Early stop","New NMSE","Peak difference","Response RMSE"],ent(r.stopping).map(([k,v])=>{
+    const p=v.protected[0];
+    return [menus[k]||"20B only",v.pairs,v.choice,fmt(v.early),[fmt(v.nmse),shade(v.early-v.nmse)],fmt(p?.candidate,6),fmt(p?.candidate_rmse,6)];
+  }));
+  add($("order"),"p","A rejected candidate retains the starting model's NMSE. The comparison replays every schedule and uses only the first target measurements as inputs.","hint");
+  const d=add($("order"),"details");add(d,"summary","Inspect the ranking and accepted terms");
+  for(const [k,v] of ent(r.stopping)){
+    add(d,"h3",menus[k]||"20B only");
+    add(d,"p","Estimated reduction · "+fmt(v.single_gain)+" with one term, "+fmt(v.paired_gain)+" with two. Rollout results · "+v.attempts.join(" / ")+".","hint");
+    for(const t of v.edits)add(add(d,"p"),"code",Number(t.value).toPrecision(7)+" × "+t.new_term);
+  }
+  for(const pic of data.figures.filter(p=>p.task===task)){
+    const label=menus[pic.arm]||"20B only";
+    const figure=add($("order"),"details");
+    if(pic.arm==="wide")figure.open=true;
+    add(figure,"summary",label+" · "+pic.better+" of "+pic.events+" events improved over the parent and "+pic.worse+" worsened");
+    if(pic.share!=null)add(figure,"p",pic.largest+" accounts for "+(100*pic.share).toFixed(1)+"% of the net decrease.","hint");
+    const img=add(figure,"img");img.alt="Intervention and event errors for "+label;img.src="data:image/png;base64,"+pic.image;
+  }
+}
+table($("coverage"),["Study","Calls","Usable replies","Valid forms","Tokens","Missing usage"],ent(data.coverage).map(([k,v])=>[k,v.requests,v.usable,v.valid+" / "+v.requests*3,v.tokens,v.unknown]));
+$("plan").textContent="Decisions across the full training suite · "+ent(data.actions).map(([a,n])=>n+" "+a).join(", ")+". Rehearsal digest "+data.artifact_sha256.slice(0,16)+".";
+</script>
+</html>

@@ -8,7 +8,16 @@ import pytest
 from autoformalism.rebuttal.prefit_replay import sealed_write
 from autoformalism.staged_topology import content_hash
 from scripts import prompt_20b_transport as transport
-from scripts.curve_families import arity, exchange, positive, prepare, run, search
+from scripts.curve_families import (
+    arity,
+    continuation,
+    exchange,
+    positive,
+    prepare,
+    run,
+    search,
+    trial,
+)
 from scripts.graph_release import locks
 from tests.test_prompt_20b_transport import reply
 from tests.test_prompt_20b_transport import run as fake_worker
@@ -79,6 +88,7 @@ def test_two_by_two_diagnostic_never_transfers_fitted_models(tmp_path, monkeypat
     monkeypatch.setattr(run, "ProcessPoolExecutor", ThreadPoolExecutor)
     monkeypatch.setattr(exchange, "ProcessPoolExecutor", ThreadPoolExecutor)
     monkeypatch.setattr(arity, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(continuation, "ProcessPoolExecutor", ThreadPoolExecutor)
     pin = locks.pin(source, {}, prepare.identity())
     tasks, requests = {}, {}
     for tag, name in [("e00", "attenuation"), ("e01", "linear")]:
@@ -124,6 +134,14 @@ def test_two_by_two_diagnostic_never_transfers_fitted_models(tmp_path, monkeypat
     assert sub["tasks"]["e00"]["metrics"]["solves"] == 0
     assert sub["tasks"]["e01"]["forms"] == ["Y*sin(X)"]
     assert sub["tasks"]["e01"]["combined"]["counts"]["distinct"] > 0
+    run.run(source, "controls")
+    continuation.on_models(source, "generated")
+    screen = {"tasks": {name: {"action": "ask", "locations": ["y"]} for name in tasks}}
+    data = trial.scalar(source, tmp_path, screen)
+    assert data["exchange"] == matrix["comparison"]
+    assert data["means"]["proposed"] == data["means"]["on_request"]
+    assert data["rows"]["e00"]["idea"]["forms"] == []
+    assert data["nomination"]["usable_replies"] == 1
     monkeypatch.setattr(
         run, "matched", lambda *_: pytest.fail("fit reused incorrectly")
     )
