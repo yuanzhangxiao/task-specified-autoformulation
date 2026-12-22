@@ -21,7 +21,7 @@ def main(argv=None):
         "issue": deliver.issue,
         "verify": audit.verify,
     }
-    for name in ("run", *sequence, "rename"):
+    for name in ("run", *sequence, "rename", "detached"):
         c = actions.add_parser(name)
         c.add_argument("--root", type=Path, required=True)
         c.add_argument("--public", type=Path, required=True)
@@ -61,6 +61,10 @@ def main(argv=None):
         from . import blind
 
         sequence["rename"] = blind.verify
+    if a.action == "detached":
+        from . import detached
+
+        sequence["detached"] = detached.test
     for name, fn in sequence.items():
         if a.action in {"run", name}:
             result = fn(a.root, a.public, a.workers)

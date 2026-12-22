@@ -7,7 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from autoformalism.fitting.public_fitting import _lock
-from autoformalism.rebuttal.prefit_replay import sealed_write
+from autoformalism.rebuttal.prefit_replay import sealed_read, sealed_write
 from autoformalism.staged_topology import content_hash
 from scripts.coupled_revision import labels, protocol, records
 from scripts.graph_family.train import execute
@@ -242,3 +242,24 @@ def verify(root: Path, public: Path, workers: int = 1):
             dest / "results.json",
             {"plan": pin, "source": ledger["artifact_sha256"], "tasks": table},
         )
+
+
+def read(root: Path):
+    refs, ledger = run.roster(root)
+    directory = root / "blinded"
+    code = run.identity("blind") | {"labels": records.sources("labels")}
+    policy = cold.check_plan(directory, {"source": ledger["artifact_sha256"]}, code)
+    check = sealed_read(directory / "results.json")
+    if (
+        check["source"] != ledger["artifact_sha256"]
+        or check["plan"] != policy
+        or set(check["tasks"]) != set(refs)
+    ):
+        raise ValueError("Different blind assignment")
+    for name, row in check["tasks"].items():
+        if "receipt" in row:
+            path, key = protocol.assignment(directory, policy, refs[name])
+            run.check_folder(path, key, row["receipt"])
+        elif row["applicable"]:
+            raise ValueError("Missing blind receipt")
+    return check
