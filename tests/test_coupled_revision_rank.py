@@ -105,3 +105,126 @@ def test_budget_and_placement_match():
     assert placement.block([0, 1], [], 0, None) == [0, 1]
     assert len(placement.block(list(range(30)), [29], 2, 30)) == 7
     assert rank.match(["c", "new", "a"], ["a", "b", "c"]) == ["a", "new", "c"]
+
+
+def _task():
+    from scripts.coupled_revision import review
+
+    team, m, rows, sd = training()
+    for r, s in zip(rows, team.law.schedules, strict=True):
+        r.update(
+            inputs={"u": s.signals[:, 0].tolist(), "b": s.signals[:, 1].tolist()},
+            covariates={},
+            auxiliaries={},
+        )
+    record = {"domains": {"height": "unspecified"}, "measured_starts": ["height"]}
+    return review.Study(
+        team,
+        rows,
+        record,
+        {"height": float(sd[0])},
+        sd,
+        [np.array(r["targets"]["height"])[:, None] for r in rows],
+        np.split(numeric.replay(team, m, 8).y, 4),
+    )
+
+
+def test_controller_resumes_all_slots_and_charges_equal_budgets(tmp_path, monkeypatch):
+    from scripts.coupled_revision import protocol, trial
+
+    task = _task()
+
+    def synthetic(study, _):
+        grid = study.grid()
+        base = study.team.initial()
+        return {
+            "grid": grid,
+            "base": {"id": "origin", "model": base, "review": study.review(base, grid)},
+        }
+
+    monkeypatch.setattr(protocol, "initial", synthetic)
+
+    def run():
+        output = protocol.prepare(task, "", tmp_path, "key")
+        ready = output["ready"]
+        control = protocol.finish(task, tmp_path, "key", ready)
+        combo = protocol.finish(
+            task,
+            tmp_path,
+            "key",
+            ready,
+            hybrid=True,
+            response=["T/(1+T**2)", "T**3", "abs(T)"] if output["packet"] else None,
+        )
+        orig, arms, _ = protocol.models(tmp_path, "key", ready, control, combo)
+        assert all(len(v["slots"]) == 8 for v in arms.values())
+        assert max(s["calls"] for v in arms.values() for s in v["slots"]) <= 36
+        assert all(
+            v["review"]["report"]["nmse"] <= orig["base"]["review"]["report"]["nmse"]
+            for v in arms.values()
+        )
+        assert (
+            arms["B"]["review"]["report"]["nmse"]
+            < arms["A"]["review"]["report"]["nmse"]
+        )
+        assert all(
+            name not in str(output["packet"])
+            for name in ("height", "distractor", "train_000")
+        )
+        return arms
+
+    first = run()
+    history = (tmp_path / "timing.jsonl").read_text()
+    monkeypatch.setattr(trial, "propose", lambda *a: pytest.fail("Repeated fit"))
+    assert run() == first
+    assert (tmp_path / "timing.jsonl").read_text() == history
+    with pytest.raises(ValueError):
+        protocol.prepare(task, "", tmp_path, "bad")
+
+
+def test_new_misses_and_intervention_losses_cannot_be_hidden_by_better_mean():
+    from copy import deepcopy
+
+    from scripts.coupled_revision import review
+
+    task = _task()
+    report = task.review(task.team.initial(), task.grid())["report"]
+    pair = {
+        "off": "a",
+        "on": "b",
+        "start": 0,
+        "driver": "x",
+        "target": "height",
+        "mandatory": True,
+        "adequate": True,
+        "informative": True,
+        "sign_ok": True,
+        "observed": 2.0,
+        "predicted": 2.0,
+    }
+    report["contrasts"]["pairs"] = [pair]
+    new = deepcopy(report)
+    new["nmse"] *= 0.5
+    new["repeated"].append(
+        {
+            "trajectory_id": "train_0",
+            "target": "height",
+            "kind": "peak",
+            "index": 1,
+            "error": -1.0,
+        }
+    )
+    new["contrasts"]["pairs"][0]["predicted"] = 1.9
+    reasons = review.lost(report, new)
+    assert {"rare_amplitude/x/height", "new_signed_miss"} <= set(reasons)
+
+
+def test_invalid_splits_and_unstable_improvements_fail_closed():
+    from scripts.coupled_revision import review
+
+    with pytest.raises(ValueError, match="training"):
+        review.Study.make({}, [{"trajectory_id": "test_000"}], [{}])
+    assert review.compare({"problems": ["nonfinite"]}, {}, {}) == ["nonfinite"]
+    task = _task()
+    q = task.review(task.team.initial(), task.grid())
+    assert "no_stable_improvement" in review.compare(q, q, q)
