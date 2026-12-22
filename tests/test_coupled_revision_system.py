@@ -302,3 +302,37 @@ def test_edit_precedes_use_of_rate_and_keeps_external_loss():
     core = system.field(amended, [term("T")])
     assert inherited.verify(contract, core, [1.0, 0.1])["eligible"]
     assert not inherited.verify(contract, core, [1.0, 8.0])["eligible"]
+
+
+def test_independent_solver_unequal_lengths_and_algebraic_readout():
+    from scripts.coupled_revision import replay
+
+    x, u, p, e = [ca.SX.sym(k, n) for k, n in zip("xupe", [1, 1, 1, 1], strict=True)]
+    h = u + e
+    body = ca.Function("derive", [x, u, p, e], [p * h - x, h, ca.vertcat(x, h, u)])
+    times = [
+        flow.Schedule(
+            np.array([0.0]), np.linspace(0.1, 1.0, n)[:, None], np.full(n - 1, 0.5)
+        )
+        for n in (2, 7, 2)
+    ]
+    law = flow.Law(
+        body,
+        ["x", "h", "u"],
+        ["h"],
+        [flow.Port("h", ("u",), ("h",), "algebraic")],
+        np.ones(1),
+        [0],
+        times,
+    )
+    team = system.System(law, np.zeros(1), np.ones(1))
+    model = {
+        "point": [1.0, 0.25],
+        "terms": [{**term("erfi"), "axes": [[2, 0.0, 1.0]] * 2}],
+    }
+    expected = numeric.replay(team, model, 2).y
+    y = replay.alternative(law, model, 2)
+    np.testing.assert_allclose(np.vstack(y), expected, atol=1e-12)
+    item = replay.export({}, model, 2)
+    with pytest.raises(ValueError, match="Different portable revision"):
+        replay.predict(item | {"parts": 1}, [])
