@@ -1,24 +1,23 @@
-# Phase C freeze status, 21 December 2026
+# Phase C freeze status, 22 December 2026
 
-**The full training rehearsal works. The expanded pipeline is still in
-development.** We have a reproducible [narrower research
-freeze](PHASE_C_GRAPH_RELEASE.md) from 19 December. The newer
-[all-training pipeline](PHASE_C_FULL_TRAINING_REHEARSAL.md) includes
-additional graph choices, fitting recovery and revisions. The
-[equal-budget equation study](PHASE_C_EQUAL_EXPANSION_RESULTS.md)
-isolates one search decision. It is a development experiment outside that
-pipeline.
+**The expanded pipeline completed a training-only rehearsal on all 28
+presentations.** The [protected rehearsal](PHASE_C_PROTECTED_REHEARSAL_RESULTS.md)
+ran the [constructor](PHASE_C_FULL_TRAINING_REHEARSAL.md) from scratch,
+then refitted, expanded and simplified equations and attempted response
+repairs. The [narrower research freeze](PHASE_C_GRAPH_RELEASE.md) from
+19 December remains reproducible. The paper pipeline still needs a fixed
+task contract and a check of how two improvements interact.
 
 ## What we can defend
 
 | Question | Evidence | Limit |
 |---|---|---|
-| Can we get from a public packet to a model and a numerical forecast? | The full rehearsal produced 28 recommendations. All 408 training events had finite primary rollouts. Mean event NMSE was 0.010990. | These are training errors on 26 distinct training packets. Thirteen variants retained repeated feature errors affecting 114 events. |
-| Can the algorithm revise a graph without being told which benchmark it is? | The diagnostic chooses a location from graph roles, contrasts and training errors. On canonical named T2-hard, the protected change brought a predicted insulin contrast from +17.359 to +15.999 against +15.992 observed. | The broader families and some earlier readers were designed through experience on the suite. Some edits only apply to certain mathematical structures. |
+| Can we get from a public packet to a model and a numerical forecast? | All 28 models replayed independently on all 408 training events. Mean NMSE across variants fell from 0.010014 to 0.009074. | The 28 variants represent 16 numerical sets by channel role. Five events materially worsened. Four presentations accounted for 82.9% of the improvement. |
+| Can the algorithm revise a graph without being told which benchmark it is? | It chose a target, time and trial edits from graph roles, sensitivities and training errors. Two of 17 nominated responses passed all checks, one by adding a filtered path and one by refitting. | All 18 additional adequate comparisons involved concurrent changes in auxiliary histories. Matching the response leaves its attribution open. The family and reader reflect earlier suite experience. |
 | Does graph search have a guarantee? | The [finite search](PHASE_C_GRAPH_SEARCH.md) can certify the lowest-cost feasible edits, or report a remaining cost gap under interruption. | This needs a fixed finite library, sound exclusions and an explicit acceptance predicate. A local fitting failure cannot certify that a family is intrinsically inadequate. |
-| Does an LLM improve the mathematical vocabulary? | Both deterministic and mixed sources improved the mean over the unexpanded reference on the new scalar equations. Some 20B compositions helped individual equations. | Both were limited to the same safe operators. The wider method still favored deterministic proposals on average. The complete coupled and hidden-state search has no comparable result yet. |
-| How far does the new equation diagnostic reach? | [Sensitivity calculations](PHASE_C_EQUATION_CHOICE.md) can follow changes through all 28 fitted graphs. The earlier matched scalar refitting comparison covered 11 variants. | Propagating a derivative through a model is different from regenerating a legal family, refitting it and retaining every domain, mechanism and intervention constraint. |
-| Does the language interpretation transfer? | With supplied roles, renaming preserved reachability and graph evidence on all 28 variants. Rereading the public instructions preserved the same reading on 16. | The main comparison should fix the intended formal contract before fitting. Evaluate language interpretation separately. |
+| Does an LLM improve the mathematical vocabulary? | Some 20B proposals helped in the [scalar comparison](PHASE_C_EQUAL_EXPANSION_RESULTS.md). On all 28 [coupled models](PHASE_C_COUPLED_REVISION_RESULTS.md), deterministic and mixed expansion attained 0.008825 and 0.008826 versus 0.009912 for refitting. | This comparison used the same incoming graphs and bounded operators. The fresh rehearsal used deterministic expansion. The mixed arm did not receive another prompt after seeing the expanded fit. |
+| Do the extra constraints help? | Protecting trajectory features prevented the loss of 27 earlier successes under matched caps. Simplification retained 13 of 48 added terms by count before response repair. | The simpler choice lost three provisional reversals. Keeping provisional gains and aligning the optimizer with the acceptance checks were tested separately. |
+| Does the language interpretation transfer? | After compilation, renaming preserved all 28 decisions. Five of 12 pairs with identical numerical histories by role differed materially in final error when read from scratch. | Some prompt pairs supply different sign information. These gaps predate the new revision step. Test interpretation separately from construction under fixed semantics. |
 | Can we challenge a scientific claim? | A [controlled transfer study](PHASE_C_ORION_SPECIFICATION_TRANSFER.md) challenged 6 of 14 false prohibitions and 0 of 10 true ones. | This small transfer set measures detection and false challenges. A retained compatible model leaves the hypothesis open. |
 
 The [assessment theory](PHASE_C_GRAPH_CONDITIONAL.md) separates a conditional
@@ -39,18 +38,16 @@ a small numerical residual is not an estimate of the measurement noise.
    Record unresolved clauses. Keep the original public text and benchmark data
    unchanged. Use the intended reading as a control in a separate specification
    experiment with known modifications and, separately, natural translations.
-2. **Run one integration comparison using training data only.** Start from
-   the same generated parents. Compare a numerical refit, a broad
-   deterministic extension and a mixed extension. Allow joint fitting
-   of terms from both sources. Fix budgets including inference and
-   solver calls. Use only mathematical preconditions to determine which
-   operations are legal. Preserve existing successful responses and recheck
-   the actual exported equations for obligations and domains after fitting.
-   Keep each incumbent when the operation is inapplicable or fails. Include
-   all unchanged, failed and unsupported cases in the denominator. Run the
-   same procedure on all 28 variants, with a renaming control. The scalar
-   exact solver applies only to fixed-decay, input-driven additive terms.
-   Coupled or latent models require full protected rollouts.
+2. **Test one combined policy prospectively on training data.** Before
+   running, commit to preserving the measured successes of the best
+   admissible expansion when simplifying. Give the response optimizer
+   each output's worst-event limit. Keep the same budgets and retain
+   every event, including the failed attempts in the accounting. The
+   [simplification control](PHASE_C_SIMPLIFICATION_CONTINUATION.md)
+   needed 20 added terms after repair and preserved three more reversals.
+   The [optimizer control](PHASE_C_RESPONSE_ALIGNMENT_CONTROL.md) repaired
+   a third response on a different set of simplified parents. The joint
+   effect remains unknown.
 3. **Seal before official evaluation.** Choose one method with a documented
    resource cap, stopping and tie rules, fallback order, metrics and
    [ablations](PHASE_C_PAPER_ABLATIONS.md). Freeze the code, effective
