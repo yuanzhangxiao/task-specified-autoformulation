@@ -252,3 +252,32 @@ fallback and report its use. Separate predicting new trajectories from
 recovering the generating function and creating a new mathematical
 operator. Verify that data serialization preserves the order of declared
 roles before binding a finite number of terms.
+
+## Preserving trajectory features during revision · 22 December
+
+Keep the [three-way equation study](PHASE_C_COUPLED_REVISION_RESULTS.md)
+separate from the [protected rehearsal](PHASE_C_PROTECTED_REHEARSAL_RESULTS.md).
+The former changes where equations come from. The latter changes which
+fitted revisions may replace the current model. For the latter, preserve
+the following comparisons when evaluating the frozen procedure.
+
+* Turn off only the individual timing, level, swing and recovery checks.
+  Rerun downstream search under the same caps. Count lost successes, new
+  successes and errors on all events. Retain domain and pathway constraints.
+* Cross simplification with and without preservation of the best expansion's
+  measured successes with fitting with and without the worst-event limits
+  in the objective. Always enforce the same final limits. Compare the four
+  policies at the same stopping rule for production. The development
+  optimizer control used matched opportunities, while the joint rule
+  stopped early on a successful refit. Report actual work in either case.
+* Compare stopping after response refitting to allowing new direct or
+  filtered paths. Count nominated, attempted, fully repaired and blocked
+  responses separately. Show all outputs from each rare intervention.
+  Group repeated numerical data by channel role. Separate comparisons with
+  changing auxiliary signals and display the effect of changing only the
+  input in each fitted model. Measurements of the latter effect require
+  experimental support beyond a model sensitivity calculation.
+* Test renaming after compilation separately from reading a new prompt.
+  Use the same channel roles, graph constraints and input histories for
+  the first comparison. For the second, record any change in the supplied
+  information, including sign declarations.
