@@ -21,7 +21,8 @@ button,select,input{font:inherit;color:inherit;cursor:pointer}button,select{font
 <h1>What survives model revision?</h1>
 <p class="lede" id="intro"></p>
 <div class="grid" id="metrics"></div>
-<p class="sub">Each model is shared across its events. All scores measure reproduction of training data. No official validation or test results enter this study.</p></section>
+<p class="sub">Each model is shared across its events. All scores measure reproduction of training data. No official validation or test results enter this study.</p>
+<p id="nextPanel" hidden><a href="#jointCheck" style="color:#00695e;font-weight:650">Compare the two follow-up changes together →</a> <span class="sub" id="nextText"></span></p></section>
 <section id="scores"><article><h2>From the initial fit to the recommendation</h2>
 <p class="sub">The smallest training error and the simplest adequate equation can differ. The final step tries to repair one remaining response without losing any earlier success.</p>
 <div id="stages"></div><p id="deltas" class="sub"></p>
@@ -76,6 +77,16 @@ button,select,input{font:inherit;color:inherit;cursor:pointer}button,select{font
 <p class="sub">The second solver, labeled Aligned, used the same attempted repairs and the same evaluation cap. It considered the allowed error on each output’s worst event while fitting. Both solvers had to pass identical final checks. This follow-up leaves the primary recommendations unchanged.</p>
 <div id="solverTable"></div><p id="solverSummary" class="sub"></p>
 <details><summary>Inspect every nominated response</summary><div id="solverCases"></div></details>
+</article>
+<article id="jointCheck" hidden>
+<h3>Do both changes work together?</h3>
+<p class="sub">“Keep gains” protects successes of the lowest-error expansion while simplifying it. “Aligned” gives the optimizer each output’s worst-event limit. The combined rule reruns the response search from the new simplification with the original stopping rule. Each row applies one policy to the whole suite.</p>
+<div id="jointTable"></div>
+<p id="jointText"></p><p class="sub" id="jointScope"></p>
+<details id="jointRare"><summary>Inspect rare responses across all outputs</summary>
+<p class="sub">Each row is one output of a rare input comparison. The time and value refer to its own largest observed difference. A star marks the designated response. Choose an ID to compare the curves and the effect of changing only the input.</p>
+<div id="jointOutputTable"></div></details>
+<details id="jointDetail"><summary>Compare the changed models with the primary choice</summary><div id="jointCases"></div></details>
 </article>
 </section>
 <section id="variants"><div class="kicker">All training packets</div><h2>One recommendation per variant</h2>

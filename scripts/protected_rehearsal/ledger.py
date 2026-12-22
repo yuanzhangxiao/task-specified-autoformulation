@@ -18,6 +18,9 @@ from . import (
     detached,
     effects,
     frontier,
+    interaction,
+    joint,
+    joint_names,
     outcomes,
     referrals,
     run,
@@ -205,4 +208,19 @@ def collect(root: Path):
         extra["sources"]["continuation"] = sealed_read(
             root / continuation.FOLDER / "manifest.json"
         )["artifact_sha256"]
-    return table, summary | extra, contrast, controls, aligned, alternatives
+    combined = None
+    if (root / joint.FOLDER).exists():
+        if alternatives is None or not aligned:
+            raise ValueError("The joint comparison requires both individual controls")
+        arms = joint.read(root, refs, decisions)
+        extra["joint"] = interaction.compare(table, alternatives, aligned, arms)
+        extra["timing"]["joint"] = timing(root / joint.FOLDER, refs)
+        extra["sources"]["joint"] = sealed_read(root / joint.FOLDER / "manifest.json")[
+            "artifact_sha256"
+        ]
+        combined = {k: v for k, v in arms.items() if v}
+        if (root / joint_names.FOLDER).exists():
+            repeated = joint_names.read(root, refs, extra["sources"])
+            extra["joint_names"] = names_review(repeated["tasks"])
+            extra["sources"]["joint_names"] = repeated["artifact_sha256"]
+    return table, summary | extra, contrast, controls, aligned, alternatives, combined

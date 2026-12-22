@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from scripts.coupled_revision.report import safe_json
 from scripts.graph_release import locks
 
-from . import ledger, portal, tables
+from . import joint_export, ledger, portal, tables
 
 VIEW = Path(__file__).with_name("viewer.html")
 TOKEN = "__REHEARSAL_PAYLOAD__"
@@ -53,6 +53,15 @@ Where included, results/alignment.csv compares two optimizers on the same
 response attempts. Each solver had the same cap. "Aligned" includes the
 committed worst event limits in the optimization. The primary recommendations
 stay fixed. The display lets you inspect the alternate equations and curves.
+Where included, results/joint.csv records every variant under the separate
+combined policy, listed as "Both changes" in the report. The aligned solver
+starts after the feature-preserving simplification and stops after the first
+successful refit. All four policies share their early equation fits. The
+combined policy is compared as a whole. It cannot change MODELS.zip.
+If present, JOINT_MODELS.zip is a separate model-only archive for this
+follow-up. Extract it into its own directory and use its own manifest's
+selection digests with the same prediction command. The report menu
+provides the full equations, fits and traces for both choices.
 
 MODELS.zip contains the frozen numerical selections and the original fallback
 models. Its manifest maps public packet labels to a directory and selection
@@ -85,7 +94,7 @@ def _layers(out, table, summary, changes):
     tables.write(out / "presentations.csv", summary["equivalent_inputs"]["pairs"])
     for field in ("controls", "referrals", "simplification"):
         tables.write(out / (field + ".csv"), list(_entries(summary, field)))
-    for key in ("alignment", "continuation"):
+    for key in ("alignment", "continuation", "joint"):
         if key in summary:
             tables.write(out / (key + ".csv"), list(_entries(summary, key)))
     return pairs, traces
@@ -121,13 +130,43 @@ def _zip(path: Path, files: dict):
     pending.replace(path)
 
 
+def _joint_models(root: Path, summary: dict) -> dict[str, bytes]:
+    """Include the secondary archive only after checking every variant's score."""
+    directory = root / joint_export.FOLDER
+    if not directory.exists():
+        return {}
+    if "joint" not in summary:
+        raise ValueError("Missing corresponding joint study")
+    checked = joint_export.read(root, summary["sources"])
+    targets = summary["joint"]["choices"]
+    if (
+        checked["tasks"].keys() != targets.keys()
+        or checked["models"] != summary["variants"]
+        or checked["events"] != summary["events"]
+        or any(
+            abs(row["mean"] - targets[k]["nmse"]) > 1e-10
+            or row["max_error_gap"] > 1e-10
+            for k, row in checked["tasks"].items()
+        )
+    ):
+        raise ValueError("Joint archive score or coverage mismatch")
+    data = (directory / "MODELS.zip").read_bytes()
+    if hashlib.sha256(data).hexdigest() != checked["archive"]:
+        raise ValueError("Joint models changed during packaging")
+    summary["joint_archive"] = checked
+    return {"JOINT_MODELS.zip": data}
+
+
 def render(root: Path):
     """Every linked result is derived from checked training receipts."""
-    table, summary, changes, controls, aligned, alternatives = ledger.collect(root)
+    table, summary, changes, controls, aligned, alternatives, combined = ledger.collect(
+        root
+    )
+    secondary = _joint_models(root, summary)
     out = root / "results"
     pairs, traces = _layers(out, table, summary, changes)
     payload = portal.data(
-        root, table, summary, controls, pairs, traces, aligned, alternatives
+        root, table, summary, controls, pairs, traces, aligned, alternatives, combined
     )
     (out / "summary.json").write_text(
         json.dumps(locks.plain(summary), sort_keys=True, indent=2, allow_nan=False)
@@ -160,12 +199,15 @@ def render(root: Path):
         files.append("alignment.csv")
     if alternatives is not None:
         files.append("continuation.csv")
+    if combined is not None:
+        files.append("joint.csv")
     _zip(
         bundle,
         {
             "README.txt": README.encode(),
             "REPORT.html": html.read_bytes(),
             "MODELS.zip": models,
+            **secondary,
             **{f"results/{name}": (out / name).read_bytes() for name in files},
         },
     )

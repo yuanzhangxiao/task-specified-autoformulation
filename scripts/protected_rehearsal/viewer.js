@@ -8,9 +8,12 @@ const stages = [...primary, "control"];
 if(totals.alignment)stages.push("aligned");
 if(totals.continuation)stages.push("continued");
 names.continued="Keep gains";
+if(totals.joint)stages.push("joint");
+names.joint="Both changes";
 const colors = {observed:"#182b42",parent:"#d16b20",refit:"#456eb8",expanded:"#7659ae",simple:"#997313",final:"#008577",control:"#b33063",aligned:"#3859ce"};
 const dashes = {observed:"",parent:"8 4",refit:"3 4",expanded:"7 3 2 3",simple:"10 3 3 3",final:"",control:"4 4",aligned:"10 3 2 3"};
 colors.continued="#9d3d83";dashes.continued="6 3";
+colors.joint="#804824";dashes.joint="8 3 2 3";
 const value = (id,s) => {el(id).textContent=s;};
 function node(tag, s, cls){
     const n=document.createElement(tag);
@@ -91,8 +94,72 @@ function simplification(){
             r.after_terms,num(r.primary_nmse,6),num(r.nmse,6),r.gained.length,r.lost.length,plain(r.outcome)];}));
 }
 
+function jointCheck(){
+    const h=totals.joint;
+    if(!h)return;
+    el("jointCheck").hidden=false;
+    const labels=[["primary","Final"],["keep","Keep gains"],["aligned","Aligned"],["joint","Both changes"]];
+    tab("jointTable",["Policy","Mean NMSE","Added terms","Features","Reversals","Repairs","Rare","All outputs¹","Fits","Calls"],
+        labels.map(([key,label])=>{
+            const a=h.arms[key],r=a.scores,s=r.rare_outputs;
+            const row=[label,num(r.mean,7),r.added_terms,fmt(r.features_ok),r.retained,count(a.categories.repaired||0,a.nominated),
+                count(r.rare_adequate,r.rare),count(s.complete,s.groups),a.effort.attempts||0,fmt(a.effort.calls||0)];
+            row.pick=key==="joint";return row;
+        }));
+    const matched=h.paired.numerical,x=h.arms.joint.scores;
+    const dif=matched.paired.joint_vs_primary.practical;
+    const event=h.paired.event.paired.joint_vs_primary.practical;
+    const outcomes=h.arms.joint;
+    el("nextPanel").hidden=false;
+    value("nextText","Mean NMSE "+num(x.mean,6)+" with "+x.added_terms+" added terms"+
+        (outcomes.nominated?" and "+count(outcomes.categories.repaired||0,outcomes.nominated)+" responses repaired.":"."));
+    const change=dif.tie===matched.n?
+        "Every distinct numerical set was within the practical margin of the primary result.":
+        "Across "+matched.n+" distinct numerical sets the combined rule improved "+(dif.lower||0)+", tied "+(dif.tie||0)+" and worsened "+(dif.higher||0)+" relative to Final.";
+    value("jointText",change+" At the event level "+(event.lower||0)+" improved and "+(event.higher||0)+" worsened beyond that margin. The combined rule gained "+
+        h.gained+" individual feature passes and lost "+h.lost+" relative to Final. "+
+        (x.pairs?"It met "+count(x.adequate,x.pairs)+" intervention checks.":""));
+    value("jointScope","¹ Rare interventions adequate on every evaluated output. Fit counts include the common revision work. The aligned solver alone used the original opportunities for comparison. The combined rule stopped after a successful refit. This follow-up leaves the original selections sealed.");
+    const rare=[];
+    for(const c of cases){
+        const groups=c.responses.filter(p=>p.mandatory);
+        c.responses.forEach((p,i)=>{
+            if(!groups.some(q=>["driver","on","off"].every(k=>p[k]===q[k])))return;
+            const a=p.forecasts.final,b=p.forecasts.joint;
+            const row=[button(c.tag,()=>jump({tag:c.tag,pair:i,joint:true}),"quiet"),p.driver,p.target+(p.mandatory?" ★":""),
+                num(p.peak_time),num(p.observed),num(a.predicted),num(b.predicted),status(a.adequate),status(b.adequate)];
+            row.pick=a.adequate!==b.adequate;rare.push(row);
+        });
+    }
+    el("jointRare").hidden=!rare.length;
+    tab("jointOutputTable",["Inspect","Input","Output","Time","Observed","Final","Both changes","Final check","Joint check"],rare);
+    const rows=[];
+    for(const c of cases){
+        const r=h.choices[c.name];
+        if(!r.changed)continue;
+        const p=r.diagnosis;
+        const index=p?c.responses.findIndex(q=>["driver","target","off","on"].every(k=>q[k]===p[k])):-1;
+        const go=()=>{
+            if(index!==-1 && p.category==="repaired"){
+                jump({tag:c.tag,pair:index,joint:true});return;
+            }
+            const e=c.events.reduce((a,b)=>{
+                const distance=v=>Math.max(...c.targets.map(t=>Math.abs(c.stage.final.events[v.id][t]-c.stage.joint.events[v.id][t])));
+                return distance(b)>distance(a)?b:a;
+            });
+            const delta=t=>Math.abs(c.stage.final.events[e.id][t]-c.stage.joint.events[e.id][t]);
+            const t=c.targets.reduce((u,v)=>delta(v)>delta(u)?v:u);
+            jump({tag:c.tag,event:e.id,target:t,joint:true});
+        };
+        rows.push([button(c.tag,go,"quiet"),num(r.primary,7),num(r.nmse,7),r.terms,r.gained.length,r.lost.length,plain(r.outcome)]);
+    }
+    el("jointDetail").hidden=!rows.length;
+    tab("jointCases",["Inspect","Final NMSE","Both changes","Terms","Gained","Lost","Repair outcome"],rows);
+}
+
 function comparisonTables(){
     simplification();
+    jointCheck();
     const h=totals.equivalent_inputs;
     if(h.pairs.length){
         el("sameInputs").hidden=false;
@@ -188,7 +255,9 @@ function rollup(){
     value("group",totals.groups+" numerical training sets under "+totals.variants+" public presentations. IDs open the plots.");
     value("replay",count(totals.detached.events,totals.events)+" input-only forecasts replayed from the extracted model archive in reverse order. "+w.fallbacks+" required a fallback. "+w.models+" distinct selected model instances were independently checked across the five stages. The largest disagreement was "+num(w.max_gap_sd)+" training standard deviations.");
     const n=totals.renamed;
-    value("nameTests","After channel renaming, "+count(n.matches.chosen,n.assessed)+" searches selected the same models and "+count(n.matches.slots,n.assessed)+" reproduced all tried slots. This checks decisions after compiling the mathematical model, with coordinate order fixed. Free-text interpretation was not retested.");
+    const extra=totals.joint_names;
+    const again=extra?" With both changes, "+count(extra.matches.chosen,extra.assessed)+" selected models and "+count(extra.matches.focus,extra.assessed)+" response nominations were unchanged under renaming.":"";
+    value("nameTests","After channel renaming, "+count(n.matches.chosen,n.assessed)+" searches selected the same models and "+count(n.matches.slots,n.assessed)+" reproduced all tried slots."+again+" This checks decisions after compiling the mathematical model, with coordinate order fixed. Reading the public wording from scratch is a separate test.");
     value("claims",(totals.paths.represented||0)+" variants represented the projected paths. "+(totals.paths.no_projected_paths||0)+" had no projected path clauses. "+(totals.scientific.unresolved||0)+" scientific assessments remain unresolved. An input can reach an output in a graph while having little actual influence.");
     const cost=totals.attempts;
     tab("cost",["Stage","Variants attempted","Fits","Solver calls","Checkpoints","Passed","Rejected","Audit integrations"],
@@ -211,7 +280,7 @@ function roster(){
             cells.pick=c.tag===el("task").value;return cells;
         }),"roster",true);
 }
-const show={observed:true,parent:true,refit:false,expanded:false,simple:false,final:true,control:false,aligned:false,continued:false};
+const show={observed:true,parent:true,refit:false,expanded:false,simple:false,final:true,control:false,aligned:false,continued:false,joint:false};
 let current, pairMode=false, windowed=null, series=null, dragX=null;
 const eventFor=id=>current.events.find(e=>e.id===id);
 const at=(k,field)=>typeof field[k]==="string"?field[field[k]]:field[k];
@@ -225,7 +294,7 @@ function jump(info,scroll=true){
     options("pair",sorted,info.pair??current.referral);
     el("focusBtn").hidden=current.referral===null;
     el("pairBtn").hidden=!sorted.length;
-    const compare=info.aligned?"aligned":info.continued?"continued":null;
+    const compare=info.aligned?"aligned":info.continued?"continued":info.joint?"joint":null;
     el("armSelect").value=compare||"final";
     if(compare)for(const k of ["observed",...stages]){
         show[k]=["observed","final",compare].includes(k);
@@ -512,7 +581,7 @@ function wire(){
     function openHash(){
         const elements=location.hash.slice(1).split("/");
         if(!cases.some(v=>v.tag===elements[0]))return false;
-        if(elements[1]==="pair")jump({tag:elements[0],pair:Number(elements[2]),aligned:!!totals.alignment&&elements[3]==="aligned"});
+        if(elements[1]==="pair")jump({tag:elements[0],pair:Number(elements[2]),aligned:!!totals.alignment&&elements[3]==="aligned",joint:!!totals.joint&&elements[3]==="joint"});
         else jump({tag:elements[0],event:elements[1],target:elements[2],feature:elements[3]});
         return true;
     }

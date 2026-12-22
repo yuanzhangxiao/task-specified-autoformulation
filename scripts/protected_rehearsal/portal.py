@@ -134,8 +134,8 @@ def _compare(pairs, control, focus, arm="control"):
 
 def _other_effects(root, ref, case, pairs, alt, curves):
     """Reuse an exact replay, or cross the same histories for a different solver."""
-    for key in effects.COMPARE:
-        if alt["rule"] == case["models"][key]:
+    for key in (*effects.COMPARE, "aligned", "continued"):
+        if key in case["models"] and alt["rule"] == case["models"][key]:
             return [q["effects"][key] for q in pairs], 0
     folder = ref["public"]
     snapshot = sealed_read(root / "source" / folder / "snapshot.json")
@@ -347,7 +347,15 @@ def examples(cases):
 
 
 def data(
-    root, table, summary, controls, pairs, traces, aligned=None, alternatives=None
+    root,
+    table,
+    summary,
+    controls,
+    pairs,
+    traces,
+    aligned=None,
+    alternatives=None,
+    combined=None,
 ):
     source = sealed_read(root / "source/parents.json")["tasks"]
     rows = []
@@ -356,6 +364,8 @@ def data(
         comparisons.append(("aligned", "alignment", aligned))
     if alternatives is not None:
         comparisons.append(("continued", "continuation", alternatives))
+    if combined is not None:
+        comparisons.append(("joint", "joint", combined))
     queries = dict.fromkeys((k for _, k, _ in comparisons), 0)
     for i, (name, c) in enumerate(sorted(table.items())):
         tag = f"v{i:02d}"
