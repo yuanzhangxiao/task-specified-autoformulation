@@ -14,6 +14,7 @@ from . import (
     audit,
     blind,
     comparison,
+    continuation,
     detached,
     effects,
     frontier,
@@ -55,12 +56,27 @@ def _earlier(root, refs):
         or saved["tasks"].keys() != refs.keys()
     ):
         raise ValueError("Earlier public forecast does not match revision inputs")
-    checks = {}
+    checks, decisions = {}, {}
     for name, ref in refs.items():
         item = saved["tasks"][name]
         if ref["public"] != item["public"] or ref["count"] != item["forecasts"]:
             raise ValueError("Incorrect public input or event count")
-        folder_ = folder / "delivery" / ref["public"] / "expansion"
+        delivery = folder / "delivery" / ref["public"]
+        before = sealed_read(delivery / "recommendation.json")
+        snapshot = sealed_read(root / "source" / ref["public"] / "snapshot.json")
+        if (
+            before["artifact_sha256"] != item["decision"]
+            or before["public"] != item["public"]
+            or snapshot["artifact_sha256"] != ref["snapshot"]
+        ):
+            raise ValueError("Incorrect upstream decision or snapshot")
+        parent = snapshot["value"]["parent"]
+        decisions[name] = {
+            "engine": before["choices"]["initial"]["engine"],
+            "method": parent["method"],
+            "domains": parent.get("domains", {}),
+        }
+        folder_ = delivery / "expansion"
         if not (folder_ / "decision.json").is_file():
             continue
         value = sealed_read(folder_ / "decision.json")
@@ -80,6 +96,7 @@ def _earlier(root, refs):
         "results": earlier["artifact_sha256"],
         "public_parent_models": saved["artifact_sha256"],
         "family_search": checks,
+        "origins": decisions,
     }
 
 
@@ -169,6 +186,9 @@ def collect(root: Path):
             Counter(r["final_graph"]["scientific_conclusion"] for r in table.values())
         ),
     }
+    extra["equivalent_inputs"] = outcomes.presentations(
+        table, extra["earlier"]["origins"]
+    )
     aligned = {}
     if (root / "alignment").exists():
         aligned = alignment.read(root, refs, decisions)
@@ -177,4 +197,12 @@ def collect(root: Path):
         extra["sources"]["alignment"] = sealed_read(root / "alignment/manifest.json")[
             "artifact_sha256"
         ]
-    return table, summary | extra, contrast, controls, aligned
+    alternatives = None
+    if (root / continuation.FOLDER).exists():
+        alternatives = continuation.read(root, refs, decisions, tradeoff)
+        extra["continuation"] = outcomes.continued(table, alternatives)
+        extra["timing"]["continuation"] = timing(root / continuation.FOLDER, refs)
+        extra["sources"]["continuation"] = sealed_read(
+            root / continuation.FOLDER / "manifest.json"
+        )["artifact_sha256"]
+    return table, summary | extra, contrast, controls, aligned, alternatives

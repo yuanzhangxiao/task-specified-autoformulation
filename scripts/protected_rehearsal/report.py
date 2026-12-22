@@ -23,6 +23,9 @@ All examples, model choices and comparisons use training data only.
 results/summary.json gives unrounded aggregate statistics and input identities.
 The vNN identifiers use the same order as results/variants.csv. A numerical
 group can have multiple public presentations. These reuse observations.
+results/presentations.csv gives paired scores and upstream fitting choices
+on identical numerical histories by role. The post-compilation renaming
+audit in summary.json is a different experiment.
 The five stages in the main tables are the starting model, coefficient refit,
 lowest-error admissible expansion, simplest candidate in the error band
 and final attempted recovery. The last one keeps the previous choice if
@@ -42,7 +45,10 @@ results/controls.csv pairs the two independent searches. Indices in feature
 warnings are zero-based event and internal output coordinates.
 results/simplification.csv compares nested subsets of the same admitted
 shortlists before the final response step. These are conditional costs.
-They cannot be combined with the subsequent repairs without a new run.
+When present, results/continuation.csv records every branch that changed
+when protecting all measured successes of the lowest-error expansion.
+"Keep gains" shows the full alternative policy after repeating the response
+step on those branches. Unchanged branches reuse their primary result.
 Where included, results/alignment.csv compares two optimizers on the same
 response attempts. Each solver had the same cap. "Aligned" includes the
 committed worst event limits in the optimization. The primary recommendations
@@ -76,10 +82,12 @@ def _entries(summary, key):
 
 def _layers(out, table, summary, changes):
     pairs, traces = tables.build(out, table, changes, summary)
+    tables.write(out / "presentations.csv", summary["equivalent_inputs"]["pairs"])
     for field in ("controls", "referrals", "simplification"):
         tables.write(out / (field + ".csv"), list(_entries(summary, field)))
-    if "alignment" in summary:
-        tables.write(out / "alignment.csv", list(_entries(summary, "alignment")))
+    for key in ("alignment", "continuation"):
+        if key in summary:
+            tables.write(out / (key + ".csv"), list(_entries(summary, key)))
     return pairs, traces
 
 
@@ -115,10 +123,12 @@ def _zip(path: Path, files: dict):
 
 def render(root: Path):
     """Every linked result is derived from checked training receipts."""
-    table, summary, changes, controls, aligned = ledger.collect(root)
+    table, summary, changes, controls, aligned, alternatives = ledger.collect(root)
     out = root / "results"
     pairs, traces = _layers(out, table, summary, changes)
-    payload = portal.data(root, table, summary, controls, pairs, traces, aligned)
+    payload = portal.data(
+        root, table, summary, controls, pairs, traces, aligned, alternatives
+    )
     (out / "summary.json").write_text(
         json.dumps(locks.plain(summary), sort_keys=True, indent=2, allow_nan=False)
         + "\n"
@@ -142,11 +152,14 @@ def render(root: Path):
         "referrals.csv",
         "controls.csv",
         "simplification.csv",
+        "presentations.csv",
         "summary.json",
         "EQUATIONS.txt",
     ]
     if aligned:
         files.append("alignment.csv")
+    if alternatives is not None:
+        files.append("continuation.csv")
     _zip(
         bundle,
         {

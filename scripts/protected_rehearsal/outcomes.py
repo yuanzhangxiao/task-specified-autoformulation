@@ -2,11 +2,63 @@
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
+from itertools import combinations
 
-from . import referrals, run, shapes, tally
+from scripts.coupled_revision import results
+
+from . import policy, referrals, run, shapes, tally
 
 FOCUSED = ("focused", "route")
+
+
+def presentations(table, origins):
+    """Separate inputs with different prose from renaming a compiled equation."""
+    if table.keys() != origins.keys():
+        raise ValueError("Incomplete upstream receipts")
+    groups = defaultdict(list)
+    for i, name in enumerate(sorted(table)):
+        row = table[name]
+        graph = row["original_graph"]
+        groups[row["group"]].append(
+            origins[name]
+            | {
+                "id": f"v{i:02d}",
+                "name": name,
+                "initial": tally.score(row, "parent"),
+                "final": tally.score(row, "final"),
+                "reading": graph["reading"],
+                "required": len(graph["required"]),
+            }
+        )
+    rows = []
+    for group in groups.values():
+        for first, second in combinations(group, 2):
+            rows.append(
+                {
+                    "left": first,
+                    "right": second,
+                    "different_engine": first["engine"] != second["engine"],
+                    "different_method": first["method"] != second["method"],
+                    **{
+                        f"different_{k}": results.compare(first[k], second[k])[
+                            "practical"
+                        ]
+                        != "tie"
+                        for k in ("initial", "final")
+                    },
+                }
+            )
+    return {
+        "pairs": rows,
+        "material": sum(p["different_final"] for p in rows),
+        "already_different": sum(
+            p["different_initial"] and p["different_final"] for p in rows
+        ),
+        "other_engine": sum(
+            p["different_engine"] and p["different_final"] for p in rows
+        ),
+    }
 
 
 def transitions(table, stage="final"):
@@ -136,3 +188,58 @@ def paired(table, aligned):
             "passed": sum(q[label + "_qualified"] for q in tested),
         }
     return out
+
+
+def continued(table, alternatives):
+    """Assess the complete second policy with unchanged branches counted once."""
+    if not table or not alternatives.keys() <= table.keys():
+        raise ValueError("Unpaired continuation results")
+    cases = dict(table)
+    choices = {}
+    for name, a in alternatives.items():
+        base = table[name]
+        if a["start_rule"] == base["models"]["simple"]:
+            raise ValueError("An unchanged choice should have been reused")
+        for group in ("refit", "expand"):
+            if a["effort"][group] != base["effort"][group]:
+                raise ValueError("Different search before simplification")
+        trial = base | {
+            "reports": base["reports"] | {"final": a["report"]},
+            "issued": {"nmse": a["report"]["nmse"]},
+            "models": base["models"] | {"final": a["rule"]},
+            "recovery": a["recovery"],
+            "effort": a["effort"],
+            "slots": a["slots"],
+        }
+        before = base["reports"]["final"]
+        if shapes.lost(base["reports"]["parent"], a["report"]):
+            raise ValueError("Continuation lost a starting feature")
+        cases[name] = trial
+        choices[name] = {
+            "start": a["start_rule"]["choice"],
+            "chosen": a["rule"]["choice"],
+            "outcome": a["recovery"]["outcome"],
+            "original_result": base["recovery"]["outcome"],
+            "attempts": _cost(a["slots"]),
+            "primary_nmse": tally.score(base, "final"),
+            "nmse": tally.score(trial, "final"),
+            "before_terms": policy.cost(base["models"]["final"])[2],
+            "after_terms": policy.cost(a["rule"])[2],
+            "gained": shapes.lost(a["report"], before),
+            "lost": shapes.lost(before, a["report"]),
+            "diagnosis": referrals.reason(trial),
+            "agreement_sd": a["metrics"]["agreement_sd"],
+        }
+    impact = Counter()
+    for row in cases.values():
+        for item in row["effort"].values():
+            impact.update(item)
+    return {
+        "choices": choices,
+        "scores": tally.summary(list(cases.values()), "final"),
+        "outcomes": dict(Counter(q["recovery"]["outcome"] for q in cases.values())),
+        "effort": dict(impact),
+        "transitions": transitions(cases),
+        "gained": sum(len(x["gained"]) for x in choices.values()),
+        "lost": sum(len(x["lost"]) for x in choices.values()),
+    }

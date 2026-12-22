@@ -25,6 +25,13 @@ button,select,input{font:inherit;color:inherit;cursor:pointer}button,select{font
 <section id="scores"><article><h2>From the initial fit to the recommendation</h2>
 <p class="sub">The smallest training error and the simplest adequate equation can differ. The final step tries to repair one remaining response without losing any earlier success.</p>
 <div id="stages"></div><p id="deltas" class="sub"></p>
+<details id="costOfGains"><summary>What does simplification give up?</summary>
+<p id="poolSize" class="sub"></p><div id="gains"></div>
+<p class="sub">Each row is a complete policy at the equation selection step, before the last response repair. “Keep responses” adds protection for every sign, adequate contrast and reversal captured by the lowest-error expansion. “Keep features” adds all its successful timing, amplitude, and recovery checks.</p>
+<div id="continuation" hidden><h3>After repeating the response step</h3>
+<p id="gainText" class="sub"></p><div id="gainResult"></div>
+<div id="branches"></div></div>
+</details>
 <details><summary>Timing, depth, recovery and practical differences</summary><div id="features"></div><p id="timingText" class="sub"></p><div id="pairTable"></div><p class="sub">A practical difference exceeds both 0.0001 NMSE and 5% of the lower score. Event-level comparisons reuse the same fitted equations and observations.</p></details>
 </article>
 <div class="split"><article><h3>Why some responses remain wrong</h3><div id="reasons"></div><p class="sub" id="why"></p></article>
@@ -33,7 +40,7 @@ button,select,input{font:inherit;color:inherit;cursor:pointer}button,select{font
 <p id="pairCaution" class="sub"></p><p class="sub">A measured difference can reflect both the external input and changes in supplied auxiliary signals. In the plots below, select “Difference between events” to see the response when the model receives a new input while the auxiliary signals stay fixed.</p></details>
 </section>
 <section id="inspect"><div class="kicker">Explore the evidence</div><h2>Trajectories and equations</h2>
-<p class="sub">These examples were chosen for inspection after selection. The menus cover the entire study. The control and any aligned fit are separate experiments.</p>
+<p class="sub">These examples were chosen for inspection after selection. The menus cover the entire study. “Final” is the primary recommendation. The controls are separate experiments.</p>
 <div id="examples"></div>
 <article>
 <div id="choices">
@@ -72,6 +79,10 @@ button,select,input{font:inherit;color:inherit;cursor:pointer}button,select{font
 </article>
 </section>
 <section id="variants"><div class="kicker">All training packets</div><h2>One recommendation per variant</h2>
+<details id="sameInputs" hidden><summary>Same numerical data, different public descriptions</summary>
+<p id="inputDifferences" class="sub"></p><div id="inputPairs"></div>
+<p class="sub">The highlighted rows differ by more than 0.0001 NMSE and 5% of the lower score. Each pair has the same clocks and numerical histories by role. The public wording and the available domain information can differ. The fitting path shown here was chosen before revision. The pathway count comes from a separate check on the selected model.</p>
+</details>
 <article><div class="around"><p class="sub" id="group"></p><label class="fitbox">Order <select id="order"><option value="public">Public ID</option><option value="gain">Largest gain</option><option value="failure">Largest final NMSE</option><option value="terms">Most added terms</option></select></label></div><div id="rosterWrap"></div></article></section>
 <section id="method"><div class="kicker">Scope and reproducibility</div><h2>What the run checked</h2>
 <article><p id="replay"></p><p id="nameTests"></p><p id="claims"></p>

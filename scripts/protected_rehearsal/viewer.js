@@ -6,8 +6,11 @@ const names = {observed:"Observed", parent:"Initial", refit:"Refit", expanded:"B
 const primary = ["parent","refit","expanded","simple","final"];
 const stages = [...primary, "control"];
 if(totals.alignment)stages.push("aligned");
+if(totals.continuation)stages.push("continued");
+names.continued="Keep gains";
 const colors = {observed:"#182b42",parent:"#d16b20",refit:"#456eb8",expanded:"#7659ae",simple:"#997313",final:"#008577",control:"#b33063",aligned:"#3859ce"};
 const dashes = {observed:"",parent:"8 4",refit:"3 4",expanded:"7 3 2 3",simple:"10 3 3 3",final:"",control:"4 4",aligned:"10 3 2 3"};
+colors.continued="#9d3d83";dashes.continued="6 3";
 const value = (id,s) => {el(id).textContent=s;};
 function node(tag, s, cls){
     const n=document.createElement(tag);
@@ -58,7 +61,52 @@ function metric(title,n,desc){
     m.append(node("span",title),node("strong",n),node("div",desc,"sub"));
     el("metrics").append(m);
 }
+function simplification(){
+    const f=totals.simplification,k=totals.continuation;
+    const levels=[["Simpler","simple"],["Keep responses","responses"],["Keep features","features"],["Best error","expanded"]];
+    value("poolSize","We checked every one of the "+fmt(f.pool)+" admitted fits on "+count(f.assessed,f.total)+" variants. We measured the minimum complexity within the same error band under successively stricter protections. The final row is the lowest-error choice without simplification.");
+    tab("gains",["Rule","Added terms","Mean NMSE","Adequate pairs","Retained reversals","Features passed"],
+        levels.map(([n,l])=>{const p=f.scores[l];return [n,p.terms,num(p.mean,7),fmt(p.adequate),p.retained,fmt(p.captured)];}));
+    if(!k)return;
+    el("continuation").hidden=false;
+    const different=cases.filter(c=>k.choices[c.name]);
+    value("gainText","The Keep features rule changed "+different.length+" starting equations. We repeated the response search on each changed branch using its original fitting cap and reused the other decisions. Compared with the primary recommendation, the alternative gained "+k.gained+" feature passes and lost "+k.lost+". This follow-up uses the same training data.");
+    tab("gainResult",["Policy","Added terms","Mean NMSE","Adequate pairs","Retained reversals","Features passed","Fits","Calls"],
+        [["Final",totals.stages.final,totals.attempts],["Keep gains",k.scores,k.effort]].map(([n,r,u])=>
+            [n,r.added_terms,num(r.mean,7),r.adequate,r.retained,r.features_ok,u.attempts,fmt(u.calls)]));
+    if(!different.length)return;
+    const choose=c=>{
+        const pick=k.choices[c.name], point=(pick.gained.find(v=>v.includes("turn"))||pick.gained[0]||pick.lost[0]||"").split("/");
+        let event=c.events[Number(point[1])||0], target=c.targets[0];
+        const equation=at("continued",c.equations);
+        if(equation&&point[2]!==undefined){
+            const label=equation.outputs[Number(point[2])];
+            target=c.targets.find(n=>label?.startsWith("y"+(Number(point[2])+1)+" ("+n+") = "))||target;
+        }
+        jump({tag:c.tag,event:event.id,target,continued:true});
+        if(point[3])focusZoom(point[3]);
+    };
+    tab("branches",["Inspect changes","Final terms","Alternative terms","Final NMSE","Alternative NMSE","Gained","Lost","Response result"],
+        different.map(c=>{const r=k.choices[c.name];return [button(c.tag,()=>choose(c),"quiet"),r.before_terms,
+            r.after_terms,num(r.primary_nmse,6),num(r.nmse,6),r.gained.length,r.lost.length,plain(r.outcome)];}));
+}
+
 function comparisonTables(){
+    simplification();
+    const h=totals.equivalent_inputs;
+    if(h.pairs.length){
+        el("sameInputs").hidden=false;
+        value("inputDifferences",count(h.material,h.pairs.length)+" pairs had materially different final scores. Of these, "+h.already_different+
+            " already differed before revision, and "+h.other_engine+" used different initial fitters. The comparison cannot attribute the differences to a single cause.");
+        const id=v=>button(v.id,()=>jump({tag:v.id}),"quiet");
+        tab("inputPairs",["First","Second","Initial fitting paths","Required clauses","Starting NMSE","Final NMSE","Final gap"],
+            h.pairs.map(q=>{
+                const a=q.left,b=q.right;
+                const row=[id(a),id(b),a.engine+" / "+b.engine,a.required+" / "+b.required,
+                    num(a.initial)+" / "+num(b.initial),num(a.final)+" / "+num(b.final),num(Math.abs(a.final-b.final))];
+                row.pick=q.different_final;return row;
+            }));
+    }
     const shift=totals.response_changes;
     tab("pairedInputs",["Auxiliary signals","Pairs","Adequate initially","Adequate finally","Gained","Lost","Larger RMSE among retained"],
         [["Identical",shift.fixed],["Different",shift.changed]].map(([title,r])=>[
@@ -127,7 +175,9 @@ function rollup(){
     for (const v of cases) v.responses.forEach((p,i)=>{
         if(p.mandatory) rare.push([button(v.tag,()=>jump({tag:v.tag,pair:i}),"quiet"),p.target,num(p.observed),num(p.forecasts.parent.predicted),num(p.forecasts.final.predicted),status(p.forecasts.final.adequate)]);
     });
-    value("rareCaption","A rare input varies on just one event. The strongest informative target response is tracked. Select an ID to see both histories.");
+    const all=b.rare_outputs;
+    value("rareCaption","A rare input varies on just one event. The table tracks its strongest informative target response. "+
+        (all.groups?"All scored outputs passed together on "+count(all.complete,all.groups)+" such pairs. "+count(all.adequate,all.outputs)+" individual outputs passed. ":"")+"Select an ID to see both histories.");
     if(rare.length)tab("rare",["ID","Target","Observed","Initial","Final","Result"],rare);
     else value("rare","No rare input pair was available.");
     value("controlSummary","The extra checks changed "+count(c.changed,c.assessed)+" numerical choices. The control lost "+fmt(c.control.lost)+" features that the initial model had captured on "+c.control.variants_losing+" variants. The protected search lost "+fmt(c.protected.lost)+".");
@@ -161,7 +211,7 @@ function roster(){
             cells.pick=c.tag===el("task").value;return cells;
         }),"roster",true);
 }
-const show={observed:true,parent:true,refit:false,expanded:false,simple:false,final:true,control:false,aligned:false};
+const show={observed:true,parent:true,refit:false,expanded:false,simple:false,final:true,control:false,aligned:false,continued:false};
 let current, pairMode=false, windowed=null, series=null, dragX=null;
 const eventFor=id=>current.events.find(e=>e.id===id);
 const at=(k,field)=>typeof field[k]==="string"?field[field[k]]:field[k];
@@ -175,9 +225,10 @@ function jump(info,scroll=true){
     options("pair",sorted,info.pair??current.referral);
     el("focusBtn").hidden=current.referral===null;
     el("pairBtn").hidden=!sorted.length;
-    el("armSelect").value=info.aligned?"aligned":"final";
-    if(info.aligned)for(const k of ["observed",...stages]){
-        show[k]=["observed","final","aligned"].includes(k);
+    const compare=info.aligned?"aligned":info.continued?"continued":null;
+    el("armSelect").value=compare||"final";
+    if(compare)for(const k of ["observed",...stages]){
+        show[k]=["observed","final",compare].includes(k);
         el("view-"+k).checked=show[k];
     }
     if(info.feature){show.control=true;el("view-control").checked=true;}

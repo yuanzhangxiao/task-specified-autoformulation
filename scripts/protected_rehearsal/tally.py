@@ -25,6 +25,27 @@ def score(row, stage):
     return row["issued"]["nmse"] if stage == "final" else row["reports"][stage]["nmse"]
 
 
+def rare_targets(reports):
+    """Expose every scored output on each pair with a designated rare contrast."""
+    groups = []
+    for report in reports:
+        seen = {}
+        for pair in report["contrasts"]["pairs"]:
+            key = pair["driver"], pair["on"], pair["off"]
+            seen.setdefault(key, []).append(pair)
+        for g in seen.values():
+            if any(p["mandatory"] for p in g):
+                if len({p["target"] for p in g}) != len(g):
+                    raise ValueError("Repeated output on a rare contrast")
+                groups.append(g)
+    return {
+        "groups": len(groups),
+        "complete": sum(all(p["adequate"] for p in g) for g in groups),
+        "outputs": sum(len(g) for g in groups),
+        "adequate": sum(p["adequate"] for g in groups for p in g),
+    }
+
+
 def summary(cases: list, stage: str):
     tests = [q["reports"][stage] for q in cases if q["status"] == "assessed"]
     values = [score(q, stage) for q in cases]
@@ -65,6 +86,7 @@ def summary(cases: list, stage: str):
         "with_aux": sum(bool(p["changed_auxiliaries"]) for p in pairs),
         "rare": len(rare),
         "rare_adequate": sum(p["adequate"] for p in rare),
+        "rare_outputs": rare_targets(tests),
         "added_states": sum(q[0] for q in costs),
         "added_links": sum(q[1] for q in costs),
         "added_terms": sum(q[2] for q in costs),

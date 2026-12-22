@@ -132,7 +132,7 @@ def _compare(pairs, control, focus, arm="control"):
     return added, index
 
 
-def _aligned_effects(root, ref, case, pairs, alt, curves):
+def _other_effects(root, ref, case, pairs, alt, curves):
     """Reuse an exact replay, or cross the same histories for a different solver."""
     for key in effects.COMPARE:
         if alt["rule"] == case["models"][key]:
@@ -158,7 +158,7 @@ def _aligned_effects(root, ref, case, pairs, alt, curves):
     return [q["final"] for q in mixed["pairs"]], mixed["queries"]
 
 
-def supplement(root, ref, case, pairs, result):
+def supplement(root, ref, case, pairs, result, arm="aligned"):
     """Add an independently assessed arm to the display, never to the choices."""
     alt = {
         "rule": case["models"]["final"],
@@ -166,17 +166,19 @@ def supplement(root, ref, case, pairs, result):
         "equations": case["detail"].get("equations", {}).get("final"),
     } | result
     curves = _alternative(root, ref, case, alt)
-    roster, _ = _compare(pairs, alt, case["recovery"]["focus"], "aligned")
-    measurements, count = _aligned_effects(root, ref, case, pairs, alt, curves)
+    if arm in case["reports"]:
+        raise ValueError("A control cannot overwrite an existing stage")
+    roster, _ = _compare(pairs, alt, case["recovery"]["focus"], arm)
+    measurements, count = _other_effects(root, ref, case, pairs, alt, curves)
     for r, probe in zip(roster, measurements, strict=True):
-        r["effects"] = r["effects"] | {"aligned": probe}
+        r["effects"] = r["effects"] | {arm: probe}
     eq = case["detail"].get("equations", {})
     display = case | {
-        "models": case["models"] | {"aligned": alt["rule"]},
-        "reports": case["reports"] | {"aligned": alt["report"]},
-        "detail": case["detail"] | {"equations": eq | {"aligned": alt["equations"]}},
+        "models": case["models"] | {arm: alt["rule"]},
+        "reports": case["reports"] | {arm: alt["report"]},
+        "detail": case["detail"] | {"equations": eq | {arm: alt["equations"]}},
         "events": [
-            e | {"forecast": e["forecast"] | {"aligned": q}}
+            e | {"forecast": e["forecast"] | {arm: q}}
             for e, q in zip(case["events"], curves, strict=True)
         ],
     }
@@ -344,19 +346,28 @@ def examples(cases):
     return picks or [trace(cases[0], "First variant")]
 
 
-def data(root, table, summary, controls, pairs, traces, aligned=None):
+def data(
+    root, table, summary, controls, pairs, traces, aligned=None, alternatives=None
+):
     source = sealed_read(root / "source/parents.json")["tasks"]
     rows = []
-    queries = 0
+    comparisons = []
+    if aligned:
+        comparisons.append(("aligned", "alignment", aligned))
+    if alternatives is not None:
+        comparisons.append(("continued", "continuation", alternatives))
+    queries = dict.fromkeys((k for _, k, _ in comparisons), 0)
     for i, (name, c) in enumerate(sorted(table.items())):
         tag = f"v{i:02d}"
         other = _alternative(root, source[name], c, controls[name])
         shown = [q for q in traces if q["variant"] == tag]
         roster = pairs[name]
-        if aligned:
-            c, roster, n = supplement(root, source[name], c, roster, aligned[name])
-            queries += n
-            shown.extend(tables.traces(tag, c, "aligned"))
+        for arm, key, cohort in comparisons:
+            c, roster, n = supplement(
+                root, source[name], c, roster, cohort.get(name, {}), arm
+            )
+            queries[key] += n
+            shown.extend(tables.traces(tag, c, arm))
         rows.append(
             present(
                 c,
@@ -370,8 +381,8 @@ def data(root, table, summary, controls, pairs, traces, aligned=None):
                 other,
             )
         )
-    if aligned:
-        summary["alignment"]["mixed_queries"] = queries
+    for key, n in queries.items():
+        summary[key]["mixed_queries"] = n
     return {
         "cases": rows,
         "examples": examples(rows),
