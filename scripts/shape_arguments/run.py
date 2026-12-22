@@ -13,7 +13,7 @@ from autoformalism.staged_topology import content_hash
 from scripts.graph_release import locks
 from scripts.open_expansion import domain
 
-from . import fitting, packets, policies, screen, validity
+from . import fitting, packets, policies, resume, screen, validity
 
 SHUFFLE_SEEDS = (2701, 3701, 4701)
 ARGUMENT_SEED = 68012
@@ -31,7 +31,7 @@ def identity() -> dict:
                 Path(__file__),
                 *(
                     Path(m.__file__)
-                    for m in (screen, policies, fitting, domain, validity)
+                    for m in (screen, policies, fitting, domain, validity, resume)
                 ),
             ]
         },
@@ -119,7 +119,7 @@ def execute(root: Path, *, stage: str = "read", workers: int = 1) -> tuple[dict,
     """A read requires intact provider logs, rank tables and sealed fitting records."""
     if stage not in ("rank", "fit", "read") or workers < 1:
         raise ValueError("Invalid execution configuration")
-    info, records = packets.read(root / "prompts", replies=True)
+    info, records = resume.records(root / "prompts")
     plans = allocate(records, packets.config()["block_size"])
     choices, ranked = _phase(
         root, "rank", info, records, plans, workers if stage == "rank" else None
