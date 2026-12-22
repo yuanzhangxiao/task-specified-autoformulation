@@ -121,3 +121,28 @@ def test_protected_transfer_budget_and_resume(tmp_path):
         for r in seq["arms"].values()
     )
     assert transfer.improve(tmp_path, "protocol", example, result) == seq
+
+
+def test_masked_replay_and_preservation(tmp_path):
+    from scripts.shape_arguments import transfer, transfer_review
+
+    box = setup()
+    record = {
+        "name": "independent",
+        "box": box,
+        "reply": {"forms": [], "status": "invalid"},
+        "evidence": {"argument_order": ["u", "d"]},
+    }
+    no_slot = {"state": "unavailable"}
+    record["rank"] = {
+        "pair": ["u", "d"],
+        "menus": {m: [no_slot] * 6 for m in transfer.ARMS},
+    }
+    record["fit"] = transfer.improve(tmp_path, "trial", record, record["rank"])
+    row = transfer_review._one(tmp_path, record)
+    summary = transfer_review.summarize({"e00": row, "e01": row})
+    assert summary["panels"] == 1
+    assert summary["methods"]["lm_fixed"]["masked_replays"] == 2 * len(
+        box["case"]["rows"]
+    )
+    assert row["scores"]["lm_fixed"]["nmse"] == row["scores"]["refit"]["nmse"]
