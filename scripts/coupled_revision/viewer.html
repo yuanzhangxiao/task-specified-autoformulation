@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<title>Where equation revision helped · Autoformalism</title>
+<style>
+:root{--bg:#f5f5f0;--paper:#fffefa;--ink:#172e33;--faint:#546970;--line:#d4ded9;--soft:#e6f2ed;--parent:#8b9397;--A:#b05019;--B:#006e60;--C:#6951b4;--obs:#112635;--mono:ui-monospace,'SF Mono',Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);font:15px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+.wrap{width:min(1200px,94%);margin:auto}
+header{padding:28px 0 12px}
+nav,.line,.nav,.filters,.pills,.numbers{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px}
+nav,.line{justify-content:space-between}
+nav{padding-bottom:16px;border-bottom:1px solid #bbc7c5}
+label{display:flex;flex-direction:column;gap:4px;color:var(--faint);font-size:13px;font-weight:550;min-width:0}
+label input{margin:0}
+h1,h2,h3,p{margin:0}
+h1,h2{font-family:Georgia,'Times New Roman',serif;letter-spacing:-.035em;font-weight:500;line-height:1.09}
+h1{font-size:clamp(37px,5vw,59px);margin:29px 0 12px}
+h2{font-size:32px;margin-bottom:10px}h3{font-size:17px;letter-spacing:-.012em;margin:12px 0 7px}
+p{max-width:86ch}p+p{margin-top:9px}
+a{color:var(--B);font-weight:600;text-decoration-thickness:1px;text-underline-offset:4px}
+.small,.hint,small{color:var(--faint);font-size:13px}.hint{margin-top:10px}
+.eyebrow,.label{font-size:11px;text-transform:uppercase;letter-spacing:.115em;font-weight:730;color:var(--B)}
+.label{color:var(--faint)}.summary{font-size:18px;max-width:92ch}
+section{background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:24px 26px;margin:16px 0;scroll-margin:12px}
+.cards,.grid,.duo{display:grid;gap:20px}
+.cards{grid-template-columns:repeat(3,1fr);margin:24px auto 12px}
+.cards>div{padding-left:18px;border-left:3px solid var(--line)}
+.cards>div:first-child{border-left-color:var(--B)}
+.big{display:block;font:500 34px/1.4 Georgia,serif;letter-spacing:-.04em}
+.grid{grid-template-columns:1.25fr 1fr;align-items:start}.duo{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid>*{min-width:0}
+.note{background:var(--soft);padding:16px 20px;border-radius:6px}
+.notice{border-left:3px solid #cb8341;background:#fdf1e5;padding:12px 16px;border-radius:3px;margin-top:15px}
+.positive{color:var(--B);font-weight:680}.negative{color:#9f4717;font-weight:650}
+.scroll{overflow:auto;max-width:100%;border-bottom:1px solid var(--line)}
+table{font-size:13px;width:100%;border-collapse:separate;border-spacing:0;text-align:right}
+td,th{border-top:1px solid var(--line);padding:9px 10px;vertical-align:middle;white-space:nowrap}
+td:first-child,th:first-child{text-align:left}
+th{font-size:12px;color:var(--faint);font-weight:600;background:#f0f4f2}
+tr.sel td{background:var(--soft)}tr.sel td:first-child{box-shadow:inset 3px 0 var(--B)}
+.tabular td{font-family:var(--mono);font-size:12px}
+.tabular td:first-child{font-family:inherit;font-size:13px}
+.case-table{max-height:505px}.case-table th{position:sticky;top:0;z-index:1}
+button,input,select{font:inherit;color:var(--ink);background:#fff;border:1px solid #c0ccc9;border-radius:6px;padding:7px 10px;max-width:100%}
+button,select{cursor:pointer}
+button:hover,select:hover{border-color:var(--B);background:#f5faf6}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #148b86;outline-offset:3px}
+button{font-size:13px;font-weight:560}button.action{color:var(--B);border:0;padding:1px 2px;background:transparent;text-align:left;white-space:normal;min-width:200px}button.action:hover{text-decoration:underline}
+select,input[type=search]{text-overflow:ellipsis;min-height:35px;font-size:14px}
+small.sub{display:block;font-weight:400;margin-top:2px;max-width:58ch;white-space:normal;font-size:12px;overflow-wrap:anywhere}
+.filters{align-items:end;margin:14px 0;gap:10px}
+.pills{gap:6px;margin:13px 0 16px}
+.pills button{font-size:12px;border-radius:28px;padding:8px 13px}
+.pills button.on{background:var(--ink);border-color:var(--ink);color:white}
+.evidence{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+#plot{width:100%;display:block;touch-action:pan-y;overflow:visible}
+.axis{font:12.5px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:#567078}
+svg text{font-variant-numeric:tabular-nums}.observed{color:var(--obs)}.A{color:var(--A)}.B{color:var(--B)}.C{color:var(--C)}
+.dot{display:inline-block;background:currentColor;height:9px;width:9px;border-radius:50%;margin-right:6px}
+.badge{display:inline-block;font-size:11px;background:#e9eff0;padding:3px 7px;border-radius:4px}
+.badge.good{color:#066d60;background:#def1ea}.badge.warn{color:#8d3c10;background:#fae8d2}
+.key{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin:4px 0 8px}
+.key label{flex-direction:row;align-items:center;font-weight:620;cursor:pointer}
+.key input{accent-color:currentColor}
+#cursor{font:12.5px/1.6 var(--mono);min-height:36px;background:#f0f4f2;padding:8px 11px;border-radius:4px}
+details{margin:14px 0 0;border-top:1px solid var(--line);padding-top:10px}
+summary{font-weight:625;cursor:pointer;padding:4px 0}
+pre,.equation,code{font-family:var(--mono);font-size:12.5px;overflow-wrap:anywhere}
+pre,.equation{padding:14px 16px;background:#f1f3f2;white-space:pre-wrap;line-height:1.7;border-radius:6px;margin:8px 0}
+.equation{color:#173e39;background:#eaf4ee}
+.wrapword{white-space:normal;text-align:left;min-width:160px;overflow-wrap:anywhere}
+.track{display:inline-flex;align-items:center;width:68px;height:7px;background:#e5ecea;border-radius:2px;vertical-align:middle;margin-right:7px}
+.track i{height:100%;display:block;background:var(--B);border-radius:2px}
+.rule{border-top:1px solid var(--line);margin:16px 0}
+footer{font-size:13px;padding:11px 0 42px;color:var(--faint)}
+@media(max-width:900px){.grid,.duo{grid-template-columns:minmax(0,1fr)}section{padding:20px}.summary{font-size:16px}.cards{gap:12px}.big{font-size:28px}}
+@media(max-width:640px){.cards{grid-template-columns:1fr;gap:10px}.cards>div{display:flex;align-items:center;gap:10px}.big{font-size:24px;min-width:96px}.cards .label{display:none}header{padding:14px 0 0}section{padding:14px}.pills button{padding:6px 9px}.filters>label{width:100%}.nav{gap:10px;font-size:13px}h2{font-size:27px}h3{font-size:16px}.axis{font-size:14px}}
+@media print{body{background:white;color:#000;font-size:12px}.wrap{width:100%}.filters,nav,.pills,.key,.nav{display:none}section{border:none;margin:12px 0;padding:0}.case-table{max-height:none}.scroll{overflow:visible}td,th{padding:3px;font-size:10px}.tabular td{font-size:10px}.grid{display:block}tr{break-inside:avoid}#plot{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="wrap">
+<nav><b class="eyebrow">Autoformalism &nbsp; / &nbsp; 22 December 2026</b><div class="nav"><a href="#compare">Results</a><a href="#inspect">Trajectories</a><a href="#cases">All variants</a><a href="#checks">Verification</a></div></nav>
+<h1>Where equation revision helped</h1>
+<p class="summary" id="headline"></p>
+<div id="cards" class="cards"></div>
+<p class="small">Training data only. The models were revised and scored on the same events. Observations after the start were withheld during each numerical rollout. The official validation and test sets stayed closed.</p>
+</header>
+<main class="wrap">
+<section id="compare">
+<div class="eyebrow">01 &nbsp; One model per variant and policy</div>
+<h2>The three choices</h2>
+<div class="grid">
+<div>
+<div id="scores" class="scroll"></div>
+<p class="hint">Lower normalized mean squared error (NMSE) is better. The parent is the automatically chosen model entering revision. Each policy starts there, fits the same training events and can keep its incumbent.</p>
+</div>
+<div id="trade" class="note"></div>
+</div>
+<details><summary>How was the comparison controlled?</summary>
+<div class="duo">
+<div><h3>How we allocated fitting attempts</h3><p>Each arm received eight slots of up to 36 full objective and Jacobian evaluations. The first two refits were identical. A used six further coefficient refits. B and C shared the next three attempts to expand the equation. Only the last three slots could differ between B and C. The two objectives alternated between trajectory error and extra weight on difficult events and extrema.</p></div>
+<div><h3>How to read the errors</h3><p>For each target, divide mean squared error after the initial observation by that target’s pooled training variance. Average equally over targets, then events, then variants. Each event can contribute errors on several targets. We also give the mean weighting each event equally. A practical improvement exceeds both 0.0001 NMSE and 5% of the lower error. This is a reporting convention, without statistical significance guarantees.</p></div>
+</div>
+<div class="evidence" id="distribution"></div>
+</details>
+</section>
+<section id="inspect">
+<div class="eyebrow">02 &nbsp; Inspect a decision</div><h2>Trajectories and equation changes</h2>
+<p class="small">The shortcuts select examples by measured gains and failures. Use the menus to inspect every target and event. The colored curves can overlap exactly.</p>
+<div id="examples" class="pills"></div>
+<div class="filters">
+<label style="flex:2 1 265px">Variant<select id="task"></select></label>
+<label style="flex:1 1 140px">Target<select id="target"></select></label>
+<label style="flex:1 1 150px">Training event<select id="event"></select></label>
+<label style="flex:2 1 240px">View<select id="pair"></select></label>
+</div>
+<div class="line"><h3 id="plotTitle"></h3><span class="small" id="plotLabel"></span></div>
+<div class="key" id="legend"></div>
+<svg viewBox="0 0 1070 405" id="plot" role="img" tabindex="0" aria-label="Measured outcomes and rollouts with a lower panel for residuals"></svg>
+<div id="cursor"></div>
+<p id="plotNote" class="hint"></p>
+<div id="localScores" class="scroll" style="margin-top:14px"></div>
+<p id="differenceNote" class="hint"></p>
+<div id="swaps"></div>
+<div class="evidence">
+<div class="line"><h3>Which equations changed?</h3><label style="flex-direction:row;align-items:center">View model<select id="arm"></select></label></div>
+<div id="route"></div>
+<div id="change"></div>
+<details id="fieldCard"><summary>Fitted equations and event initial values</summary>
+<div class="line"><p class="hint" id="coordKey"></p><label style="flex-direction:row;align-items:center"><input id="fullPrecision" type="checkbox">Full precision</label></div>
+<div id="field"></div></details>
+<details><summary>Fitting attempts, safeguards and 20B proposals</summary><div id="trials"></div></details>
+<details><summary>Original equations, initial states and updated coefficients</summary>
+<p class="small">The original equations are recorded before the changes above. For a revised model use the updated coefficient vector, the stated coordinate conventions and the amendments together. The accompanying replay archive preserves full precision.</p>
+<div id="param"></div>
+</details>
+<details><summary>Scientific scope and remaining warnings</summary><div id="warnings"></div></details>
+</div>
+</section>
+<section id="cases">
+<div class="eyebrow">03 &nbsp; Complete comparison</div>
+<div class="line"><h2>All variants</h2><span id="matchCount" class="small"></span></div>
+<div class="filters">
+<label>Search names<input id="search" type="search" placeholder="e.g. T2 or v06"></label>
+<label>Show<select id="filter"><option value="all">All variants</option><option value="gain">B improved meaningfully</option><option value="same">A and B practically tied</option><option value="valid">Complete 20B reply</option><option value="retained">20B term retained</option><option value="rare">Missed rare response</option></select></label>
+<label>Order<select id="sort"><option value="gain">Largest B gain over A</option><option value="worst">Highest B error</option><option value="index">Roster order</option><option value="llm">Largest B–C difference</option></select></label>
+</div>
+<div class="scroll case-table"><table class="tabular" id="roster"></table></div>
+<p class="hint">Select a variant to see its largest-error training event under B. The final column compares C with B. Repeated presentations of the same numerical panel are marked in the row label, even when the starting graph differs.</p>
+</section>
+<section id="checks">
+<div class="eyebrow">04 &nbsp; Scientific checks</div><h2>What the average misses</h2>
+<div id="science" class="scroll"></div>
+<p class="hint">A recurring error is a peak or dip level missed in the same direction on at least two events, above the feature tolerance. The original location error uses the same points in all arms and divides the absolute error by the target’s training standard deviation. A retained reversal preserves a high–low–high pattern. It may still have the wrong height or timing.</p>
+<h3>Rare input responses</h3>
+<div class="scroll" id="rare"></div>
+<p class="hint">Each row shows the signed difference at the time of the largest measured difference. Click a row to see the full contrast. The rule checks all inputs and singles out the strongest target response when the input varies on just one training event. Other supplied histories can change as well, so these pairs alone cannot establish causality.</p>
+<div class="notice" id="eventsNote"></div>
+</section>
+<section>
+<div class="eyebrow">05 &nbsp; Robustness and cost</div><h2>Did the extra work matter?</h2>
+<div class="grid"><div><h3>Primary budget</h3><div class="scroll" id="cost"></div>
+<p class="hint">One call evaluates all training trajectories with a coefficient Jacobian. Derivative replays, scientific gates, model screening and LLM generation are extra. Shared computations count against each eligible arm.</p></div><div id="sensitivity" class="note"></div></div>
+<h3>20B and the final three slots</h3>
+<div id="generation"></div>
+<details><summary>Selection rule, safeguards and numerical verification</summary>
+<div class="duo">
+<div><h3>Choosing the equation</h3><p>The numerical search measures how a local change would propagate to every observed output. It removes directions that adjusting existing coefficients could already explain. It chooses a location and a pair of active variables with polynomial probes. It scores operations over normalized argument templates, then tries a nonlinear fit for the most promising choices.</p>
+<p>Operations use only current simulated values and supplied signals. Shared coefficients and balance restrictions are enforced by the inherited numerical representation. No graph edges or states were added in this comparison.</p></div>
+<div><h3>Choosing the checkpoint</h3><p>Each candidate must improve on two time grids. The numerical checks preserve the original and incumbent graph support, sign and domain requirements, worst error on each target, the existing reversal checks and previously adequate intervention contrasts. Smaller event errors may rise within the defined limits.</p><p>The choice is shared across all events. The numerical method and the inherited kernels have both been developed on this suite.</p></div>
+</div><div id="integrity" class="evidence"></div></details>
+</section>
+</main>
+<footer class="wrap">Evidence comes from the 22 December training rehearsal. The companion ZIP contains model records, CSVs and input-only replay instructions. This page works offline.</footer>
+<script id="study" type="application/json">__EVIDENCE__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const db=JSON.parse($('study').textContent), data=db.cases, S=db.summary, totals=S.arms;
+const keys=['parent','A','B','C'], armName={parent:'Parent',A:'A · Refit',B:'B · Deterministic',C:'C · Hybrid'};
+const colours={observed:'#152b37',parent:'#889295',A:'#b4511a',B:'#027763',C:'#6846b7'};
+const esc=s=>String(s).replace(/[&<>"']/g,t=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[t]);
+const h=(id,v)=>{$(id).innerHTML=v};
+const txt=(id,v)=>{$(id).textContent=v};
+const n=(v,d=5)=>v===undefined||v===null?'—':v===0?'0':Number(v.toPrecision(d)).toString();
+const count=v=>v.toLocaleString('en-US');
+const pct=(x,d=1)=>(100*x).toFixed(d)+'%';
+const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+const fmt=xs=>xs.map(v=>n(v)).join(' · ');
+const badge=(s,c='')=>'<span class="badge '+c+'">'+esc(s)+'</span>';
+const table=(headers,rows)=>'<table class="tabular"><thead><tr>'+headers.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+const opt=(id, list, val)=>{ const el=$(id);el.replaceChildren(...list.map(([k,v])=>new Option(v,k))); if(list.some(x=>String(x[0])===String(val)))el.value=val };
+const label=k=>'<b class="'+k+'"><i class="dot"></i>'+armName[k]+'</b>';
+const headline=S.by_variant.paired.B_vs_A, comparison=S.by_variant.paired.C_vs_B;
+const shorter=s=>s.replace(/^phase_c_/,'').replace(/_v\d+$/,'').replace(/_(rates|reset)$/,'').replace(/_unknown_device_mechanism/,'').replace(/_controlled_reactor_mechanism/,'').replace(/_/g,' ').replace(/dalla man/g,'Dalla Man').replace(/\b(t1|t2|cstr)\b/g,t=>t.toUpperCase()).replace(/^\w/,x=>x.toUpperCase());
+const display=c=>c.tag+'  ·  '+shorter(c.name), gain=c=>c.summary.comparisons.B_vs_A.difference;
+const byName=Object.fromEntries(data.map(c=>[c.tag,c]));
+const peers=c=>data.filter(d=>c.tag!==d.tag&&c.summary.panel===d.summary.panel).map(d=>d.tag);
+let current,coordinate=0,tracker=null,selected=null;
+function overview(){
+ const r=S.provider, eff=S.effort, alt=eff.by_variant.paired.expand_vs_refit;
+ const addedOnTies=data.filter(c=>c.summary.comparisons.B_vs_A.practical==='tie').reduce((s,c)=>s+c.terms.B.terms.length,0);
+ txt('headline',`Expanding the equations reduced mean training error by ${pct(headline.mean_fraction)} compared with refitting. Letting 20B operations compete made no practically meaningful difference across these ${data.length} variants.`);
+ h('cards',[[data.length+' variants','Coverage',S.by_panel.n+' distinct numerical training sets'],[headline.practical.lower+' of '+data.length,'Practical gains','Variants where expansion clearly beat refitting'],[r.retained+' of '+data.length,'Hybrid models','Variants that retained a 20B term']].map(([a,b,c])=>`<div><span class="label">${b}</span><span class="big">${a}</span><span class="small">${c}</span></div>`).join(''));
+ h('scores',table(['Policy','Mean NMSE','Event mean','Terms added'],keys.map(k=>[label(k),n(totals[k].mean,7),n(totals[k].event_mean,6),totals[k].terms])));
+ h('trade',`<b>What changed?</b><p>B lowered error on ${headline.numeric.lower} variants, including ${headline.practical.lower} beyond the practical threshold. C tied B exactly on ${comparison.numeric.equal} and was slightly worse on ${comparison.numeric.higher}. The largest difference was ${n(Math.abs(comparison.min_reduction),3)}.</p><p>${addedOnTies} of B’s ${totals.B.terms} new terms came from practical ties with A. The model selection rule accepted small stable gains, even below the reporting threshold.</p>`);
+ h('distribution',table(['Policy','Median variant','90th pct.','Worst variant','90th pct. event','Worst event'],keys.map(k=>[label(k),...['median','p90','maximum','event_p90','event_maximum'].map(f=>n(totals[k][f]))]))+
+ `<p class="hint">Grouping panels by their exact numerical series and signal roles yields ${S.by_panel.n} distinct sets. With one vote per set, A, B and C have mean NMSEs of ${fmt(['A','B','C'].map(k=>S.by_panel.means[k]))}. The variants reuse numerical observations and cannot be treated as independent replications.</p>`);
+ h('science',table(['Policy','Recurring misses','Original locations · MAE in SDs','Adequate contrasts','Retained reversals'],keys.map(k=>[label(k),totals[k].locations,n(totals[k].original_flags_mae_sd),totals[k].adequate+' / '+totals[k].pair_total,totals[k].retained_reversals+' / '+totals[k].observed_reversals])));
+ let rare=[];data.forEach(c=>c.pairs.forEach((p,i)=>{if(p.mandatory)rare.push([`<button class="action" data-panel="${c.tag}" data-pair="${i}">${esc(display(c))}</button>`,esc(p.target),n(p.peak_time),n(p.observed),...keys.map(k=>n(p.by_arm[k].predicted)),p.by_arm.B.adequate?badge('Pass','good'):badge('Miss','warn')])}));
+ h('rare',rare.length?table(['Variant','Target','Time','Observed','Parent','A','B','C','B check'],rare):'<p>No rare pairs were scored.</p>');
+ const all=S.by_event.paired.B_vs_A;
+ h('eventsNote',`<strong>A lower average can hide worse individual forecasts.</strong> Of ${S.by_event.n} events B improved ${all.numeric.lower}, tied ${all.numeric.equal} and worsened ${all.numeric.higher} compared with A. ${all.practical.higher} regressions exceeded the same practical margin. A and B each protect their own previous checkpoints. A success found only by A can be absent in B.`);
+ h('cost',table(['Arm','Slots','Distinct fits','Calls','Derivative replays','Checks'],['A','B','C'].map(k=>{const t=S.variant_costs[k];return [k,t.slots,S.distinct_solver_inputs[k],count(t.calls),count(t.derivative_replays),t.checkpoints]})));
+ h('sensitivity',`<b>Separate control after inspecting the primary results</b><p>Refitting repeated ${S.variant_costs.A.slots-S.distinct_solver_inputs.A} numerical attempts. We instead varied up to seven coefficients and avoided duplicates. The expansion budget then followed the number of calls actually consumed by refitting in each round.</p><p>Expansion reduced mean NMSE from ${n(eff.by_variant.means.refit)} to ${n(eff.by_variant.means.expand)} (${pct(alt.mean_fraction)}). It used ${count(eff.cost.expand.calls)} calls against ${count(eff.cost.refit.calls)}. After the shared start it used ${Math.round(eff.time_after_common.expand.sum_cpu_s)} vs ${Math.round(eff.time_after_common.refit.sum_cpu_s)} CPU seconds across all cases, with more numerical checks.</p>`);
+ h('generation',`<p>${r.logical} variants triggered requests. ${r.recurring} still had repeated misses. The others passed a local comparison across training events. Reusing byte-identical requests left ${r.physical} actual calls. ${r.physical_status.valid} returned valid JSON and ${r.finish.length} reached the token limit. Partial answers were discarded. The fallback kept the same deterministic choices.</p><p>Including reused replies, ${r.status.valid} variants supplied ${r.operations.shortlisted} screened operations. Only ${r.fitted} entered fitting across ${r.variants_fitted} variants. ${r.retained} variants retained a 20B term, representing ${r.panels_retained} numerical panels. B and C shared ${r.shared_final_slots} of ${3*data.length} final attempts. These results say little about the value of other LLM prompts or budgets.</p>`);
+ h('integrity',`<p>${S.labels.same} of ${S.labels.decisions} numerical selections were identical with renamed variables. No prompts were reinterpreted. These runs started at the already compiled graph. An input-only replay reproduced all stored scores with a largest error of ${n(Math.max(...keys.map(k=>totals[k].max_score_gap)),3)}. An alternative 3/8 Runge–Kutta method with independent evaluation of the added terms had a maximum gap of ${n(Math.max(...keys.map(k=>totals[k].max_other_gap_sd)),3)} training standard deviations. It shared the parent equation kernel.</p><p>The solver actually performed ${S.physical.slots} unique fit slots. The promotion checks rejected ${S.physical.failed} of ${S.physical.checkpoints} returned checkpoints. The language model used ${count(r.tokens.total_tokens)} tokens and about ${Math.round(r.seconds)} seconds of generation time.</p><p>Scores measure numerical fit. They cannot resolve contested mechanisms, identify missing inputs or estimate observation noise. Some parents still have conditional exact-interpolation warnings. Details are available for each model above.</p><p class="hint">Run digest <code>${esc(S.source.plan)}</code></p>`);
+}
+function roster(){
+ const query=$('search').value.toLowerCase().trim(), filter=$('filter').value;
+ const order={index:(a,b)=>a.tag.localeCompare(b.tag),worst:(a,b)=>b.summary.scores.B-a.summary.scores.B,gain:(a,b)=>gain(b)-gain(a),llm:(a,b)=>Math.abs(b.summary.scores.C-b.summary.scores.B)-Math.abs(a.summary.scores.C-a.summary.scores.B)};
+ const list=data.filter(c=>(display(c)+' '+c.name).toLowerCase().includes(query)&&({
+ all:true,gain:c.summary.comparisons.B_vs_A.practical==='lower',same:c.summary.comparisons.B_vs_A.practical==='tie',
+ valid:c.provider.status==='valid',retained:c.terms.C.terms.some(t=>t.source==='20b'),
+ rare:c.pairs.some(p=>p.mandatory&&!p.by_arm.B.adequate)})[filter]).sort(order[$('sort').value]);
+ txt('matchCount',list.length+' of '+data.length+' shown');
+ const headers=['Variant','Parent','A · Refit','B · Bank','C · Hybrid','B gain vs A','20B reached','C vs B'];
+ let body=list.map(c=>{
+ const v=c.summary, panel=peers(c);
+ const wins=v.comparisons.B_vs_A.practical==='lower',fraction=gain(c)/Math.max(1e-30,v.scores.A);
+ const step=c.terms.C.terms.some(t=>t.source==='20b')?'Retained':c.terms.C.steps.some(s=>s.term?.source==='20b')?'Fitted':c.provider.status==='valid'?'Screened':c.provider.status?'Token limit':'No request';
+ return `<tr class="${c===current?'sel':''}"><td><button class="action" data-panel="${c.tag}">${esc(display(c))}</button><small class="sub">${panel.length?'Same data as '+esc(panel.join(', ')):'Distinct panel'} · ${c.events.length} events</small></td>${keys.map(k=>'<td>'+n(v.scores[k],5)+'</td>').join('')}<td class="${wins?'positive':''}"><span class="track"><i style="width:${Math.max(0,Math.min(100,100*fraction))}%"></i></span>${pct(fraction)}<small class="sub">${wins?'Improved':'Practical tie'}</small></td><td>${step}</td><td>${v.scores.C===v.scores.B?'=':'+'+n(v.scores.C-v.scores.B,3)}</td></tr>`;
+ }).join('');
+ h('roster','<thead><tr>'+headers.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody>');
+}
+function setView(view,scroll=false){
+ current=byName[view.case]||data[0];$('task').value=current.tag;
+ const c=current, p=c.pairs[view.pair], anchor=c.terms.B.events;
+ const high=(a,b)=>mean(Object.values(anchor[a.id]))>mean(Object.values(anchor[b.id]))?a:b;
+ const evt=p?.on||view.event||c.events.reduce(high).id;
+ opt('event',c.events.map(e=>[e.id,e.id]),evt);
+ const id=p?.target||view.target||c.targets.reduce((a,b)=>anchor[evt][a]>anchor[evt][b]?a:b);
+ opt('target',c.targets.map(k=>[k,k]),id);
+ $('arm').value=view.arm||'B';
+ updatePairs(view.pair);
+ for(const x of $('examples').children)x.classList.toggle('on',x.dataset.ex===view.label);
+ roster();plot();explain();
+ if(scroll)$('inspect').scrollIntoView({block:'start'});
+}
+function updatePairs(pair){
+ const choices=[['','Single event']];
+ current.pairs.forEach((p,i)=>{if(p.target===$('target').value)choices.push([i,`${p.on} − ${p.off} · ${p.driver}${p.mandatory?' • rare':''}`])});
+ opt('pair',choices,pair);
+}
+function series(){
+ const c=current,t=$('target').value;
+ const p=$('pair').value===''?null:c.pairs[Number($('pair').value)];
+ const row=c.events.find(e=>e.id===(p?.on||$('event').value));
+ const off=p?c.events.find(e=>e.id===p.off):null;
+ function signal(r,k){return k==='observed'?r.observed[t]:r.forecast[r.as[k]][t]}
+ const line={};
+ for(const k of ['observed',...keys]){
+ const x=signal(row,k);const r=off?signal(off,k):null;
+ line[k]=off?x.map((v,i)=>v-r[i]):x;
+ }
+ return {row,off,t,p,line};
+}
+function plot(){
+ const {row,off,t,p,line}=series();
+ const times=row.time, c=current, narrow=$('plot').getBoundingClientRect().width<680;
+ const W=narrow?590:1070,H=narrow?510:405,L=narrow?81:80,R=W-20;
+ const top=18,bottom=narrow?288:219,lower=bottom+55,end=H-40;
+ const visible=['observed',...keys].filter(k=>$('show-'+k).checked);
+ const xs=x=>L+(R-L)*(x-times[0])/(times.at(-1)-times[0]);
+ const delim=(vals)=>{let a=Math.min(...vals),b=Math.max(...vals),d=(b-a||Math.max(Math.abs(b)*.03,1e-6))*.078;return [a-d,b+d]};
+ const res=Object.fromEntries(keys.map(k=>[k,line[k].map((v,j)=>v-line.observed[j])]));
+ const variants=visible.filter(k=>k!=='observed');
+ const yvalues=(visible.length?visible:['observed']).flatMap(k=>line[k]);
+ const [y0,y1]=delim(yvalues);
+ const limit=Math.max(1e-10,...variants.flatMap(k=>res[k].map(Math.abs)))*1.06;
+ const ys=y=>bottom-(bottom-top)*(y-y0)/(y1-y0), err=y=>end-(end-lower)*(y+limit)/(2*limit);
+ let body='';
+ function grid(x1,y1,x2,y2,stroke='#dce2e2',dash=''){
+   return `<line x1="${x1}" x2="${x2}" y1="${y1}" y2="${y2}" stroke="${stroke}" stroke-dasharray="${dash}" vector-effect="non-scaling-stroke"/>`
+ }
+ function text(x,y,v,anchor='end',colour='#567078'){
+  return `<text x="${x}" y="${y}" text-anchor="${anchor}" class="axis" style="fill:${colour}">${esc(v)}</text>`
+ }
+ const mark=p?p.peak_time:null;
+ if(p){
+ const x=xs(times[p.start]);
+ body+=`<rect x="${L}" y="${top}" width="${Math.max(0,xs(times[p.start])-L)}" height="${bottom-top}" fill="#eff2ee"/>`;
+ body+=grid(x,top,x,bottom,'#8e9e95','3 4');
+ }
+ for(let i=0;i<=4;i++){
+ const v=y0+(y1-y0)*i/4;
+ body+=grid(L,ys(v),R,ys(v))+text(L-9,ys(v)+4,n(v,5));
+ }
+ for(const f of [-.8,0,.8]){let v=f*limit;body+=grid(L,err(v),R,err(v),f?'#dee4e2':'#879891')+text(L-9,err(v)+4,n(v,3))}
+ const divisions=narrow?4:8;
+ for(let i=0;i<=divisions;i++){
+  const v=times[0]+(times.at(-1)-times[0])*i/divisions;
+  body+=grid(xs(v),top,xs(v),bottom,'#e5eae7')+text(xs(v),end+19,n(v,4),'middle')
+ }
+ body+=text(L,bottom+34,'Prediction minus observation','start')+text((L+R)/2,H-2,'Time in the supplied units','middle');
+ if(mark!==null)body+=grid(xs(mark),top,xs(mark),end,'#836c44','4 4')+text(xs(mark),top-4,'Observed extreme',xs(mark)<W*.76?'start':'end','#836c44');
+ const style={observed:[2.3,''],parent:[2,'2 5'],A:[2.1,'9 4'],B:[2.35,''],C:[1.8,'3 5']};
+ const path=(k,v,y)=>`<path d="${v.map((p,j)=>(j?'L':'M')+xs(times[j]).toFixed(2)+','+y(p).toFixed(2)).join('')}" fill="none" stroke="${colours[k]}" stroke-width="${style[k][0]}" stroke-dasharray="${style[k][1]}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+ for(const k of visible){
+  body+=path(k,line[k],ys);
+  if(k!=='observed')body+=path(k,res[k],err);
+ }
+ if(visible.includes('observed')){
+ const step=Math.max(1,Math.ceil(times.length/50));
+ for(let j=0;j<times.length;j+=step)body+=`<circle cx="${xs(times[j])}" cy="${ys(line.observed[j])}" r="2.2" fill="#fffefa" stroke="${colours.observed}" stroke-width="1.25"/>`
+ }
+ const svg=$('plot');
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ body+='<g id="guides"></g>';
+ h('plot',body);
+ tracker={times,ys,xs,L,R,top,end,visible,line,W};
+ const start=mark===null?res.B.map(Math.abs).indexOf(Math.max(...res.B.map(Math.abs))):times.indexOf(mark);
+ focusPoint(Math.max(start,0));
+ txt('plotTitle',t+'  /  '+row.id+(off?' − '+off.id:''));
+ txt('plotLabel',p?'Difference between events':'One rollout · '+times.length+' observations');
+ const eq=['parent','A','B'].filter((a,i)=>keys.slice(i+1).some(b=>row.as[a]===row.as[b]&&(!off||off.as[a]===off.as[b])));
+ const identical=[...new Set(eq.map(k=>keys.filter(b=>row.as[k]===row.as[b]&&(!off||off.as[k]===off.as[b])).join(' = ')))];
+ const extra=identical.length?' Identical curves include '+identical.join(', ')+'.':'';
+ txt('plotNote','Hover or use the arrow keys on the plot for exact sampling times. The lower scale follows the visible residuals.'+extra);
+ field();
+ h('swaps',p?channelView(p):'');
+ if(p){
+ h('localScores',table(['Response','Observed extreme','Predicted there','Relative RMSE','Extreme error','Check'],keys.map(k=>{
+ const z=p.by_arm[k];return [label(k),n(p.observed),n(z.predicted),p.rms?pct(z.rmse/p.rms):'—',p.observed?pct(Math.abs(z.predicted-p.observed)/Math.abs(p.observed)):'—',z.adequate?badge('Pass','good'):badge(z.direction==='insufficient_signal'?'Unresolved':'Miss','warn')]
+ })));
+ txt('differenceNote',`The supplied ${p.driver} schedules first differ at ${n(times[p.start])}. The check requires an informative signal, relative RMSE up to 50% over the response and error up to 20% at its largest observed magnitude.${p.changed_auxiliaries.length?' The supplied '+p.changed_auxiliaries.join(', ')+' histories also differ. Attribution to one cause remains uncertain.':''}`);
+ }else{
+ h('localScores',table(['Policy','Variant NMSE','Target NMSE','Event × target NMSE','Observed max time','Predicted max time','Repeated misses¹'],keys.map(k=>{
+ const d=c.terms[k], a=d.extrema.find(v=>v.target===t&&v.trajectory_id===row.id);
+ return [label(k),n(c.summary.scores[k],6),n(c.summary.per_target[k][t],6),n(d.events[row.id][t],6),n(a.observed_max_time),n(a.predicted_max_time),d.repeated.filter(v=>v.target===t&&v.trajectory_id===row.id).length]
+ })));
+ txt('differenceNote','¹ Original or remaining recurring level errors on this event and target. A maximum can be at an endpoint and its timing can be uninformative on a flat trajectory.');
+ }
+}
+function channelView(p){
+ const title='What changes when we vary just the supplied input?';
+ const route=p.route.length?'One shortest route in the parent graph is <b>'+p.route.map(esc).join(' → ')+'</b>.':'No route was found in the declared graph.';
+ if(!p.changed_auxiliaries.length)return `<div class="evidence"><h3>`+title+`</h3><p>`+route+` All other supplied signals match, so the full predicted change above also measures this response in the model.</p></div>`;
+ const rows=keys.map(k=>{
+  const d=p.sensitivity[k];
+  return d.unresolved?[label(k),n(p.by_arm[k].predicted),'—','—','—',esc(d.unresolved.join(', '))]:
+   [label(k),n(d.total),n(d.driver_at_off),n(d.driver_at_on),n(d.aux_at_on),n(d.interaction)];
+ });
+ return `<div class="evidence"><h3>`+title+`</h3>
+ <p>`+route+` We replayed each selected model at time ${n(p.peak_time)} with the ${esc(p.driver)} schedule switched from ${esc(p.off)} to ${esc(p.on)}. We held ${esc(p.changed_auxiliaries.join(', '))} fixed first at their reference histories, then at their comparison histories.</p>
+ <div class="scroll">`+table(['Policy','Full change','Input only · reference','Input only · comparison','Other signals¹','Interaction or issue'],rows)+`</div>
+ <p class="hint">¹ Full change equals the input change with reference histories plus the effect of the other signals at the new input. The interaction is the difference between the two input effects. Blank cells indicate a numerical or domain issue. These combinations can be physically unrealistic. They probe the model after selection and do not identify causal effects in the real system.</p></div>`;
+}
+function focusPoint(i){
+ const a=tracker;
+ coordinate=Math.max(0,Math.min(i,a.times.length-1));
+ const x=a.xs(a.times[coordinate]);
+ h('guides',`<line x1="${x}" y1="${a.top}" x2="${x}" y2="${a.end}" stroke="#344944" opacity=".56"/>`+a.visible.map(k=>`<circle cx="${x}" cy="${a.ys(a.line[k][coordinate])}" fill="${colours[k]}" r="3.3" stroke="#fffefa"/>`).join(''));
+ h('cursor',`Time ${n(a.times[coordinate],6)} &nbsp; `+['observed',...keys].map(k=>`<span style="color:${k==='parent'?'#546970':colours[k]}">${k} ${n(a.line[k][coordinate],7)}</span>`).join(' &nbsp; '));
+}
+function hover(e){
+ const a=tracker;if(!a)return;
+ const box=$('plot').getBoundingClientRect(),x=(e.clientX-box.left)*a.W/box.width;
+ let best=0;
+ for(let i=1;i<a.times.length;i++){if(Math.abs(x-a.xs(a.times[i]))<Math.abs(x-a.xs(a.times[best])))best=i}
+ focusPoint(best);
+}
+function formula(t,i){
+ const lines=Object.entries(t.axes).map(([k,q])=>`${k} = tanh((${q.name} − (${n(q.center,7)})) / ${n(q.width,7)})`);
+ lines.push(`T = ${t.template}    [${Object.entries(t.setting).map(([k,v])=>k+' = '+n(v,6)).join(', ')}]`);
+ lines.push(`Δ${i+1} = ${n(t.gain,7)} × (${t.operation} − (${n(t.offset,7)}))`);
+ return `<div><b>${esc(t.port.name)} · ${esc(t.port.mode)}</b> ${badge(t.source==='20b'?'20B':'Deterministic',t.source==='20b'?'warn':'good')}<pre class="equation">${esc(lines.join('\n'))}</pre></div>`;
+}
+function field(){
+ const c=current, e=c.equations, k=$('arm').value, sys=e.arms[k];
+ const round=$('fullPrecision').checked?v=>v:v=>v.replace(/\b(\d+\.\d+(?:e[+-]?\d+)?|\d+e[+-]?\d+)\b/gi,x=>n(Number(x),7));
+ const row=$('event').value,p=c.pairs[$('pair').value];
+ const ids=p?[p.off,p.on]:[row];
+ const initial=ids.map(id=>{
+  const t=e.initial[id], list=a=>a.map(v=>$('fullPrecision').checked?String(v):n(v,7)).join(', ');
+  return id+'    q(0) = ['+list(t.q)+']\n             u(0) = ['+list(t.u)+']    ds/dt = '+(t.ds_dt===null?'variable':list([t.ds_dt]));
+ });
+ const display=(title,items,style='')=>items.length?'<p><b>'+title+'</b></p><pre class="'+style+'">'+items.map(t=>esc(t)).join('\n')+'</pre>':'';
+ const binding=(items,key)=>items.map((x,i)=>key+(i+1)+'    '+x);
+ h('field','<div class="duo"><div>'+display('Internal states',binding(sys.states,'q'))+'</div><div>'+display('Supplied signals',binding(sys.signals,'u'))+'</div></div>'
+ +display('Initial values in solver coordinates',initial)
+ +display('Changes inside the equations',sys.edits.map(round),'equation')
+ +display('Rates with fitted coefficients',sys.dynamics.map(round))
+ +display('Observation equations',sys.outputs.map(round)));
+}
+function explain(){
+ field();
+ const a=$('arm').value,c=current,b=c.terms[a],q=c.summary, terms=b.terms, promo=q.promotions[a];
+ let line=a==='parent'?'Automatically selected in the preceding training rehearsal.':a==='A'?'Only existing coefficients could change.':'The displayed model was selected jointly across the entire training panel.';
+ h('route','<p class="small">'+line+'</p>'+(promo?'<div class="hint">Training NMSE from parent through the three decisions</div><p><b>'+[q.scores.parent,...promo.map(s=>s.nmse)].map(x=>n(x,7)).join(' &nbsp; → &nbsp; ')+'</b></p>':''));
+ const changes=c.coefficients.filter((_,i)=>c.terms.parent.point[i]!==b.point[i]).length;
+ let text=a==='parent'?'':`<p class="hint">${changes?changes+' of '+c.coefficients.length+' existing coefficients changed.':'All original coefficients were retained.'} ${terms.length===0?'The equations retained their original form.':terms.length===1?'One term was added.':terms.length+' terms were added.'} No new states were introduced.</p>`;
+ if(terms.length){
+ text+=`<div class="duo" style="margin-top:12px">${terms.map(formula).join('')}</div>`;
+ const groups={};terms.forEach((t,i)=>{const s=t.port.name;(groups[s]??=[]).push('Δ'+(i+1))});
+ for(const [name,items] of Object.entries(groups)){
+ const t=terms.find(x=>x.port.name===name), p=t.port, m=items.join(' + ');
+ const msg=p.mode==='rate'?'Add '+m+' to the rate of '+name+'.':p.mode==='algebraic'?'Add '+m+' to the algebraic expression for '+name+'.':'Multiply the '+(p.mode==='speed'?'rate of ':'coefficient ')+name+' by 1 + 0.95 tanh(('+m+') / 0.95) wherever it is used in '+p.equations.join(', ')+'.';
+ text+='<p>'+esc(msg)+'</p>';
+ }
+ text+='<p class="hint">T denotes a dimensionless argument local to each added term. It is separate from any physical target with the same letter. Levels are evaluated in the numerical coordinates of the original graph, which may already be normalized. ** denotes exponentiation.</p>';
+ }
+ h('change',text);
+ const info=c.activation;
+ let tries=`<p>Only C could spend its last three slots on proposed 20B operations. ${!info.ask?'The test for requesting new operations did not pass.':(info.repeated?'Recurring errors':'The paired diagnostic')+' triggered a request. '+(c.provider.status==='valid'?'The response was complete.':'The reply reached the length limit. Deterministic choices were reused.')}</p>`;
+ if(c.offers.length)tries+=`<p class="small">20B operations</p><pre>${esc(c.offers.map(o=>(o.operation||'Invalid operation')+' · '+o.status).join('\n'))}</pre>`;
+ if(b.steps.length)tries+='<div class="scroll">'+table(['Slot','Objective','Site','Operation','Calls','Passed / seen','Outcome'],b.steps.map(s=>{
+ const p=s.term?c.ports[s.term.port]:null, op=s.term?esc(s.term.operation)+(s.term.source==='20b'?' (20B)':''):'Refit';
+ return [s.attempt,s.objective?'Extrema + error':'Error',p?esc(p.name):'—',op,s.calls,s.accepted+' / '+s.proposed,s.promoted?badge('Advanced','good'):s.accepted?badge('Passed'):s.proposed?`<div class="wrapword">${esc(s.issues.join(', '))}</div>`:badge('No checkpoint')]
+ }))+'</div><p class="hint">Each slot can return up to three checkpoints. Only one model can advance from each round. “No checkpoint” includes steps the optimizer could not verify.</p>';
+ h('trials',tries);
+ let params=table(['Coefficient','Original','Selected'],c.coefficients.map((x,i)=>[esc(x),n(c.terms.parent.point[i],8),c.terms.parent.point[i]===b.point[i]?'Same':n(b.point[i],8)]));
+ h('param',`<div class="duo"><div><h3>Original equations</h3><pre>${esc(JSON.stringify(c.parent.equations,null,2))}</pre></div><div><h3>Initial states</h3><pre>${esc(JSON.stringify(c.parent.initials,null,2))}</pre><h3>Numerical coordinates</h3><div class="scroll">${params}</div></div></div>`);
+ const m=c.mechanisms,points=b.repeated;
+ const extra=m.obstructions||[];
+ h('warnings',`<p>The public mechanism interpretation has scope <code>${esc(q.scope)}</code>. The original graph check records <code>${esc(q.paths)}</code>. All selected variants preserved the compiled dependency pattern. This is a structural check. A path may still have a negligible effect.</p>
+ <p>${extra.length?'A conditional exact-match obstruction was found. Check its size against the measurement scale. It can arise from numerical precision.':'No contradiction was detected by the conditional exact-match screen.'} The public task supplies no observation-error likelihood for a calibrated probability.</p>
+ <p>${points.length} recurring errors in this model. Maximum numerical discrepancy in the second integration was ${n(c.checks[a].gap_sd,4)} training SDs.</p>
+ ${points.length?'<div class="scroll">'+table(['Event','Target','Feature','Time','Observed','Predicted','Signed error'],points.map(x=>[esc(x.trajectory_id),esc(x.target),esc(x.kind),n(x.time),n(x.observed),n(x.predicted),n(x.error)]))+'</div>':''}
+ <pre>${esc(JSON.stringify({parentLimitations:c.parent.limitations,conditionalExactMatch:extra,structural:b.structural,minimum:b.min,stepsPerInterval:c.grid.fine},null,2))}</pre>`);
+}
+function init(){
+ overview();
+ txt('coordKey',db.coordinateKey);$('fullPrecision').addEventListener('change',field);
+ opt('task',data.map(c=>[c.tag,display(c)]));
+ opt('arm',keys.map(k=>[k,armName[k]]),'B');
+ h('legend',['observed',...keys].map(k=>`<label style="color:${k==='parent'?'#576873':colours[k]}"><input type="checkbox" id="show-${k}" ${k==='parent'?'':'checked'}>${k==='observed'?'Observed':armName[k]}</label>`).join(''));
+ h('examples',db.examples.map((x,i)=>`<button data-index="${i}" data-ex="${esc(x.label)}">${esc(x.label)}</button>`).join(''));
+ $('examples').addEventListener('click',e=>{const x=e.target.closest('[data-index]');if(!x)return;const v=db.examples[Number(x.dataset.index)]; setView({...v,arm:v.label.includes('20B')?'C':'B'})});
+ for(const id of ['event','pair','target'])$(id).addEventListener('change',()=>{for(const b of $('examples').children)b.classList.remove('on')});
+ $('task').addEventListener('change',e=>setView({case:e.target.value}));
+ $('target').addEventListener('change',()=>{updatePairs();plot()});
+ $('event').addEventListener('change',()=>{$('pair').value='';plot()});
+ $('pair').addEventListener('change',()=>{if($('pair').value!=='')$('event').value=current.pairs[Number($('pair').value)].on;plot()});
+ $('legend').addEventListener('change',plot);
+ $('arm').addEventListener('change',explain);
+ $('search').addEventListener('input',roster);
+ for(const name of ['filter','sort'])$(name).addEventListener('change',roster);
+ for(const name of ['roster','rare'])$(name).addEventListener('click',e=>{const b=e.target.closest('[data-panel]');if(b)setView({case:b.dataset.panel,pair:b.dataset.pair},true)});
+ $('plot').addEventListener('pointermove',hover);
+ $('plot').addEventListener('pointerdown',hover);
+ $('plot').addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){focusPoint(coordinate+(e.key==='ArrowRight'?1:-1));e.preventDefault()}});
+ let resize=0;window.addEventListener('resize',()=>{clearTimeout(resize);resize=setTimeout(plot,100)});
+ setView(db.examples[0]);
+ document.documentElement.dataset.ready='yes';
+}
+init();
+</script>
+</body>
+</html>
