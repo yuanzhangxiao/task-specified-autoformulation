@@ -235,6 +235,35 @@ B and C guarded their own prior checkpoints. A success found only in A
 could therefore be lost in the other branches. Likewise a retained reversal
 does not certify its depth or timing.
 
+### Do the peaks and dips occur at the right times?
+
+We measured [trajectory features](../scripts/coupled_revision/features.py)
+after selection. Of 600 event and target combinations, 529 had a unique
+observed maximum inside the event. For those 529, B put the global maximum
+closer to its observed time than A in 84 cases, at the same distance in
+411 and farther away in 34. The tallest of two nearby peaks can switch
+even when both are well localized. The timing measure compares global
+maxima and can penalize such a switch.
+
+| Mean absolute error | Parent | A | B | C |
+|---|---:|---:|---:|---:|
+| Time of maximum as a share of event duration, 529 traces | 9.00% | 9.07% | 8.86% | 8.86% |
+| Maximum level in training standard deviations, 529 traces | 0.06975 | 0.06979 | 0.06679 | 0.06687 |
+| Final level in training standard deviations, 600 traces | 0.04647 | 0.04499 | 0.04411 | 0.04413 |
+
+Of the 129 observed peak–dip–peak patterns, B retained the ordering in 76.
+In 14 of those 76 the drop measured at the **observed** peak and trough
+times was less than half the observed drop. Measuring at the forecast's
+own peak and trough gave only five such cases. The corresponding counts
+for A were ten and five out of 73. The half-depth comparison is a
+descriptive check introduced after the run. It played no role in selection.
+
+For example, in `v17`, `train_015`, glucose fell by 1.359 between minutes
+81 and 97. A predicted a fall of 1.344. B predicted a fall of only
+0.000123 over those minutes, although it predicted a dip of 0.737 between
+minutes 80 and 91. Its event NMSE still improved from 0.007175 to 0.005969.
+Choose **Shallower dip** in the report to compare both intervals.
+
 ## Scope and verification
 
 - The revision engine dispatches on registered mathematical representations
@@ -251,8 +280,11 @@ does not certify its depth or timing.
   projected path check on two. Nine cases retained conditional exact-match
   warnings. None of these reports certifies the scientific interpretation.
   The supplied tasks lack a calibrated observation-error likelihood.
-- All 112 input-only model records reproduced 1,632 training rollouts
-  exactly. A separate three-eighths Runge–Kutta integration and alternate
+- All 112 model records reproduced 1,632 training rollouts exactly.
+  We also removed the evidence files, reversed event order and predicted
+  each event separately with only the model, index and input schedule.
+  All 1,632 predictions matched the batch calculation exactly.
+  A separate three-eighths Runge–Kutta integration and alternate
   operation evaluator using the same base field differed by at most
   \(6.11\times10^{-7}\) training standard deviations. These are numerical
   replay checks. New-event predictive accuracy remains unmeasured.
@@ -293,6 +325,7 @@ python -m scripts.coupled_revision.package verify "$A/coupled-revision.zip" --wo
 ~~~
 
 The output directory holds `REPORT.html`, `EQUATIONS.txt`, the replay
-archive, data tables and `summary.json`. The primary plan digest starts
+archive, data tables and `summary.json`. The separate `features.csv` file
+lists peak and dip measurements for all 2,400 traces. The primary plan digest starts
 with `d2e23127` and the audited summary digest starts with `ab026282`.
 The additional input diagnostic is recorded separately under `channel/`.

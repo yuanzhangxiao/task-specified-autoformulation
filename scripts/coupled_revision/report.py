@@ -9,7 +9,7 @@ from statistics import fmean
 
 from autoformalism.rebuttal.prefit_replay import sealed_read
 
-from . import audit, channel, equations, package, records, results
+from . import audit, channel, equations, features, package, records, results
 
 VIEW = Path(__file__).with_name("viewer.html")
 ARMS = results.ARMS
@@ -288,10 +288,12 @@ def render(root):
     )
     probes = channel.read(root, summary["audit"])
     cases = [detail(r, i, summary, probes) for i, r in enumerate(table)]
+    assessment = features.measurements(table)
     data = {
         "cases": cases,
         "coordinateKey": equations.KEY,
-        "examples": examples(cases),
+        "examples": examples(cases) + features.smallest_retained_drop(assessment),
+        "shapes": features.aggregate(assessment),
         "summary": {k: v for k, v in summary.items() if k != "variants"},
     }
     html = VIEW.read_text()
@@ -300,6 +302,7 @@ def render(root):
     page = html.replace("__EVIDENCE__", safe_json(data))
     dest = root / "REPORT.html"
     (root / "EQUATIONS.txt").write_text(equations.catalog(cases))
+    (root / "features.csv").write_text(package._csv(assessment))
     dest.write_text(page)
     return {"report": str(dest), "cases": len(cases), "views": len(data["examples"])}
 

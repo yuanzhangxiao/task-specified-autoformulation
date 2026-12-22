@@ -120,13 +120,15 @@ footer{font-size:13px;padding:11px 0 42px;color:var(--faint)}
 <label style="flex:2 1 240px">View<select id="pair"></select></label>
 </div>
 <div class="line"><h3 id="plotTitle"></h3><span class="small" id="plotLabel"></span></div>
-<div class="key" id="legend"></div>
+<div class="line"><div class="key" id="legend"></div>
+<div id="zoomBlock" hidden><label style="flex-direction:row;align-items:center"><input type="checkbox" id="zoom">Focus on observed dip</label></div></div>
 <svg viewBox="0 0 1070 405" id="plot" role="img" tabindex="0" aria-label="Measured outcomes and rollouts with a lower panel for residuals"></svg>
 <div id="cursor"></div>
 <p id="plotNote" class="hint"></p>
 <div id="localScores" class="scroll" style="margin-top:14px"></div>
 <p id="differenceNote" class="hint"></p>
 <div id="swaps"></div>
+<div id="drops"></div>
 <div class="evidence">
 <div class="line"><h3>Which equations changed?</h3><label style="flex-direction:row;align-items:center">View model<select id="arm"></select></label></div>
 <div id="route"></div>
@@ -157,6 +159,9 @@ footer{font-size:13px;padding:11px 0 42px;color:var(--faint)}
 <div class="eyebrow">04 &nbsp; Scientific checks</div><h2>What the average misses</h2>
 <div id="science" class="scroll"></div>
 <p class="hint">A recurring error is a peak or dip level missed in the same direction on at least two events, above the feature tolerance. The original location error uses the same points in all arms and divides the absolute error by the target’s training standard deviation. A retained reversal preserves a high–low–high pattern. It may still have the wrong height or timing.</p>
+<h3>Depth and timing</h3>
+<div id="shapes" class="scroll"></div>
+<p class="hint" id="shapeText"></p>
 <h3>Rare input responses</h3>
 <div class="scroll" id="rare"></div>
 <p class="hint">Each row shows the signed difference at the time of the largest measured difference. Click a row to see the full contrast. The rule checks all inputs and singles out the strongest target response when the input varies on just one training event. Other supplied histories can change as well, so these pairs alone cannot establish causality.</p>
@@ -212,6 +217,12 @@ function overview(){
  h('distribution',table(['Policy','Median variant','90th pct.','Worst variant','90th pct. event','Worst event'],keys.map(k=>[label(k),...['median','p90','maximum','event_p90','event_maximum'].map(f=>n(totals[k][f]))]))+
  `<p class="hint">Grouping panels by their exact numerical series and signal roles yields ${S.by_panel.n} distinct sets. With one vote per set, A, B and C have mean NMSEs of ${fmt(['A','B','C'].map(k=>S.by_panel.means[k]))}. The variants reuse numerical observations and cannot be treated as independent replications.</p>`);
  h('science',table(['Policy','Recurring misses','Original locations · MAE in SDs','Adequate contrasts','Retained reversals'],keys.map(k=>[label(k),totals[k].locations,n(totals[k].original_flags_mae_sd),totals[k].adequate+' / '+totals[k].pair_total,totals[k].retained_reversals+' / '+totals[k].observed_reversals])));
+ const shapes=db.shapes;
+ h('shapes',table(['Policy','Peak time · error¹','Peak level · MAE','Final level · MAE','Shallow · observed times²','Shallow · own times²'],keys.map(k=>{
+ const v=shapes[k];
+ return [label(k),v.mean_time==null?'—':pct(v.mean_time,2),n(v.mean_peak),n(v.mean_end),v.weak_aligned+' / '+v.retained,v.weak_peak+' / '+v.retained]
+ })));
+ txt('shapeText',`¹ Peak errors cover the ${shapes.B.interior} of ${shapes.B.n} event and target combinations with a unique interior observed maximum. Timing error is the mean absolute time difference divided by event duration. A second peak of nearly equal height can shift the maximum substantially. Level errors are in training standard deviations. Final level uses all combinations. ² Among retained reversals, these counts show drops less than half the observed depth at the measured times or using each model’s own detected peak and trough. This descriptive comparison came after selection.`);
  let rare=[];data.forEach(c=>c.pairs.forEach((p,i)=>{if(p.mandatory)rare.push([`<button class="action" data-panel="${c.tag}" data-pair="${i}">${esc(display(c))}</button>`,esc(p.target),n(p.peak_time),n(p.observed),...keys.map(k=>n(p.by_arm[k].predicted)),p.by_arm.B.adequate?badge('Pass','good'):badge('Miss','warn')])}));
  h('rare',rare.length?table(['Variant','Target','Time','Observed','Parent','A','B','C','B check'],rare):'<p>No rare pairs were scored.</p>');
  const all=S.by_event.paired.B_vs_A;
@@ -248,6 +259,7 @@ function setView(view,scroll=false){
  opt('target',c.targets.map(k=>[k,k]),id);
  $('arm').value=view.arm||'B';
  updatePairs(view.pair);
+ $('zoom').checked=Boolean(view.focus_dip);
  for(const x of $('examples').children)x.classList.toggle('on',x.dataset.ex===view.label);
  roster();plot();explain();
  if(scroll)$('inspect').scrollIntoView({block:'start'});
@@ -271,8 +283,20 @@ function series(){
  return {row,off,t,p,line};
 }
 function plot(){
- const {row,off,t,p,line}=series();
- const times=row.time, c=current, narrow=$('plot').getBoundingClientRect().width<680;
+ const {row,off,t,p,line:full}=series();
+ const c=current, narrow=$('plot').getBoundingClientRect().width<680;
+ const source=k=>c.terms[k].extrema.find(v=>v.target===t&&v.trajectory_id===row.id);
+ const dip=p?null:source('parent').observed_pair;
+ $('zoomBlock').hidden=!dip;
+ if(!dip)$('zoom').checked=false;
+ const zoom=dip&&$('zoom').checked;
+ let times=row.time, line=full;
+ if(zoom){
+  const [i,j]=dip.indices,pad=Math.ceil((j-i)/3),start=Math.max(0,i-pad),stop=Math.min(times.length,j+pad+1);
+  times=times.slice(start,stop);
+  line=Object.fromEntries(Object.entries(full).map(([key,v])=>[key,v.slice(start,stop)]));
+ }
+ h('drops',dip?dipTable(dip,source,full):'');
  const W=narrow?590:1070,H=narrow?510:405,L=narrow?81:80,R=W-20;
  const top=18,bottom=narrow?288:219,lower=bottom+55,end=H-40;
  const visible=['observed',...keys].filter(k=>$('show-'+k).checked);
@@ -291,7 +315,7 @@ function plot(){
  function text(x,y,v,anchor='end',colour='#567078'){
   return `<text x="${x}" y="${y}" text-anchor="${anchor}" class="axis" style="fill:${colour}">${esc(v)}</text>`
  }
- const mark=p?p.peak_time:null;
+ const mark=p?p.peak_time:zoom?dip.times[1]:null;
  if(p){
  const x=xs(times[p.start]);
  body+=`<rect x="${L}" y="${top}" width="${Math.max(0,xs(times[p.start])-L)}" height="${bottom-top}" fill="#eff2ee"/>`;
@@ -308,7 +332,8 @@ function plot(){
   body+=grid(xs(v),top,xs(v),bottom,'#e5eae7')+text(xs(v),end+19,n(v,4),'middle')
  }
  body+=text(L,bottom+34,'Prediction minus observation','start')+text((L+R)/2,H-2,'Time in the supplied units','middle');
- if(mark!==null)body+=grid(xs(mark),top,xs(mark),end,'#836c44','4 4')+text(xs(mark),top-4,'Observed extreme',xs(mark)<W*.76?'start':'end','#836c44');
+ if(zoom)body+=grid(xs(dip.times[0]),top,xs(dip.times[0]),end,'#836c44','4 4')+text(xs(dip.times[0]),top-4,'Earlier peak','middle','#836c44');
+ if(mark!==null)body+=grid(xs(mark),top,xs(mark),end,'#836c44','4 4')+text(xs(mark),top-4,zoom?'Trough':'Observed extreme',zoom?'middle':xs(mark)<W*.76?'start':'end','#836c44');
  const style={observed:[2.3,''],parent:[2,'2 5'],A:[2.1,'9 4'],B:[2.35,''],C:[1.8,'3 5']};
  const path=(k,v,y)=>`<path d="${v.map((p,j)=>(j?'L':'M')+xs(times[j]).toFixed(2)+','+y(p).toFixed(2)).join('')}" fill="none" stroke="${colours[k]}" stroke-width="${style[k][0]}" stroke-dasharray="${style[k][1]}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
  for(const k of visible){
@@ -327,7 +352,7 @@ function plot(){
  const start=mark===null?res.B.map(Math.abs).indexOf(Math.max(...res.B.map(Math.abs))):times.indexOf(mark);
  focusPoint(Math.max(start,0));
  txt('plotTitle',t+'  /  '+row.id+(off?' − '+off.id:''));
- txt('plotLabel',p?'Difference between events':'One rollout · '+times.length+' observations');
+ txt('plotLabel',p?'Difference between events':zoom?'Dip detail · scores use the complete event':'One rollout · '+times.length+' observations');
  const eq=['parent','A','B'].filter((a,i)=>keys.slice(i+1).some(b=>row.as[a]===row.as[b]&&(!off||off.as[a]===off.as[b])));
  const identical=[...new Set(eq.map(k=>keys.filter(b=>row.as[k]===row.as[b]&&(!off||off.as[k]===off.as[b])).join(' = ')))];
  const extra=identical.length?' Identical curves include '+identical.join(', ')+'.':'';
@@ -346,6 +371,15 @@ function plot(){
  })));
  txt('differenceNote','¹ Original or remaining recurring level errors on this event and target. A maximum can be at an endpoint and its timing can be uninformative on a flat trajectory.');
  }
+}
+function dipTable(dip,source,full){
+ const [i,j]=dip.indices;
+ const lines=[['Observed',...dip.times.map(x=>n(x)),n(dip.depth),n(dip.depth),'—']];
+ for(const k of keys){
+  const z=source(k),d=z.predicted_pair;
+  lines.push([label(k),n(d?.times[0]),n(d?.times[1]),n(z.predicted_max_time),n(full[k][i]-full[k][j]),n(d?.depth),z.reversal_retained?badge('Yes','good'):badge('No','warn')])
+ }
+ return '<div class="evidence"><h3>How deep was the dip?</h3><div class="scroll">'+table(['Policy','Earlier peak','Trough','Global maximum','Drop at measured times','Drop at own times','Retained'],lines)+'</div><p class="hint">Times refer to the strongest qualifying drop before the global maximum. The first depth column uses the observed peak and trough times in every curve. The next uses each curve’s own times. Retention requires a detected dip and a fall followed by a rise at the three observed times. Its size or timing may differ.</p></div>';
 }
 function channelView(p){
  const title='What changes when we vary just the supplied input?';
@@ -442,12 +476,13 @@ function init(){
  h('legend',['observed',...keys].map(k=>`<label style="color:${k==='parent'?'#576873':colours[k]}"><input type="checkbox" id="show-${k}" ${k==='parent'?'':'checked'}>${k==='observed'?'Observed':armName[k]}</label>`).join(''));
  h('examples',db.examples.map((x,i)=>`<button data-index="${i}" data-ex="${esc(x.label)}">${esc(x.label)}</button>`).join(''));
  $('examples').addEventListener('click',e=>{const x=e.target.closest('[data-index]');if(!x)return;const v=db.examples[Number(x.dataset.index)]; setView({...v,arm:v.label.includes('20B')?'C':'B'})});
- for(const id of ['event','pair','target'])$(id).addEventListener('change',()=>{for(const b of $('examples').children)b.classList.remove('on')});
+ for(const id of ['event','pair','target'])$(id).addEventListener('change',()=>{$('zoom').checked=false;for(const b of $('examples').children)b.classList.remove('on')});
  $('task').addEventListener('change',e=>setView({case:e.target.value}));
  $('target').addEventListener('change',()=>{updatePairs();plot()});
  $('event').addEventListener('change',()=>{$('pair').value='';plot()});
  $('pair').addEventListener('change',()=>{if($('pair').value!=='')$('event').value=current.pairs[Number($('pair').value)].on;plot()});
  $('legend').addEventListener('change',plot);
+ $('zoom').addEventListener('change',plot);
  $('arm').addEventListener('change',explain);
  $('search').addEventListener('input',roster);
  for(const name of ['filter','sort'])$(name).addEventListener('change',roster);
