@@ -64,6 +64,15 @@ def test_report_records_no_predicted_peak_and_exact_boundary():
         report._by_feature(before, {"shapes": []})
 
 
+def test_trigger_summary_does_not_count_an_unavailable_adapter_as_success():
+    assert report._eligibility(None) == "unavailable"
+    assert report._eligibility({"report": _case(3)}) == "no_miss"
+    missed = _case(None)
+    assert report._eligibility({"report": missed}) == "single"
+    missed["shapes"].append(missed["shapes"][0] | {"row": 1})
+    assert report._eligibility({"report": missed}) == "repeated"
+
+
 def test_display_verifies_curve_against_unrounded_receipt(tmp_path):
     key = "incumbent"
     f = tmp_path / "issued" / "full" / "packet"

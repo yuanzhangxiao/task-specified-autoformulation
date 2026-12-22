@@ -122,6 +122,16 @@ def _by_feature(before, after):
     return totals
 
 
+def _eligibility(source):
+    """Use the pre-revision training report, even in the omitted-event view."""
+    if not source:
+        return "unavailable"
+    groups = features.groups(source["report"])
+    if not groups:
+        return "no_miss"
+    return "repeated" if groups[0]["misses"] >= 2 else "single"
+
+
 def _entry(where, fold, stats, row, selected, source):
     ids = stats["rows"]
     cases = {}
@@ -150,6 +160,7 @@ def _entry(where, fold, stats, row, selected, source):
         cases[key] = item
     return {
         "arms": row["arms"],
+        "eligibility": _eligibility(source),
         "data": cases,
         "ids": ids,
         "targets": stats["targets"],
@@ -158,7 +169,7 @@ def _entry(where, fold, stats, row, selected, source):
     }
 
 
-def _metrics(scope, name, variant, fold, data, stats):
+def _metrics(scope, name, variant, fold, data, stats, eligibility):
     choices = data["arms"]
     for k, values in choices.items():
         numbers = values["counts"]
@@ -168,6 +179,7 @@ def _metrics(scope, name, variant, fold, data, stats):
             "variant": variant,
             "name": name,
             "data_group": data["group"],
+            "eligibility": eligibility,
             "arm": k,
             "id": values["id"],
             "mode": values["mode"],
@@ -202,7 +214,9 @@ def _phase(root, dest, scope, index, exports):
         )
         tasks[key][f] = _entry(where, f, stats, packet, expanded, starter)
         prior = stats["scores"][a.BEFORE]
-        exports["policies"].extend(_metrics(scope, name, key, f, packet, stats))
+        exports["policies"].extend(
+            _metrics(scope, name, key, f, packet, stats, tasks[key][f]["eligibility"])
+        )
         for k, ident in stats["arms"].items():
             after = stats["scores"][ident]
             for factor, counts in sensitivity.margins(prior, after).items():
@@ -263,6 +277,9 @@ def _phase(root, dest, scope, index, exports):
     return {
         "summary": table["summary"],
         "increments": increments,
+        "eligibility": Counter(
+            row["eligibility"] for task in tasks.values() for row in task.values()
+        ),
         "cases": dict(tasks),
         "sensitivity": sens,
         "breakdown": classes,

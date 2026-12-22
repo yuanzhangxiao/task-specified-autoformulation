@@ -174,6 +174,8 @@ function variants(){
 }
 function render(){
  const f=current(), ref=f.summary[inc], out=f.summary[arm], c=out.counts;
+ const e=f.eligibility;
+ $('intro').textContent=(mode==='fitted'?'Across '+idx.length+' variants using all training data, ':'Across four fits per variant on overlapping training subsets, ')+(e.repeated||0)+' models had a recurring discrepancy, '+(e.single||0)+' had only isolated discrepancies and '+(e.no_miss||0)+' had no detected misses.'+(e.unavailable?' In '+e.unavailable+' cases the feature fitter could not revise the model format. These forecasts still count.':'')+' The trigger always uses the events available during fitting.';
  $('full').setAttribute('aria-pressed',String(mode==='fitted'));
  $('held').setAttribute('aria-pressed',String(mode==='omitted'));
  $('scope').textContent=mode==='fitted'?'Reproducing the fitted events':'Training-only robustness check';
@@ -267,7 +269,7 @@ function detail(){
  function eq(z,label){if(!z.equations)return '';let h=z.equations;
  const text=['State coordinates',...h.states.map((x,i)=>'q'+(i+1)+' = '+x),'Signal coordinates',...h.signals.map((x,i)=>'u'+(i+1)+' = '+x),...(h.input_binding?['New input scale   '+JSON.stringify(h.input_binding)]:[]),...(h.edits&&h.edits.length?['Algebraic definitions',...h.edits]:[]),...(h.shared?['Exact repeated expressions',...h.shared]:[]),'Differential equations',...h.dynamics,'Outputs',...h.outputs].join('\n');
  return '<h3>'+label+'</h3><pre>'+escapeText(text)+'</pre>'}
- $('equations').innerHTML=eq(a,'Incumbent')+(a===b?'<p>Unchanged.</p>':eq(b,'Selected revision'));
+ $('equations').innerHTML=!a.equations?'<p>This model format was unavailable to the feature fitter. Its forecast was retained.</p>':eq(a,'Incumbent')+(a===b?'<p>Unchanged.</p>':eq(b,'Selected revision'));
 }
 
 function lines(t,obs,before,after,signal) {
@@ -331,7 +333,6 @@ function nextChange(){
 function pickMode(m){
  mode=m;render();
 }
-$('intro').textContent='The same revision procedure ran on '+idx.length+' presentations. '+data.effort.trigger.repeated+' models had a recurring discrepancy, '+data.effort.trigger.single+' had only isolated discrepancies and '+data.effort.trigger.no_miss+' had no detected misses. Compare repairs against their accuracy, complexity and fitting cost.';
 $('held').disabled=!data.phases.omitted;
 $('full').onclick=()=>pickMode('fitted');$('held').onclick=()=>pickMode('omitted');
 $('scenario').onchange=()=>selectVariant($('scenario').value);
