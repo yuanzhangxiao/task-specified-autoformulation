@@ -16,7 +16,7 @@ from scripts.protected_rehearsal import detached, tables
 from scripts.shape_screen import assemble
 
 from . import assessment as a
-from . import features, ledger, readable, sensitivity
+from . import extent, features, ledger, readable, sensitivity
 
 TEMPLATE = Path(__file__).with_name("viewer.html")
 
@@ -190,12 +190,16 @@ def _phase(root, dest, scope, index, exports):
         raise ValueError("Unverified score summary")
     origins = ledger.openings(dest, root, verified)
     tasks = defaultdict(dict)
+    contributions = {}
     sens = defaultdict(lambda: defaultdict(Counter))
     classes = defaultdict(lambda: defaultdict(Counter))
     for (f, name), stats in cases.items():
         key = index[name]
         packet = table["tasks"][f][name]
         expanded, starter, _ = ledger.rows(dest, f, origins[f], name, stats)
+        contributions[f, name] = extent.contribution(
+            dest / f / "runs" / stats["public"], packet, expanded, stats
+        )
         tasks[key][f] = _entry(where, f, stats, packet, expanded, starter)
         prior = stats["scores"][a.BEFORE]
         exports["policies"].extend(_metrics(scope, name, key, f, packet, stats))
@@ -252,8 +256,13 @@ def _phase(root, dest, scope, index, exports):
             exports["features"].append(
                 {"panel": scope, "arm": arm, "feature": feature, **counts}
             )
+    increments = extent.summarize(contributions)
+    exports["complexity"].extend(
+        {"panel": scope, "allowance": k, **v} for k, v in increments.items()
+    )
     return {
         "summary": table["summary"],
+        "increments": increments,
         "cases": dict(tasks),
         "sensitivity": sens,
         "breakdown": classes,
@@ -285,7 +294,15 @@ def build(root, public, dest, *, preliminary=False):
     output.mkdir(parents=True, exist_ok=True)
     scopes = ("fitted",) if preliminary else ("fitted", "omitted")
     exports = {
-        k: [] for k in ("policies", "events", "changes", "thresholds", "features")
+        k: []
+        for k in (
+            "policies",
+            "events",
+            "changes",
+            "thresholds",
+            "features",
+            "complexity",
+        )
     }
     exports["equations"] = {}
     phases = {k: _phase(root, dest, k, index, exports) for k in scopes}
@@ -344,6 +361,7 @@ def build(root, public, dest, *, preliminary=False):
         "events",
         "changes",
         "thresholds",
+        "complexity",
         "features",
         "attempts",
         "budget",

@@ -31,6 +31,7 @@ summary{cursor:pointer;font-weight:580}
 details>p{margin:9px 0}
 pre{white-space:pre-wrap;font:13px/1.62 ui-monospace,monospace;overflow-wrap:anywhere;background:var(--shade);padding:16px;border-radius:8px}
 #scenario{max-width:38vw}#modelChoice{max-width:33vw}
+#explore{scroll-margin-top:105px}
 svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,sans-serif;font-size:13px;fill:var(--gray)}
 .legend span{display:flex;align-items:center;font-size:14px}.key{display:inline-block;width:24px;height:0;border-top:3px solid;margin-right:6px}
 #plot{position:relative;margin:6px 0;touch-action:pan-y}#readout{min-height:28px;font:14px/1.5 ui-monospace,monospace;color:var(--gray)}
@@ -70,6 +71,16 @@ svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,sans-ser
 <p>Every previously adequate individual check, intervention comparison, protected response direction and earlier commitment must survive. The earlier error caps for individual outputs and events still apply. The permitted increase in mean training NMSE is at most the smaller of 0.0001 and 5%, plus roundoff. New successes have to agree on two integration grids. In addition to the measured changes, the program rechecks the graph, initialization, numerical stability and sign conditions.</p>
 <p>The solver prioritizes features repeated across events. It uses derivatives of the whole system to rank adjustable coefficients and possible new terms. A single trial adjusts at most seven coordinates. A new term can depend on an existing signal, its square or a product, or introduce a direct or delayed input. One extra term and one extra state are the limits across this entire investigation for any selected model. A refit always takes precedence when one qualifies.</p>
 <p>In the cost table, one fit means one attempted optimization with up to 36 solver requests and at most three independently audited candidates. The same saved attempts can serve several comparisons. Each strategy is charged only for its own attempts. The ordinary strategy also uses different internal constraints and checkpoint ranking. It compares two fitting strategies, so the difference cannot be attributed to the objective alone.</p></details>
+</section>
+<section>
+<div class="kicker">One pass with support from other events</div>
+<h2>What did each increase in complexity buy?</h2>
+<p>These rows always describe the same search. First consider every recurring miss with the coefficients alone. Then show the contribution of the selected terms, separating those that need a new state.</p>
+<div class="scroll" id="increments"></div>
+<p class="note">The fixed-state row removes selected edits that need a new state after the search has run. It still pays for evaluating them. We never pick a runner-up using the scores shown here.</p>
+<details><summary>How sensitive is the net gain?</summary>
+<p>For each common tolerance multiplier from 0.9 to 1.1, count complete features gained minus features lost. The range shows the smallest and largest net gain over that entire interval. The average gives equal weight to equal lengths of the interval. A repair that barely crosses the original cutoff can earn very little credit here. The feature detector, models and forecasts stay fixed.</p>
+</details>
 </section>
 <section id="explore">
 <div class="kicker">Every event &nbsp; / &nbsp; every output</div>
@@ -146,7 +157,7 @@ const makeTable=(titles,rows)=>'<table><thead><tr>'+titles.map(t=>'<th>'+t+'</th
 function options(id,items,v){$(id).replaceChildren(...items.map(([k,s])=>new Option(s,k)));if(items.some(q=>q[0]===v))$(id).value=v}
 const change=(a,b)=>'<span class="gain">+'+a+'</span> / <span class="loss">−'+b+'</span>';
 const idx=keys(data.packets), inc='incumbent';
-let mode='fitted', arm='single_edit';
+let mode='fitted', arm='supported';
 const current=()=>data.phases[mode];
 function variants(){
  let rows=[];
@@ -177,6 +188,10 @@ function render(){
  return {chosen:k===arm,cells:['<button data-arm="'+k+'">'+labels[k]+'</button>',z.fits,z.calls,q.modes.refit||0,z.terms,z.added_states,z.constants,change(z.gained,z.lost),z.individual_gained-z.individual_lost,num(q.variants.mean)]};
  }));
  $('rule').textContent=descriptions[arm];
+ const allowances={stop:'Keep current model',all_refits:'Refit every recurring group',same_states:'Allow terms on existing states',supported:'Also allow a new state'};
+ $('increments').innerHTML=makeTable(['Allowance','Fits','+ terms','+ states','Gain / loss','Net range','Average net','Mean NMSE'],keys(allowances).map(k=>{
+ const z=f.increments[k];return {cells:[allowances[k],z.fits,z.terms,z.added_states,change(z.gained,z.lost),z.minimum+' to '+z.maximum,z.average.toFixed(2),num(z.nmse)]};
+ }));
  $('balance').textContent='Some variants rename the same signals. Weighting the '+out.panels.n+' distinct numerical datasets equally gives '+num(ref.panels.mean)+' before and '+num(out.panels.mean)+' after. The revised forecasts improved on '+c.error_lower+' events and worsened on '+c.error_higher+' events by more than 10⁻¹⁰ NMSE. There were '+c.fallback+' numerical fallbacks.';
  const levels=f.sensitivity[arm];
  const groups=entries(f.breakdown[arm]);
