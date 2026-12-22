@@ -69,7 +69,7 @@ svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,sans-ser
 <p>End and height tolerances are 20% of the measured range and excursion from the start, respectively, subject to a lower bound derived from training scale, sample roughness and floating-point precision. All decisions use the same tolerances. The stricter and looser diagnostic below uses the saved forecasts only.</p></details>
 <details><summary>What made a repair admissible?</summary>
 <p>Every previously adequate individual check, intervention comparison, protected response direction and earlier commitment must survive. The earlier error caps for individual outputs and events still apply. The permitted increase in mean training NMSE is at most the smaller of 0.0001 and 5%, plus roundoff. New successes have to agree on two integration grids. In addition to the measured changes, the program rechecks the graph, initialization, numerical stability and sign conditions.</p>
-<p>The solver prioritizes features repeated across events. It uses derivatives of the whole system to rank adjustable coefficients and possible new terms. A single trial adjusts at most seven coordinates. A new term can depend on an existing signal, its square or a product, or introduce a direct or delayed input. One extra term and one extra state are the limits across this entire investigation for any selected model. A refit always takes precedence when one qualifies.</p>
+<p>The solver prioritizes features repeated across events. It uses derivatives of the whole system to rank adjustable coefficients and possible new terms. A single trial adjusts at most seven coordinates. A new term can depend on an existing signal, its square or a product, or introduce a direct or delayed input. Each rule in this table adds at most one term and one state per selected model. A refit takes precedence when one qualifies. A separate depth experiment below tests an additional equation change.</p>
 <p>In the cost table, one fit means one attempted optimization with up to 36 solver requests and at most three independently audited candidates. The same saved attempts can serve several comparisons. Each strategy is charged only for its own attempts. The ordinary strategy also uses different internal constraints and checkpoint ranking. It compares two fitting strategies, so the difference cannot be attributed to the objective alone.</p></details>
 </section>
 <section>
@@ -81,6 +81,20 @@ svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,sans-ser
 <details><summary>How sensitive is the net gain?</summary>
 <p>For each common tolerance multiplier from 0.9 to 1.1, count complete features gained minus features lost. The range shows the smallest and largest net gain over that entire interval. The average gives equal weight to equal lengths of the interval. A repair that barely crosses the original cutoff can earn very little credit here. The feature detector, models and forecasts stay fixed.</p>
 </details>
+</section>
+<section id="depthStudy" hidden>
+<div class="kicker">Separate stopping experiment</div>
+<h2>Does another round help after a success?</h2>
+<p>These three rows start from the same first pass with support from other events. Only models that improved can continue. Another coefficient fit gets priority. If none qualifies, the last row allows a further equation edit under the original limits of two extra nonlinear terms and one input route. All counts are cumulative relative to the initial model.</p>
+<div class="scroll" id="depthRows"></div>
+<p id="depthNote" class="note"></p>
+</section>
+<section id="recurrenceStudy" hidden>
+<div class="kicker">Omitted training schedules</div>
+<h2>Does a training miss recur?</h2>
+<p>Group the measurable features on omitted schedules by the number of schedules where the starting model missed the same feature of the same output during fitting. The last column shows the effect of the selected rule above. A high rate of missed features can coexist with very few successful repairs.</p>
+<div class="scroll" id="recurrenceRows"></div>
+<p class="note" id="overlap"></p>
 </section>
 <section id="explore">
 <div class="kicker">Every event &nbsp; / &nbsp; every output</div>
@@ -172,6 +186,31 @@ function variants(){
  $('next').disabled=!rows.some(x=>x.rank);
  $('variants').innerHTML=makeTable(['Variant','Before','After','Δ NMSE','Gain / loss','Models changed','+ terms','+ states'],rows);
 }
+function supplements(f){
+ const more=f.continuation;
+ $('depthStudy').hidden=!more;
+ if(more){
+  const before=f.summary.second.counts;
+  const row=(label,c,fits,calls,mean)=>({cells:[label,fits,calls,c.terms,c.added_states,change(c.gained,c.lost),num(mean)]});
+  const rows=['supported','second'].map((key,i)=>{
+   const {counts:c,variants:v}=f.summary[key];
+   return row(i?'Also allow another refit':'Stop after one pass',c,c.fits,c.calls,v.mean);
+  });
+  rows.push(row('Also allow another equation change',more.counts,before.fits+more.cost.fits,before.calls+more.cost.calls,more.mean));
+  $('depthRows').innerHTML=makeTable(['Stopping point','Fits','Calls','+ terms','+ states','Gain / loss','Mean NMSE'],rows);
+  $('depthNote').textContent='The last step attempted '+more.cost.fits+' more fits. The number of models that changed at that step was '+more.changes+'. The curve explorer below covers the original comparison through the second refit.';
+ }
+ $('recurrenceStudy').hidden=!f.history;
+ if(!f.history)return;
+ const groupLabels={none:'No misses',once:'One miss',repeated:'At least two misses',unmeasured:'Feature absent in fitting',unavailable:'Uneditable model format'};
+ const rate=g=>g.total?g.missed+' / '+g.total+' ('+(100*g.missed/g.total).toFixed(1)+'%)':'—';
+ $('recurrenceRows').innerHTML=makeTable(['History on fitting events','Missed on omitted schedules','Gain / loss'],keys(groupLabels).filter(k=>f.history[k]).map(k=>{
+  const g=f.history[k];
+  return {cells:[groupLabels[k],rate(g),change(g[arm+'_gained']||0,g[arm+'_lost']||0)]};
+ }));
+ const p=f.overlap;
+ $('overlap').textContent='Only '+p.matched+' of '+p.eligible+' groups had both repeated and less frequent misses across different splits for the same variant, output and feature. Within these groups the omitted miss rates were '+rate(p.repeated)+' after repeated misses and '+rate(p.other)+' otherwise. A difficult schedule can itself be the one omitted. The pooled rates reflect differences between tasks as well as between schedules.';
+}
 function render(){
  const f=current(), ref=f.summary[inc], out=f.summary[arm], c=out.counts;
  const e=f.eligibility;
@@ -202,7 +241,7 @@ function render(){
  $('stable').textContent='For '+stable('stable_gains')+' of the '+c.gained+' gains and '+stable('stable_losses')+' of the '+c.lost+' losses, the same feature of the same curve changes status over the whole range of tolerances from 0.9× to 1.1×. The table below includes different curves that cross a threshold when the tolerance changes.';
  $('margin').innerHTML=makeTable(['Tolerance scale','Before','After','Gain / loss'],entries(levels).map(([k,c])=>({chosen:Number(k)===1,cells:[k+'×',c.before,c.after,change(c.gained,c.lost)]})));
  $('alternate').textContent='The detector selects the strongest eligible dip or rise before the main extreme. If any eligible earlier turn can match, the tally changes from '+ref.counts.qualified_any+' to '+c.qualified_any+' ('+c.any_gained+' gained, '+c.any_lost+' lost). This alternative can forgive an extra unexplained peak. It is a sensitivity check only.';
- variants(); selectVariant($('scenario').value);
+ supplements(f); variants(); selectVariant($('scenario').value);
 }
 function allEvents(v){
  return entries(current().cases[v]).flatMap(([key,m])=>m.ids.map((id,i)=>({key,id,i,m}))).sort((a,b)=>a.id.localeCompare(b.id));

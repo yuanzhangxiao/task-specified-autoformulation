@@ -16,7 +16,7 @@ from scripts.protected_rehearsal import detached, tables
 from scripts.shape_screen import assemble
 
 from . import assessment as a
-from . import extent, features, ledger, readable, sensitivity
+from . import extent, features, further, ledger, readable, recurrence, sensitivity
 
 TEMPLATE = Path(__file__).with_name("viewer.html")
 
@@ -191,6 +191,61 @@ def _metrics(scope, name, variant, fold, data, stats, eligibility):
         }
 
 
+def _overlap(items: list[dict]) -> dict:
+    """Compare like features only where the repetition label changes across folds."""
+    groups = defaultdict(lambda: defaultdict(Counter))
+    for item in items:
+        category = item["category"]
+        if category not in ("none", "once", "repeated"):
+            continue
+        key = item["task"], item["output"], item["kind"]
+        groups[key][category == "repeated"].update(total=1, missed=int(item["missed"]))
+    both = [g for g in groups.values() if len(g) == 2]
+    return {
+        "eligible": len(groups),
+        "matched": len(both),
+        **{
+            label: {k: sum(g[flag][k] for g in both) for k in ("total", "missed")}
+            for flag, label in ((False, "other"), (True, "repeated"))
+        },
+    }
+
+
+def _supplements(dest: Path, scope: str, table: dict) -> dict:
+    """Include exploratory diagnostics only when bound to the displayed results."""
+    extras = {}
+    depth_path = dest / "results" / (scope + "-further.json")
+    if depth_path.is_file():
+        after = sealed_read(depth_path)
+        before = table["summary"]["second"]["counts"]
+        if (
+            after["earlier"] != table["artifact_sha256"]
+            or after["implementation"] != detached._digest(Path(further.__file__))
+            or any(after["counts"][k] != before[k] for k in ("events", "identified"))
+        ):
+            raise ValueError("Different depth comparison")
+        extras["continuation"] = {
+            "cost": after["cost_increase"],
+            "counts": after["counts"],
+            "mean": after["variants"]["mean"],
+            "changes": len(after["changes"]),
+        }
+    path = dest / "results" / "recurrence.json"
+    if scope == "omitted" and path.is_file():
+        survey = sealed_read(path)
+        if (
+            survey["evidence"] != table["evidence"]
+            or survey["source"] != detached._digest(Path(recurrence.__file__))
+            or len(survey["features"])
+            != table["summary"]["incumbent"]["counts"]["identified"]
+            or recurrence.summarize(survey["features"]) != survey["groups"]
+        ):
+            raise ValueError("Different recurrence assessment")
+        extras["history"] = survey["groups"]
+        extras["overlap"] = _overlap(survey["features"])
+    return extras
+
+
 def _phase(root, dest, scope, index, exports):
     where = dest / scope
     verified, cases = a.read(where)
@@ -284,6 +339,7 @@ def _phase(root, dest, scope, index, exports):
         "sensitivity": sens,
         "breakdown": classes,
         "digest": table["artifact_sha256"],
+        **_supplements(dest, scope, table),
     }
 
 

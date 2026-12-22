@@ -1,6 +1,7 @@
 """The offline evidence must expose changes without inventing extra forecasts."""
 
 import json
+from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
@@ -71,6 +72,65 @@ def test_trigger_summary_does_not_count_an_unavailable_adapter_as_success():
     assert report._eligibility({"report": missed}) == "single"
     missed["shapes"].append(missed["shapes"][0] | {"row": 1})
     assert report._eligibility({"report": missed}) == "repeated"
+
+
+def test_recurrence_pairs_only_the_same_task_output_and_feature(tmp_path):
+    item = {"task": "a", "output": "x", "kind": "end", "missed": False, "changed": []}
+    repeated = item | {"category": "repeated", "missed": True}
+    items = [
+        repeated,
+        item | {"category": "once"},
+        item | {"category": "none"},
+        repeated | {"kind": "low_height"},
+        repeated | {"output": "y"},
+        repeated | {"task": "b"},
+        item | {"task": "b", "category": "unavailable"},
+        item | {"output": "y", "category": "unmeasured"},
+    ]
+    table = {
+        "evidence": "run",
+        "summary": {"incumbent": {"counts": {"identified": len(items)}}},
+    }
+    assert report._supplements(tmp_path, "omitted", table) == {}
+    sealed_write(
+        tmp_path / "results/recurrence.json",
+        {
+            "features": items,
+            "groups": report.recurrence.summarize(items),
+            "evidence": "run",
+            "source": report.detached._digest(Path(report.recurrence.__file__)),
+        },
+    )
+    assert report._supplements(tmp_path, "fitted", table) == {}
+    out = report._supplements(tmp_path, "omitted", table)
+    assert out["overlap"] == {
+        "eligible": 4,
+        "matched": 1,
+        "other": {"missed": 0, "total": 2},
+        "repeated": {"missed": 1, "total": 1},
+    }
+    with pytest.raises(ValueError, match="recurrence"):
+        report._supplements(tmp_path, "omitted", table | {"evidence": "other"})
+
+
+def test_further_comparison_requires_matching_scores(tmp_path):
+    counts = {"events": 2, "identified": 7}
+    sealed_write(
+        tmp_path / "results/fitted-further.json",
+        {
+            "counts": counts,
+            "earlier": "base",
+            "cost_increase": {"calls": 10, "fits": 1},
+            "variants": {"mean": 0.2},
+            "changes": [],
+            "implementation": report.detached._digest(Path(report.further.__file__)),
+        },
+    )
+    table = {"artifact_sha256": "base", "summary": {"second": {"counts": counts}}}
+    out = report._supplements(tmp_path, "fitted", table)["continuation"]
+    assert out["changes"] == 0 and out["cost"]["fits"] == 1
+    with pytest.raises(ValueError, match="depth"):
+        report._supplements(tmp_path, "fitted", table | {"artifact_sha256": "other"})
 
 
 def test_display_verifies_curve_against_unrounded_receipt(tmp_path):
