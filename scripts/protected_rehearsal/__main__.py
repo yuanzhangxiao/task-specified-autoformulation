@@ -28,6 +28,9 @@ def main(argv=None):
         c.add_argument("--workers", type=int, default=1)
     c = actions.add_parser("report")
     c.add_argument("--root", type=Path, required=True)
+    c = actions.add_parser("effects")
+    c.add_argument("--root", type=Path, required=True)
+    c.add_argument("--workers", type=int, default=1)
     c = actions.add_parser("predict")
     for name in ("model", "requests", "out"):
         c.add_argument("--" + name, type=Path, required=True)
@@ -49,6 +52,11 @@ def main(argv=None):
         return
     if a.workers < 1:
         p.error("Use positive worker count")
+    if a.action == "effects":
+        from . import effects
+
+        print(effects.measure(a.root, a.workers)["artifact_sha256"])
+        return
     if a.action == "rename":
         from . import blind
 
