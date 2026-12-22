@@ -40,6 +40,9 @@ that skipped fitting can have a slot with no checks. An admissible checkpoint
 need not win. A discarded alternative cannot issue a forecast.
 results/controls.csv pairs the two independent searches. Indices in feature
 warnings are zero-based event and internal output coordinates.
+results/simplification.csv compares nested subsets of the same admitted
+shortlists before the final response step. These are conditional costs.
+They cannot be combined with the subsequent repairs without a new run.
 Where included, results/alignment.csv compares two optimizers on the same
 response attempts. Each solver had the same cap. "Aligned" includes the
 committed worst event limits in the optimization. The primary recommendations
@@ -73,7 +76,7 @@ def _entries(summary, key):
 
 def _layers(out, table, summary, changes):
     pairs, traces = tables.build(out, table, changes, summary)
-    for field in ("controls", "referrals"):
+    for field in ("controls", "referrals", "simplification"):
         tables.write(out / (field + ".csv"), list(_entries(summary, field)))
     if "alignment" in summary:
         tables.write(out / "alignment.csv", list(_entries(summary, "alignment")))
@@ -138,6 +141,7 @@ def render(root: Path):
         "models.csv",
         "referrals.csv",
         "controls.csv",
+        "simplification.csv",
         "summary.json",
         "EQUATIONS.txt",
     ]

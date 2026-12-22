@@ -16,6 +16,7 @@ from . import (
     comparison,
     detached,
     effects,
+    frontier,
     outcomes,
     referrals,
     run,
@@ -112,11 +113,19 @@ def timing(folder: Path, refs: dict):
 
 def _bind(root: Path, table: dict, refs: dict, decisions: dict):
     """Recover training-grid effort from decisions rather than extrapolating cost."""
+    alternatives = {}
     for name, c in table.items():
         v = run.load(root, refs[name], decisions, name)
         if c["status"] != v["status"] or c["effort"] != v["effort"]:
             raise ValueError("Study and verification refer to different searches")
         c["probe_count"] = len(v.get("grid", {}).get("probes", []))
+        folder = root / "revision/runs" / refs[name]["public"]
+        alternatives[name] = (
+            frontier.inspect(frontier.recover(folder, v))
+            if v["status"] == "assessed"
+            else None
+        )
+    return frontier.summarize(alternatives)
 
 
 def collect(root: Path):
@@ -124,7 +133,7 @@ def collect(root: Path):
     verified, table = audit.read(root)
     if verified["public"] != {k: q["public"] for k, q in refs.items()}:
         raise ValueError("Audit and decisions have different input identities")
-    _bind(root, table, refs, decisions)
+    tradeoff = _bind(root, table, refs, decisions)
     summary = tally.summarize(table)
     rename = blind.read(root)
     isolated = detached.read(root)
@@ -136,6 +145,7 @@ def collect(root: Path):
     ):
         raise ValueError("Missing detached prediction")
     extra = {
+        "simplification": tradeoff,
         "response_changes": outcomes.transitions(table),
         "referrals": referrals.summarize(table),
         "controls": comparison.paired(table, controls),
