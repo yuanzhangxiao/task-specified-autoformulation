@@ -4,7 +4,7 @@ from copy import deepcopy
 
 import pytest
 
-from scripts.protected_rehearsal import ablation, run
+from scripts.protected_rehearsal import ablation, audit, comparison, run
 from tests.test_protected_rehearsal_audit import solved
 
 
@@ -13,7 +13,8 @@ def test_control_only_hides_shape_checks_and_recovers_them_afterwards(
 ):
     for arm in ("a", "b"):
         (tmp_path / arm).mkdir()
-    primary, _, _, study, _, _, proof = solved(tmp_path / "a", monkeypatch, "direct")
+    args = solved(tmp_path / "a", monkeypatch, "direct")
+    primary, _, _, study, _, _, proof = args
     blind = ablation.Control(**vars(study))
     outcome = run.select(blind, proof, tmp_path / "b", "control")
     assert outcome["effort"] == primary["effort"]
@@ -23,6 +24,16 @@ def test_control_only_hides_shape_checks_and_recovers_them_afterwards(
         assert outcome["stages"][key]["review"]["report"] == before | {"shapes": []}
     actual = ablation.measure(study, blind, proof, outcome)
     assert actual["report"] == primary["stages"]["final"]["review"]["report"]
+    row = audit.assess(*args)
+    measured = comparison.paired({"a": row}, {"a": actual})
+    assert measured["changed"] == 0
+    assert measured["protected"] == measured["control"]
+    assert measured["control"]["lost"] == 0
+    bad = actual | {"parent": {}}
+    with pytest.raises(ValueError, match="starting"):
+        comparison.paired({"a": row}, {"a": bad})
+    with pytest.raises(ValueError, match="Missing"):
+        comparison.paired({"a": row}, {})
     corrupt = deepcopy(outcome)
     corrupt["stages"]["final"]["review"]["report"]["nmse"] += 0.01
     with pytest.raises(ValueError, match="Changed prediction"):
