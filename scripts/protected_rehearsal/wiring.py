@@ -13,7 +13,7 @@ import casadi as ca
 import numpy as np
 
 from autoformalism.staged_topology import content_hash
-from scripts.coupled_revision import system
+from scripts.coupled_revision import inherited, system
 from scripts.graph_release.topology import Fact
 from scripts.phase_c_run import evidence
 from scripts.shape_screen import flow
@@ -27,6 +27,32 @@ def _name(used, stem: str) -> str:
     while stem in used:
         stem += "_"
     return stem
+
+
+def origin(base: system.System, driver: str) -> float:
+    """A neutral-equilibrium contract fixes the zero of each public control."""
+    if not base.contract.neutral:
+        return 0.0
+    payload = base.contract.transport_payload
+    if not payload:
+        raise ValueError("Unspecified neutral control")
+    graph = payload["model"]["graph"]
+    terms = [v["origin"] for v in graph["external"] if v["name"] == driver]
+    if graph["driver"]["driver"] == driver:
+        terms.append(graph["driver"]["zero"])
+    if len(terms) != 1 or not math.isfinite(terms[0]):
+        raise ValueError("Unspecified neutral control")
+    return float(terms[0])
+
+
+def signal(base: system.System, route: dict, request: dict) -> np.ndarray:
+    """Use exactly the same centering in ranking, fitting and public prediction."""
+    driver = route["driver"]
+    center = origin(base, driver)
+    if center != route.get("origin", 0.0):
+        raise ValueError("Different control origin")
+    raw = np.asarray(request["inputs"][driver], float)
+    return (raw - center) / route["scale"]
 
 
 def port_check(base: system.System, index: int) -> bool:
@@ -60,6 +86,7 @@ def declaration(base, record: dict, route: dict) -> dict:
         or not port_check(base, index)
         or not np.isfinite(route["scale"])
         or route["scale"] <= 0
+        or origin(base, driver) != route.get("origin", 0.0)
     ):
         raise ValueError("Invalid input or change site")
     if base.contract.transport_payload:
@@ -209,8 +236,14 @@ class Extended(system.System):
                 not ca.jacobian(f[-1], u)[-1].is_zero()
                 and not ca.jacobian(f[destination], x)[-1].is_zero()
             )
-        # A direct term vanishes at neutral input. A feed-forward filter adds
-        # only a strictly negative diagonal entry to a triangular linearization.
+        if self.contract.neutral:
+            # In addition to the original signature, check the complete field
+            # at rest including the new input and any new differential state.
+            check = inherited.verify(self.contract, field, model["point"])
+            proof = proof | {
+                "augmented": check,
+                "eligible": bool(proof["eligible"] and check["eligible"]),
+            }
         return proof | {"support": bool(proof["support"] and active), "active": active}
 
 
@@ -242,7 +275,7 @@ def extend(base: system.System, requests: list, route: dict, start: list) -> Ext
     core = ca.Function("augmented", [x, u, p, e], [f, y, ca.vertcat(levels, u[-1])])
     designs = []
     for q, r in zip(law.schedules, requests, strict=True):
-        drive = np.asarray(r["inputs"][route["driver"]], float) / route["scale"]
+        drive = signal(base, route, r)
         designs.append(
             flow.Schedule(
                 np.r_[q.start, 0.0] if lag else q.start,

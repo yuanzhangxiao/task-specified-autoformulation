@@ -109,13 +109,26 @@ def filtered(tau: np.ndarray, times: np.ndarray, signal: np.ndarray) -> np.ndarr
 def paths(study, proof, focus):
     """Check optional edges against declared paths before numerical screening."""
     source = focus["driver"]
-    extent = max(max(map(abs, r["inputs"][source])) for r in study.rows)
+    try:
+        center = wiring.origin(study.team, source)
+    except ValueError as exc:
+        return [], {str(exc): len(wiring.KINDS) * len(study.team.law.ports)}
+    extent = max(
+        float(np.max(abs(np.asarray(r["inputs"][source], float) - center)))
+        for r in study.rows
+    )
     if extent <= 0:
         raise ValueError("An intervention needs a nonzero input")
     accepted, excluded = [], Counter()
     for j in range(len(study.team.law.ports)):
         for kind in wiring.KINDS:
-            route = {"kind": kind, "driver": source, "port": j, "scale": float(extent)}
+            route = {
+                "kind": kind,
+                "driver": source,
+                "port": j,
+                "scale": extent,
+                "origin": center,
+            }
             try:
                 wiring.admissible(
                     study.team, study.record, proof, route, focus["target"]
@@ -193,11 +206,7 @@ def shortlist(study, proof, grid, model, focus):
         step = max(float(s.dt.max()) for s in law.schedules) / grid["fit"]
         period = float(np.median([s.dt.sum() for s in law.schedules]))
         taus = np.geomspace(2 * step, max(4 * step, period), num=6)
-        driver = focus["driver"]
-        data = [
-            np.asarray(inputs(r)["inputs"][driver], float) / eligible[0]["scale"]
-            for r in study.rows
-        ]
+        data = [wiring.signal(study.team, eligible[0], inputs(r)) for r in study.rows]
         levels = np.vstack(
             [filtered(taus, s.dt, x) for s, x in zip(law.schedules, data, strict=True)]
         )

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 
 import numpy as np
 
@@ -63,19 +63,78 @@ def trace(time, measured, simulated, sd: float) -> dict:
         for j, k in enumerate((left, mid, right)):
             when = t[forecast["minutes"][j]] if forecast else None
             close(f"{label}_turn{j + 1}", t[k], when, _window(t, k, width))
-        for tag, k in (("first", left), ("second", right)):
+        for tag, k, j in (("first", left, 0), ("second", right, 2)):
             depth = v[k] - v[mid]
             pred = w[k] - w[mid]
+            own = (
+                float(forecast["levels"][j] - forecast["levels"][1])
+                if forecast
+                else None
+            )
             tests[label + "_swing_" + tag] = {
                 "observed": float(depth),
                 "predicted": float(pred),
                 "ok": bool(0.5 * depth <= pred <= 2.0 * depth),
-                "own_depth": float(forecast["dip"])
-                if forecast and tag == "first"
-                else None,
+                "own_depth": own,
                 "interval": [float(t[k]), float(t[mid])],
             }
+            # The two flags are independent. Protect a captured size at the
+            # predicted extrema even when one measured interval is still wrong.
+            tests[label + "_own_" + tag] = {
+                "observed": float(depth),
+                "predicted": own,
+                "ok": bool(own is not None and 0.5 * depth <= own <= 2.0 * depth),
+            }
     return tests
+
+
+def order_targets(report: dict, targets: list, scales: dict) -> None:
+    """Resolve exact ties in measured strength by output coordinate, not spelling."""
+    pairs = report["pairs"]
+    for driver, meta in report["inputs"].items():
+        if meta["support"] != "single_event" or not meta["comparison_target"]:
+            continue
+        grouped = defaultdict(list)
+        for row in pairs:
+            if row["driver"] == driver:
+                grouped[row["target"]].append(row)
+        energy = {
+            name: float(
+                np.mean([(q["rms"] / scales[name]) ** 2 for q in grouped[name]]) ** 0.5
+            )
+            for name in targets
+        }
+        best = max(targets, key=energy.get)
+        tied = [k for k in targets if energy[k] == energy[best]]
+        if meta["comparison_target"] not in tied:
+            raise ValueError("Observed response strength changed")
+        if len(tied) == 1:
+            continue
+        meta["tied_targets"] = tied
+        meta["comparison_target"] = best
+        for name, group in grouped.items():
+            for q in group:
+                q["mandatory"] = name == best
+        meta["status"] = (
+            "insufficient_signal"
+            if not all(q["informative"] for q in grouped[best])
+            else "adequate"
+            if all(q["adequate"] for q in grouped[best])
+            else "mismatch"
+        )
+        for field, problem in (
+            ("failures", meta["status"] != "adequate"),
+            ("unresolved", meta["status"] == "insufficient_signal"),
+        ):
+            changed = set(report[field]) - {driver}
+            if problem:
+                changed.add(driver)
+            report[field] = sorted(changed)
+    report["strongest_rare_mismatch"] = max(
+        (v for v in pairs if v["mandatory"] and v["informative"] and not v["adequate"]),
+        key=lambda p: p["error_sd"],
+        default=None,
+    )
 
 
 class Study(review.Study):
@@ -84,6 +143,7 @@ class Study(review.Study):
     def report(self, model, curve):
         report = super().report(model, curve)
         names = self.team.law.targets
+        order_targets(report["contrasts"], names, self.scales)
         values = review.split(self.rows, names, curve.y)
         records = []
         for j, (r, y) in enumerate(zip(self.rows, values, strict=True)):

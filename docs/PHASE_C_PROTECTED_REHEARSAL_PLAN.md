@@ -109,3 +109,18 @@ controls. Independently replay the chosen models from initial observations
 and permitted schedules only. An unresolved specification assessment
 does not withhold a forecast. The run measures training reproduction and
 readiness for an independent evaluation, without claiming generalization.
+
+## Pre-run clarifications from independent synthetic controls
+
+These changes precede all protected benchmark revisions. Public parent
+construction is already running independently. A synthetic nonzero
+resting input moved an augmented equation off its required equilibrium.
+For a system with a neutral-equilibrium contract, center new inputs on
+the inherited neutral level before scaling and verify equilibrium and
+local stability on the full augmented field. Refuse the link if that
+level is unavailable. A separate one-sample shift revealed that a trough
+could become 2.5 times too deep without changing its value at the earlier
+index. Protect the same half-to-double range on the forecast's own two
+swings as a separate check, alongside both fixed-time checks. For equal
+measured rare-response strength break ties using output coordinate order.
+Neither gain direction nor clock time is supplied to the algorithm.
