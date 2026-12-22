@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>Choosing what goes inside a function · Autoformalism</title>
+<style>
+:root{--ink:#172b36;--muted:#526673;--line:#d7e1e1;--paper:#fbfcfa;--accent:#006f63;--dark:#123744;--blue:#365a9e;--amber:#ad501e;--pale:#e6f3ee;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:68px}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.51 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{width:min(1140px,92vw);margin:auto}header{background:var(--dark);color:white;position:sticky;top:0;z-index:4;box-shadow:0 2px 6px #142b3012}
+header .wrap,nav,.line,.keys,.controls,.examples,.legend{display:flex;align-items:center;flex-wrap:wrap;gap:14px}
+header .wrap{justify-content:space-between;min-height:54px}header strong{font-size:15px;letter-spacing:.015em}header strong span{color:#86d8bf}
+nav a{color:#e0edec;text-decoration:none;font-size:14px}nav a:hover{text-decoration:underline}
+h1,h2,h3,p{margin:0}h1,h2{font-family:Georgia,"Times New Roman",serif;font-weight:normal;line-height:1.1;letter-spacing:-.026em}
+h1{font-size:clamp(35px,4.6vw,58px);margin:10px 0 14px}h2{font-size:clamp(30px,3.3vw,41px);margin:7px 0 14px}h3{font-size:19px;line-height:1.25;letter-spacing:-.014em;margin:0 0 12px}
+p+p{margin-top:11px}.tag,.cap{color:var(--accent);letter-spacing:.12em;font-size:12px;font-weight:700;text-transform:uppercase}.cap{letter-spacing:.07em}
+small,.small,.note,.intro{color:var(--muted)}.intro{max-width:900px;font-size:17px}.small,.note,small{font-size:14px}.note{margin-top:10px}.measure{max-width:780px}
+section{padding:42px 0;border-bottom:1px solid var(--line)}section:first-child{padding-top:36px}
+.grid{display:grid;grid-template-columns:1.38fr 1fr;gap:20px;margin-top:24px}.equal{grid-template-columns:1fr 1fr}
+.box,.frame{padding:22px 24px;border-radius:12px;border:1px solid var(--line);background:white;min-width:0}
+.tint{background:var(--pale);border:1px solid #cfe4dc}.tint h3,.green{color:var(--accent)}
+.metric{font:normal 47px/1.03 Georgia,serif;color:var(--accent);letter-spacing:-.045em;margin:6px 0 9px}
+.bar{display:grid;grid-template-columns:145px 1fr 82px;align-items:center;gap:12px;margin:13px 0;font-size:15px}.bar b,.num,td{font-variant-numeric:tabular-nums}.bar b{text-align:right}.track{height:16px;border-radius:3px;background:#f1f4f4;overflow:hidden}.track i{display:block;height:100%;background:#809398;border-radius:3px}.bar:last-child .track i{background:var(--accent)}.bar:last-child{color:var(--accent);font-weight:600}
+.track .base{background:#526773}.sep{height:1px;background:var(--line);margin:20px 0}.gap{margin-top:22px}.line{justify-content:space-between}.smallcaps{font:600 12px/1.3 var(--mono);letter-spacing:.02em;color:var(--muted)}
+button,select,input{font:inherit;color:var(--ink)}button,select{border:1px solid #c6d4d6;border-radius:7px;background:white;cursor:pointer;min-height:36px;padding:7px 10px;font-size:14px}
+button:hover,select:hover{border-color:var(--accent);color:var(--accent)}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #ec9b62;outline-offset:3px}
+.controls{align-items:flex-end;margin:20px 0 12px;gap:10px}.controls label{font-size:13px;font-weight:600;flex:1 1 120px;min-width:0;color:var(--muted)}
+.controls select{display:block;width:100%;font-weight:normal;margin-top:4px}.controls label.wide{flex:1.6 1 200px}.controls>span{display:flex;gap:5px}
+.examples{margin:18px 0 10px;gap:7px}.examples button{min-height:32px;border-color:#adcfc5;padding:5px 10px;color:#075b50;background:#f2f9f6}
+.examples button:hover{background:#ddeee8}.frame{padding:17px 20px;margin-top:16px}
+pre,code,.expr{font:14px/1.55 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap}pre{border-radius:6px;background:#f4f7f6;margin:10px 0 2px;padding:14px}
+.legend{font-size:13px;gap:16px}.legend span{display:flex;align-items:center;gap:6px}.pip{display:block;width:23px;height:3px;background:var(--accent)}.pip.two{background:transparent;border-top:2px dashed var(--amber)}.pip.obs{height:8px;width:8px;background:#152d39;border-radius:50%}
+.chart{display:block;width:100%;margin:7px 0 0;min-height:164px}.chart svg{display:block;width:100%;overflow:visible}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:12px 0;border-top:1px solid var(--line)}.stat strong{font-size:24px;display:block;font-weight:600;color:var(--accent)}.stat+.stat strong{color:var(--amber)}
+.scroll{overflow-x:auto;min-width:0}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:right;padding:10px 12px;border-bottom:1px solid #e0e8e6;vertical-align:top;white-space:nowrap}tr:last-child td{border-bottom:0}th{background:#f0f5f3;color:#445964;font-size:12px}
+th:first-child,td:first-child{text-align:left;padding-left:8px}tbody tr:hover{background:#f5faf8}.chosen{background:#e8f5ee;color:#005e50;font-weight:650}.review td{text-align:left;white-space:normal}td button{padding:1px 6px;min-height:26px;max-width:330px;white-space:normal;text-align:left}
+.active{background:var(--pale)}.quiet{color:var(--muted)}details{margin-top:16px;border-top:1px solid var(--line);padding-top:13px}summary{font-weight:600;cursor:pointer;color:#114c59}details[open] summary{margin-bottom:13px}
+.check{display:flex;font-size:14px;gap:5px;align-items:center}input[type=checkbox]{accent-color:var(--accent);height:17px;width:17px}
+.pill{display:inline-block;background:#e7f1ef;border-radius:5px;padding:1px 6px;font-size:13px;font-weight:600;color:#17665a}.warn{color:#8d471f}.step{background:var(--dark);color:white;padding:21px 24px;border-radius:9px;margin-top:20px}.step .small{color:#c4e1dc}.step code{display:block;color:#c8f6df;margin:8px 0;font-size:16px}
+a{color:#016e65}.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:21px;margin:24px 0 8px}.flow>div{border-top:3px solid #9ecabf;padding:16px 0 0}.flow h3{font-size:17px;margin-bottom:6px}footer{padding:30px 0 60px;color:var(--muted);font-size:13px}
+@media(max-width:840px){.grid,.flow{grid-template-columns:1fr;gap:12px}.box,.frame{padding:16px}.controls label{flex-basis:140px}nav{gap:11px}header .wrap{padding:10px 0;gap:7px}section{padding:32px 0}.wrap{width:92vw}html{scroll-padding-top:93px}.metric{font-size:40px}.bar{grid-template-columns:116px 1fr 68px;gap:8px;font-size:14px}.legend{gap:8px}th,td{padding:8px}.chart{min-height:120px}}
+@media(max-width:600px){header{position:static}html{scroll-padding-top:10px}header strong{width:100%}nav a{font-size:13px}.controls label.wide{flex-basis:100%}.intro{font-size:16px}section:first-child{padding-top:24px}.box,.frame{padding:13px}.stat strong{font-size:19px}.stats{gap:7px}pre,code,.expr{font-size:12px}.grid{margin-top:18px}.legend{font-size:12px}}
+@media print{header,.controls,.examples,button,.check{display:none}.wrap{width:100%}section,.box,.frame,.grid{break-inside:avoid}body{font-size:11pt}.scroll{overflow:visible}.chart{min-height:0}}
+.review th{text-align:left}
+</style>
+</head>
+<body>
+<header><div class="wrap"><strong>Autoformalism <span> / </span> Equation search</strong>
+<nav><a href="#overview">Finding</a><a href="#lab">Equations</a><a href="#choices">Operations</a><a href="#transfer">Benchmarks</a><a href="#limits">Limits</a><a href="#methods">Methods</a></nav></div></header>
+<main class="wrap">
+<section id="overview">
+<div class="tag">22 December 2026 &nbsp; / &nbsp; GPT-OSS-20B &nbsp; / &nbsp; 96 synthetic equations</div>
+<h1>Choosing what goes inside a function</h1>
+<p class="intro">20B suggested three operations like sin(T). The algorithm used changes along the training trajectories to choose two expressions for T per operation. Each expansion strategy had six slots for fitting new terms.</p>
+<div class="grid">
+<div class="box"><h3>Forecast error using the same 20B suggestions</h3>
+<div class="small">Mean NMSE on 24 new input schedules per equation. Lower is better. The fixed pair uses AX + BY and AXY.</div>
+<div id="bars"></div>
+<div class="sep"></div><strong id="win"></strong><p class="note">Each equation counts once after averaging its three requests. A practical change exceeds both 0.0001 NMSE and 5% of the smaller error.</p></div>
+<div class="box tint"><span class="cap">Ranked vs fixed arguments</span>
+<div class="metric" id="gain"></div><p id="delta"></p><p>Ranking also helped three preset operations. With ranked arguments they reached <b>0.000413</b> NMSE. A larger menu of 41 operations reached <b>0.000126</b>.</p><p class="small">When given the correct operation separately, the algorithm put the generating argument first in all 72 cases where it was available. 20B rarely supplied that operation.</p></div>
+</div>
+<div class="flow">
+<div><h3>1 &nbsp; Propose an operation</h3><p class="small">20B sees the parent equation and a summary of residual shape. It may suggest a function of a single placeholder, such as sin(T).</p></div>
+<div><h3>2 &nbsp; Choose the argument</h3><p class="small">Check up to 18 templates on a coarse grid. For example, a product might explain changes that a weighted sum misses. Save the choices.</p></div>
+<div><h3>3 &nbsp; Fit and predict</h3><p class="small">Fit the shortlisted terms, allow the initial library to compete, and keep up to three terms. Use only the initial output and future input schedule for a forecast.</p></div>
+</div></section>
+<section id="lab">
+<div class="tag">01 &nbsp; / &nbsp; Synthetic forecast explorer</div>
+<h2>Follow one suggestion through fitting</h2>
+<p class="intro">Choose any equation, request and input schedule. These examples were picked after evaluation to illustrate different outcomes. The averages above use every case.</p>
+<div class="examples" id="examples"></div>
+<div class="controls">
+<label class="wide">Generating equation<select id="case"></select></label>
+<label>20B request<select id="draw"></select></label>
+<label>New schedule<select id="ev"></select></label>
+<span><button id="prev" aria-label="Previous schedule">←</button><button id="next" aria-label="Next schedule">→</button></span></div>
+<div id="truth" class="step"></div>
+<div class="gap"><div class="line"><h3>20B operations and the two arguments chosen for each</h3><span class="pill">Green cells survived fitting</span></div><div class="scroll" id="slots"></div><p class="note" id="hint"></p></div>
+<div class="controls"><label class="wide">Method A<select id="first"></select></label><label class="wide">Method B<select id="other"></select></label><span class="check"><input id="residual" type="checkbox"><label for="residual">Plot errors</label></span></div>
+<div class="frame">
+<div class="line"><div class="legend" id="leg"></div><div class="smallcaps" id="which"></div></div>
+<div class="chart" id="chart"></div>
+<div id="stats" class="stats"></div>
+<p id="exampleNote" class="small"></p>
+<details><summary>Input trajectories u and v</summary><div class="legend"><span><i class="pip"></i>u</span><span><i class="pip two"></i>v</span></div><div class="chart" id="inputs"></div></details>
+<details open><summary>Fitted equations for this request</summary><div id="fitted" class="grid equal"></div><p class="note">Each term uses local coordinates and its own coefficients. Centering constants are subtracted before the outer gain. Full precision parameters are in models.json.</p></details>
+</div>
+<details><summary>Compare all three requests for this equation</summary><div class="scroll" id="drawTable"></div></details>
+</section>
+<section id="choices"><div class="tag">02 &nbsp; / &nbsp; Separating the contributions</div>
+<h2>How much did the operation matter?</h2>
+<p class="intro">A small fixed menu of sine, tanh and Gaussian operations also benefited from argument ranking. A broader search considered 41 operations at a higher screening cost. Every expansion still had at most six nonlinear fits.</p>
+<div class="frame"><div id="arms" class="scroll"></div><p class="note">CPU seconds are per request on the local machine, charged as if shared calculations were performed separately. Screening and fitting costs exclude data preparation and 20B inference. The competition row is exploratory.</p></div>
+<div class="grid equal">
+<div class="box"><h3>Did the suggestions fit their own cases?</h3><p id="null"></p><p class="note">Each shuffle sends the same set of 20B replies to different blocks of equations. The algorithm still ranks arguments using the recipient’s training observations. We averaged three shuffles.</p></div>
+<div class="box"><h3>Did a larger menu help?</h3><p id="pool"></p><p class="note" id="largest"></p></div>
+</div>
+<h3 class="gap">Was the hidden function in the menu?</h3><div id="coverage" class="scroll"></div>
+<p class="note">The bank contains 41 operation expressions. The two missing operations were log(1+T²) and 1/√(1+T²). The 24 nested cases instead lack the generating argument. An approximation using other terms can still be accurate.</p>
+<details><summary>By argument type and paired comparisons</summary><div class="scroll" id="groups"></div><div class="scroll gap" id="diffs"></div><p class="note">Differences are the first method minus the second. Intervals use 10,000 paired draws of the 24 complete blocks. They describe variability conditional on operations, seeds and the shared suggestion pool. They are descriptive and unadjusted for multiple comparisons.</p></details>
+<details><summary>What 20B proposed and what could be evaluated</summary><p id="proposals"></p><div class="scroll gap" id="freq"></div><p class="note" id="lib"></p></details>
+</section>
+<section id="transfer"><div class="tag">03 &nbsp; / &nbsp; Existing tasks · training only</div>
+<h2>Does the same rule work with simulated states?</h2>
+<p class="intro">We tested all eligible terminal equations from the earlier training run. They cover 11 variants of six numerical datasets. Names and task descriptions can vary across variants of the same data.</p>
+<div class="grid equal"><div class="box tint"><h3>Same suggestions, different arguments</h3><p id="transferText"></p><p class="note">These are errors on the training data used for selection. They cannot establish an improvement on new interventions. Benchmark validation and test outcomes stayed closed.</p></div>
+<div class="box"><div class="scroll" id="transferTable"></div></div></div>
+<div class="controls"><label class="wide">Variant<select id="publicCase"></select></label><label>Training event<select id="publicEv"></select></label>
+<label>Compare ranked 20B against<select id="publicOther"></select></label>
+<span class="check"><input id="publicErr" type="checkbox"><label for="publicErr">Plot errors</label></span></div>
+<div class="frame"><div class="line"><div class="legend" id="publicLeg"></div><div class="smallcaps" id="publicLabel"></div></div>
+<div class="chart" id="publicChart"></div><div class="stats" id="publicStats"></div>
+<p id="publicDetail" class="small"></p>
+<div class="sep"></div><h3>What entered the fitted rate equation?</h3><div id="publicEdit"></div>
+<details><summary>All six 20B slots for this variant</summary><div class="scroll" id="publicSlots"></div></details>
+<details><summary>Complete fitted equations, initializers and coefficients</summary><pre id="publicFull"></pre></details></div>
+<details><summary>All variants, names and eligibility</summary><div class="scroll" id="publicAll"></div><p class="note" id="elig"></p></details>
+</section>
+<section id="limits"><div class="tag">04 &nbsp; / &nbsp; Input variation and ambiguity</div>
+<h2>When can the argument be identified?</h2><p class="intro">In this additional test, supply the true operation and hide the two relevant inputs among four randomly ordered candidates. Rank all six possible pairs and their arguments. No 20B call or continuous fit is needed.</p>
+<div class="frame"><div class="scroll" id="stress"></div>
+<p class="note">Each row contains the same 72 representable laws. Noise is independent Gaussian output error with the indicated fraction of the output standard deviation. Each tie is charged its least favorable rank. The duplicated driver makes two equivalent explanations possible.</p><p id="unitReplay" class="note"></p></div>
+<div class="gap"><h3>What the ranking score means</h3>
+<p class="measure">Remove the portion of measured interval changes the current linear gains can explain. Do the same to the proposed effect. At fixed trial coefficients, the fraction of remaining squared error a free signed gain can explain is</p>
+<div class="step"><code>S = (rᵀz)² / [(rᵀr)(zᵀz)]</code><p class="small">Here r and z are the two residual vectors. A zero residual or zero candidate direction supplies no ranking evidence. This is a local score. It need not predict the best full rollout.</p></div>
+</div></section>
+<section id="methods"><div class="tag">05 &nbsp; / &nbsp; Protocol and verification</div>
+<h2>What was fixed in advance?</h2><div class="grid equal">
+<div class="box"><h3>Training and selection</h3><p>Each of 24 blocks has four forced scalar ODEs. Within a block they share inputs, parameters and operation. The argument changes. The parent has known decay and two supplied drivers. The primary observations are noise free.</p><p>Ten training events per equation informed the operation request and argument ranking. Coarse probes use interval changes and three-point quadrature. No nonlinear optimization or candidate rollouts enter this choice.</p><p>Every method can reuse 48 initial columns. Each new term gets up to 160 nonlinear evaluations. Joint selection compares up to 26,290 subsets with at most three terms by training error. The final linear gains are refitted together.</p></div>
+<div class="box"><h3>Forecasts and checks</h3><p>We froze all training choices before generating 24 new events per equation. NMSE is mean squared error after time zero divided by pooled training variance. The average uses all three requests per equation.</p>
+<p id="checkText"></p><p id="missing"></p></div>
+</div>
+<details><summary>Template menu and limitations</summary><p>Use one or two signed terms from X, Y, X², Y², XY. Also allow AX+BY+CXY and both orientations of AX/(1+B²Y²). A proposed shape already using C can have only two further coefficients. The synthetic experiment fits continuous coefficients independently of the winning probes.</p><p>In the benchmark check the existing parent supplies a simulated path. A linearization of each RK4 step estimates the local effect of changing its terminal rate. The best supported probe values are held fixed while output gains are fitted and checked. Held-out performance of these edits and transfer to coupled downstream equations remain open.</p></details>
+</section>
+<footer>Autoformalism · Methods under development · The accompanying archive contains the analysis tables, fitted equations, full precision synthetic forecasts and protocols.</footer>
+</main>
+<script id="data" type="application/json"><!--DATA--></script>
+<script>
+"use strict";
+const D=JSON.parse(document.getElementById("data").textContent);
+const S=D.summary, P=D.public, V=D.visual, A=S.all.methods, Q=S.competition.all;
+const el=k=>document.getElementById(k), val=k=>el(k).value, txt=(k,t)=>{el(k).textContent=t};
+const methods={starting:"Initial library",lm_fixed:"20B · fixed",lm_random:"20B · random",lm_shape:"20B · ranked",shuffled:"Shuffled 20B · ranked",preset_fixed:"3 preset · fixed",preset_shape:"3 preset · ranked",combined:"3 preset + 20B",library_shape:"41 operations · ranked",library_combined:"41 + 20B · 3 each",compete:"41 + 20B · compete",known_operation:"Given operation",supplied:"Given full family",parent:"Parent",refit:"Parent refit"};
+const labels={sum:"Weighted sum",polynomial:"Polynomial",ratio:"Attenuated ratio",nested:"Nested",preset:"Preset operation",additional:"Additional bank operation",outside:"Operation outside bank",missing_argument:"Argument outside menu"};
+function fmt(x,d=5){if(x===null||x===undefined)return "—";if(!x)return "0";if(Math.abs(x)<1e-5||Math.abs(x)>=1e4)return x.toExponential(2);return String(Number(x.toPrecision(d)))}
+function node(tag,t,c){const n=document.createElement(tag);if(t!==undefined)n.textContent=t;if(c)n.className=c;return n}
+function formula(t){return (t||"—").replace(/\*\*2\b/g,"²").replace(/\*\*3\b/g,"³").replace(/\*\*/g,"^").replaceAll("*","·")}
+function options(id,arr,init){let target=el(id);target.replaceChildren();arr.forEach(([k,s])=>{let o=node("option",s);o.value=k;target.append(o)});if(init!==undefined)target.value=init}
+function numberOptions(id,n,init=0){options(id,Array.from({length:n},(_,i)=>[i,(i+1)+" of "+n]),init)}
+function block(id,heads,rows,marked=-1,cls=""){
+ const t=node("table",undefined,cls),head=t.createTHead().insertRow(),body=t.createTBody();
+ heads.forEach(s=>head.append(node("th",s)));
+ rows.forEach((r,i)=>{const row=body.insertRow();if(i===marked)row.className="active";
+ r.forEach(v=>{let td=row.insertCell();if(v instanceof Node){td.append(v);if(v.dataset.win)td.className="chosen"}else td.textContent=v})});
+ el(id).replaceChildren(t);
+}
+function unpack(s){return new Float32Array(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer)}
+function step(k,t){const box=el(k);box.replaceChildren();t.forEach((s,i)=>box.append(node(i===1?"code":"p",s,i===1?"":"small")))}
+function keys(k,title,a,b){const n=el(k);n.replaceChildren();[[title,"obs"],[a,""],[b,"two"]].forEach(([s,c])=>{const holder=node("span");holder.append(node("i",undefined,"pip "+c),s);n.append(holder)})}
+function stats(k,names,values,desc){const n=el(k);n.replaceChildren();names.forEach((m,i)=>{const q=node("div",undefined,"stat");q.append(node("span",methods[m],"small"),node("strong",fmt(values[i])),node("div",desc[i],"small"));n.append(q)})}
+function plot(id,t,obs,aa,bb,err=false){
+ const ns="http://www.w3.org/2000/svg",dest=el(id),w=Math.max(328,dest.clientWidth||el("chart").clientWidth),h=id==="inputs"?154:w<560?217:265;
+ const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 "+w+" "+h);svg.setAttribute("role","img");svg.setAttribute("aria-label",err?"Error over time":"Curves over time");dest.replaceChildren(svg);
+ function draw(name,a,s){let n=document.createElementNS(ns,name);Object.entries(a).forEach(([k,v])=>n.setAttribute(k,v));if(s!==undefined)n.textContent=s;svg.append(n);return n}
+ let first=Array.from(aa),other=Array.from(bb),all=obs?Array.from(obs):[];
+ if(err&&obs){first=first.map((x,i)=>x-obs[i]);other=other.map((x,i)=>x-obs[i]);all=[0]}
+ const minV=Math.min(...all,...first,...other),maxV=Math.max(...all,...first,...other);
+ const pad=(maxV-minV||1)*.08,low=minV-pad,high=maxV+pad;
+ const left=w<500?51:67,l=left,r=w-14,top=10,base=h-29;
+ const x=u=>l+(u-t[0])/(t[t.length-1]-t[0])*(r-l),y=v=>base-(v-low)/(high-low)*(base-top);
+ const label={fill:"#526673","font-size":w<500?10:12};
+ const dig=Math.min(8,Math.max(4,Math.ceil(Math.log10(Math.max(Math.abs(low),Math.abs(high))/(high-low)))+2));
+ for(let i=0;i<=4;i++){let v=low+(i/4)*(high-low);draw("line",{x1:l,x2:r,y1:y(v),y2:y(v),stroke:"#d8e3e2"});draw("text",{x:l-8,y:y(v)+4,...label,"text-anchor":"end"},fmt(v,dig))}
+ const n=w<500?4:8;
+ for(let i=0;i<=n;i++){let v=t[0]+(t[t.length-1]-t[0])*i/n;draw("text",{x:x(v),y:base+17,...label,"text-anchor":i===n?"end":"middle"},fmt(v,4))}
+ if(err)draw("line",{x1:l,x2:r,y1:y(0),y2:y(0),stroke:"#172b36","stroke-width":1.3});
+ function path(a,c,d){draw("polyline",{points:a.map((v,i)=>x(t[i])+","+y(v)).join(" "),fill:"none",stroke:c,"stroke-linejoin":"round","stroke-width":d?2.2:2.7,"stroke-dasharray":d?"7 4":"none"})}
+ path(first,"#007d6d",false);path(other,"#bd5724",true);
+ if(obs&&!err)obs.forEach((v,i)=>draw("circle",{cx:x(t[i]),cy:y(v),r:obs.length>175?1.35:2.45,fill:"#172b36"}));
+ const vert=draw("line",{x1:l,x2:l,y1:top,y2:base,stroke:"#193f56",opacity:0});
+ const tip=draw("text",{x:l+5,y:24,"font-size":11,fill:"#123744","font-weight":600,stroke:"#fff","stroke-width":4,"paint-order":"stroke"});
+ svg.onpointermove=e=>{const rect=svg.getBoundingClientRect(),pos=(e.clientX-rect.left)*w/rect.width;
+   let j=0;for(let i=1;i<t.length;i++)if(Math.abs(x(t[i])-pos)<Math.abs(x(t[j])-pos))j=i;
+   vert.setAttribute("opacity",".4");["x1","x2"].forEach(a=>vert.setAttribute(a,x(t[j])));
+   tip.textContent="t "+fmt(t[j],4)+(obs&&!err?"    obs "+fmt(obs[j],4):"")+"    A "+fmt(first[j],4)+"    B "+fmt(other[j],4);
+ };
+ svg.onpointerleave=()=>{vert.setAttribute("opacity","0");tip.textContent=""};
+}
+const cases=Object.keys(V),publicKeys=Object.keys(P.cases);
+const compareMethods=Object.keys(V[cases[0]].draws["0"].methods).map(k=>[k,methods[k]]);
+function home(){
+ let rows=["starting","lm_random","lm_fixed","lm_shape"],max=A.starting.mean;
+ for(let k of rows){
+  const row=node("div",undefined,"bar"),track=node("span",undefined,"track"),bar=node("i",undefined,k==="starting"?"base":"");
+  bar.style.width=(A[k].mean/max*100)+"%";track.append(bar);row.append(node("span",k==="starting"?"Starting library":k==="lm_shape"?"Shape ranking":k==="lm_random"?"Random pair":"Fixed pair"),track,node("b",A[k].mean.toFixed(5)));el("bars").append(row)
+ }
+ const s=S.all.comparisons["lm_shape-lm_fixed"];
+ txt("win",s.wins+" lower  ·  "+s.ties+" near ties  ·  "+s.losses+" higher");
+ txt("gain",((1-A.lm_shape.mean/A.lm_fixed.mean)*100).toFixed(1)+"% lower");
+ txt("delta","Mean forecast NMSE fell by "+fmt(-s.mean_difference,4)+". The paired 95% block bootstrap interval for the reduction was "+fmt(-s.interval[1],3)+" to "+fmt(-s.interval[0],3)+".");
+}
+function showFormula(m,row){
+ const b=row.model.beta;
+ let layer=node("div"),lines=["dy/dt = "+fmt(b[0],7)+" + ("+fmt(b[1],7)+")u + ("+fmt(b[2],7)+")v − 0.45y"];
+ row.model.terms.forEach((q,i)=>{
+    let x=fmt(q.scales[0])+"·tanh("+q.arguments[0]+")",y=fmt(q.scales[1])+"·tanh("+q.arguments[1]+")";
+    lines.push("\n+ ("+fmt(b[i+3],7)+") · ["+formula(q.family)+(q.center?" − ("+fmt(q.center,7)+")":"")+"]");
+    lines.push("  X = "+x+"   Y = "+y);
+    if(q.letters.length)lines.push("  "+q.letters.map((s,n)=>s+" = "+fmt(q.theta[n],7)).join("   "));
+ });
+ layer.append(node("b",methods[m]),node("pre",lines.join("\n")));
+ if(Math.max(...b.map(Math.abs))>1e10)layer.append(node("small","Large coefficients can cancel. Use the numerical replay check and full precision values.","warn"));
+ return layer
+}
+function drawLab(){
+ const k=val("case"),ic=Number(val("ev")),j=val("draw"),item=V[k],d=item.draws[j],a=val("first"),b=val("other");
+ const given=S.cases[k],rule="dy/dt = 0.12 + 0.35u − 0.31v − 0.45y + "+fmt(item.gain,6)+"·[H(X,Y) − H(0,0)]";
+ step("truth",["Generating law · revealed after training",rule+"\nH(X,Y) = "+formula(item.expression)+"      "+item.params.map((p,i)=>"ABC"[i]+" = "+fmt(p,6)).join("   "),"X = tanh(u), Y = tanh(v). "+(given.rank?"When given the correct operation alone, the true argument ranked "+given.rank+" of 18.":"The nested argument is outside the template menu.")]);
+ let slots=d.ops.map(t=>[node("code",formula(t.text)),...t.top.map(s=>{let x=node("code",s.arg?formula(s.arg)+"  |  "+fmt(s.score,4):t.status);if(s.retained)x.dataset.win="yes";return x})]);
+ if(slots.length)block("slots",["Proposed operation","First argument · score","Second argument · score"],slots,-1,"review");
+ else txt("slots","This request was interrupted. The 20B-only strategies retained the initial library.");
+ txt("hint","Request "+(Number(j)+1)+", seed "+d.seed+". Here X = tanh("+item.pair[0]+") and Y = tanh("+item.pair[1]+"). The scores concern interval changes before fitting. A higher score means more unexplained variation was captured at a trial setting.");
+ const line=name=>unpack(item.lines[name]).slice(ic*item.length,(ic+1)*item.length);
+ const m=[d.methods[a],d.methods[b]],err=el("residual").checked,t=unpack(item.lines.time),obs=line("observed");
+ keys("leg",err?"Zero":"Observed",methods[a],methods[b]);txt("which","Time · schedule "+(ic+1)+" / "+item.n);
+ plot("chart",t,obs,line(m[0].forecast),line(m[1].forecast),err);plot("inputs",t,null,line("u"),line("v"));
+ stats("stats",[a,b],m.map(q=>q.loss),[a,b].map(k=>"NMSE over 24 schedules · This schedule "+fmt(d.methods[k].events[ic])+" · Three-request mean "+fmt(k==="compete"?S.per_case[val("case")].compete:given.means[k])));
+ let caption="The chart shows one rollout. Hover to read values. Coincident lines can hide one another.";
+ if(k==="case-019")caption="Request 3 recovered the sine of a sum plus interaction. Requests 1 and 2 suggested different operations. Averaging over them prevents a lucky request from standing in for the method.";
+ if(k==="case-037")caption="20B proposed a Gaussian. The algorithm selected a ratio as its argument. The true operation is cosine, yet over these inputs the predictions are very close.";
+ if(k==="case-059")caption="Here the generating operation is outside the bank. This equation accounts for most of the gain from allowing 20B to compete against the 41 operations.";
+ if(k==="case-023")caption="The score on local changes does not order every final rollout correctly. This equation favored the two fixed templates on average.";
+ txt("exampleNote",caption);el("fitted").replaceChildren(showFormula(a,m[0]),showFormula(b,m[1]));
+ block("drawTable",["Request","Fixed","Ranked","3 preset","41 operations","Competition"],
+ Object.entries(item.draws).map(([r,s])=>[Number(r)+1,...["lm_fixed","lm_shape","preset_shape","library_shape","compete"].map(n=>fmt(s.methods[n].loss))]),Number(j));
+}
+function lab(){
+ options("case",cases.map(k=>[k,k.slice(-3)+" · "+labels[S.cases[k].group]+" · "+formula(S.cases[k].op)]),"case-019");
+ numberOptions("draw",3,2);numberOptions("ev",24);options("first",compareMethods,"lm_shape");options("other",compareMethods,"lm_fixed");
+ [["Recovered law","019",2,"lm_shape","lm_fixed"],["Accurate alternative","037",0,"lm_shape","lm_fixed"],["Outside the bank","059",2,"compete","library_shape"],["Fixed arguments win","023",1,"lm_shape","lm_fixed"]].forEach(([s,k,j,a,b])=>{
+  let btn=node("button",s);btn.onclick=()=>{el("case").value="case-"+k;el("draw").value=j;el("first").value=a;el("other").value=b;el("ev").value="0";drawLab()};el("examples").append(btn)
+ });
+ for(let id of ["case","draw","first","other","ev","residual"])el(id).onchange=drawLab;
+ ["prev","next"].forEach((id,i)=>el(id).onclick=()=>{el("ev").selectedIndex=(Number(val("ev"))+(i?1:-1)+24)%24;drawLab()});
+ drawLab();
+}
+function results(){
+ let order=["starting","lm_fixed","lm_shape","lm_random","shuffled","preset_fixed","preset_shape","combined","library_shape","library_combined","compete"];
+ block("arms",["Operation source · argument rule","Mean NMSE","Median","Screen CPU s","Fit CPU s","Fits used / 6"], order.map(k=>{
+  let m=A[k],cost=S.totals.arm_means[k==="shuffled"?"permuted_1":k];
+  if(k==="compete")return [methods[k]+" *",fmt(Q.compete),"—","—","—","≤6"];
+  if(k==="shuffled"||!cost)return [methods[k],fmt(m.mean),fmt(m.median),"—","—",k==="shuffled"?"≤6":"0"];
+  return [methods[k],fmt(m.mean),fmt(m.median),cost.screen_seconds.toFixed(3),(cost.profile_seconds+cost.joint_seconds).toFixed(3),cost.fitted.toFixed(2)]
+ }),2);
+ let n=S.all.comparisons["lm_shape-shuffled"];
+ txt("null","Original suggestions gave "+fmt(A.lm_shape.mean)+" versus "+fmt(A.shuffled.mean)+" after shuffling. The difference interval ("+n.interval.map(a=>fmt(a,3)).join(" to ")+") crosses zero. Whether 20B adapts its operations to each individual case remains uncertain.");
+ txt("pool","In the exploratory replay, 20B won a fitting slot in "+Q.compete_offered+" of "+Q.compete_count+" requests. A proposed term remained after selection in "+Q.compete_retained+". The mean was "+fmt(Q.compete)+" versus "+fmt(Q.library_shape)+" using the bank alone. One equation improved materially and 95 tied.");
+ let ex=S.additional.without_largest_gain;
+ txt("largest","Without equation 059 the respective means were "+fmt(ex.compete)+" and "+fmt(ex.library_shape)+". This replay was designed after the main results were known.");
+ function classes(k,list,title){
+  block(title,["Available family","Cases","20B fixed","20B ranked","3 preset ranked","41 ranked","True operation¹"],
+   list.map(z=>[labels[z],k[z].cases,...["lm_fixed","lm_shape","preset_shape","library_shape","known_operation"].map(m=>fmt(k[z].methods[m].mean))]))
+ }
+ classes(S.by_coverage,["preset","additional","outside","missing_argument"],"coverage");
+ classes(S.by_argument,S.equation_groups,"groups");
+ el("coverage").after(node("p","¹ The true operation was supplied only after fitting. This diagnostic fits its top-ranked argument alone. It can still miss an unavailable argument.","note"));
+ block("diffs",["Paired comparison","Mean difference","95% block interval","Lower / tie / higher"],Object.entries(S.all.comparisons).map(([name,r])=>[name.split("-").map(k=>methods[k]).join("  vs  "),fmt(r.mean_difference,4),r.interval.map(v=>fmt(v,4)).join(" to "),[r.wins,r.ties,r.losses].join(" / ")]));
+ const slots=S.totals.operation_slots;
+ txt("proposals",S.totals.statuses.valid+" of 288 requests returned three expressions. Of the 864 slots, "+slots.ranked+" could be ranked, "+slots.unknown_operation+" used an unsupported operation, "+slots.invalid_operation+" did not satisfy the grammar and "+slots.absent+" lacked a reply. "+S.all.identical_operation_packets+" requests included the exact generating operation, or "+S.additional.operation_matches.same+" when allowing a redundant exterior factor or offset. Neither count covers every algebraic equivalence.");
+ block("freq",["Most common proposed expressions","Count"],S.additional.frequencies.slice(0,12).map(([s,n])=>[node("code",s),n]));
+ txt("lib","The 41-operation menu includes "+S.library.join(", ")+".");
+}
+function publicName(k){
+ let n=P.cases[k].name.replace(/^phase_c_/,"").replace(/_v1$/,"").replaceAll("_"," ");
+ return k+" · "+n
+}
+function showTransfer(){
+ let k=val("publicCase"),data=P.cases[k],j=Number(val("publicEv")),evt=data.events[j],a="lm_shape",b=val("publicOther"),err=el("publicErr").checked;
+ keys("publicLeg",err?"Zero":"Observed",methods[a],methods[b]);txt("publicLabel",data.target+" · "+evt.id);
+ let series=x=>unpack(evt.lines[x]);
+ plot("publicChart",series("time"),series("observed"),series(a),series(b),err);
+ stats("publicStats",[a,b],[a,b].map(k=>data.scores[k].nmse),[a,b].map(k=>"Training NMSE over "+data.events.length+" events · This event "+fmt(data.scores[k].events[j])));
+ const dif=data.scores[a].events.map((v,i)=>v-data.scores[b].events[i]);
+ txt("publicDetail","Of "+dif.length+" training events, ranked 20B had "+dif.filter(v=>v<0).length+" lower errors, "+dif.filter(v=>v===0).length+" equal and "+dif.filter(v=>v>0).length+" higher. The initial plot for each variant shows the largest observed range.");
+ let edit=el("publicEdit");edit.replaceChildren();
+ const unit=data.scores[a], picked=unit.slots.find(t=>t.retained);
+ if(!picked)edit.append(node("p","None of the ranked suggestions was retained. The original or refitted parent remained selected."));
+ else{
+  const norm=data.pair.map((id,i)=>{let s=data.scales[id];return "XY"[i]+" = tanh(("+id+" − ("+fmt(s.center,6)+")) / "+fmt(s.scale,6)+")"});
+  const alpha=picked.trial.map((x,i)=>"ABC"[i]+" = "+fmt(x)).join(",  ");
+  const proposed=picked.op.replace(/\bT\b/g,"s");
+  const g=data.equations[a].parameters.extraGain0;
+  edit.append(node("p","The 20B placeholder is written as s here to avoid confusion with a state name. The parent’s adjustable output gains were also refitted.","small"));
+  edit.append(node("pre","20B        h(s) = "+formula(proposed)+"\nAlgorithm   s = "+formula(picked.template)+"     "+alpha+"\n            "+norm.join("\n            ")+"\nFitter     Δ(d"+data.target+"/dt) = "+fmt(g,7)+" · [h(s) − h(0)]"));
+ }
+ block("publicSlots",["Requested h(T)","Argument","Local score","Outcome"],unit.slots.map(v=>[node("code",v.op),node("code",formula(v.template)),fmt(v.proxy,4),v.retained?"Retained":v.status]),unit.slots.findIndex(v=>v.retained));
+ txt("publicFull",JSON.stringify({target:data.target,ranked:data.equations[a],comparator:data.equations[b]},null,2));
+}
+function publicView(){
+ const sample=P.comparison;
+ txt("transferText","Training NMSE decreased in "+sample.strict[0]+" variants and was identical in "+sample.strict[1]+" compared with the same operations on fixed arguments. With the practical margin the count becomes "+sample.practical[0]+" lower, "+sample.practical[1]+" near ties and "+sample.practical[2]+" higher.");
+ const list=["parent","refit","preset_fixed","preset_shape","lm_fixed","lm_shape","combined"];
+ block("transferTable",["Method","11 variants","6 datasets"],list.map(k=>[methods[k],fmt(P.methods[k].nmse),fmt(P.methods[k].panels_nmse)]),5);
+ options("publicCase",publicKeys.map(k=>[k,publicName(k)]),"e06");
+ options("publicOther",list.filter(k=>k!=="lm_shape").map(k=>[k,methods[k]]),"lm_fixed");
+ const change=()=>{let row=P.cases[val("publicCase")];options("publicEv",row.events.map((q,i)=>[i,q.id]),row.example);showTransfer()};
+ el("publicCase").onchange=change;
+ for(let id of ["publicOther","publicEv","publicErr"])el(id).onchange=showTransfer;
+ change();
+ block("publicAll",["Training variant","Target","Parent","20B fixed","20B ranked","3 preset ranked"],publicKeys.map(k=>{const r=P.cases[k],jump=node("button",publicName(k));jump.onclick=()=>{el("publicCase").value=k;change();el("publicCase").scrollIntoView({block:"center"})};return [jump,r.target,...["parent","lm_fixed","lm_shape","preset_shape"].map(m=>fmt(r.scores[m].nmse))]}));
+ txt("elig","Previous screening of 28 tasks · "+Object.entries(P.counts).map(([t,n])=>n+" "+t).join(" · ")+". Of 66 ranked slots, 22 fell outside the protected runtime or its range, and two were unavailable. Their budget was kept in the denominator.");
+}
+function evidence(){
+ let conditions={clean:"Original inputs",noise_1pct:"1% noise",noise_5pct:"5% noise",decay_low:"Decay assumed 20% too low",decay_high:"Decay assumed 20% too high",weak:"Both inputs at 15% amplitude",weak_noise_5pct:"15% amplitude + 5% noise",correlated:"Second driver = 0.95u + 0.05v",correlated_noise_5pct:"Correlated + 5% noise",copy:"Exact duplicate of one driver"};
+ block("stress",["Condition · 72 cases each","Correct unique pair","Correct pair & template first","Pair & template in top two","Tied pairs"],Object.entries(conditions).map(([k,name])=>{const r=S.sensitivity[k];return [name,r.unique_pair,r.first,r.top_two,r.tied]}));
+ txt("unitReplay","Replaying the actual suggestions after renaming the drivers and output and changing time, input and output units changed "+S.units.changed+" of "+(S.units.operations-S.units.rejected)+" rankable nominations. The largest change in a shortlisted score was "+fmt(S.units.max_delta)+". The proposals stayed fixed for this check.");
+ const checks=S.precision;
+ txt("checkText","All generated synthetic forecasts were finite. A separate RK4 replay exposed three sensitive fits with large cancelling coefficients. Recomputing those rate expressions with 50 decimal digits gave overall means of "+fmt(checks.lm_fixed.independent)+" fixed and "+fmt(checks.lm_shape.independent)+" ranked. No winner was changed.");
+ const q=S.additional.excluding_incomplete_blocks;
+ txt("missing","Two of 288 requests were interrupted on ACES. Each lost its proposed terms and used the starting library in 20B-only arms. Excluding both affected blocks gave "+fmt(q.lm_fixed)+" fixed versus "+fmt(q.lm_shape)+" ranked. The 286 completed requests used "+S.totals.tokens.toLocaleString("en-US")+" recorded tokens.");
+}
+home(); lab(); results(); publicView(); evidence();
+let timer;window.addEventListener("resize",()=>{clearTimeout(timer);timer=setTimeout(()=>{drawLab();showTransfer()},120)});
+document.querySelectorAll("details").forEach(d=>d.ontoggle=()=>{if(d.open&&d.contains(el("inputs")))drawLab()});
+document.documentElement.dataset.ready="yes";
+if(location.hash)requestAnimationFrame(()=>document.getElementById(location.hash.slice(1))?.scrollIntoView());
+</script>
+</body>
+</html>
