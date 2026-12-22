@@ -4,7 +4,7 @@ import casadi as ca
 import numpy as np
 import pytest
 
-from scripts.coupled_revision import numeric, operators, system
+from scripts.coupled_revision import influence, numeric, operators, system
 from scripts.shape_screen import flow
 
 
@@ -54,6 +54,12 @@ def transport() -> system.System:
         "sigmoid(T)",
         "(1+T**2)**(-0.5)",
         "tanh(sin(T))",
+        "erfinv(0.6*T)",
+        "T**exp2(3)",
+        "atan2(T,1+T**2)",
+        "hypot(T,0.1)",
+        "tan(T)",
+        "sinc(T)",
     ],
 )
 def test_restricted_matches_sample_path(op):
@@ -76,6 +82,9 @@ def test_restricted_matches_sample_path(op):
         "exp(exp(20*T))",
         "T**0.5",
         "atanh(T)",
+        "tan(2*T)",
+        "atan2(T,T)",
+        "erfinv(T)",
         "T; 0",
         "1/(T**2)",
     ],
@@ -158,3 +167,138 @@ def test_long_sequence_crosses_chunk_boundary():
     raw, levels, _ = flow.simulate(t.law, 2, theta=np.zeros(1))
     np.testing.assert_allclose(out.y, raw[0])
     np.testing.assert_allclose(out.levels, levels[0])
+
+
+def test_first_variation_obeys_transfer_and_interpolation():
+    team = transport()
+    team.law.schedules *= 2
+    law = numeric.bundle(team, team.initial())
+    curve = numeric.Engine(law, 5)()
+    trace = influence.trace(law, 5, curve)
+    # A constant amplitude of one is the fractional change in the transfer coefficient.
+    direct = trace.propagate(0, np.ones((len(curve.y), 1)))
+    _, jac = numeric.Engine(law, 5, [0], np.array([0.5]))()
+    np.testing.assert_allclose(jac, direct, atol=1e-12)
+    np.testing.assert_allclose(direct.sum(axis=1), 0.0, atol=1e-12)
+    x, c, d = influence.centers(curve.levels, limit=3)
+    assert d < 1e-12
+    np.testing.assert_allclose(
+        trace.binned(0, c, 3) @ x, trace.propagate(0, curve.levels), atol=1e-12
+    )
+    with pytest.raises(ValueError):
+        trace.binned(0, c, 2)
+
+
+def test_coupling_from_algebraic_to_differential_is_simulated():
+    x, u, p, e = [ca.SX.sym(k, n) for k, n in zip("xupe", [1, 1, 1, 2], strict=True)]
+    a = u + e[1]
+    core = ca.Function(
+        "q", [x, u, p, e], [a - p * x + e[0], ca.vertcat(x, a), ca.vertcat(x, a, u)]
+    )
+    law = flow.Law(
+        core,
+        ["x", "a", "u"],
+        ["x", "a"],
+        [
+            flow.Port("x", ("a", "x"), ("x",), "rate"),
+            flow.Port("a", ("u",), ("a",), "algebraic"),
+        ],
+        np.array([0.4]),
+        [0],
+        [flow.Schedule(np.zeros(1), np.ones((3, 1)), np.ones(2))],
+    )
+    team = system.System(law, np.zeros(1), np.ones(1))
+    m = {"point": [0.4, 0.1], "terms": [{**term("T"), "axes": [[1, 0.0, 1.0]] * 2}]}
+    f = numeric.replay(team, m, 4)
+    trace = influence.trace(numeric.bundle(team, m), 4, f)
+    response = trace.propagate(1, np.ones((3, 1)))
+    np.testing.assert_allclose(response[:, 1, 0], 1.0)
+    assert response[0, 0, 0] == 0.0
+    assert response[2, 0, 0] > response[1, 0, 0] > 0.0
+    second = {**term("T", 1), "axes": [[2, 0.0, 1.0]] * 2}
+    m2 = {"point": [0.4, 0.1, 0.0], "terms": [*m["terms"], second]}
+    assert team.preserves(m2)
+    _, jac = numeric.Engine(numeric.bundle(team, m2), 4, [2], np.array([1.0]))()
+    np.testing.assert_allclose(response * 1.5 * np.tanh(1.0), jac, atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    "op,size",
+    [(k, 8.0) for k in ("j0", "j1", "i0", "i1")]
+    + [(k, 3.0) for k in ("dawsn", "erfcx", "erfi")],
+)
+def test_bounded_series_agree_at_edges_and_interior(op, size):
+    t = {**term(op), "settings": [size]}
+    x = ca.SX.sym("x")
+    value = operators.symbolic(t, x, x)
+    f = ca.Function("basis", [x], [value, ca.jacobian(value, x)])
+    data = np.linspace(-1, 1, 201)
+    y, j = f(data)
+    np.testing.assert_allclose(
+        y.full().ravel(), operators.numerical(t, data, data), atol=3e-12, rtol=2e-12
+    )
+    assert np.isfinite(j.full()).all()
+    with pytest.raises(ValueError):
+        operators.checked(op, "A*X+B*Y", (size, 0.1))
+
+
+def test_shared_parameters_with_algebraic_inputs_respect_causality():
+    x, u, p, e = [ca.SX.sym(k, n) for k, n in zip("xupe", [1, 1, 2, 2], strict=True)]
+
+    def rate(reverse):
+        i, j = (1, 0) if reverse else (0, 1)
+        h = p[j] * (1.0 + e[j]) * u
+        dx = p[i] * (1.0 + e[i]) * h
+        core = ca.Function("joint", [x, u, p, e], [dx, x, ca.vertcat(x, h, u)])
+        ports = [
+            flow.Port("a", ("h",), ("x",), "coefficient"),
+            flow.Port("b", ("u",), ("h",), "coefficient"),
+        ]
+        law = flow.Law(
+            core,
+            ["x", "h", "u"],
+            ["x"],
+            ports[::-1] if reverse else ports,
+            np.ones(2),
+            [0, 1],
+            [flow.Schedule(np.zeros(1), np.ones((2, 1)), np.ones(1))],
+        )
+        terms = [
+            {**term("T", k), "axes": [[a, 0.0, 1.0]] * 2} for k, a in [(i, 1), (j, 2)]
+        ]
+        return float(system.field(law, terms)(1, 1, [1, 1, 1, 1], [0, 0])[0])
+
+    assert rate(True) == pytest.approx(rate(False))
+
+
+def test_edit_precedes_use_of_rate_and_keeps_external_loss():
+    from scripts.coupled_revision import inherited
+
+    x, u, p, e = [ca.SX.sym(k, n) for k, n in zip("xupe", [3, 2, 1, 2], strict=True)]
+    dx = -x[0] - u[1] - x[2]
+    core = ca.Function(
+        "paired",
+        [x, u, p, e],
+        [ca.vertcat(dx + e[0], dx - x[1] + e[1], -x[2]), x[:2], ca.vertcat(x, u)],
+    )
+    law = flow.Law(
+        core,
+        ["x", "y", "z", "w", "loss"],
+        ["x", "y"],
+        [
+            flow.Port("x", ("x", "z", "loss"), ("x",), "rate"),
+            flow.Port("y", ("loss", "x", "y"), ("y",), "rate"),
+        ],
+        np.ones(1),
+        [0],
+        [flow.Schedule(np.zeros(3), np.ones((2, 2)), np.ones(1))],
+    )
+    amended = inherited._coupled(law)
+    assert amended.ports[0].sources == ("x",)
+    d, _, levels = amended.core([0.0, 1.0, 0.0], [0.0, 2.0], [1.0], [1.0, 0.0])
+    np.testing.assert_array_equal(d.full().ravel(), [-1.0, -2.0, 0.0])
+    assert float(levels[-1]) == 2.0
+    contract = inherited.Contract(neutral=True)
+    core = system.field(amended, [term("T")])
+    assert inherited.verify(contract, core, [1.0, 0.1])["eligible"]
+    assert not inherited.verify(contract, core, [1.0, 8.0])["eligible"]

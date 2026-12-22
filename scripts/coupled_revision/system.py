@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from dataclasses import field as dc_field
 from functools import cached_property
+from graphlib import TopologicalSorter
 
 import casadi as ca
 import numpy as np
@@ -14,7 +16,7 @@ from scripts.graph_gains.flow import InputGraph
 from scripts.phase_c_run import realize
 from scripts.shape_screen import flow, kernels
 
-from . import operators
+from . import inherited, operators
 
 
 def limits(record: dict, law: flow.Law):
@@ -56,11 +58,21 @@ class System:
     law: flow.Law
     low: np.ndarray
     high: np.ndarray
+    contract: inherited.Contract = dc_field(default_factory=inherited.Contract)
 
     @classmethod
     def load(cls, record: dict, requests: list[dict]):
-        law = kernels.load(record, requests)
-        return cls(law, *limits(record, law))
+        law, contract = inherited.bind(record, kernels.load(record, requests))
+        return cls(law, *limits(record, law), contract)
+
+    def structural(self, model):
+        """Preserve both direct support and representation-specific invariants."""
+        self.check(model)
+        core = field(self.law, model["terms"])
+        proof = inherited.verify(self.contract, core, model["point"])
+        return proof | {
+            "support": pattern(core, model["point"]) == self.baseline_structure
+        }
 
     def initial(self):
         return {"point": self.law.point.tolist(), "terms": []}
@@ -151,11 +163,16 @@ def field(law: flow.Law, terms: list[dict]):
         check_term(law, t)
     locations = {t["port"] for t in terms}
 
-    # Typed ports are supplied in topological order for algebraics.
-    def order(i):
-        return (law.ports[i].mode != "algebraic", i)
-
-    for j in sorted(locations, key=order):
+    # If a coefficient's argument is an algebraic output, its own edits must
+    # already have been applied. A cycle is an implicit equation and is refused.
+    links = {i: set() for i in sorted(locations)}
+    if terms:
+        base = law.core(x, u, p[:n], extra)[2]
+        for t in terms:
+            for k, _, _ in t["axes"]:
+                active = ca.jacobian(base[k], extra).sparsity().get_triplet()[1]
+                links[t["port"]].update(locations.intersection(active))
+    for j in TopologicalSorter(links).static_order():
         site = law.ports[j]
         values = law.core(x, u, p[:n], amps)[2]
         total = extra[j]
