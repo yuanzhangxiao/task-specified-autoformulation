@@ -8,7 +8,7 @@ from autoformalism.rebuttal.prefit_replay import sealed_read
 from autoformalism.research.integrated_forecast import inputs
 from scripts.coupled_revision import equations, records
 
-from . import audit, predict, run, tables
+from . import audit, effects, predict, run, tables
 
 
 def _alternative(root, ref, case, control):
@@ -84,7 +84,8 @@ def _models(case, control):
 
 def _raw(case, control, other):
     if case["status"] != "assessed":
-        return []
+        # The unchanged model still has numerical event scores in the control.
+        return [row | {"arm": "control"} for row in tables.traces("", case, "parent")]
     copy = {
         **case,
         "reports": {"control": control["report"]},
@@ -97,12 +98,24 @@ def _raw(case, control, other):
     return list(tables.traces("", copy, "control"))
 
 
-def _compare(pairs, control, focus):
+def _compare(pairs, control, focus, arm="control"):
     added = []
     index = None
     group = control.get("report", {}).get("contrasts", {}).get("pairs", [])
     for i, (q, alt) in enumerate(zip(pairs, group, strict=True)):
-        fields = ("driver", "target", "off", "on", "peak_time", "observed", "start")
+        fields = (
+            "driver",
+            "target",
+            "off",
+            "on",
+            "peak_time",
+            "observed",
+            "start",
+            "mandatory",
+            "informative",
+            "rms",
+            "changed_auxiliaries",
+        )
         if any(q[k] != alt[k] for k in fields):
             raise ValueError("Control contrast differs")
         if focus and all(q[k] == focus[k] for k in fields):
@@ -111,12 +124,63 @@ def _compare(pairs, control, focus):
             q
             | {
                 "forecasts": q["forecasts"]
-                | {"control": {k: v for k, v in alt.items() if k not in q}}
+                | {arm: {k: v for k, v in alt.items() if k not in q}}
             }
         )
     if focus and index is None:
         raise ValueError("Lost intervention referral")
     return added, index
+
+
+def _aligned_effects(root, ref, case, pairs, alt, curves):
+    """Reuse an exact replay, or cross the same histories for a different solver."""
+    for key in effects.COMPARE:
+        if alt["rule"] == case["models"][key]:
+            return [q["effects"][key] for q in pairs], 0
+    folder = ref["public"]
+    snapshot = sealed_read(root / "source" / folder / "snapshot.json")
+    if snapshot["artifact_sha256"] != ref["snapshot"]:
+        raise ValueError("Different parent for secondary sensitivity")
+    proof = sealed_read(root / "models" / folder / "base/constraints.json")
+    mixed = effects.evaluate(
+        snapshot["value"]["parent"],
+        proof["value"],
+        case
+        | {
+            "events": [
+                e | {"forecast": dict.fromkeys(effects.COMPARE, q)}
+                for e, q in zip(case["events"], curves, strict=True)
+            ],
+            "models": dict.fromkeys(effects.COMPARE, alt["rule"]),
+            "reports": dict.fromkeys(effects.COMPARE, alt["report"]),
+        },
+    )
+    return [q["final"] for q in mixed["pairs"]], mixed["queries"]
+
+
+def supplement(root, ref, case, pairs, result):
+    """Add an independently assessed arm to the display, never to the choices."""
+    alt = {
+        "rule": case["models"]["final"],
+        "report": case["reports"]["final"],
+        "equations": case["detail"].get("equations", {}).get("final"),
+    } | result
+    curves = _alternative(root, ref, case, alt)
+    roster, _ = _compare(pairs, alt, case["recovery"]["focus"], "aligned")
+    measurements, count = _aligned_effects(root, ref, case, pairs, alt, curves)
+    for r, probe in zip(roster, measurements, strict=True):
+        r["effects"] = r["effects"] | {"aligned": probe}
+    eq = case["detail"].get("equations", {})
+    display = case | {
+        "models": case["models"] | {"aligned": alt["rule"]},
+        "reports": case["reports"] | {"aligned": alt["report"]},
+        "detail": case["detail"] | {"equations": eq | {"aligned": alt["equations"]}},
+        "events": [
+            e | {"forecast": e["forecast"] | {"aligned": q}}
+            for e, q in zip(case["events"], curves, strict=True)
+        ],
+    }
+    return display, roster, count
 
 
 def present(case, name, tag, info, comparison, pairs, traces, control, other):
@@ -280,12 +344,19 @@ def examples(cases):
     return picks or [trace(cases[0], "First variant")]
 
 
-def data(root, table, summary, controls, pairs, traces):
+def data(root, table, summary, controls, pairs, traces, aligned=None):
     source = sealed_read(root / "source/parents.json")["tasks"]
     rows = []
+    queries = 0
     for i, (name, c) in enumerate(sorted(table.items())):
         tag = f"v{i:02d}"
         other = _alternative(root, source[name], c, controls[name])
+        shown = [q for q in traces if q["variant"] == tag]
+        roster = pairs[name]
+        if aligned:
+            c, roster, n = supplement(root, source[name], c, roster, aligned[name])
+            queries += n
+            shown.extend(tables.traces(tag, c, "aligned"))
         rows.append(
             present(
                 c,
@@ -293,12 +364,14 @@ def data(root, table, summary, controls, pairs, traces):
                 tag,
                 summary["choices"][name],
                 summary["controls"]["choices"][name],
-                pairs[name],
-                [q for q in traces if q["variant"] == tag],
+                roster,
+                shown,
                 controls[name],
                 other,
             )
         )
+    if aligned:
+        summary["alignment"]["mixed_queries"] = queries
     return {
         "cases": rows,
         "examples": examples(rows),

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>Protected model revision · Training rehearsal</title>
+<style>
+:root{--ink:#172b42;--muted:#526579;--light:#f4f7f9;--line:#d4dee6;--teal:#007468;--blue:#2358a1;--amber:#995019;--slate:#5b6a83;--paper:#fff;--soft:#e1f3ee;--rose:#9e3543}
+*{box-sizing:border-box}html{scroll-padding-top:64px}body{margin:0;background:var(--light);color:var(--ink);font:15px/1.52 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}header{background:var(--ink);color:white;position:sticky;top:0;z-index:6}main,.nav{max-width:1250px;margin:auto;padding:0 34px}header a{color:#e8f4ff;text-decoration:none;font-size:13px;font-weight:520;white-space:nowrap}.nav{height:52px;display:flex;align-items:center;gap:22px;overflow:auto}.brand{font-weight:720;font-size:14px;letter-spacing:.18em;margin-right:auto}.brand b{color:#63e0c3}a{color:var(--blue)}h1,h2,h3,p{margin:0}h1{font-size:clamp(28px,3vw,44px);line-height:1.12;letter-spacing:-.035em}h2{font-size:23px;line-height:1.25;letter-spacing:-.024em}h3{font-size:16px;font-weight:630}p{max-width:95ch}p+p{margin-top:9px}.sub{font-size:14px;color:var(--muted);margin:8px 0}.kicker{font-size:12px;letter-spacing:.14em;text-transform:uppercase;font-weight:720;color:var(--teal);margin:0 0 8px}
+section{margin:24px 0}article,details,aside{min-width:0;background:white;border-radius:13px;border:1px solid var(--line);padding:19px 22px;margin:12px 0}article h2+*,details[open]>summary+*{margin-top:12px}summary{cursor:pointer;font-weight:620;font-size:16px}summary::marker{color:var(--teal)}aside{color:#61411a;background:#fff8ea;border-color:#f1dab2;font-size:14px}aside.ok{background:#eaf6f2;border-color:#b9e0d4;color:#135850}.hero{padding:9px 0 1px}.lede{font-size:17px;margin-top:13px;max-width:100ch}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:15px 0}.metric{background:var(--paper);border-top:3px solid var(--teal);padding:15px;border-radius:3px 3px 11px 11px;box-shadow:0 2px 7px #1d3a540e}.metric:nth-child(3){border-color:var(--blue)}.metric:last-child{border-color:#bf7e41}.metric strong{display:block;font-size:clamp(23px,2.15vw,32px);line-height:1.2;letter-spacing:-.035em;margin:7px 0}.metric .sub{font-size:12.5px;line-height:1.4;margin:0}.metric span{font-size:13px;font-weight:620}.split{display:grid;grid-template-columns:1fr 1fr;gap:12px}.split>article{margin:0}
+.scroll{overflow:auto;margin:10px 0;max-width:100%}.scroll.tall{max-height:64vh}table{font-size:13px;width:100%;text-align:right;white-space:nowrap;border-spacing:0}td,th{padding:7px 10px 7px 6px;border-bottom:1px solid #e3eaf0}th{color:#415569;font-weight:620;position:sticky;top:0;background:#eef3f6;z-index:1}th:first-child,td:first-child{text-align:left}tr:last-child td{border-bottom:0}tr.pick td{background:#e6f4f0;font-weight:640}tbody tr:hover td{background:#eef5fa}td.wrap,th.wrap{text-align:left;white-space:normal;word-break:break-word;min-width:180px}.rowName{text-align:left;white-space:normal;min-width:210px;font-size:12px;max-width:295px}.up{color:var(--teal)}.down{color:var(--rose)}.minor{color:var(--muted)}
+button,select,input{font:inherit;color:inherit;cursor:pointer}button,select{font-size:13px;background:white;padding:8px 12px;border:1px solid #bbcbd8;border-radius:7px;font-weight:540}button:hover,button.active{background:var(--soft);border-color:var(--teal);color:#00584e}button.active{font-weight:650}button:focus-visible,select:focus-visible,summary:focus-visible,svg:focus-visible{outline:3px solid #5086dd}button.quiet{color:var(--blue);padding:3px 8px}.pill{font-size:12px;background:#eff3f6;color:var(--slate);font-weight:600;padding:3px 8px;border-radius:1em}.field{min-width:0;display:flex;flex-direction:column;gap:4px}.field>span{font-size:12px;color:var(--muted);font-weight:600}select{width:100%;max-width:100%}.toolbar,#examples,#legend,.around{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#examples{margin:13px 0}#examples button{border-radius:18px}#examples button small{color:#586b7d;font-size:12px;margin-left:7px}#choices{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,2.3fr) minmax(0,1.65fr);gap:12px;margin-bottom:14px}.around{justify-content:space-between}.tag{font-weight:700;color:#0b6052;margin-right:6px}#instance{font-size:13px;color:var(--muted);overflow-wrap:anywhere;margin:0 0 12px}#plotTitle{font-size:18px}#mode{display:flex;gap:5px;margin:0 0 14px}#mode button{padding:6px 10px}#legend{gap:15px;font-size:13px;margin-top:8px}#legend label{cursor:pointer;display:flex;gap:5px;align-items:center;font-weight:550}#legend input{margin:1px}#legend i{width:19px;display:inline-block}#legend label:has(input:not(:checked)){opacity:.65}#frame{position:relative;min-width:0}#plot{width:100%;display:block;touch-action:pan-y;user-select:none;cursor:crosshair;color:#4d6177}#hint{font-size:12px}#tip{position:absolute;pointer-events:none;background:rgba(255,255,255,.97);border:1px solid #bdcfda;border-radius:9px;padding:10px 14px;font-size:12px;box-shadow:0 4px 18px #102a4220;min-width:174px}#tip div{display:flex;justify-content:space-between;gap:16px}#tip b{font-weight:600}.center{font-size:13px;color:var(--muted)}.mono,pre,code{font:13px/1.6 ui-monospace,"SFMono-Regular",Consolas,monospace;overflow-wrap:anywhere}pre{white-space:pre-wrap;background:#f2f6f8;border:1px solid #dce5eb;border-radius:8px;padding:14px;margin-bottom:0}#equation{font-size:13.5px}.foot{font-size:13px;color:var(--muted);margin:30px 0 50px}.fitbox{display:flex;gap:6px;align-items:center}#insight{overflow-wrap:anywhere;margin-bottom:4px}#armSelect{width:auto}#more{max-width:450px}#featureTitle{margin-top:18px}hr{border:none;border-top:1px solid var(--line);margin:15px 0}strong{font-weight:670}.tiny{font-size:12px;color:var(--muted)}[hidden]{display:none!important}
+@media(max-width:880px){main,.nav{padding:0 18px}.nav{gap:15px}.grid{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr}#choices{grid-template-columns:1fr 1fr}#choices .field:first-child{grid-column:span 2}#legend{gap:10px}article,details,aside{padding:15px}.metric{padding:12px}.nav{height:46px}.brand{letter-spacing:.09em}}
+@media(max-width:530px){body{font-size:14px}main,.nav{padding:0 11px}.metric{padding:10px}.metric strong{font-size:22px}.metric span{font-size:12px}.metric .sub{font-size:12px}.grid{gap:8px}#examples button{font-size:12px;padding:7px 10px}article,details{padding:13px 11px}.nav a{font-size:12px}.nav .brand{font-size:12px}th,td{padding:5px 7px;font-size:12px}#choices{gap:8px}#legend label{font-size:12px}h2{font-size:21px}.lede{font-size:15px}}
+@media print{header,.toolbar,#examples,#hint{display:none}.scroll{overflow:visible}body{background:white}article,details{break-inside:avoid}}
+</style></head>
+<body>
+<header><nav class="nav"><a class="brand" href="#top">AUTO<b>FORMALISM</b></a><a href="#scores">Results</a><a href="#inspect">Trajectories</a><a href="#ablation">Ablation</a><a href="#variants">All variants</a><a href="#method">Checks</a></nav></header>
+<main id="top">
+<section class="hero"><div class="kicker">Phase C  /  Public instructions and training events</div>
+<h1>What survives model revision?</h1>
+<p class="lede" id="intro"></p>
+<div class="grid" id="metrics"></div>
+<p class="sub">Each model is shared across its events. All scores measure reproduction of training data. No official validation or test results enter this study.</p></section>
+<section id="scores"><article><h2>From the initial fit to the recommendation</h2>
+<p class="sub">The smallest training error and the simplest adequate equation can differ. The final step tries to repair one remaining response without losing any earlier success.</p>
+<div id="stages"></div><p id="deltas" class="sub"></p>
+<details><summary>Timing, depth, recovery and practical differences</summary><div id="features"></div><p id="timingText" class="sub"></p><div id="pairTable"></div><p class="sub">A practical difference exceeds both 0.0001 NMSE and 5% of the lower score. Event-level comparisons reuse the same fitted equations and observations.</p></details>
+</article>
+<div class="split"><article><h3>Why some responses remain wrong</h3><div id="reasons"></div><p class="sub" id="why"></p></article>
+<article><h3>Which interventions are protected?</h3><p class="sub" id="rareCaption"></p><div id="rare"></div></article></div>
+<details><summary>What else changed between these events?</summary><div id="pairedInputs"></div>
+<p id="pairCaution" class="sub"></p><p class="sub">A measured difference can reflect both the external input and changes in supplied auxiliary signals. In the plots below, select “Difference between events” to see the response when the model receives a new input while the auxiliary signals stay fixed.</p></details>
+</section>
+<section id="inspect"><div class="kicker">Explore the evidence</div><h2>Trajectories and equations</h2>
+<p class="sub">These examples were chosen for inspection after selection. The menus cover the entire study. The control and any aligned fit are separate experiments.</p>
+<div id="examples"></div>
+<article>
+<div id="choices">
+<label class="field"><span>Variant</span><select id="task"></select></label>
+<label class="field"><span>Training event</span><select id="event"></select></label>
+<label class="field"><span>Target</span><select id="target"></select></label>
+</div>
+<div id="instance"></div>
+<div id="mode"><button id="traceBtn" class="active">Single event</button><button id="pairBtn">Difference between events</button><button id="focusBtn">Nominated response</button></div>
+<label class="field" id="pairField" hidden><span>Changed input · target · event difference · final result</span><select id="pair"></select></label>
+<div class="around" style="margin-top:14px"><h3 id="plotTitle"></h3><div class="toolbar"><button id="zoom">Zoom to feature</button><button id="reset">Full time range</button></div></div>
+<div id="legend"></div><div id="frame"><svg id="plot" tabindex="0" aria-label="Observed and predicted trajectories. Use arrow keys to inspect values."></svg><div id="tip" hidden></div></div>
+<div class="around"><span class="sub" id="plotLabel"></span><span class="tiny" id="hint">Move across the plot for values · drag to zoom</span></div>
+<aside id="insight"></aside>
+<div id="localScores"></div>
+<div id="sensitivity" hidden><h3>Holding auxiliary histories fixed</h3><p class="sub" id="aux"></p><div id="mixed"></div><p class="sub">The two middle columns change only the external input, holding the auxiliary signals at the values from one event at a time. These are model predictions on artificial combinations. There are no measurements for those combinations.</p></div>
+<details id="tests"><summary>Individual features at observed and predicted times</summary><p class="sub">Each flag is protected individually once committed. A measured swing is captured between half and twice its size. A missing predicted pair fails the corresponding timing and depth tests.</p><div id="featureRows"></div></details>
+</article>
+<details id="fieldCard"><summary>Equations, fitted coefficients and initial values</summary>
+<div class="around"><select id="armSelect" aria-label="Model to inspect"></select><label><input type="checkbox" id="fullPrecision"> Full precision</label></div>
+<p id="key" class="sub"></p><p id="structure"></p><pre id="equation"></pre>
+</details>
+<details id="auditCard"><summary>Proposed edits, numerical checks and rejections</summary>
+<p id="auditText"></p><div id="attempts"></div><div id="checkpoints"></div>
+<details><summary>Input requirements and scientific status</summary><p id="reading"></p><pre id="publicGraph"></pre></details>
+</details></section>
+<section id="ablation">
+<div class="kicker">Matched control experiment</div><h2>Did the extra checks help?</h2>
+<article><p id="controlSummary"></p><div id="control"></div><p class="sub" id="controlNote"></p>
+<p class="sub">Both searches start from the same model. The control hides the new individual timing, amplitude and recovery tests during search. It retains the older checks, including reversal order, sign, intervention and error limits. The control can follow a different sequence of edits.</p></article>
+<article id="alignment" hidden>
+<h3>Does giving the fitter the final limits earlier help?</h3>
+<p class="sub">The second solver, labeled Aligned, used the same attempted repairs and the same evaluation cap. It considered the allowed error on each output’s worst event while fitting. Both solvers had to pass identical final checks. This follow-up leaves the primary recommendations unchanged.</p>
+<div id="solverTable"></div><p id="solverSummary" class="sub"></p>
+<details><summary>Inspect every nominated response</summary><div id="solverCases"></div></details>
+</article>
+</section>
+<section id="variants"><div class="kicker">All training packets</div><h2>One recommendation per variant</h2>
+<article><div class="around"><p class="sub" id="group"></p><label class="fitbox">Order <select id="order"><option value="public">Public ID</option><option value="gain">Largest gain</option><option value="failure">Largest final NMSE</option><option value="terms">Most added terms</option></select></label></div><div id="rosterWrap"></div></article></section>
+<section id="method"><div class="kicker">Scope and reproducibility</div><h2>What the run checked</h2>
+<article><p id="replay"></p><p id="nameTests"></p><p id="claims"></p>
+<h3 id="featureTitle">Revision effort</h3><div id="cost"></div>
+<p id="work" class="sub"></p>
+<details><summary>Scoring and selection rules</summary>
+<p>A forecast receives permitted initial observations, external histories and any supplied auxiliaries. Each event uses every time after initialization. Divide each output’s mean squared error by its pooled training variance. Average across outputs and events, giving each variant equal weight. The grouped result first averages presentations with the same numerical training data.</p>
+<p>The algorithm tries up to eight refits and two rounds of up to three equation additions. Among admissible models, simplicity is measured by additional states, links, terms and mathematical operations, in that order. It prefers the simplest model within the larger of 0.0001 and 5% of the minimum NMSE. This is a local preference within the tried candidates.</p>
+<p>Success means satisfying engineering thresholds. Timing is protected within 5% of event duration or a sample step, with tighter windows for adjacent extrema. Levels use 20% of the measured excursion subject to a resolution floor. Timing of a unique internal maximum is also reported as an absolute fraction of the event duration. A lower average error can coexist with a worse prediction on an individual event.</p>
+<p>Matched events differ in one external input. A waveform is adequate when its relative RMSE is at most 50% and its signed response at the largest measured difference matches within 20%. The procedure first considers a missed single-event intervention, then the largest remaining normalized error. Two focused refits precede up to four new direct or filtered paths. Adoption requires working on both time grids, passing all earlier protections and increasing mean NMSE by at most the smaller of 5% and 0.0001 apart from numerical tolerance.</p>
+<p>Only the simplified equation choice is committed after expansion. A provisional lowest-error expansion appears for comparison. This study uses deterministic mathematical proposals. The limited public reader and supplied mathematical families benefited from prior work on this suite. Successful fits cannot establish that the interpretation or scientific mechanism is correct.</p>
+</details>
+<details><summary>Experiment identities</summary><pre id="digests"></pre></details></article></section>
+<div class="foot">Autoformalism · Coupled equation and graph revision · Offline report · Training data only</div>
+</main>
+<script id="data" type="application/json">__REHEARSAL_PAYLOAD__</script>
+<script>__REHEARSAL_SCRIPT__</script></body></html>

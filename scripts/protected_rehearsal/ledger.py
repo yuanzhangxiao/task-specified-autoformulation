@@ -10,11 +10,13 @@ from scripts.coupled_revision import records
 
 from . import (
     ablation,
+    alignment,
     audit,
     blind,
     comparison,
     detached,
     effects,
+    outcomes,
     referrals,
     run,
     tally,
@@ -134,6 +136,7 @@ def collect(root: Path):
     ):
         raise ValueError("Missing detached prediction")
     extra = {
+        "response_changes": outcomes.transitions(table),
         "referrals": referrals.summarize(table),
         "controls": comparison.paired(table, controls),
         "earlier": _earlier(root, refs),
@@ -156,4 +159,12 @@ def collect(root: Path):
             Counter(r["final_graph"]["scientific_conclusion"] for r in table.values())
         ),
     }
-    return table, summary | extra, contrast, controls
+    aligned = {}
+    if (root / "alignment").exists():
+        aligned = alignment.read(root, refs, decisions)
+        extra["alignment"] = outcomes.paired(table, aligned)
+        extra["timing"]["alignment"] = timing(root / "alignment", refs)
+        extra["sources"]["alignment"] = sealed_read(root / "alignment/manifest.json")[
+            "artifact_sha256"
+        ]
+    return table, summary | extra, contrast, controls, aligned
