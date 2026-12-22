@@ -281,3 +281,26 @@ the following comparisons when evaluating the frozen procedure.
   Use the same channel roles, graph constraints and input histories for
   the first comparison. For the second, record any change in the supplied
   information, including sign declarations.
+
+## Stopping after a missed trajectory feature
+
+The [training-only comparison](PHASE_C_FEATURE_REVISION_RESULTS.md) uses
+the same combined model as the starting point for each task.
+
+* Compare stopping, coefficient refitting, allowing a term on existing
+  states and permitting a new state. Report existing model size alongside
+  the changes. Separate a veto after selection from a cheaper search
+  that never tries that option.
+* Separate expanding the number of recurring groups examined from requiring
+  one or two complete focal repairs, searching isolated errors, accepting
+  partial improvements or attempting a second round. Compare the same
+  winner with and without the check on other events. Count actual solver
+  requests in addition to fit attempts.
+* Report both gains and losses in complete features, distinct affected
+  events, protected intervention responses, NMSE and sensitivity to the
+  tolerance and matching of turns. Count numerical datasets as well as
+  presentations. Keep all requested forecasts in the denominator.
+* Use physically omitted training schedules as a separate robustness check.
+  Distinguish an uneditable model format, an unmeasured feature and a
+  correctly fitted feature. Freeze the forecast rule before opening any
+  official evaluation outcomes.

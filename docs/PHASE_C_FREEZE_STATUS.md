@@ -8,7 +8,9 @@ repairs. The [standalone combined policy](../scripts/protected_rehearsal/connect
 then reproduced the follow-up from fresh public packets, with exact
 agreement on all 28 choices and all 408 training forecasts. I recommend
 this policy for the paper, with the simpler primary procedure as an
-ablation. The main remaining decision is which information to supply
+ablation. The [additional feature study](PHASE_C_FEATURE_REVISION_RESULTS.md)
+supports an optional single pass for explaining specific discrepancies.
+The main remaining decision is which information to supply
 under the formal task definitions. The [narrower research freeze](PHASE_C_GRAPH_RELEASE.md)
 from 19 December remains reproducible. Official validation and test data
 stayed closed.
@@ -22,6 +24,7 @@ stayed closed.
 | Does graph search have a guarantee? | The [finite search](PHASE_C_GRAPH_SEARCH.md) can certify the lowest-cost feasible edits, or report a remaining cost gap under interruption. | This needs a fixed finite library, sound exclusions and an explicit acceptance predicate. A local fitting failure cannot certify that a family is intrinsically inadequate. |
 | Does an LLM improve the mathematical vocabulary? | Some 20B proposals helped in the [scalar comparison](PHASE_C_EQUAL_EXPANSION_RESULTS.md). On all 28 [coupled models](PHASE_C_COUPLED_REVISION_RESULTS.md), deterministic and mixed expansion attained 0.008825 and 0.008826 versus 0.009912 for refitting. | This comparison used the same incoming graphs and bounded operators. The fresh rehearsal used deterministic expansion. The mixed arm did not receive another prompt after seeing the expanded fit. |
 | Do the extra constraints help? | Protecting trajectory features prevented the loss of 27 earlier successes under matched caps. The [combined policy](PHASE_C_PROTECTED_REHEARSAL_RESULTS.md#using-both-changes-together) kept three more reversals, repaired a third response and reached mean NMSE 0.008916. | Across the suite it used 20 extra terms versus 14 for the primary. All 28 means stayed within the practical margin of the primary. Only four of eight rare interventions passed on every output under either rule. |
+| How far should a missed feature take the search? | A [single extra pass](PHASE_C_FEATURE_REVISION_RESULTS.md) gained 13 of 422 missed features on all training data. Trying isolated misses cost 145 more fits and found the same winners. Another 54 attempts after success added no gains. | All eight changes came from the glucose–insulin tasks. On omitted training events the pass gained three features and lost one, with all variant means within the practical margin. It could revise 96 of the 112 reduced-data models. |
 | Does the language interpretation transfer? | After compilation, renaming preserved all 28 decisions. Five of 12 pairs with identical numerical histories by role differed materially in final error when read from scratch. | Some prompt pairs supply different sign information. These gaps predate the new revision step. Test interpretation separately from construction under fixed semantics. |
 | Can we challenge a scientific claim? | A [controlled transfer study](PHASE_C_ORION_SPECIFICATION_TRANSFER.md) challenged 6 of 14 false prohibitions and 0 of 10 true ones. | This small transfer set measures detection and false challenges. A retained compatible model leaves the hypothesis open. |
 
@@ -47,7 +50,9 @@ a small numerical residual is not an estimate of the measurement noise.
    [combined rule](PHASE_C_JOINT_RESPONSE_PLAN.md) preserved more measured
    features and added one successful repair relative to the primary rule.
    The [independent reproduction](PHASE_C_PROTECTED_REHEARSAL_RESULTS.md#independent-reproduction)
-   skipped all competing response fits. If the formal contract changes,
+   skipped all competing response fits. Keep the optional feature pass
+   separate in the paper. Report recurring misses and unique intervention
+   failures even if no small edit addresses them. If the formal contract changes,
    repeat the training run under it. Use no validation outcomes to
    choose between the rules.
 3. **Seal before official evaluation.** Choose one method with a documented
