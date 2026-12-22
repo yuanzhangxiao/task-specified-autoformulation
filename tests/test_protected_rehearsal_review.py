@@ -1,12 +1,13 @@
 """No unscored events, invented model coverage or unverified portable files."""
 
+import csv
 from copy import deepcopy
 from zipfile import ZipFile
 
 import pytest
 
 from autoformalism.rebuttal.prefit_replay import sealed_write
-from scripts.protected_rehearsal import audit, deliver, detached, tally
+from scripts.protected_rehearsal import audit, deliver, detached, effects, tables, tally
 from tests.test_protected_rehearsal_audit import solved
 
 
@@ -48,3 +49,30 @@ def test_report_aggregates_by_variant_group_and_event(tmp_path, monkeypatch):
     assert panel["choices"]["left"]["nominated"]["after"]["adequate"]
     with pytest.raises(ValueError, match="Empty"):
         tally.summarize({})
+
+
+def export(tmp_path, monkeypatch):
+    args = solved(tmp_path, monkeypatch, "lag")
+    row = audit.assess(*args)
+    name = "=SUM(1,2)"
+    table = {name: row}
+    metrics = tally.summarize(table)
+    probes = effects.evaluate(args[1], args[-1], row)
+    return table, metrics, {name: probes}
+
+
+def test_event_presentation_has_no_join_by_name_or_truncation(tmp_path, monkeypatch):
+    table, metrics, changes = export(tmp_path, monkeypatch)
+    out = tmp_path / "output"
+    (name,) = table
+    responses, traces = tables.build(out, table, changes, metrics)
+    assert len(traces) == metrics["events"] * 5
+    assert len(responses[name]) == metrics["stages"]["final"]["pairs"]
+    assert "dq3/ds" in (out / "EQUATIONS.txt").read_text()
+    with (out / "variants.csv").open() as inp:
+        assert next(csv.DictReader(inp))["name"] == "'" + name
+    changes[name]["pairs"][0]["peak_time"] = -4
+    with pytest.raises(ValueError, match="sensitivity"):
+        tables.build(out, table, changes, metrics)
+    with pytest.raises(ValueError, match="rosters"):
+        tables.build(out, table, {}, metrics)
