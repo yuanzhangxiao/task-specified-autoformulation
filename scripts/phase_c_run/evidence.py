@@ -11,6 +11,7 @@ from __future__ import annotations
 from graphlib import TopologicalSorter
 from pathlib import Path
 
+from autoformalism.research import formal_contract, formal_task
 from autoformalism.staged_topology import content_hash
 from scripts.automatic_graphs import contract as projection
 from scripts.forecast_all import reference
@@ -32,7 +33,13 @@ def public(text: str, rows: list[dict]) -> dict:
     positive, negative = [], []
     noise, errors = {}, {}
     targets = sorted(rows[0]["targets"])
-    if language.portable(text):
+    if formal_task.marked(text):
+        scope = "formal_graph_implications"
+        c = formal_contract.obligations(formal_task.decode(text, rows))
+        positive, negative = public_clauses(
+            c | {"forbidden_inputs": c["excluded_sources"]}
+        )
+    elif language.portable(text):
         try:
             c = language.interpret(text, rows)
         except language.Unsupported:

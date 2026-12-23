@@ -1,0 +1,282 @@
+{
+  "version": 1,
+  "policy": {
+    "interpolation": "piecewise_linear",
+    "target_access": "initial_only",
+    "supplied_histories": "inputs_and_auxiliaries",
+    "parameters": "shared",
+    "observation_error": "unspecified"
+  },
+  "readings": [
+    {
+      "sources": ["8af1e2e7bd089bbe4786eb5f5d25abb6b87e6c751eb440636713dee5e857f881","938e56ae36e2fee0465aa563a1ff6506c7f238a61f37d5b058a8d4bdfa575573"],
+      "citations": {"inventory":[16,19,20,23],"signals":[24,26,28,30],"initialization":[33],"requirements":[5]},
+      "review": "Input memory must reach the output. The public text leaves the number of internal states, their signs and their timescales open.",
+      "channels": [
+        {"name":"v01","role":"targets","unit":"","domain":"unspecified"},
+        {"name":"v02","role":"auxiliaries","unit":""},
+        {"name":"v03","role":"auxiliaries","unit":""},
+        {"name":"u01","role":"external_inputs","unit":"","use":"required"}
+      ],
+      "initialization": "common_hidden_preparation",
+      "mechanisms": [
+        {"kind":"memory","source":"u01","target":"v01"}
+      ]
+    },
+    {
+      "sources": ["30fcd4867314848520d029543dd49f97a976a7a76566804dffa1bae7e9ed042c","3886158c7c14c88c3f5fe00afddd41571c674fb12badce4d9c0570e146c0b031"],
+      "citations": {"inventory":[16,22],"signals":[23,25,27,29],"initialization":[32],"requirements":[5]},
+      "review": "Require input memory, sustained coupling, nonlinear feedback and output generation. A path alone cannot verify these roles.",
+      "channels": [
+        {"name":"v01","role":"targets","unit":"","domain":"unspecified"},
+        {"name":"u01","role":"external_inputs","unit":"","use":"required"}
+      ],
+      "initialization": "common_hidden_preparation",
+      "mechanisms": [
+        {"kind":"persistent_nonlinear_feedback","source":"u01","target":"v01"}
+      ]
+    },
+    {
+      "sources": ["89359914976f9646fef64610706d6df2889601ca30d8aa20fc21ddc18c20e5db"],
+      "citations": {"inventory":[16,19,20,21,22,25],"signals":[26,27,29,31,33],"initialization":[40],"requirements":[5]},
+      "review": "The inventory gives no units or sign for the target. Timing and magnitude must affect it. No particular delay or response law is required.",
+      "channels": [
+        {"name":"v01","role":"targets","unit":"","domain":"unspecified"},
+        {"name":"v02","role":"auxiliaries","unit":""},
+        {"name":"v03","role":"auxiliaries","unit":""},
+        {"name":"v04","role":"auxiliaries","unit":""},
+        {"name":"v05","role":"auxiliaries","unit":""},
+        {"name":"u01","role":"external_inputs","unit":"","use":"required"}
+      ],
+      "initialization": "shared_causal_initialization",
+      "mechanisms": [
+        {"kind":"path","source":"u01","target":"v01"}
+      ]
+    },
+    {
+      "sources": ["225d571d1778f4ce23865d4c32956e7dffadad89037656d890f0d5a44afa9dd6"],
+      "citations": {"inventory":[16,19,22],"signals":[23,24,26,28,30],"initialization":[37],"requirements":[5]},
+      "review": "The inventory gives no units or sign for the target. Timing and magnitude must affect it. No particular delay or response law is required.",
+      "channels": [
+        {"name":"v01","role":"targets","unit":"","domain":"unspecified"},
+        {"name":"v02","role":"auxiliaries","unit":""},
+        {"name":"u01","role":"external_inputs","unit":"","use":"required"}
+      ],
+      "initialization": "shared_causal_initialization",
+      "mechanisms": [
+        {"kind":"path","source":"u01","target":"v01"}
+      ]
+    },
+    {
+      "sources": ["0bc43ad9ee67ef4fe3610489c2f9af1085677c49a1cc53428ed98092c7ca13cb"],
+      "citations": {"inventory":[17,18,19,22,23,24,25,28,29],"signals":[30,31,33,35,37],"initialization":[44],"requirements":[5,6]},
+      "review": "Use the auxiliary heading for v04 despite the word target in its description. Treat the removal rate as nonnegative by meaning. The regulator sign and the second input's destination are unspecified. v05 describes a possible baseline, not a mandatory channel.",
+      "channels": [
+        {"name":"v01","role":"targets","unit":"","domain":"nonnegative"},
+        {"name":"v02","role":"targets","unit":"","domain":"unspecified"},
+        {"name":"v03","role":"targets","unit":"","domain":"nonnegative"},
+        {"name":"v04","role":"auxiliaries","unit":""},
+        {"name":"v05","role":"auxiliaries","unit":""},
+        {"name":"v06","role":"auxiliaries","unit":""},
+        {"name":"v07","role":"auxiliaries","unit":""},
+        {"name":"u01","role":"external_inputs","unit":"","use":"required"},
+        {"name":"u02","role":"external_inputs","unit":"","use":"required"}
+      ],
+      "initialization": "shared_causal_initialization",
+      "mechanisms": [
+        {"kind":"delayed_path","source":"u01","target":"v01"},
+        {"kind":"delayed_removal","source":"v02","stock":"v01","measured_rate":"v03","baseline":"v05"}
+      ]
+    },
+    {
+      "sources": ["aacfef0860de0d0191d2b9896bc9a02014c162fa78e0237cd9fdfaac9390ae82"],
+      "citations": {"inventory":[17,18,21,24,25],"signals":[26,27,29,31,33],"initialization":[40],"requirements":[5,6]},
+      "review": "The delayed removal acts on the only stored target. Its rate is unobserved. v03 describes a possible baseline. Neither regulator sign nor second input destination is supplied.",
+      "channels": [
+        {"name":"v01","role":"targets","unit":"","domain":"nonnegative"},
+        {"name":"v02","role":"targets","unit":"","domain":"unspecified"},
+        {"name":"v03","role":"auxiliaries","unit":""},
+        {"name":"u01","role":"external_inputs","unit":"","use":"required"},
+        {"name":"u02","role":"external_inputs","unit":"","use":"required"}
+      ],
+      "initialization": "shared_causal_initialization",
+      "mechanisms": [
+        {"kind":"delayed_path","source":"u01","target":"v01"},
+        {"kind":"delayed_removal","source":"v02","stock":"v01","measured_rate":null,"baseline":"v03"}
+      ]
+    },
+    {
+      "sources": ["b4bce4cd66d0d0709759f38573ca1fd19a8fe029acd8bb14ad4c40b46b3a8cda"],
+      "citations": {"inventory":[16,19,20,23,24,25],"signals":[26,28,30,32],"initialization":[35],"requirements":[5]},
+      "review": "Distinguish transport, an internal state-dependent source and exchange. The three external drivers have no assigned process roles. The target sign is unspecified. The two auxiliaries are optional.",
+      "channels": [
+        {"name":"v01","role":"targets","unit":"","domain":"unspecified"},
+        {"name":"v02","role":"auxiliaries","unit":""},
+        {"name":"v03","role":"auxiliaries","unit":""},
+        {"name":"u01","role":"external_inputs","unit":"","use":"required"},
+        {"name":"u02","role":"external_inputs","unit":"","use":"required"},
+        {"name":"u03","role":"external_inputs","unit":"","use":"required"}
+      ],
+      "initialization": "common_hidden_preparation",
+      "mechanisms": [
+        {"kind":"transport_source_exchange","target":"v01","roles":null}
+      ]
+    },
+    {
+      "sources": ["57382a8fc401e1169263f3e914a1899d1e6f6bf69a5d99a866f1d5ba2b2d06f6"],
+      "citations": {"inventory":[16,22,23,24],"signals":[25,27,29,31],"initialization":[34],"requirements":[5]},
+      "review": "Distinguish transport, an internal state-dependent source and exchange. The three external drivers have no assigned process roles. The target sign is unspecified.",
+      "channels": [
+        {"name":"v01","role":"targets","unit":"","domain":"unspecified"},
+        {"name":"u01","role":"external_inputs","unit":"","use":"required"},
+        {"name":"u02","role":"external_inputs","unit":"","use":"required"},
+        {"name":"u03","role":"external_inputs","unit":"","use":"required"}
+      ],
+      "initialization": "common_hidden_preparation",
+      "mechanisms": [
+        {"kind":"transport_source_exchange","target":"v01","roles":null}
+      ]
+    },
+    {
+      "sources": ["70fd22109db442ca16eae824b3851ab5c178180eeb935273bb9037dc88a36034"],
+      "citations": {"inventory":[16,19,20,23,24,25],"signals":[26,28,30,32],"initialization":[35],"requirements":[5]},
+      "review": "Absolute temperature is positive by meaning. Feed, reactant and jacket labels bind physical roles. Each forcing must enter the model, with no prescribed direct edge. Representing a forcing only through a measured auxiliary is an unresolved weaker reading.",
+      "channels": [
+        {"name":"T","role":"targets","unit":"K","domain":"positive"},
+        {"name":"C","role":"auxiliaries","unit":"relative concentration"},
+        {"name":"Tj","role":"auxiliaries","unit":"K"},
+        {"name":"Cf","role":"external_inputs","unit":"relative concentration","use":"required"},
+        {"name":"Tf","role":"external_inputs","unit":"K","use":"required"},
+        {"name":"Tjf","role":"external_inputs","unit":"K","use":"required"}
+      ],
+      "initialization": "common_hidden_preparation",
+      "mechanisms": [
+        {"kind":"transport_source_exchange","target":"T","roles":{"transport":"Tf","source_driver":"Cf","exchange_driver":"Tjf","source_auxiliary":"C","exchange_auxiliary":"Tj"}}
+      ]
+    },
+    {
+      "sources": ["6d951d2a8aae9417852ea87c078ccc6ce9c297baf79e7b6da16a241aaaae15f0"],
+      "citations": {"inventory":[16,22,23,24],"signals":[25,27,29,31],"initialization":[34],"requirements":[5]},
+      "review": "Absolute temperature is positive by meaning. Feed, reactant and jacket labels bind physical roles. Each forcing must enter the model, with no prescribed direct edge. Representing a forcing only through a measured auxiliary is an unresolved weaker reading.",
+      "channels": [
+        {"name":"T","role":"targets","unit":"K","domain":"positive"},
+        {"name":"Cf","role":"external_inputs","unit":"relative concentration","use":"required"},
+        {"name":"Tf","role":"external_inputs","unit":"K","use":"required"},
+        {"name":"Tjf","role":"external_inputs","unit":"K","use":"required"}
+      ],
+      "initialization": "common_hidden_preparation",
+      "mechanisms": [
+        {"kind":"transport_source_exchange","target":"T","roles":{"transport":"Tf","source_driver":"Cf","exchange_driver":"Tjf","source_auxiliary":null,"exchange_auxiliary":null}}
+      ]
+    },
+    {
+      "sources": ["03367bc88a0cda7478961c0209a2ac354fc9a4bed644c8709dcba7c23dd5574b"],
+      "citations": {"inventory":[16,19,20,21,22,25],"signals":[26,27,29,31,33],"initialization":[40],"requirements":[5]},
+      "review": "Public mass is explicitly nonnegative. A causal meal effect is required. No particular delay, response sign or equation is supplied.",
+      "channels": [
+        {"name":"Gp","role":"targets","unit":"mg kg^-1","domain":"nonnegative"},
+        {"name":"EGP","role":"auxiliaries","unit":"mg kg^-1 min^-1"},
+        {"name":"Uii","role":"auxiliaries","unit":"mg kg^-1 min^-1"},
+        {"name":"E","role":"auxiliaries","unit":"mg kg^-1 min^-1"},
+        {"name":"Gt","role":"auxiliaries","unit":"mg kg^-1"},
+        {"name":"meal_rate_g_per_min","role":"external_inputs","unit":"g min^-1","use":"required"}
+      ],
+      "initialization": "shared_causal_initialization",
+      "mechanisms": [
+        {"kind":"path","source":"meal_rate_g_per_min","target":"Gp"}
+      ]
+    },
+    {
+      "sources": ["2587c4207eb96349c1e5a35fea88a86728113e13b3b309697b00172233ff856a"],
+      "citations": {"inventory":[16,19,22],"signals":[23,24,26,28,30],"initialization":[37],"requirements":[5]},
+      "review": "Public mass is explicitly nonnegative. A causal meal effect is required. No particular delay, response sign or equation is supplied.",
+      "channels": [
+        {"name":"Gp","role":"targets","unit":"mg kg^-1","domain":"nonnegative"},
+        {"name":"Gt","role":"auxiliaries","unit":"mg kg^-1"},
+        {"name":"meal_rate_g_per_min","role":"external_inputs","unit":"g min^-1","use":"required"}
+      ],
+      "initialization": "shared_causal_initialization",
+      "mechanisms": [
+        {"kind":"path","source":"meal_rate_g_per_min","target":"Gp"}
+      ]
+    },
+    {
+      "sources": ["0977074f7c5ce540cc9de8e982e405041027bda17d77978c2b47c3dd0f17d3e9"],
+      "citations": {"inventory":[17,18,19,22,23,24,25,28,29],"signals":[30,31,33,35,37],"initialization":[44],"requirements":[5,6]},
+      "review": "Gp is explicitly nonnegative. Concentration and disposal are nonnegative by meaning. Require both external forcings without prescribing where the administered forcing enters. A regulatory effect need not have a specified sign. Uii is an available component. U is observed. Require delayed action on its dependent contribution.",
+      "channels": [
+        {"name":"Gp","role":"targets","unit":"mg kg^-1","domain":"nonnegative"},
+        {"name":"I","role":"targets","unit":"pmol L^-1","domain":"nonnegative"},
+        {"name":"U","role":"targets","unit":"mg kg^-1 min^-1","domain":"nonnegative"},
+        {"name":"EGP","role":"auxiliaries","unit":"mg kg^-1 min^-1"},
+        {"name":"Uii","role":"auxiliaries","unit":"mg kg^-1 min^-1"},
+        {"name":"E","role":"auxiliaries","unit":"mg kg^-1 min^-1"},
+        {"name":"Gt","role":"auxiliaries","unit":"mg kg^-1"},
+        {"name":"meal_rate_g_per_min","role":"external_inputs","unit":"g min^-1","use":"required"},
+        {"name":"insulin_pmol_per_kg_min","role":"external_inputs","unit":"pmol kg^-1 min^-1","use":"required"}
+      ],
+      "initialization": "shared_causal_initialization",
+      "mechanisms": [
+        {"kind":"path","source":"meal_rate_g_per_min","target":"Gp"},
+        {"kind":"delayed_removal","source":"I","stock":"Gp","baseline":"Uii","measured_rate":"U"}
+      ]
+    },
+    {
+      "sources": ["ea8b212bdb021267b57c2bc40423a3c24bcd9d45877b7457027d896040eeb383"],
+      "citations": {"inventory":[17,18,21,24,25],"signals":[26,27,29,31,33],"initialization":[40],"requirements":[5,6]},
+      "review": "Gp is explicitly nonnegative. Concentration and disposal are nonnegative by meaning. Require both external forcings without prescribing where the administered forcing enters. A regulatory effect need not have a specified sign. Uii is an available component. U is a named, unobserved loss. Its effect must reach the stored mass.",
+      "channels": [
+        {"name":"Gp","role":"targets","unit":"mg kg^-1","domain":"nonnegative"},
+        {"name":"I","role":"targets","unit":"pmol L^-1","domain":"nonnegative"},
+        {"name":"Uii","role":"auxiliaries","unit":"mg kg^-1 min^-1"},
+        {"name":"meal_rate_g_per_min","role":"external_inputs","unit":"g min^-1","use":"required"},
+        {"name":"insulin_pmol_per_kg_min","role":"external_inputs","unit":"pmol kg^-1 min^-1","use":"required"}
+      ],
+      "initialization": "shared_causal_initialization",
+      "mechanisms": [
+        {"kind":"path","source":"meal_rate_g_per_min","target":"Gp"},
+        {"kind":"delayed_removal","source":"I","stock":"Gp","baseline":"Uii","measured_rate":null}
+      ]
+    },
+    {
+      "sources": ["10406a7fcced1a5d92f8c42856c646805d96f15e891234e06e806efe327e38d9"],
+      "citations": {"inventory":[15,16,26,27,28,29,32],"signals":[16,17,18,19,20,21,22],"initialization":[21,22,28,29,30,31,33],"requirements":[38,39,40,41,42,43]},
+      "review": "Both levels start from measurements. No upstream history is supplied. Require equal transferred volumes, thresholds, nonnegative storage and a downstream outlet. The warning depth is a reporting level.",
+      "channels": [
+        {"name":"h_down","role":"targets","unit":"m","domain":"nonnegative"},
+        {"name":"inflow_down","role":"external_inputs","unit":"m^3 min^-1","use":"required"},
+        {"name":"inflow_up","role":"external_inputs","unit":"m^3 min^-1","use":"required"},
+        {"name":"area_up","role":"fixed_covariates","unit":"m^2"},
+        {"name":"area_down","role":"fixed_covariates","unit":"m^2"},
+        {"name":"crest_up","role":"fixed_covariates","unit":"m"},
+        {"name":"crest_down","role":"fixed_covariates","unit":"m"},
+        {"name":"initial_up","role":"fixed_covariates","unit":"m"},
+        {"name":"warning_depth","role":"fixed_covariates","unit":"m"}
+      ],
+      "initialization": "observed_initial",
+      "mechanisms": [
+        {"kind":"threshold_storage","target":"h_down","local":{"inflow":"inflow_down","area":"area_down","threshold":"crest_down"},"upstream":{"inflow":"inflow_up","area":"area_up","threshold":"crest_up","initial":"initial_up"},"context":["warning_depth"]}
+      ]
+    },
+    {
+      "sources": ["5235aeb88574cd7cc92214bbd2a570d28ddb6206b66a62e10379a2c56a884415"],
+      "citations": {"inventory":[3,4,5,15,16,17],"signals":[3,4,5,14,19,20],"initialization":[16,17,19,20,22],"requirements":[5,6,7,9,10,11,12]},
+      "review": "Enforce downstream accumulation and a local threshold outlet. The disconnected site's forcing, geometry and initial level cannot influence the forecast. The warning depth is a reporting level.",
+      "channels": [
+        {"name":"h_down","role":"targets","unit":"m","domain":"nonnegative"},
+        {"name":"inflow_down","role":"external_inputs","unit":"m^3 min^-1","use":"required"},
+        {"name":"inflow_up","role":"external_inputs","unit":"m^3 min^-1","use":"excluded"},
+        {"name":"area_up","role":"fixed_covariates","unit":"m^2"},
+        {"name":"area_down","role":"fixed_covariates","unit":"m^2"},
+        {"name":"crest_up","role":"fixed_covariates","unit":"m"},
+        {"name":"crest_down","role":"fixed_covariates","unit":"m"},
+        {"name":"initial_up","role":"fixed_covariates","unit":"m"},
+        {"name":"warning_depth","role":"fixed_covariates","unit":"m"}
+      ],
+      "initialization": "observed_initial",
+      "mechanisms": [
+        {"kind":"threshold_storage","target":"h_down","local":{"inflow":"inflow_down","area":"area_down","threshold":"crest_down"},"upstream":null,"context":["warning_depth"]}
+      ]
+    }
+  ]
+}

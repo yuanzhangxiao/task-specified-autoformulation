@@ -8,7 +8,12 @@ import re
 
 from jsonschema import Draft202012Validator
 
-from autoformalism.research import common_prompt, role_constraints
+from autoformalism.research import (
+    common_prompt,
+    formal_contract,
+    formal_task,
+    role_constraints,
+)
 from autoformalism.research import prompt_only_contract as paths
 from autoformalism.research.public_interpretation import (
     KINDS,
@@ -399,7 +404,10 @@ def _system(roles: dict, reply: dict, evidence: dict) -> dict:
 
 
 def incumbent(text: str, rows: list[dict]) -> tuple[str, dict] | None:
-    """Preserve the two qualified routes in the same order as the existing study."""
+    """Never reinterpret a formal packet as prose, even on an unsupported route."""
+    if formal_task.marked(text):
+        contract = formal_contract.construction(formal_task.decode(text, rows))
+        return ("formal", contract) if contract is not None else None
     try:
         return "common", common_prompt.interpret(text, rows)
     except ValueError:

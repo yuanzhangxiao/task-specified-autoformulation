@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 
+from autoformalism.research import formal_contract, formal_task
 from autoformalism.research.prompt_only_contract import _inventory
 
 CHANNEL = re.compile(r"^- ([A-Za-z_]\w*)\(t\): (.+?)(?: \[unit: ([^\]]+)\])?$")
@@ -146,6 +147,8 @@ def read(text: str, rows: list[dict]) -> dict:
 
 
 def screen(text: str, rows: list[dict]) -> dict:
+    if formal_task.marked(text):
+        return formal_contract.projection(formal_task.decode(text, rows))
     try:
         return {"contract": read(text, rows)}
     except ValueError as exc:

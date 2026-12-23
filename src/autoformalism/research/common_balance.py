@@ -30,16 +30,19 @@ def _stores(contract: dict, row: CompleteTrajectory) -> tuple[_Store, _Store]:
     """Require disjoint public bindings and one latent source level."""
     roles = contract["balance"]
     source, sink = (_Store(**roles[name]) for name in ("source", "sink"))
+    # The legacy prose reader supplies one surveyed reporting threshold.
+    # These contextual fields are available but play no part in either flux.
+    context = roles["context"] if "context" in roles else [roles["warning"]]
     fixed = {
         source.area,
         source.threshold,
         source.initial,
         sink.area,
         sink.threshold,
-        roles["warning"],
+        *context,
     }
     if (
-        len(fixed) != 6
+        len(fixed) != 5 + len(context)
         or fixed != row.covariates.keys()
         or source.inflow == sink.inflow
         or {source.inflow, sink.inflow} != row.inputs.keys()

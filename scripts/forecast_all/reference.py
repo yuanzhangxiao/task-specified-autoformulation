@@ -14,7 +14,11 @@ import re
 import numpy as np
 from scipy.signal import lfilter
 
-from autoformalism.research import integrated_forecast, integrated_specification
+from autoformalism.research import (
+    formal_task,
+    integrated_forecast,
+    integrated_specification,
+)
 from scripts.graph_release import language
 from scripts.orion_signed import joint
 
@@ -62,7 +66,11 @@ def roles(prompt: str, rows: list[dict]) -> dict:
     else:
         reading = joint.prose_reader.incumbent(prompt, rows)
         basis = "channel_roles_only"
-        domains = explicit_signs(prompt, targets)
+        if formal_task.marked(prompt):
+            domains = formal_task.decode(prompt, rows).domains
+            basis = "formal"
+        else:
+            domains = explicit_signs(prompt, targets)
         if reading:
             _, c = reading
             domains = c["target_domains"]

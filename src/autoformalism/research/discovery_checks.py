@@ -107,6 +107,14 @@ def _thermal_routes(contract, edges):
     """Use public labels for a necessary role check, not a heat-law certificate."""
     (target,) = contract["targets"]
     sources = _ancestors(target, edges)[1]
+    if roles := contract.get("thermal"):
+        return {
+            "feed temperature": sorted(sources & {roles["transport"]}),
+            "jacket": sorted(sources & {roles["jacket"], roles["jacket_aux"]}),
+            "concentration": sorted(
+                sources & {roles["reaction"], roles["reaction_aux"]}
+            ),
+        }
     words = contract["descriptions"]
     return {
         role: sorted(
