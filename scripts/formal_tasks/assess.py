@@ -30,7 +30,7 @@ from scripts.protected_rehearsal import (
     shapes,
 )
 
-from . import observed
+from . import neutral, observed
 
 
 def _archive(directory: Path, out: Path) -> tuple[dict, dict]:
@@ -193,12 +193,16 @@ def _case(
     if prior:
         previous, old_folder, old, oldmeta, old_public = prior
         oldtext, oldrows = release.packet(old_public)
-        if oldrows != rows or content_hash([oldtext, oldrows]) != old["public"]:
+        labels = details.get("public_names", {c.name: c.name for c in task.channels})
+        _, public_rows = neutral.substitute(task, rows, labels)
+        if oldrows != public_rows or content_hash([oldtext, oldrows]) != old["public"]:
             raise ValueError("Prior predictions used different training rows")
         oldchoice = sealed_read(old_folder / old["public"] / "selection.json")
-        if oldchoice["scales"] != saved["scales"]:
+        names = {labels[k]: k for k in saved["scales"]}
+        if oldchoice["scales"] != {y: saved["scales"][x] for y, x in names.items()}:
             raise ValueError("Changed comparator normalization")
-        series["previous"] = _curves(previous, old, oldmeta, requests)
+        earlier = _curves(previous, old, oldmeta, [inputs(r) for r in oldrows])
+        series["previous"] = [{names[k]: y for k, y in e.items()} for e in earlier]
     stats = {k: observed.stats(rows, c, saved["scales"]) for k, c in series.items()}
     if abs(stats["final"]["nmse"] - meta["mean"]) > 1e-12:
         raise ValueError("Incorrect mean after replay")
@@ -263,6 +267,7 @@ def assess(root: Path, prior: Path | None = None, workers: int = 1) -> dict:
             },
             {
                 "audit": detached._digest(Path(__file__)),
+                "symbols": detached._digest(Path(neutral.__file__)),
                 "post": detached._digest(Path(observed.__file__)),
                 "replay": predict.implementation(),
             },
