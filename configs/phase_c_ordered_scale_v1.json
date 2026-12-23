@@ -1,0 +1,19 @@
+{
+  "protocol": "ordered-response-scale-1",
+  "seed": 71831637,
+  "min_sd": 0.1,
+  "max_sd": 1.0,
+  "per_truth": 1200,
+  "batch": 100,
+  "grid_tolerance_log": 0.001,
+  "max_intervals": 8192,
+  "mixture_points": 17,
+  "coverage": 0.95,
+  "generators": {
+    "weak": 0.1,
+    "interior": 0.31622776601683794,
+    "unit": 1.0,
+    "below": 0.01,
+    "above": 3.0
+  }
+}

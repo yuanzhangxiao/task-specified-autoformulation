@@ -1,0 +1,23 @@
+{
+  "protocol": "ordered-summary-1",
+  "simulation": "99e2775066acff069f50675353616f93a9c606dcdd52baa9b0c2e9d7929a00b1",
+  "stress": "4e3579953397902d04e7f0d334a945d0546acf5c53d1c8c64bdfa79274c66dd0",
+  "opportunities": "cc0e5fa094e0a5addb49e7d61726c797a5c0f65bccb6dfa749831cb8eeee0b81",
+  "method": "0019551efd9c3ad9e685eea692118e2fc7546fb3445093dd8516081b39af43a1",
+  "blind": {
+    "protocol": "d626e2279c32f052270679391af4ff8ae274a9ba959d3bda90e2c2b8c0f5669a",
+    "manifest": "566b56a8237d7f15e5f0c9804e1fdf729cb6f006cf0d954be53a9b46d7c36db0",
+    "issued": "8742ba0df91253098bdc088c8b1d96772c6ae2e05dcf96ea6b6b55ddcd3c40ce",
+    "assessed": "6ba66ae021add22c2e49a4afbe4a22dae7a92c01f79570a94b7cc7330db9e4a7",
+    "submission": "baf0c793416f3937408b517273c83ed57f309b66ac7bbf2fce8111fd2174de13",
+    "scores": "6ff941203721eb0085333c9902a69fe2ccd86d0f4d73c6e9b71e0bd00509a127"
+  },
+  "exchange": {
+    "protocol": "de5ab08386e5bd1e25c60e9b3d301ec2f372087829acd7d25ffb60ca6a98b477",
+    "manifest": "c173d90d4b20115005e29f155c18e1f3d13891ed7e9e613856687b7002a42a93",
+    "issued": "9b222e2b3d83f29b9fd8969eac3ec921b6d0c00717e3e97ee40e697a826f8d00",
+    "assessed": "3af5bdc7e9644eb6022fa9c587b64fe99b53be3624d31d136bec1bb5619a6027",
+    "submission": "98fd43718526db053e6d04f145b54532035e56675b12df52f0e1c352752c3669",
+    "scores": "15e37d1a63842098cb820a248f1fef1447c84b6ecfd0f6e9aaf9a8cf5b0531b4"
+  }
+}
