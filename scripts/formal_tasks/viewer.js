@@ -1,7 +1,7 @@
 "use strict";
 (() => {
 const $ = id => document.getElementById(id);
-const {cases, summary:s, neutral, command, changes, additional:a} = JSON.parse($("data").textContent);
+const {cases, summary:s, neutral, command, changes, additional:a, numbered, invariance} = JSON.parse($("data").textContent);
 const {parent:base, final:end, previous:old} = s.all;
 const arms = ["parent","final",...(old?["previous"]:[])];
 const names = {parent:"Initial", final:"Final", previous:"Earlier rehearsal", refit:"Refit", expanded:"Equation search",simple:"Simplification"};
@@ -95,10 +95,13 @@ function overview(){
     p.append(tag("strong", title+" "),body); $("readout").append(p);
   }
   const outcomes=values=>Object.entries(values).map(([name,n])=>n+" "+by(name)).join(", ");
+  note("Task input.","A reviewed reading of each public document supplied the scientific roles and requirements. The search used the same rules and budget throughout. No optional extra repair was run.");
+  if(numbered)note("Channel names.","The solver saw numbered symbols in declaration order. The original labels are restored here. Reversing alphabetical order left the numerical inputs unchanged.");
+  if(invariance)note("Independent repeat.", "After relabeling and refitting from scratch in anonymous folders, "+invariance.construction+" of "+invariance.variants+" initial model sets, "+invariance.decision+" final decisions and "+invariance.matching+" of "+invariance.events+" complete forecasts matched exactly.");
   note("Structural evidence.", "Path checks recorded "+outcomes(s.paths)+". Scientific assessments remain separate ("+outcomes(s.conclusions)+"). No measurement-error model was assumed.");
   if(old){
     const z=Object.values(changes);
-    note("Effect of formalization.", "The required or excluded paths changed in "+z.filter(r=>r.changed).length+" variants. "+z.filter(r=>r.earlier_under_current==="represented").length+" of the earlier fitted graphs meet the current path checks. Rebuilding from scratch reproduced "+z.filter(r=>r.identical_curves).length+" entire variants exactly.");
+    note("Earlier rehearsal.", "The required or excluded paths changed in "+z.filter(r=>r.changed).length+" variants. "+z.filter(r=>r.earlier_under_current==="represented").length+" of the earlier fitted graphs meet the current path checks. Rebuilding from scratch reproduced "+z.filter(r=>r.identical_curves).length+" entire variants exactly."+(numbered?" Both the task representation and numerical order changed.":""));
   }
   if(command){
     const driverCount=k=>Object.values(command.uses[k]||{}).reduce((x,y)=>x+y,0);
@@ -106,7 +109,8 @@ function overview(){
     const excluded=driverCount("excluded");
     let message="When a single input changed against a fixed background, "+(command.uses.required?.exceeds_grid_gap||0)+" of "+tested+" required inputs produced a response larger than the observed numerical discrepancy in at least one context.";
     if(excluded)message+=" For "+(command.uses.excluded?.identical||0)+" of "+excluded+" excluded inputs, all trajectories were unchanged in both contexts.";
-    note("Command sensitivity.",message+" A detectable response can still be small or inaccurate.");
+    const failed=Object.values(command.items).flatMap(rows=>rows.flatMap(p=>p.contexts)).filter(q=>q.status==="numerical_fallback").length;
+    note("Command sensitivity.",message+" A detectable response can still be small or inaccurate."+(failed?" We excluded "+noun(failed,"numerical fallback")+" on synthetic schedules.":""));
   }
   note("Complexity.", "The final choices add "+s.complexity[2]+" terms and "+s.complexity[0]+" dynamic states in total. The largest change to a single model is "+a.max_added_terms+" added terms. Revision used "+(s.budget.attempts||0)+" fit attempts across "+s.adapted+" compatible models.");
   if(neutral) note("Renaming control.",neutral.same_curves+" of "+neutral.curves+" trajectories matched exactly after refitting with neutral symbols and folder names. "+neutral.exact+" of "+neutral.variants+" entire variants were identical. This control keeps channel order and mathematical roles fixed.");

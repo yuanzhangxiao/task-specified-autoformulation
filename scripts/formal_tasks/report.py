@@ -19,7 +19,7 @@ from autoformalism.staged_topology import content_hash
 from scripts.graph_release import release
 from scripts.protected_rehearsal import replication
 
-from . import assess, guide, observed, tables
+from . import assess, guide, observed, positions, public_view, tables
 
 
 def _json(payload) -> str:
@@ -92,8 +92,32 @@ def html(payload: dict) -> str:
     return template.replace("/*INTERACTION*/", body).replace("/*SEALED_DATA*/", data)
 
 
-def _readme(s: dict, sample: dict, path: str) -> str:
+def _readme(s: dict, sample: dict, path: str, binding: dict | None = None) -> str:
     agg = s["all"]["final"]
+    named = ""
+    if binding:
+        tag = sample["public"]
+        named = f"""
+The model used stable numerical names assigned in declaration order.
+The report, tables, tasks and equations use the public names. The original
+internal receipts in commands.json and MODELS.zip use the numerical names.
+The bindings folder gives their correspondence. The first command above
+uses numerical names. To use the original public notation instead, run
+
+```bash
+python -m scripts.formal_tasks.forecast \\
+  --model "$PACKET/models/{tag}" \\
+  --binding "$PACKET/bindings/{tag}.json" \\
+  --expected {binding["artifact_sha256"]} \\
+  --requests "$PACKET/public-requests/{tag}.json" \\
+  --out "$PACKET/public-prediction.json"
+```
+
+The prediction file includes the digest of the numerical receipts. For
+the original training schedules this value must equal the corresponding
+digest in provenance/verified.json. Only aliases change. The numerical
+solver and fallback order are identical in both commands.
+"""
     return f"""# Formal training rehearsal
 
 Open REPORT.html locally. There are {agg["models"]} presentations,
@@ -155,7 +179,8 @@ python -m scripts.protected_rehearsal predict \\
   --requests "$PACKET/{path}" --out "$PACKET/prediction.json"
 ```
 
-The command replays the first variant. Models, training forecasts and fitted
+{named}
+The example uses the first variant. Models, training forecasts and fitted
 parameter values are research outputs. Structural consistency and low training
 error alone cannot demonstrate a causal mechanism or generalization. None of the
 formal inputs asserts a measurement error distribution.
@@ -163,7 +188,18 @@ formal inputs asserts a measurement error distribution.
 
 
 def _entries(root: Path, public: Path):
-    summary, cases = assess.read(root)
+    summary, internal = assess.read(root)
+    folder, original = positions.original(root)
+    cases = {
+        k: public_view.present(q, original["tasks"][k]) for k, q in internal.items()
+    }
+    review = sealed_read(root / "review.json")
+    if review["artifact_sha256"] != summary["review"]:
+        raise ValueError("Different task receipt")
+    numbered = "register" in review
+    if numbered:
+        yield "provenance/declarations.json", _json(original)
+        yield "provenance/numbered.json", _json(review)
     records = replication._collect(root / "run" / "connected")
     verified = sealed_read(root / "run" / "connected" / "verified.json")
     plans = {
@@ -184,6 +220,16 @@ def _entries(root: Path, public: Path):
     if verified["archive"] != summary["archive"]:
         raise ValueError("Model archive differs from the assessed run")
     yield "provenance/verified.json", _json(verified)
+    control = None
+    if (root / "invariance.json").exists():
+        control = sealed_read(root / "invariance.json")
+        if (
+            not numbered
+            or control["primary"] != verified["artifact_sha256"]
+            or control["details"].keys() != cases.keys()
+        ):
+            raise ValueError("Invariance control belongs to another study")
+        yield "invariance.json", _json(control)
     path = root / "assessment" / "commands" / "summary.json"
     command = None
     if path.exists():
@@ -194,6 +240,8 @@ def _entries(root: Path, public: Path):
         ):
             raise ValueError("Command probes belong to another run")
         yield "commands.json", _json(command)
+        if numbered:
+            command = public_view.probes(command, internal)
     blinded = None
     if (root / "assessment" / "neutral.json").exists():
         blinded = sealed_read(root / "assessment" / "neutral.json")
@@ -243,23 +291,30 @@ def _entries(root: Path, public: Path):
         }
         equations[k]["events"] = [e["id"] for e in plots[-1]["events"]]
         name = f"requests/{q['public']}.json"
+        binding = None
+        schedules = [inputs(r) for r in rows[k]]
+        if numbered:
+            yield f"public-requests/{q['public']}.json", _json(schedules)
+            binding, schedules = public_view.recheck(internal[k], q, rows[k])
+            yield f"bindings/{q['public']}.json", _json(binding)
+            specifications[k]["binding"] = binding["artifact_sha256"]
+            specifications[k]["numerical_packet"] = q["public"]
         if i == 0:
-            yield "README.md", _readme(summary, q, name)
-        yield name, _json([inputs(r) for r in rows[k]])
+            yield "README.md", _readme(summary, q, name, binding)
+        yield name, _json(schedules)
     payload = {
         "summary": summary,
         "additional": tables.totals(cases),
         "command": command,
         "changes": changes,
         "neutral": blinded,
+        "numbered": numbered,
+        "invariance": control,
         "cases": plots,
     }
     yield "REPORT.html", html(payload)
     yield "MODELS.zip", (root / "run" / "connected" / "MODELS.zip").read_bytes()
-    review = sealed_read(root / "review.json")
-    if review["artifact_sha256"] != summary["review"]:
-        raise ValueError("Different task receipt")
-    yield "TASKS.md", guide.render(root / "compiled", review)
+    yield "TASKS.md", guide.render(folder, original)
     yield "tasks.json", _json(specifications)
     yield "task-schema.json", _json(Task.model_json_schema())
     yield "equations.json", _json(equations)
