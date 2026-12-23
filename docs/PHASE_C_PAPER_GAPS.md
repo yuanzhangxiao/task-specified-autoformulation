@@ -2,27 +2,41 @@
 
 23 December 2026 · [Paper claims](PHASE_C_PAPER.md) · [Device diagnosis](PHASE_C_FAST_INPUTS.md)
 
-**Keep the current evaluation closed.** The registered method, validation
-comparisons and the primary test answer different questions. The highest
-priority for a methods paper is a blind experiment that uses the models
-from graph search to assess a requirement. For a claim of competitive
-forecasting, the highest priority is a matched external comparison.
-Both can use the same new experimental designs if they have separate
-questions, independent assessment outcomes and locked procedures.
-
-These are recommendations for prospective experiments. No new forecast
-was issued, policy chosen or criterion altered on the basis of the test.
-The designs below still require registration.
+**Priority 1 is complete for one input–output question.** The
+[new blind comparison](PHASE_C_CONSTRUCTED_RESULTS.md) used fresh
+synthetic systems. It made no change to the registered forecast method,
+its validation comparisons or the primary test. Keep those results closed.
+A claim of competitive forecasting still requires the matched comparison
+in Priority 2. The remaining prospective designs require registration.
 
 ## 1. Connect model construction to the statistical decision
 
-**Why this matters.** The two strongest components currently meet in
-the mathematics. The controlled study used a separate fitted bank of
+**What changed.** We used the portable graph constructor to fit rival
+explanations on training experiments, held the queried clause out of
+construction and used the resulting distributions to rank evidence from
+independent interventions. The procedure detected 126/192 real effects
+and identified memory in 29/96, versus 107 and 22 for magnitude alone.
+Both made three wrong exclusions. The registered advantage over magnitude
+held. Superiority to a broad fixed set of fitted equations remains
+unresolved, and a small fixed set scored one more point than graph search.
+See the [registration](PHASE_C_CONSTRUCTED_PLAN.md), [theory and method](PHASE_C_CONSTRUCTED_METHOD.md)
+and [reproduction instructions](PHASE_C_CONSTRUCTED_REPLAY.md).
+
+**What remains open.** These results address one influence and history
+query on a real-valued output under a declared measurement law. A future
+claim about arbitrary coupled systems, different measurement assumptions
+or gains after changing an equation would need a separate study.
+In particular, the earlier controlled study used a separate fitted bank of
 alternatives. The 28-task study froze one deployed forecast per presentation.
 Its specifications lacked a measurement law. Exact comparisons were
 available for only 12 of 40 numerical-panel queries before setting aside
 fitting data. Treating those 28 forecasts as 28 demonstrations of
 calibrated specification revision would overstate the evidence.
+
+### Original design rationale
+
+The following design proposal predates the study. The registration linked
+above specifies the implemented comparison and error allocation.
 
 **The minimal experiment.** Use a separate generator and evaluator. Choose
 a fresh collection of systems within the constructor's supported
@@ -181,4 +195,4 @@ The official rollout, score reconstruction, training-versus-validation
 comparison, finite-menu audit and controlled blind assessment are already
 documented. Keep the negative ablations. Another general round of
 equation tuning, a larger LLM or repeated scoring of the same test cases
-would address neither of the first two gaps.
+would leave the external comparison unanswered.

@@ -18,8 +18,19 @@ def sources(folder: Path, root: Path, out: Path) -> dict[str, Path]:
     """Include only specified artifacts from this experiment."""
     data = audit.load(root, folder)
     storage.read(root / "analysis" / "summary.json", report.SUMMARY)
+    storage.read(root / "portability" / "summary.json", verify.PORTABILITY)
     sections = {
-        "": (out, ["REPORT.html", "decisions.csv", "systems.csv", "methods.csv"]),
+        "": (
+            out,
+            [
+                "REPORT.html",
+                "decisions.csv",
+                "systems.csv",
+                "methods.csv",
+                "assessment.svg",
+                "assessment.png",
+            ],
+        ),
         "study/": (
             root,
             [
@@ -28,6 +39,8 @@ def sources(folder: Path, root: Path, out: Path) -> dict[str, Path]:
                 "assessment-plan.json",
                 "assessed.json",
                 "analysis/summary.json",
+                "portability/summary.json",
+                "portability/check.json",
                 "submission.json",
             ],
         ),
@@ -67,6 +80,8 @@ def sources(folder: Path, root: Path, out: Path) -> dict[str, Path]:
         for name in names
     }
     entries["verify.py"] = Path(verify.__file__)
+    algorithm = "PHASE_C_CONSTRUCTED_ALGORITHM.tex"
+    entries["docs/" + algorithm] = task.ROOT / "docs" / algorithm
     for key in data.issued:
         entries["custodian/public/" + key + ".json"] = (
             folder / "public" / (key + ".json")
@@ -99,7 +114,10 @@ def build(paths: dict[str, Path]) -> bytes:
 
 
 def run(folder: Path, root: Path, out: Path):
+    from . import figure
+
     report.run(folder, root, out)
+    figure.run(folder, root, out)
     package = build(sources(folder, root, out))
     path = out / "constructed-assessment-evidence.zip"
     digest = records.save(path, package)

@@ -1,0 +1,42 @@
+% Manuscript excerpt. Requires amsmath, algorithm and algpseudocode.
+% A is revealed before B. C here denotes a current-only effect, not a dataset.
+\begin{algorithm}[t]
+\small
+\caption{Testing an input restriction with automatically constructed equations}
+\label{alg:constructed-assessment}
+\begin{algorithmic}[1]
+\Require One query about input $u$ and output $y$, independent background rules,
+\Statex training events $A$, assessment schedules, exact common starts, independent Gaussian errors of known SD $\sigma$ after the start.
+\Ensure Surviving behaviors $S$, suggested action and a separate compatibility check.
+\State Set $S\gets\{N,C,H\}$ for no effect, current-only effect and possible memory.
+\State Hold out the queried restriction. Enforce independent requirements.
+\State Generate instantaneous, integrated and filtered drives from the available inputs.
+\State Reserve one immediate and one filtered level per input. Use training residual reduction
+\Statex \hspace{\algorithmicindent}after projecting out prior terms to complete the menu of $w\leq 16$ contributions.
+\For{each eligible graph $M$ with $j\leq 3$ terms and cost $c\leq 7$}
+  \State Skip inactive or degenerate fits. Group by paths from $u$ to $y$.
+  \State Form $F_A,F_B$ from the selected terms and held inputs. Set $r=(y_A-y_0)/\sigma$.
+  \State Use independent centered Gaussian gain priors with standard deviation $2\sigma$.
+  \State Compute $[2F_A^\top\ I]^\top=QR$, $s=Q_A^\top r$ and $V=2F_B R^{-1}$.
+  \State $\ell_M\gets \|s\|^2/2-\log|\det R|-\log\binom{w}{j}-c\log 2$.
+  \State $q_M\gets\mathcal{N}(Vs,I+VV^\top)$ in units of $\sigma$ above $y_0$.
+\EndFor
+\State Retain up to three highest scores per class and normalize weights $\propto e^{\ell_M}$.
+\State Commit graphs, predictive laws, weights, schedules and ranking rule.
+\State Receive independent responses $B$. Form orthogonal contrasts of matched events,
+\Statex \hspace{\algorithmicindent}$X$ across current levels and $Z$ across pasts at equal current levels.
+\If{comparisons and active alternatives are available}
+  \State Generate $n=400$ standard Gaussian rows $X_i$ and $n$ fresh $Z_{ij}$ per row.
+  \State Replace $X_1,Z_{11}$ by $X,Z$. Compute weighted likelihood ratios $a_i,b_{ij}$
+  \Statex \hspace{2\algorithmicindent}for $C,H$ against $N$, with a 10\% diffuse reserve split evenly.
+  \State Mark up to $k=10$ largest $b_{ij}$ per row, none if $Z$ is empty.
+  \State Select up to $kn$ largest $a_i+(1+\mathbf{1}_{\rm marked})b_{ij}$ overall.
+  \State Drop boundary ties in both rankings. If $(1,1)$ is selected, remove $N$.
+  \State If $(1,1)$ is both marked and selected, also remove $C$.
+\EndIf
+\State Check residuals of $B$ outside the frozen models' mean and loading span.
+\State Report exploratory class weights from one update with $q_M(B)$ only if
+\Statex \hspace{\algorithmicindent}all classes and both comparisons are available and the span check passes.
+\State \Return $S$, the implication for the queried clause, evidence and limitations.
+\end{algorithmic}
+\end{algorithm}

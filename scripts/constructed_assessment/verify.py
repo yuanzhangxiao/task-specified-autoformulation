@@ -16,6 +16,7 @@ from zipfile import ZipFile
 PIN = "baac0c0133930b1f17740e30c4e10aaba34381c26fed1853c99927353e2d0727"
 PROTOCOL = "d783aff2ae36c1872c886f73bded84268fc0a2682c6faacf3e0baa20b8f0eb64"
 RECEIPTS = "configs/phase_c_constructed_receipts_v1.json"
+PORTABILITY = "11c0896a7e6df20a11ef040a5f8ddec4e45a0621bd46edb865bdbc3b52777bee"
 
 
 def check(ok, reason):
@@ -106,6 +107,38 @@ def recount(methods, truth, report, summary):
     return counts
 
 
+def duplicate(packet: dict) -> bool:
+    """Does one other input match the query throughout both panels?"""
+    q = packet["query"]
+    n = len(packet["a"]["x"][0])
+    return any(
+        j != q
+        and all(row[j] == row[q] for phase in ("a", "b") for row in packet[phase]["x"])
+        for j in range(n)
+    )
+
+
+def portability_summary(systems, tied: set[str], graph: dict) -> dict:
+    """Distinguish tied inputs from systems with an independently varying input."""
+    check(set(systems) == set(graph) and tied <= set(graph), "Changed audit roster")
+    result = {}
+    for label, keys in (("identical", tied), ("distinct", set(graph) - tied)):
+        result[label] = {
+            "count": len(keys),
+            "changed_with_units": sum(
+                not systems[k]["units"]["same_candidates"] for k in keys
+            ),
+            "changed_with_rotation": sum(
+                not systems[k]["rotate"]["same_candidates"] for k in keys
+            ),
+            "changed_leader_with_rotation": sum(
+                not systems[k]["rotate"]["same_leader"] for k in keys
+            ),
+            "no_exclusion": sum(graph[k]["keep"] == list("NCH") for k in keys),
+        }
+    return result
+
+
 def verify(path: Path):
     with ZipFile(path) as z:
         names = set(z.namelist())
@@ -164,8 +197,11 @@ def verify(path: Path):
             and set(methods) == set(report["methods"]),
             "Submitted methods mismatch",
         )
+        portable = read("study/portability/summary.json", PORTABILITY)
+        tied = set()
         for key, h in roster.items():
-            read("custodian/public/" + key + ".json", h)
+            if duplicate(read("custodian/public/" + key + ".json", h)):
+                tied.add(key)
             read("study/issued/" + key + ".json", frozen["rows"][key]["file"])
             detail = read("study/assessed/" + key + ".json", assessed["rows"][key])[
                 "value"
@@ -194,6 +230,9 @@ def verify(path: Path):
             "blocks": report["blocks"],
             "votes": len(votes),
             "methods": counts,
+            "portability": portability_summary(
+                portable["systems"], tied, methods["graph"]
+            ),
         }
 
 

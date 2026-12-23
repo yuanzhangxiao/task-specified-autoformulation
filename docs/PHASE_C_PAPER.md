@@ -8,11 +8,13 @@ requirements. These two directions need different evidence. A useful
 forecast can coexist with several plausible mechanisms, and even a
 misspecified ODE can point to informative comparisons.
 
-I would lead with the second direction. It answers the objection that an
-algorithm enforcing a scientist's hypotheses will inevitably report them
-as discoveries. I would make the first direction the computational
-contribution and use the frozen forecasts to show where it works and
-where it breaks. The two components have separate evaluations today.
+Lead with the second direction. When testing a proposed restriction, the
+algorithm suspends that restriction and constructs competing graphs. It
+retains unrelated requirements. This lets a scientist challenge an
+assumption without counting an enforced path as a discovery. A new
+[blind experiment](PHASE_C_CONSTRUCTED_RESULTS.md) evaluated the two
+steps together. Its scientific decisions and the earlier frozen forecast
+scores belong in separate tables.
 
 ## A concise contribution statement
 
@@ -48,7 +50,8 @@ task**, within the stated mathematical families.
 | Does changing equations add value beyond more fitting? | Across 28 presentations and 108 validation forecasts, fixed-equation refitting gave 0.011009 mean NMSE at 5,625 evaluations. Expansion gave 0.009903 at 5,675. | Mean error was 10.05% lower. Eleven presentations improved materially, 17 tied and none materially worsened. | Comparable realized optimizer counts after construction. The arms have different slot limits and overhead. The detailed controls followed primary validation. |
 | What did the full revision achieve? | Parent to frozen validation NMSE fell from 0.011031 to 0.009896. The change is −10.29%. Six of 16 equally weighted panels improved materially. | Improvements concentrated on the easy device and perturbed T1-hard. Those two panels supplied 88% of the mean reduction. | This is a different comparison from expansion versus refitting. Two event-level regressions came from one hard-device panel. |
 | Does the chosen rule forecast novel events? | The sole frozen method issued 168/168 open-loop forecasts, zero substitutions. Mean NMSE 0.073730, median event 0.004298, equal-panel mean 0.064529. | It forecast all requested events on these familiar systems. Four forecasts account for 71.7% of the total loss. | The independent units are fewer than 168. The 28 presentations share 16 numerical panels and some physical systems. No external method has a matched result in this test packet. |
-| Can model predictions help challenge a restriction? | In 144 blind cases across 126 design blocks, fitted ranking challenged 75/96 erroneous bans and found memory in 15/48 cases. Magnitude alone gave 67 and 12. | The predicted pattern provided information beyond the size of a difference. | The blind experiment used its own equation bank. Only 16 results left a single behavior, with one error. |
+| Can model construction guide a protected assessment? | On 288 new systems the constructed equations detected 126/192 effects and isolated memory in 29/96. Magnitude alone gave 107 and 22. Both lost the truth three times. | The gain was 0.090 additional correct points per system, paired 97.5% interval [0.042, 0.138]. | The gain over the broad fixed equations was 0.014 [−0.021, 0.049]. This study does not establish the need for sparse search. |
+| Can a fixed set of fitted models also help? | In 144 blind cases across 126 design blocks, fitted ranking challenged 75/96 erroneous bans and found memory in 15/48 cases. Magnitude alone gave 67 and 12. | The predicted pattern provided information beyond the size of a difference. | The blind experiment used its own equation bank. Only 16 results left a single behavior, with one error. |
 | Does calibrating the decision matter? | In the same cases the ordered procedure lost the true behavior in 1/144. Thresholding the posterior at 95% lost it in 26/144. | Under these shifts a large posterior probability alone was a poor basis for excluding alternatives. | The posterior rule can work well with a matched prior. The numerical comparison gives no universal Bayesian ranking. |
 
 Sources and reproduction instructions are linked in the last section.
@@ -197,7 +200,20 @@ instead of a fall in the other. The [frozen-state analysis](PHASE_C_FAST_INPUTS.
 gives quantitative limits on what changing only the output law can repair.
 The two alternative public descriptions gave identical predictions.
 
-**A calibrated assessment can remain inconclusive.** The blind cases
+**A forecast can help test a claim even when it misses absolute levels.**
+On the new 288-system panel, the graph constructor selected up to three
+equations for each possible behavior. An independent intervention could
+then reveal a persistent difference after the queried input returned to
+a common value. The [worked example](PHASE_C_CONSTRUCTED_RESULTS.md)
+shows the actual equations. In mixed interventions the graphs supplied
+22 of the 26 additional correct points over magnitude alone. The
+protected procedure left all three explanations in 159 cases, established
+an effect in 99 without resolving memory, and isolated memory in 30.
+The true behavior survived in 285. Directly reporting the model's
+preferred class as scientific confidence would be risky. Of 98 disclosed
+cases with at least 95% weight on one class, that class was wrong in 36.
+
+**A calibrated assessment can remain inconclusive.** The earlier 144 blind cases
 gave 69 results with all three classes left, 59 with C and H, and 16
 with H alone. The method challenged zero of 48 valid no-effect bans but
 incorrectly challenged one of 48 valid current-only restrictions. These
@@ -210,7 +226,7 @@ judgment serve different purposes.
 
 ## What to put in the paper
 
-* **Main argument.** Show one graph requirement, its observable
+* **Main argument.** Start with the returning pulse from the new blind study. Show one graph requirement, its observable
   implication and the alternatives that remain after assessment. Follow
   it with the finite allocation theorem and the blind comparison.
 * **Main empirical tables.** Separate the official forecast table,
@@ -237,4 +253,6 @@ judgment serve different purposes.
 [Formal tasks](PHASE_C_FORMAL_TASKS.md) · [Registered primary](PHASE_C_FORMAL_EVALUATION.md) ·
 [Validation](PHASE_C_FORMAL_VALIDATION.md) · [Ablations](PHASE_C_FORMAL_ABLATIONS.md) ·
 [Theorems](PHASE_C_ORDERED_THEORY.md) · [Guarantee scope](PHASE_C_GUARANTEE_SCOPE.md) ·
-[Independent controls](PHASE_C_ORDERED_RESULTS.md) · [Test](PHASE_C_FORMAL_TEST.md)
+[Earlier controls](PHASE_C_ORDERED_RESULTS.md) · [Test](PHASE_C_FORMAL_TEST.md) ·
+[Constructed alternatives](PHASE_C_CONSTRUCTED_RESULTS.md) · [Assessment after search](PHASE_C_CONSTRUCTED_METHOD.md) ·
+[Reproduction](PHASE_C_CONSTRUCTED_REPLAY.md)
