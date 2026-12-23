@@ -6,7 +6,20 @@ import pytest
 
 from scripts.graph_release import projection_study as ps
 from scripts.graph_release import statement_transfer as t
+from tests.registered_transfer import registered
 from tests.test_graph_release_adjudicate import cohort
+
+
+def test_registered_study_rejects_a_changed_library(monkeypatch):
+    pinned = "46720e359ec08c4d859cbf3c4ee45fd38660c09ae124e24494b9f5a732d1cad5"
+    assert pinned == t.FROZEN
+    current = t.frozen.implementation()
+    if t.content_hash(current) != pinned:
+        with pytest.raises(ValueError, match="Frozen evaluator changed"):
+            t.identity()
+    monkeypatch.setattr(t.frozen, "implementation", lambda: current | {"extra": 1})
+    with pytest.raises(ValueError, match="Frozen evaluator changed"):
+        t.identity()
 
 
 def test_scientific_recommendation_has_precedence_over_deployment_action():
@@ -52,15 +65,14 @@ def test_lock_prevents_losses_replacements_and_changed_claims(tmp_path):
     file.write_text(json.dumps({"status": "training_only", "cases": {"s": info}}))
     out = tmp_path / "answers"
     sig = t.blind.digest(file)
-    r = t.run(out, tmp_path, sig)
+    r = registered(t, out, tmp_path, sig)
     assert r["sha256"] == t.blind.digest(out / "statements.json")
     assert (
         json.loads((out / "statements.json").read_text())["s"]["status"] == "assessed"
     )
-    assert t.run(out, tmp_path, sig, workers=2) == r
+    assert registered(t, out, tmp_path, sig, workers=2) == r
     (out / "statements.json").write_text("{}")
-    with pytest.raises(ValueError, match="Submission"):
-        t.run(out, tmp_path, sig)
+    registered(t, out, tmp_path, sig, error="Submission differs")
     info["claim"] = "y/forbidden_v"
     file.write_text(json.dumps({"status": "training_only", "cases": {"s": info}}))
     with pytest.raises(ValueError, match="Different spec"):

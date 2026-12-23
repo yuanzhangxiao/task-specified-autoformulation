@@ -6,6 +6,7 @@ import pytest
 
 from scripts.graph_release import projection_study as ps
 from scripts.graph_release import report_transfer as rep
+from tests.registered_transfer import registered
 
 
 def test_missing_not_confirmed():
@@ -38,8 +39,8 @@ def test_blind_submission_does_not_compare_systems(tmp_path):
     path.write_text(json.dumps({"status": "training_only", "cases": {"aq": case}}))
     h = rep.blind.digest(path)
     root = tmp_path / "results"
-    r = rep.run(root, tmp_path, h)
-    assert rep.run(root, tmp_path, h) == r
+    r = registered(rep, root, tmp_path, h)
+    assert registered(rep, root, tmp_path, h) == r
     rows = json.loads((root / "statements.json").read_text())
     raw = json.loads((root / "raw" / "statements.json").read_text())
     assert all(rows["aq"][k] == v for k, v in raw["aq"].items())
@@ -48,5 +49,4 @@ def test_blind_submission_does_not_compare_systems(tmp_path):
         "missing_model_comparison",
     }
     (root / "statements.json").write_text("{}")
-    with pytest.raises(ValueError, match="Changed report"):
-        rep.run(root, tmp_path, h)
+    registered(rep, root, tmp_path, h, error="Changed report")
