@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Phase C · Held-out forecasts | Autoformalism</title>
+<style>/* STYLES */</style>
+</head>
+<body>
+<header><div class="wrap top">
+  <a href="#results" class="brand">Autoformalism <span> / Phase C</span></a>
+  <nav aria-label="Report views">
+    <a href="#results">Results</a><a href="#scores">Scores</a>
+    <a href="#curves">Trajectories</a><a href="#insulin">T2 response</a><a href="#methods">Checks</a>
+  </nav>
+</div></header>
+<main class="wrap">
+<noscript>Enable local JavaScript to view plots, or open the accompanying CSV tables.</noscript>
+<section id="results">
+<div class="label">Official test · Milestone 5 &nbsp; / &nbsp; <time>23 December 2026</time></div>
+<h1>Where the forecasts held up</h1>
+<p class="lead" id="lead"></p>
+<div class="stats" id="hero"></div>
+<div class="eyebrow">01 &nbsp; / &nbsp; The largest misses</div>
+<h2>Two fast inputs changed the overall result</h2>
+<p id="cause"></p>
+<div class="legend"><i></i> Observed <i class="orange"></i> Forecast</div>
+<div class="pair" id="hard"></div>
+<p class="note">Each intervention appears twice, under functional and opaque descriptions. The two views produced identical forecasts. The figures above show the functional view. The devices were evaluated on the same clock.</p>
+<div class="eyebrow">02 &nbsp; / &nbsp; Across tasks</div>
+<div class="scroll" id="families"></div>
+<p class="note">The main score weights each of 28 variants equally. Numbers under Features and Responses count matches over applicable checks. A dash means there was no comparison. The storms for the four basin variants were specified after validation. All other test schedules had been reserved earlier.</p>
+<div class="eyebrow">03 &nbsp; / &nbsp; A larger meal</div>
+<h2>Insulin after the 180 g meal</h2>
+<p id="mealInfo"></p>
+<div class="pair" id="meals"></div>
+<button class="action" data-go="insulin">Compare the separate infusion responses →</button>
+</section>
+<section id="scores" hidden>
+<div class="label">All 28 presentations · 16 numerical panels</div>
+<h1>Scores across splits</h1>
+<p>Each row uses the same fitted model throughout. Select a presentation to see its highest-error event and inspect all six forecasts. Views within a panel share the same numerical data. Their public specifications can differ.</p>
+<div class="controls"><label>Order <select id="sort"><option value="panel">Numerical panel</option><option value="error">Highest test error</option><option value="change">Largest increase from validation</option></select></label>
+<label>Family <select id="filter"></select></label></div>
+<div class="scroll" id="fullTable"></div>
+<p class="note">The median and worst event are within each variant. The two rightmost fractions use test data only. The event mean and primary mean agree on test because every variant has six events. Training and validation have unequal event counts across variants.</p>
+</section>
+<section id="curves" hidden>
+<div class="label">All events · Full rollout from the initial observations</div>
+<div class="controls fixed">
+<label>Presentation<select id="variant"></select></label>
+<label>Target<select id="target"></select></label>
+<label>Event<select id="event"></select></label>
+<button id="back" aria-label="Previous event">←</button><button id="forward" aria-label="Next event">→</button>
+</div>
+<div class="aside"><h2 id="caption"></h2><label><input type="checkbox" id="resid"> Show residual</label></div>
+<div id="metrics" class="note"></div>
+<div id="focus" class="frame"></div>
+<div class="aside"><h3>Six interventions</h3><label><input type="checkbox" id="share" checked> Shared vertical scale</label></div>
+<div id="all" class="triples"></div>
+<details open><summary>Trajectory features</summary><div class="scroll" id="features"></div><p class="note" id="landmarks"></p></details>
+<details><summary>Matched responses for this target</summary><p class="note">Each row compares two test events. The displayed values are differences at the largest absolute observed difference. Other supplied signals may also change.</p><div class="scroll" id="matches"></div></details>
+<details id="equationBox"><summary>Selected equations and initial values</summary><div id="eq"></div></details>
+<details><summary>Supplied signals and task specification</summary><div id="signals" class="pair"></div><pre id="spec"></pre></details>
+</section>
+<section id="insulin" hidden>
+<div class="label">Supplementary analysis · Outside the primary test score</div>
+<h1>Did the model respond to the infusion?</h1>
+<p class="lead">For each model, subtract its forecast for a 90 g meal alone from its forecast for the same meal with an infusion. Compare this difference with the measured one. The training reference is the only matching meal without infusion, so this is a mixed-split diagnostic.</p>
+<div class="controls"><label>Presentation<select id="pCase"></select></label></div>
+<div class="legend"><i></i> Observed difference <i class="orange"></i> Predicted difference</div>
+<div class="pair" id="delta"></div>
+<p id="pulseHelp"></p>
+<div class="scroll" id="pulseTable"></div>
+<p class="note">Units are pmol/L. Both values in each comparison use the time of the largest absolute observed difference. The check uses the full response from the first input difference onward. The maximum allowed RMSE is half the root mean square observed difference. At the marked time the absolute error must be at most 20% of the observed magnitude.</p>
+<h3>Levels behind the difference</h3>
+<div class="pair" id="levels"></div>
+<p class="note">All eight presentations use their own unchanged fitted model for both curves. A repeated input response can be informative about a model without establishing a causal effect, especially if auxiliary signals change.</p>
+</section>
+<section id="methods" hidden>
+<div class="label">Reproducibility and interpretation</div>
+<h1>What the evaluation measures</h1>
+<div id="checks"></div>
+<h2>Which conclusions have a guarantee?</h2>
+<p>Structural checks inspect a proposed equation graph. The separate statistical procedure asks whether a particular input can affect an output and whether past input can matter after current levels agree. A response to a pulse alone does not identify a direct edge. A target can also carry history without an additional latent state.</p>
+<p>The registered 2.5% risk bound applies to mistakenly excluding the true response class for one prespecified input and target. It requires a valid observation law and matched preparations and other histories on independent assessment events. The 28 tasks supplied no such error contract. Their scientific conclusions remain open.</p>
+<details><summary>Registration and output identities</summary><pre id="pins"></pre></details>
+</section>
+</main>
+<footer class="wrap">Autoformalism &nbsp; / &nbsp; Frozen primary method &nbsp; / &nbsp; Phase C &nbsp; / &nbsp; Test release 1</footer>
+<script type="application/json" id="data">DATA_HERE</script>
+<script>/* VIEWER */</script>
+</body></html>
