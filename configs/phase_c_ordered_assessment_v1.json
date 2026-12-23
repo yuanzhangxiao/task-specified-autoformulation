@@ -1,0 +1,22 @@
+{
+  "protocol": "ordered-specification-1",
+  "base": "48eb2cdcff35f2b67c5c9a73f817ceaed0ee69d2",
+  "seed": 128416705,
+  "path_alpha": 0.025,
+  "family_alpha": 0.025,
+  "prior_n_c_h": [0.3333333333333333, 0.3333333333333333, 0.3333333333333333],
+  "unlabelled_test_fraction": 0.1,
+  "calibration_bins": 10,
+  "simulations_per_truth": 1200,
+  "block_per_truth": 40,
+  "synthetic_grid": 200,
+  "transfer_grid": 400,
+  "confidence": 0.95,
+  "forecast_changes": false,
+  "scenarios": [
+    "matched", "louder", "quieter", "weak", "identical", "never_returns",
+    "new_dynamics", "correlated_known", "correlated_ignored"
+  ],
+  "banks": ["broad", "small", "no_memory"],
+  "test_split": false
+}
