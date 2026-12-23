@@ -1,0 +1,15 @@
+{
+  "protocol": "ordered-exchange-1",
+  "seed": 512058992,
+  "alpha": 0.025,
+  "exact_through": 4096,
+  "sampled_size": 400,
+  "working_family": "broad",
+  "primary": "permutation",
+  "comparisons": ["separate", "point", "diagonal"],
+  "posterior_disclosure": false,
+  "controls": ["independent", "serial", "heavy", "biased"],
+  "per_truth": 1200,
+  "block": 40,
+  "official_data": false
+}
