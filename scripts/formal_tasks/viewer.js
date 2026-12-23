@@ -54,6 +54,36 @@ function metric(label,value,hint){
   col.append(tag("span",label),tag("b",value),tag("small",hint));
   $("metrics").append(col);
 }
+function interventionMatch(x,y){
+  return x.driver===y.driver&&x.target===y.target&&x.on===y.on&&x.off===y.off;
+}
+function rareInputs(){
+  const rows=[];
+  cases.forEach((c,i)=>{
+    for(const p of c.stats.final.contrasts.pairs.filter(x=>x.mandatory)){
+      const prediction=k=>c.stats[k].contrasts.pairs.find(x=>interventionMatch(p,x))?.predicted;
+      const j=c.probes.findIndex(q=>interventionMatch(q.pair,p));
+      const choose=pick(title(c),()=>{
+        select(i);
+        column=p.target;
+        $("target").value=column;
+        sample=c.events.findIndex(e=>e.id===p.on);
+        $("parent").checked=true;
+        $("previous").checked=!!old;
+        plotAll();
+        if(j>=0)interventions(j);
+        $("paired").open=true;
+        $(j>=0?"paired":"case").scrollIntoView();
+      });
+      const result=tag("strong",p.adequate?"Pass":p.informative?"Miss":"Unresolved",p.adequate?"good":p.informative?"bad":"");
+      rows.push([choose,p.driver+" → "+p.target,format(p.peak_time),
+        format(p.observed),format(prediction("parent")),format(p.predicted),
+        ...(old?[format(prediction("previous"))]:[]),p.changed_auxiliaries.join(", ")||"None",result]);
+    }
+  });
+  $("rare").hidden=!rows.length;
+  if(rows.length)table("rareRows",["Variant","Input → target","Time","Observed","Initial","Final",...(old?["Earlier"]:[]),"Also changed","Final check"],rows);
+}
 function overview(){
   const markers = cases.reduce((acc,c)=>acc+c.details.curves,0);
   const src = new Set(cases.map(c=>c.details.source_sha256)).size;
@@ -99,6 +129,11 @@ function overview(){
   if(numbered)note("Channel names.","The solver saw numbered symbols in declaration order. The original labels are restored here. Reversing alphabetical order left the numerical inputs unchanged.");
   if(invariance)note("Independent repeat.", "After relabeling and refitting from scratch in anonymous folders, "+invariance.construction+" of "+invariance.variants+" initial model sets, "+invariance.decision+" final decisions and "+invariance.matching+" of "+invariance.events+" complete forecasts matched exactly.");
   note("Structural evidence.", "Path checks recorded "+outcomes(s.paths)+". Scientific assessments remain separate ("+outcomes(s.conclusions)+"). No measurement-error model was assumed.");
+  const blocked=cases.filter(c=>c.graph.necessary_conditions==="fails_conditional_exact_interpolation");
+  if(blocked.length){
+    const bounds=blocked.flatMap(c=>c.graph.obstructions.map(p=>p.minimum_worst_error/c.scales[p.target]));
+    note("Exact matching.",noun(blocked.length,"variant")+" had at least one pair of readings that the graph cannot match exactly under the stated initial and input histories. The largest lower bound on the resulting error was "+format(Math.max(...bounds),3)+" training standard deviations. This check treats even tiny recorded differences as exact.");
+  }
   if(old){
     const z=Object.values(changes);
     note("Earlier rehearsal.", "The required or excluded paths changed in "+z.filter(r=>r.changed).length+" variants. "+z.filter(r=>r.earlier_under_current==="represented").length+" of the earlier fitted graphs meet the current path checks. Rebuilding from scratch reproduced "+z.filter(r=>r.identical_curves).length+" entire variants exactly."+(numbered?" Both the task representation and numerical order changed.":""));
@@ -112,7 +147,7 @@ function overview(){
     const failed=Object.values(command.items).flatMap(rows=>rows.flatMap(p=>p.contexts)).filter(q=>q.status==="numerical_fallback").length;
     note("Command sensitivity.",message+" A detectable response can still be small or inaccurate."+(failed?" We excluded "+noun(failed,"numerical fallback")+" on synthetic schedules.":""));
   }
-  note("Complexity.", "The final choices add "+s.complexity[2]+" terms and "+s.complexity[0]+" dynamic states in total. The largest change to a single model is "+a.max_added_terms+" added terms. Revision used "+(s.budget.attempts||0)+" fit attempts across "+s.adapted+" compatible models.");
+  note("Complexity.", "The final choices add "+noun(s.complexity[2],"term")+" and "+noun(s.complexity[0],"dynamic state")+" in total. The largest change to a single model is "+noun(a.max_added_terms,"added term")+". Revision used "+noun(s.budget.attempts||0,"fit attempt")+" across "+noun(s.adapted,"compatible model")+".");
   if(neutral) note("Renaming control.",neutral.same_curves+" of "+neutral.curves+" trajectories matched exactly after refitting with neutral symbols and folder names. "+neutral.exact+" of "+neutral.variants+" entire variants were identical. This control keeps channel order and mathematical roles fixed.");
   note("Input use.", "For "+a.matched+" input–output combinations, the report shows the strongest matched intervention. In "+a.crossed+" comparisons the model was probed in two different auxiliary contexts. "+a.missing_probes+" conditional predictions were unavailable.");
   text("stamp","Training only · Formal task record "+s.review.slice(0,14)+" · Verified model archive "+s.archive.slice(0,14)+" · Scores "+s.artifact_sha256.slice(0,14));
@@ -272,7 +307,7 @@ function interventions(index){
   if(empty)return;
   const body=table("responseGrid",["Input → target","A","B","Time","Measured","Initial","Final","Aux at A","Aux at B"],data.map((z,i)=>{
     const p=z.pair;
-    const ref=active.stats.parent.contrasts.pairs.find(v=>v.driver===p.driver&&v.target===p.target&&v.off===p.off&&v.on===p.on);
+    const ref=active.stats.parent.contrasts.pairs.find(v=>interventionMatch(p,v));
     return [pick(p.driver+" → "+p.target,()=>interventions(i)),p.off,p.on,format(p.peak_time),format(p.observed),format(ref?.predicted),
       tag("strong",format(p.predicted),p.adequate?"good":p.informative?"bad":""),format(z.with_off_aux?.at_extreme),format(z.with_on_aux?.at_extreme)];
   }));
@@ -287,9 +322,11 @@ function interventions(index){
   const explanation = p.changed_auxiliaries.length?
     "Auxiliary histories also changed ("+p.changed_auxiliaries.join(", ")+").":"The auxiliary histories were the same.";
   const status=p.adequate?"Meets both thresholds.":p.informative?"Outside tolerance.":"Signal too small to judge.";
-  const title=p.driver+" → "+p.target+" · Difference across events";
+  const unit=active.formal.channels.find(c=>c.name===p.target).unit;
+  const title=p.driver+" → "+p.target+" · Difference across events"+(unit?" ("+unit+")":"");
+  const legend="Black dots show observations and teal shows the final model."+(series.parent?" Orange shows the initial model.":"")+(series.previous?" Purple shows the earlier rehearsal.":"");
   $("pairPlot").append(tag("h3",title),tag("p",status+" Response RMSE "+format(p.rmse)+" on a measured RMS of "+format(p.rms)+". "+explanation,"note"),
-    plot(active.events[indices[0]].time,series,title),tag("p","The graph uses each event’s observed auxiliary schedule. Black dots show observations, teal shows the final equation, orange the initial equation when enabled.","note"));
+    plot(active.events[indices[0]].time,series,title),tag("p",legend+" The plot uses each event’s supplied auxiliary histories.","note"));
 }
 function equations(){
   const q=active.equations, top=$("eqSummary");
@@ -344,6 +381,11 @@ function select(i){
   const f=$("finding");
   f.replaceChildren(tag("p","Mean NMSE "+format(n.parent,6)+" → "+format(n.final,6)+". The final fit captured "+ratio([n.features,n.applicable])+" features and "+ratio([n.adequate,n.pairs])+" paired responses. The path assessment is “"+by(n.path_check)+"”."));
   f.append(tag("p","NMSE by target · "+targets.map(y=>y+" "+format(active.stats.final.per_target[y])).join("    ·    ")));
+  if(active.graph.necessary_conditions==="fails_conditional_exact_interpolation"){
+    const bound=q=>q.minimum_worst_error/active.scales[q.target];
+    const w=active.graph.obstructions.reduce((p,q)=>bound(p)>bound(q)?p:q);
+    f.append(tag("p","Exact matching is impossible for "+w.target+" in "+w.pair.join(" and ")+" at time "+format(w.time)+" under the recorded histories. On at least one run the absolute error must reach "+format(w.minimum_worst_error)+" ("+format(bound(w),3)+" training standard deviations).","note"));
+  }
   if(neutral){
     const z=neutral.details[active.name];
     f.append(tag("p",z.exact?"All trajectories matched exactly after channel renaming.":"After renaming, "+z.same_curves+" of "+z.curves+" curves matched exactly. The maximum difference was "+format(z.maximum_sd)+" training standard deviations.","note"));
@@ -355,6 +397,7 @@ function select(i){
   document.body.dataset.ready="true";
 }
 overview();
+rareInputs();
 options("variant",cases.map((c,i)=>[i,title(c)]));
 $("earlier").hidden=!old;
 $("variant").onchange=()=>select(+$("variant").value);

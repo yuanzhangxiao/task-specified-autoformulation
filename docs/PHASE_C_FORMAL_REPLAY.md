@@ -7,6 +7,12 @@ In this rehearsal the project catalog records an interpretation of
 each public document. It is a reference condition for future experiments on
 interpretation errors. The language-model interpreter is outside this run.
 
+Use the [position-based compiler](PHASE_C_FORMAL_COORDINATES.md) for the
+main condition. It gives the numerical code the ordered channel definitions
+and opaque symbols. The original names are restored for inspection and
+public forecasts. The original spelling-sensitive run is retained as a
+diagnostic and never supplies a candidate for the main run.
+
 ## What enters the search
 
 Each task has an inventory of channels, an initialization rule, and scientific
@@ -61,13 +67,13 @@ identical locations checks and resumes the existing run.
 ```bash
 export PYTHONPATH=src:. PYTHONHASHSEED=0 OMP_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
-WORK=output/formal-example
+WORK=output/formal-position-example
 python -m scripts.formal_tasks.example --out "$WORK/source"
 PUBLIC="$WORK/source/inputs"
 CATALOG="$WORK/source/example.json"
 OUTPUT="$WORK/main"
 CONTROL="$WORK/control"
-python -m scripts.formal_tasks.prepare \
+python -m scripts.formal_tasks.positions \
   --public "$PUBLIC" --catalog "$CATALOG" --root "$OUTPUT"
 python -u -m scripts.protected_rehearsal.connected \
   --root "$OUTPUT/run" --public "$OUTPUT/compiled" --workers 1
@@ -97,10 +103,10 @@ checks can select a model.
 ```bash
 python -m scripts.formal_tasks.assess --root "$OUTPUT" --workers 1
 python -m scripts.formal_tasks.commands --root "$OUTPUT" --workers 1
-python -m scripts.formal_tasks.neutral --root "$OUTPUT" --out "$CONTROL"
+python -m scripts.formal_tasks.invariance prepare --root "$OUTPUT" --control "$CONTROL"
 python -u -m scripts.protected_rehearsal.connected \
   --root "$CONTROL/run" --public "$CONTROL/compiled" --workers 1
-python -m scripts.formal_tasks.sensitivity --root "$OUTPUT" --neutral "$CONTROL"
+python -m scripts.formal_tasks.invariance compare --root "$OUTPUT" --control "$CONTROL"
 python -m scripts.formal_tasks.report \
   --root "$OUTPUT" --public "$PUBLIC" --out "$WORK/review"
 ```
@@ -126,9 +132,11 @@ python -m scripts.formal_tasks.report \
    discrepancies. This is a sensitivity diagnostic. It gives neither a
    rigorous integration error bound nor a causal identification test.
 4. A separate fit replaces every channel name, document identity and task
-   folder. Preserve relative symbol order, column roles and numerical data.
-   Reverse the substitution and compare each value, path status, choice and
-   error. These diagnostics test sensitivity to spelling. They leave
+   folder. Reverse alphabetical and dictionary order. Preserve declaration
+   order, roles and numerical data. Compare the resulting mathematical
+   inputs byte for byte, then refit in an independent directory. Compare
+   the initial models, decisions, errors, trajectories and prediction
+   records exactly. These diagnostics test sensitivity to spelling. They leave
    sensitivity to channel order, role semantics and family coverage open.
 5. The standalone `REPORT.html` shows initial and final models, observations
    and errors, outcome changes, fitted equations, feature tolerances, command
@@ -146,3 +154,35 @@ and four graph changes. It stops early after a successful intervention
 repair. Each attempt permits at most 36 optimizer evaluations. The initial
 construction, sensitivities, integration checks and diagnostics are separate
 work. The optional additional pass for remaining feature misses is disabled.
+
+## Reuse the model in the original notation
+
+The report folder contains a self-contained `REPORT.html`, the reviewed
+tasks in `TASKS.md`, a variant table, the scores and `REVIEW.zip`.
+The README inside that archive includes two executable examples using
+the same model and schedule. The first uses the numerical symbols.
+The second uses the public ones. For another task in the same packet, use
+its `numerical_packet` and `binding` values from `tasks.json` as `TAG`
+and `DIGEST` respectively. After extracting the review bundle and its
+model archive as in the README, replay with
+
+```bash
+python -m scripts.formal_tasks.forecast \
+  --model "$PACKET/models/$TAG" \
+  --binding "$PACKET/bindings/$TAG.json" --expected "$DIGEST" \
+  --requests "$PACKET/public-requests/$TAG.json" --out "$PACKET/$TAG.json"
+```
+
+The binding pairs an ordered declaration with a specific model. The public
+adapter validates input roles, relabels only the channels and calls the same
+sealed forecast routine. The output contains every predicted target and
+a fallback flag. For the issued schedules, the value of `numerical_receipts`
+must equal the variant's `digest` in `provenance/verified.json`.
+
+To reproduce the older diagnostic use separate output directories. Run
+`scripts.formal_tasks.prepare` in place of `positions`. Its independent
+control uses `scripts.formal_tasks.neutral --root "$OUTPUT" --out "$CONTROL"`
+and, after the second connected run,
+`scripts.formal_tasks.sensitivity --root "$OUTPUT" --neutral "$CONTROL"`.
+That control preserves the alphabetic order of public names relative to
+each other. Their order relative to generated states can still change.

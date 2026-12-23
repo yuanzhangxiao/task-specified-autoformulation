@@ -46,7 +46,8 @@ td:first-child,th:first-child{text-align:left;padding-left:1px}
 th{font-size:12px;font-weight:600;color:var(--dim)}
 tbody tr:last-child td{border-bottom:none}
 tr.current,tr:hover{background:#f0faf6}
-#roster td:first-child{white-space:normal;min-width:250px}
+#roster td:first-child,#rare td:first-child{white-space:normal;min-width:220px}
+#paired{scroll-margin-top:12px}
 td .pick{color:var(--sea);font-weight:570;text-align:left;line-height:1.35;text-decoration:underline;text-decoration-color:#c6ded8;text-underline-offset:3px}
 .pick{border:0;background:none;padding:0}
 button,input,select{font:inherit;color:var(--ink);max-width:100%;accent-color:var(--sea)}
@@ -129,6 +130,11 @@ footer{padding:12px 0 35px}
 <div class="paper"><h3>Which features did the models capture?</h3><div id="rates" class="scroll"></div><p class="note">Each count requires every check for that feature to pass. A curve can contribute several features. Only measurable features enter the denominator.</p></div>
 <div class="paper"><h3>Did the inputs produce the observed responses?</h3><div id="responses" class="scroll"></div><p class="note" id="context"></p></div>
 </div>
+<section id="rare" hidden>
+<h3>What if just one event carries an input?</h3>
+<p class="note">Each row uses the designated output for an input that varied in just one event. Values are changes between events at the largest observed difference. Passing also requires agreement over the full response. Choose a variant to see the curves and simulations that hold the auxiliary signals fixed.</p>
+<div id="rareRows" class="scroll"></div>
+</section>
 <section id="limits"><h3>What the audit establishes</h3><div id="readout"></div></section>
 </div>
 <section id="case">
@@ -153,7 +159,7 @@ footer{padding:12px 0 35px}
 <details open id="allEvents"><summary>All training events for this target</summary>
 <p class="note">Select any curve for a closer look. Each small chart uses its own vertical scale. The displayed error is the final NMSE for this target and event.</p><div id="thumbs" class="grid"></div></details>
 <details><summary>Feature checks on the selected curve</summary><div id="checks" class="scroll"></div></details>
-<details open><summary>Intervention evidence and input use</summary>
+<details open id="paired"><summary>Intervention evidence and input use</summary>
 <p class="note" id="pairInfo"></p>
 <div class="scroll" id="responseGrid"></div>
 <div id="pairPlot"></div>
