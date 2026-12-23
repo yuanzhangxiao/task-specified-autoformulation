@@ -13,7 +13,7 @@ from autoformalism.research import (
     prose_reader,
 )
 from scripts.automatic_graphs import contract as projection
-from scripts.formal_tasks import prepare
+from scripts.formal_tasks import neutral, prepare
 from scripts.graph_release import release
 from scripts.phase_c_run import evidence
 from tests.test_graph_release_contrasts import _events
@@ -253,6 +253,14 @@ def test_prepare_is_isolated_and_resumable(tmp_path):
     assert r == prepare.prepare(root, public, config)
     output = root / "compiled" / path.name
     assert release.packet(output)[1] == _events()
+    alias = tmp_path / "renamed"
+    copy = neutral.blind(root, alias)
+    assert copy == neutral.blind(root, alias)
+    ((key, pair),) = copy["pairs"].items()
+    assert pair["public"] != pair["previous"]
+    new, rows = release.packet(alias / "compiled" / key)
+    assert list(rows[0]["targets"]) == [pair["names"]["y"]]
+    assert formal_task.decode(new, rows).mechanisms[0].source == pair["names"]["u"]
     (output / "proposer_prompt.txt").write_text("changed")
     with pytest.raises(ValueError, match="duplicate"):
         prepare.prepare(root, public, config)
@@ -298,3 +306,17 @@ def test_two_storage_roles_need_no_specific_reporting_signal(context):
     source, sink = common_balance._stores(c, _rows(events, "train")[0])
     assert source.initial == "initial" and sink.level == "y"
     assert c["balance"]["context"] == context
+
+
+def test_alias_changes_only_identifiers_even_when_they_match_a_keyword():
+    task = formal_task.Task.model_validate(
+        case(
+            channels=channels("path", "memory"),
+            mechanisms=[{"source": "memory", "target": "path", "kind": "path"}],
+        )
+    )
+    renamed, _ = neutral.substitute(task, [], {"path": "s1", "memory": "s0"})
+    rule = renamed.mechanisms[0]
+    assert (rule.source, rule.target, rule.kind) == ("s0", "s1", "path")
+    with pytest.raises(ValueError, match="bijection"):
+        neutral.substitute(task, [], {"path": "s0", "memory": "s0"})
