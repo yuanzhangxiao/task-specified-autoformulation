@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Phase C · Official validation</title>
+<style>
+:root{--ink:#152e37;--muted:#506673;--sea:#006756;--pale:#e7f5ef;--accent:#bf4e19;--line:#d6e0df;--paper:#fff;--back:#f4f7f6;--obs:#1b465a;--train:#4e7492}
+*{box-sizing:border-box}
+body{margin:0;background:var(--back);color:var(--ink);font:15px/1.45 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1500px;margin:auto;padding:0 clamp(12px,3.25vw,54px)}
+header{background:#13313b;color:white;padding:14px 0 12px}
+header>div,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+header b{font-size:14px;letter-spacing:.055em}header i{font:inherit;color:#7fdfbf;margin-right:.55em}
+header span{color:#c7e3dc;font-size:13px}
+h1,h2,h3,h4,p{margin:0}h1{font-size:clamp(25px,2.75vw,42px);letter-spacing:-.036em;line-height:1.14;font-weight:650}h2{font-size:21px;line-height:1.23;font-weight:650;letter-spacing:-.02em}h3{font-size:16px;line-height:1.25}h4{font-size:14px}p+p{margin-top:.55em}
+small,.note,figcaption{font-size:13px;color:var(--muted)}.lead{max-width:1000px;color:var(--muted);margin-top:9px}
+.intro{margin:24px 0 18px}.kicker{color:var(--sea);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.09em;margin-bottom:7px}
+button,input,select{font:inherit;font-size:14px;max-width:100%;border-radius:7px;border:1px solid #afc2c0;padding:7px 11px;color:var(--ink);background:white}button,select{cursor:pointer}button:hover,button.active{color:white;background:var(--sea);border-color:var(--sea)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #e49158;outline-offset:3px}
+button.link{border:0;background:none;border-radius:0;color:var(--sea);font:inherit;font-weight:600;line-height:1.25;text-align:left;padding:2px 0;white-space:normal}button.link:hover{color:#134036;text-decoration:underline}
+button:disabled{cursor:default;opacity:.5}
+label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+nav{display:flex;gap:4px;border-bottom:1px solid #bfcfce;margin:0 0 16px;overflow:auto}
+nav button{font-size:15px;font-weight:600;border:0;border-bottom:3px solid transparent;border-radius:0;white-space:nowrap;padding:9px 15px;background:none;color:var(--muted)}
+nav button.active,nav button:hover{background:transparent;color:var(--sea);border-color:var(--sea)}
+.metrics,.tiles,.grid,.detail{display:grid;gap:14px;align-items:start}
+.metrics{grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 17px;align-items:stretch}
+.tiles,.detail{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid{grid-template-columns:minmax(0,1.96fr) minmax(335px,1fr)}
+.card,.metric,details{border:1px solid var(--line);background:var(--paper);padding:18px;border-radius:11px;min-width:0}
+.metric{padding:14px 16px;border-top:3px solid #bed6d0}.metric:first-child{border-color:var(--sea)}
+.metric span,.metric small,.metric strong{display:block}
+.metric strong{font-size:clamp(24px,2.3vw,35px);letter-spacing:-.03em;line-height:1.28;font-weight:610}
+.metric:first-child strong{color:var(--sea)}
+.metric span{font-size:13px;font-weight:600}.metric small{font-size:12px;margin-top:3px}
+.flow>*+*{margin-top:14px}.card>.note{margin-top:6px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.controls select#variant{max-width:min(100%,50vw)}#focusLabel{overflow-wrap:anywhere}
+nav{position:sticky;top:0;background:var(--back);z-index:2}
+#sample,#overview,#verification,#focus{scroll-margin-top:50px}
+#partners button{margin-left:6px}
+input[type=number]{width:98px;padding:4px 6px}
+.scroll{overflow:auto;margin-top:12px}
+table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;font-size:13px}
+th,td{padding:8px 8px;border-bottom:1px solid #e4ebea}
+th{font-size:12px;color:var(--muted);font-weight:600;background:var(--back)}
+th:first-child,td:first-child{text-align:left;padding-left:5px}
+th:last-child,td:last-child{padding-right:5px}tr:last-child td{border:0}
+tbody tr:hover{background:#f5faf8}
+#overviewTable td:first-child{min-width:175px;white-space:normal;max-width:350px}
+#overviewTable td{padding:8px 5px}#overviewTable small{display:block;font-size:11px}
+.chartcell{width:24%;min-width:95px}.axis{display:flex;justify-content:space-between;font-weight:400;font-size:10px}
+.rail{position:relative;height:16px;background:repeating-linear-gradient(90deg,#d3dfdd 0 1px,transparent 1px var(--grid-width))}
+.segment{position:absolute;top:7px;height:2px;background:#9fb9bc;min-width:1px}.dot{position:absolute;top:3px;width:10px;height:10px;transform:translate(-50%);border-radius:50%;background:var(--sea);border:1px solid white}.dot.old{background:white;border:2px solid var(--train)}
+.legend{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
+.legend span:before{content:'';display:inline-block;vertical-align:2px;margin-right:5px;width:17px;border-top:3px solid var(--obs)}.legend span.fc:before{border-color:var(--accent);border-top-style:dashed}
+.legend .open:before,.legend .solid:before{width:7px;height:7px;border-radius:50%;border:2px solid var(--train);vertical-align:-1px}
+.legend .solid:before{background:var(--sea);border-color:var(--sea)}
+[data-good=true],.ok{color:var(--sea)}[data-good=false],.warn{color:#9b3d18}
+.minirow{display:grid;grid-template-columns:minmax(105px,1fr) 1.1fr 77px;align-items:center;gap:9px;font-size:13px;margin:12px 0}
+.minirow b{font-weight:550;text-align:right}.meter{background:#e6eeee;height:8px;border-radius:5px}.meter i{display:block;background:var(--sea);height:100%;border-radius:5px}
+.noteBox{padding:12px 14px;border-radius:7px;background:#edf5f2;font-size:14px;color:#22493f}
+.noteBox.alert{background:#fff3e9;color:#7b351b}
+svg{width:100%;height:auto;display:block;overflow:visible;font-variant-numeric:tabular-nums}
+figure{margin:10px 0 0;min-width:0}figcaption{font-size:12px;font-weight:550;color:var(--muted);min-height:1.5em;white-space:normal}
+.plots{margin-top:15px}.plot{padding:13px 16px}.plot.selected{border:1.5px solid var(--sea);box-shadow:0 0 0 2px #d8eee6}
+.pill{font-size:12px;font-weight:600;color:var(--sea);border-radius:20px;padding:4px 10px;background:var(--pale)}
+.pill.miss{color:#954117;background:#fff2e9}
+.sm{font-size:12px;padding:5px 9px}summary{font-weight:650;font-size:17px;cursor:pointer}details[open]>summary{margin-bottom:10px}
+pre,code{font:12px/1.55 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;white-space:pre-wrap}pre{padding:13px;background:#f4f7f7;border-radius:7px;margin:8px 0}
+footer{border-top:1px solid var(--line);font-size:12px;color:var(--muted);margin-top:20px;padding:14px 0 24px}
+div[hidden],section[hidden]{display:none}
+@media(max-width:1080px){.grid{grid-template-columns:minmax(0,1fr)}aside{display:grid;grid-template-columns:1fr 1fr;gap:14px}.flow>aside>*+*{margin-top:0}}
+@media(max-width:760px){.intro{margin-top:17px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tiles,.detail,aside{grid-template-columns:1fr}.card,.metric,details{padding:12px}.grid{gap:10px}.controls select#variant{max-width:calc(100vw - 58px)}#overviewTable td:first-child{min-width:137px}.chartcell{min-width:80px}.minirow{grid-template-columns:1fr 1fr 68px}.row{gap:8px}nav button{padding:9px 8px;font-size:14px}#filter{width:145px}}
+@media(max-width:720px){
+ #overviewTable th:nth-child(3),#overviewTable td:nth-child(3){display:none}
+ #overviewTable th:nth-child(1),#overviewTable td:nth-child(1){min-width:115px}
+ #overviewTable td,#overviewTable th{padding:8px 3px;font-size:12px}
+ #overview .legend:has(.solid){display:none}
+}
+@media(max-width:455px){
+ #overviewTable th:last-child,#overviewTable td:last-child{display:none}
+ .metric span{font-size:12px}.metric strong{font-size:21px}.metric small{font-size:11px}
+ header>div{gap:4px}.controls label{flex-wrap:wrap}nav button{font-size:12px;padding:8px 4px}
+ .noteBox,.note{overflow-wrap:anywhere}.note{font-size:12px}
+}
+@media print{body{background:white}header,nav,.controls,footer{display:none}.card,.metric,details,tr{break-inside:avoid}.scroll{overflow:visible}.grid{grid-template-columns:1fr}button.link{color:var(--ink)}}
+</style>
+<header><div><b><i>Autoformalism</i> &nbsp; Phase C</b><span>Milestone 2 &nbsp; / &nbsp; Validation only</span></div></header>
+<main>
+<div class="intro"><h1>Validation of the frozen models</h1>
+<p class="lead">Each model received the first observed target values and the permitted inputs and auxiliary histories.
+It then predicted the entire event without updates. All predictions were recorded before scoring.</p></div>
+<div class="metrics" id="cards"></div>
+<nav aria-label="Sections"><button data-page="overview">Overview</button><button data-page="sample">Trajectories &amp; equations</button><button data-page="verification">Verification</button></nav>
+<noscript>Enable local JavaScript to view the charts, or open the CSV files in the accompanying archive.</noscript>
+<section id="overview" class="grid">
+ <article class="card">
+  <div class="row"><h2>Results by variant</h2><div class="controls"><input aria-label="Filter variants" type="search" id="filter" placeholder="Find a variant"><select aria-label="Sort by" id="sort"><option value="val">Largest error first</option><option value="panel">Group by panel</option><option value="name">Alphabetical</option></select></div></div>
+  <p class="note">Choose a row to inspect all its forecasts. Variants with the same panel number share numerical data.</p>
+  <div class="legend"><span class="open">Training</span><span class="solid">Validation</span> Lower NMSE is better. The horizontal scale is logarithmic.</div>
+  <div class="scroll" id="overviewTable"></div>
+ </article>
+ <aside class="flow">
+  <div class="card flow" id="spot"></div>
+  <div class="card"><h2>Which shapes transferred?</h2>
+   <p class="note">A feature passes when every applicable part meets tolerance.</p>
+   <div id="features"></div><p class="noteBox" id="patterns"></p>
+  </div>
+  <div class="card flow"><h2>Input responses</h2><div id="responses" class="flow"></div></div>
+  <div class="card flow"><h2>Interpreting the scores</h2>
+   <p>NMSE measures squared error after the first sample, divided by each target’s training variance. Time points, targets, events and then variants are averaged in turn.</p>
+   <p id="replication"></p>
+   <p>Earlier development work examined some validation examples. These results measure the registered pipeline on validation data. The separate test split remains closed.</p>
+  </div>
+ </aside>
+</section>
+<section id="sample" hidden class="flow">
+ <div class="card flow">
+  <div class="controls"><select aria-label="Variant" id="variant"></select>
+   <button class="sm" id="previous">← Previous</button><button class="sm" id="next">Next →</button>
+   <label>Target <select id="target"></select></label></div>
+  <div class="row"><h2 id="focusLabel"></h2><span class="pill" id="panel"></span></div>
+  <div id="description" class="note"></div>
+  <div id="partners" class="note"></div>
+  <div id="targetTable" class="scroll"></div>
+  <div class="row"><div class="legend"><span>Observed</span><span class="fc">Forecast</span></div>
+   <div class="controls"><label><input id="same" type="checkbox">Shared vertical scale</label>
+   <label><input id="error" type="checkbox">Plot error</label></div></div>
+ </div>
+ <div class="tiles plots" id="plots"></div>
+ <div id="focus" class="card flow">
+  <div class="row"><h2 id="eventTitle"></h2><div class="controls" id="zoom"></div></div>
+  <form id="range" class="controls">
+   <label>From <input type="number" step="any" required id="from"></label>
+   <label>To <input type="number" step="any" required id="to"></label>
+   <button class="sm">Zoom to interval</button><small id="rangeNotice" role="status"></small>
+  </form>
+  <div id="closeup"></div><div id="components" class="scroll"></div>
+  <p class="note">Peak or trough height checks both the simulated value at the measured extreme and the model’s own extreme. A two-peak or two-trough pattern requires three turning times and four amplitude checks. The end test uses the final sample.</p>
+ </div>
+ <div class="card flow"><div class="row"><h2>Response to a changed input</h2><select id="contrast" aria-label="Response comparison"></select></div><div id="contrastView" class="flow"></div></div>
+ <details id="eq"><summary>Fitted equations and initial conditions</summary><div id="equations" class="flow"></div></details>
+ <details><summary>Supplied specification and signals</summary><div id="spec" class="flow"></div></details>
+</section>
+<section id="verification" hidden class="flow">
+ <article class="card flow"><h2>What was verified</h2><div id="audit" class="flow"></div></article>
+ <article class="card flow"><h2>Scoring and interpretation</h2>
+ <p>The primary rule weights each registered variant equally. Each target’s scale is the population standard deviation over all its training samples, including the starts. The score excludes the first sample of every validation trajectory. RMSE and start errors are also reported in the target’s own units. An error is the prediction minus the observation.</p>
+ <p>The second average first combines variants sharing an identical numerical training panel, ignoring names. It gives those panels equal weight. The event average gives every event the same weight instead. Counts include repeated presentations. No p-values or independent replicate counts are inferred from them.</p>
+ <p>A measured internal peak or trough must be unique and clear a signal floor. Height and end tolerances use the larger of that floor or 20% of the relevant change. The timing tolerance is at least one local sample interval or 5% of the event duration, whichever is larger.</p>
+ <p>The double-peak check looks for a prominent earlier peak, a dip and then the highest peak. Each turn must be at least four samples from the next. A smaller peak following the highest peak falls outside this check. The double-trough check reverses the signs. The three turning times must be close to the observed times. Each predicted swing must be within a factor of two of the corresponding measured swing, both on the observed clock and at the predicted turns.</p>
+ <p>The input comparison uses pairs that differ in one external history and match in time, fixed quantities and starting values. An informative response passes when difference-curve RMSE is at most half its measured RMS and the error at the largest measured separation is at most 20% of that separation. Auxiliary histories can also change.</p>
+ <p>Structural checks establish that required paths are represented. A good forecast cannot by itself establish a mechanism. With no registered observation-error model, scientific conclusions remain unresolved.</p>
+ </article>
+ <details open><summary>Frozen records and independent audit</summary><pre id="pins"></pre></details>
+</section>
+<footer>Offline report · Fixed model and coefficients per variant · Formal task supplied · No validation-based selection</footer>
+</main>
+<script type="application/json" id="data">%%DATA%%</script>
+<script>%%CODE%%</script>
+</html>

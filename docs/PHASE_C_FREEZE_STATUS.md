@@ -1,9 +1,15 @@
 # Phase C freeze status, 23 December 2026
 
+**Milestone 2.** [Official validation](PHASE_C_FORMAL_VALIDATION.md)
+covered all 28 variants and 108 events without fallback. Mean NMSE was
+0.00989615 across variants and 0.00866815 across the 16 numerical panels.
+The [validation receipts](../configs/phase_c_validation_receipts_v1.json)
+identify the exact run. Test data remain closed.
+
 **Milestone 1.** The [frozen method and evaluation protocol](PHASE_C_FORMAL_FREEZE.md)
 pin the formal interpretations, implementation, fitting budgets, chosen
 models, fallback order and scoring rules. The stand-alone prediction process
-reproduced all 408 training forecasts. Official validation and test remain closed.
+reproduced all 408 training forecasts before validation.
 
 ## Basis for the freeze on 22 December
 
@@ -63,7 +69,7 @@ a small numerical residual is not an estimate of the measurement noise.
    specifies information access, failure handling and the conditions for
    a scientific assessment. The primary method uses no language model or
    response cache. Keep the [broader experiments](PHASE_C_PAPER_ABLATIONS.md)
-   separate. Open validation and test only under their agreed protocol.
+   separate. Use the agreed protocol for each separately authorized evaluation.
 
 A perfect shape match on every training event is unnecessary for a
 method freeze. The stopping point is one reproducible rule, complete
