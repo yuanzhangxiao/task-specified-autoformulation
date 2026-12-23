@@ -320,3 +320,47 @@ def test_alias_changes_only_identifiers_even_when_they_match_a_keyword():
     assert (rule.source, rule.target, rule.kind) == ("s0", "s1", "path")
     with pytest.raises(ValueError, match="bijection"):
         neutral.substitute(task, [], {"path": "s0", "memory": "s0"})
+
+
+def test_rotating_symbol_roles_preserves_compiled_permissions_and_paths():
+    """Use the original vocabulary in deliberately different scientific roles."""
+
+    def project(task, mapping):
+        fields = {
+            "external_inputs": "inputs",
+            "auxiliaries": "auxiliaries",
+            "fixed_covariates": "covariates",
+            "targets": "targets",
+        }
+        row = {
+            f: {k: 1.0 if f == "covariates" else [1.0, 1.0] for k in task.names(role)}
+            for role, f in fields.items()
+        }
+        row["time"] = [0.0, 1.0]
+        info = prepare._check(
+            task, task.encode("7" * 64), [row | {"trajectory_id": "train_0"}]
+        )
+
+        def fact(values):
+            x, y, kind = values
+            return mapping[x], mapping[y], kind
+
+        rule = info["graph"]
+        return (
+            info["interface"],
+            {mapping[y]: domain for y, domain in task.domains.items()},
+            {
+                mapping[y]: {mapping[x] for x in group}
+                for y, group in info["permitted"].items()
+            },
+            {frozenset(map(fact, q)) for q in rule["required"]},
+            set(map(fact, rule["excluded"])),
+        )
+
+    for task, _, _ in prepare.catalog(prepare.CATALOG).values():
+        names = sorted(c.name for c in task.channels)
+        expected = project(task, {k: k for k in names})
+        for i in range(1, len(names)):
+            rotation = dict(zip(names, names[i:] + names[:i], strict=True))
+            alternate, _ = neutral.substitute(task, [], rotation)
+            assert project(alternate, {v: k for k, v in rotation.items()}) == expected

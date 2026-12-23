@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Formal tasks · Training rehearsal</title>
+<style>
+:root{--ink:#183234;--dim:#4c6466;--mint:#e2f5ee;--paper:#f4f6f4;--line:#dbe5e1;--sea:#006b5c;--rust:#b4451a;--purple:#76539d;--ice:#ecf2f2}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main,.frame{max-width:1280px;padding:0 clamp(16px,3.7vw,55px);margin:auto}
+header{background:#102f32;color:white;padding:27px 0 31px}
+nav,.bar,.controls,.key,.line{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+nav,.bar{justify-content:space-between}
+nav a{color:#c4eae0;text-decoration:none;border-bottom:1px solid #608681}
+nav span,.eyebrow{font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase}
+nav span{color:#83ddc4}
+.eyebrow{color:var(--sea);margin:1px 0 8px}
+h1,h2,h3,p{margin:0}
+h1,h2{letter-spacing:-.03em;line-height:1.16}
+h1{font-size:clamp(32px,4.2vw,54px);margin-top:27px;font-weight:600}
+header p{max-width:77ch;color:#d6e7e5;margin-top:12px;font-size:16px}
+h2{font-size:25px;margin:6px 0 12px}
+h3{font-size:17px;font-weight:650;line-height:1.35}
+p{max-width:90ch}
+small,.note,figcaption{color:var(--dim);font-size:13px}
+.note{margin:6px 0}
+a{color:var(--sea)}
+section,.paper{background:white;border:1px solid var(--line);border-radius:12px;margin:20px 0;padding:clamp(15px,2.3vw,30px);min-width:0}
+#metrics{display:grid;grid-template-columns:repeat(4,1fr);border-radius:12px;border:1px solid var(--line);background:white;margin-top:22px}
+.metric{padding:17px 21px;min-width:0}
+.metric:not(:last-child){border-right:1px solid var(--line)}
+.metric b{font-size:clamp(24px,2.6vw,38px);font-weight:590;letter-spacing:-.04em;display:block;color:var(--sea)}
+.metric span{font-size:13px;font-weight:600;display:block}
+.metric small{display:block;font-size:12px}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.charts .paper{margin:0}
+.charts h3{margin-bottom:14px}
+.scroll{overflow-x:auto;max-width:100%}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:8px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid #e6eeeb}
+td:first-child,th:first-child{text-align:left;padding-left:1px}
+th{font-size:12px;font-weight:600;color:var(--dim)}
+tbody tr:last-child td{border-bottom:none}
+tr.current,tr:hover{background:#f0faf6}
+#roster td:first-child{white-space:normal;min-width:250px}
+td .pick{color:var(--sea);font-weight:570;text-align:left;line-height:1.35;text-decoration:underline;text-decoration-color:#c6ded8;text-underline-offset:3px}
+.pick{border:0;background:none;padding:0}
+button,input,select{font:inherit;color:var(--ink);max-width:100%;accent-color:var(--sea)}
+button,input[type=search],select{background:white;border-radius:6px;border:1px solid #b4c8c5;padding:7px 10px;font-size:14px}
+button,select,summary,label:has([type=checkbox]){cursor:pointer}
+button:hover{background:#e6f4ef}
+button[aria-pressed=true]{background:var(--sea);border-color:var(--sea);color:white}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #00a38c;outline-offset:2px}
+.controls{margin:12px 0 15px}
+.controls label{color:var(--dim);font-size:13px}
+.controls label select{margin-left:5px}
+.controls>*{min-width:0}
+.good{color:var(--sea);font-weight:630}
+.bad{color:#a43d20;font-weight:630}
+.dim{color:var(--dim)}
+strong{font-weight:650}
+.box{background:#f0f7f5;padding:13px 18px;border-radius:7px;font-size:14px;color:#204b47;margin:13px 0}
+.box p+p{margin-top:8px}
+.key{font-size:14px;gap:16px}
+.key label{display:flex;align-items:center;gap:5px}
+.divider{margin:19px 0;border-top:1px solid var(--line)}
+figure{margin:10px 0}
+svg{width:100%;height:auto;display:block;overflow:visible}
+svg text{fill:#4c6466;font:13px ui-sans-serif,system-ui,sans-serif}
+svg .lab{font-size:12px}
+#hover{min-height:24px;font-size:13px;color:var(--dim)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(236px,100%),1fr));gap:12px;margin-top:14px}
+.grid button{font-size:12px;background:white;border:1px solid var(--line);padding:7px 10px;text-align:left}
+.grid button[aria-pressed=true]{background:#f0faf6;color:var(--sea);border:2px solid var(--sea);padding:6px 9px}
+.grid .bar{gap:4px}
+.grid span{font-size:12px}
+.grid svg{margin-top:4px}
+#reportName{overflow-wrap:anywhere}
+#variant{width:min(100%,525px)}
+details{border-top:1px solid var(--line);padding:12px 0}
+details details{margin-top:12px;padding:8px 0}
+summary{font-weight:610}
+details[open]>summary{margin-bottom:12px}
+pre,code{font:13px/1.6 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;white-space:pre-wrap}
+pre{background:#f3f7f6;padding:12px 14px;border-radius:7px;max-height:55vh;overflow:auto}
+p+p{margin-top:10px}
+footer{padding:12px 0 35px}
+#sourceText{max-height:400px}
+#case h3{margin:16px 0 7px}
+#responseGrid td{text-align:right}
+#responseGrid td:first-child{text-align:left}
+#stages td:nth-child(2){max-width:370px;overflow-wrap:anywhere;white-space:normal}
+#plot{min-height:110px}
+#compare{margin-top:14px}
+#compare p{font-size:14px;color:var(--dim)}
+.track{background:var(--ice);height:8px;width:100%;border-radius:4px;overflow:hidden}
+.track span{display:block;height:100%;background:#168472}
+.trackcell{width:27%;min-width:54px}
+#misses{margin-top:16px}
+#case{scroll-margin-top:8px}
+#eqSummary,#checks{margin-top:10px}
+@media(max-width:850px){.charts{grid-template-columns:1fr}#metrics{grid-template-columns:1fr 1fr}.metric{padding:14px}.metric:nth-child(-n+2){border-bottom:1px solid var(--line)}.metric:nth-child(2){border-right:0}#variant{width:100%}nav .line{font-size:13px}.grid{grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr))}}
+@media(max-width:540px){.key{gap:7px;font-size:12px}h2{font-size:21px}#metrics span{font-size:12px}.metric b{font-size:23px}td,th{padding:7px}main{padding:0 10px}.controls label select{margin-left:0;display:block}.controls{gap:8px}#hover{font-size:12px}}
+@media print{body{background:white}header{background:white;color:var(--ink)}header p{color:var(--dim)}nav,button:not(.pick),.controls{display:none}section,.paper,figure{break-inside:avoid}.scroll{overflow:visible}td,th{font-size:10px;padding:4px}#roster td:first-child{min-width:100px}}
+</style>
+</head>
+<body>
+<header><div class="frame">
+<nav><span>Autoformalism &nbsp; / &nbsp; Phase C</span><div class="line"><a href="#overview">Overview</a><a href="#case">Trajectories</a><a href="#roster">All variants</a><a href="#method">Method</a></div></nav>
+<h1>From formal tasks to fitted models</h1>
+<p id="subtitle">Training rehearsal · Open-loop predictions from supplied schedules and initial observations.</p>
+</div></header>
+<main>
+<noscript>Enable local JavaScript to explore the report. The accompanying CSV files contain all scores and trajectories.</noscript>
+<div id="overview">
+<div id="metrics"></div>
+<section>
+<div class="eyebrow">01 &nbsp; Evidence from training</div>
+<div class="bar"><h2>What changed after revision?</h2><a href="#roster">Browse every variant ↓</a></div>
+<p id="summary"></p>
+<div class="scroll" id="mainTable"></div>
+<div id="compare"></div>
+</section>
+<div class="charts">
+<div class="paper"><h3>Which features did the models capture?</h3><div id="rates" class="scroll"></div><p class="note">Each count requires every check for that feature to pass. A curve can contribute several features. Only measurable features enter the denominator.</p></div>
+<div class="paper"><h3>Did the inputs produce the observed responses?</h3><div id="responses" class="scroll"></div><p class="note" id="context"></p></div>
+</div>
+<section id="limits"><h3>What the audit establishes</h3><div id="readout"></div></section>
+</div>
+<section id="case">
+<div class="eyebrow">02 &nbsp; Inspect a model</div>
+<div class="bar"><h2 id="reportName"></h2><select id="variant" aria-label="Variant"></select></div>
+<p class="note" id="identifier"></p>
+<div class="box" id="finding"></div>
+<div class="controls">
+<label>Target <select id="target"></select></label>
+<label>Training event <select id="event"></select></label>
+<button id="worst" type="button">Largest target error</button>
+<button id="residual" type="button" aria-pressed="false">Plot residuals</button>
+</div>
+<div class="key">
+<b id="measured">● Observed</b>
+<label><input id="parent" type="checkbox" checked><span style="color:var(--rust)">┄ Initial model</span></label>
+<b style="color:var(--sea)">━ Final model</b>
+<label id="earlier"><input id="previous" type="checkbox"><span style="color:var(--purple)">┈ Earlier rehearsal</span></label>
+</div>
+<figure><div id="plot"></div><figcaption id="hover" aria-live="polite"></figcaption></figure>
+<div id="curveScore" class="line"></div>
+<details open id="allEvents"><summary>All training events for this target</summary>
+<p class="note">Select any curve for a closer look. Each small chart uses its own vertical scale. The displayed error is the final NMSE for this target and event.</p><div id="thumbs" class="grid"></div></details>
+<details><summary>Feature checks on the selected curve</summary><div id="checks" class="scroll"></div></details>
+<details open><summary>Intervention evidence and input use</summary>
+<p class="note" id="pairInfo"></p>
+<div class="scroll" id="responseGrid"></div>
+<div id="pairPlot"></div>
+<div id="single">
+<h3>What happens if only the command changes?</h3>
+<p class="note">The algorithm chose the two command schedules with the largest RMS difference on a common grid and at the same starting input. Each schedule replaces the other while initial observations, other inputs and auxiliary histories stay fixed. Values give the largest change of each output in units of its training standard deviation. This comparison uses the command schedules alone to choose events.</p>
+<div id="control" class="scroll"></div>
+<p class="note">Grid gap sums the maximum numerical differences between coarse and fine integration for the original and modified schedules. A larger response is evidence of modeled sensitivity on these schedules. The gap is a diagnostic with no formal error guarantee.</p>
+</div>
+</details>
+<details open><summary>Construction and revision history</summary>
+<div id="stages" class="scroll"></div><p id="editInfo" class="note"></p><div id="work" class="scroll"></div>
+</details>
+<details open><summary>Equations and initial values</summary>
+<div id="eqSummary"></div>
+<details><summary>Full precision and original coordinates</summary><pre id="full"></pre></details>
+<details><summary>Initial model before revision</summary><pre id="initialModel"></pre></details>
+</details>
+<details><summary>Formal task and public source</summary>
+<p id="reading"></p><div class="scroll" id="channels"></div><p id="assumptions" class="note"></p>
+<h3>Requirements</h3><pre id="predicates"></pre>
+<details><summary>Complete formal task</summary><pre id="task"></pre></details>
+<details><summary>Line references and public document</summary><p id="references"></p><pre id="sourceText"></pre></details>
+</details>
+<details><summary>Path checks and limitations</summary><p id="graphInfo"></p><pre id="graph"></pre></details>
+</section>
+<section id="roster">
+<div class="eyebrow">03 &nbsp; All variants</div>
+<h2>Where does error remain?</h2>
+<p>Choose a variant to see the worst event for its highest-error target. The table starts with the highest final NMSE. Panel IDs identify equal numerical training data even when channel names differ.</p>
+<div class="controls">
+<input id="filter" type="search" placeholder="Filter by name or panel" aria-label="Filter table">
+<label>Order <select id="sort"><option value="final">Final error</option><option value="name">Variant</option><option value="panel">Panel</option><option value="gain">Improvement</option><option value="terms">Terms added</option></select></label><small id="visible"></small>
+</div>
+<div class="scroll" id="board"></div>
+<p class="note">Terms count additions to one initial model. Features and responses show final passes over applicable tests. A dash means no comparison is available.</p>
+</section>
+<section id="method">
+<div class="eyebrow">04 &nbsp; Reading the results</div>
+<h2>Scope and scoring</h2>
+<p><strong>Information available.</strong> A structured interpretation of each public task was fixed before training. An initial reading sets each observed start. Algebraic outputs are computed by the equations. Known inputs and any declared auxiliary histories must be supplied for the full horizon. Coefficients are shared across events.</p>
+<p><strong>One policy.</strong> The same algorithm builds an initial model, refits coefficients, considers equation changes and simplifies near-ties while protecting features. If an informative input response still fails, it can try targeted refitting and a change in connectivity. It stops at the original budget. No optional extra feature pass was run. Construction uses predefined mathematical roles and search families. Some roles have specialized solvers.</p>
+<p><strong>Comparison.</strong> The initial model is the recommendation from construction, before the protected rounds. Where shown, the earlier rehearsal used the former task reader on the same training rows. That separate run is a descriptive comparison only. Changes in either direction must exceed the larger of 0.0001 and 5% of the smaller NMSE to count as material.</p>
+<p><strong>Error.</strong> Subtract each observed target from its rollout at every sample after the initial time. Divide by the training standard deviation of that target pooled over all samples including initial readings, square and average. Average over outputs and then events within a variant. The primary mean weights variants equally. An alternative weights distinct numerical panels equally.</p>
+<p><strong>Features.</strong> A distinct interior maximum or minimum must clear a minimum excursion. For a single extremum the timing tolerance is 5% of the event duration or one adjacent sample interval, whichever is larger. Amplitudes use 20% of the excursion subject to an empirical floor. Height must match both at the observed extremum and the predicted extremum. Double peaks and troughs require three turning times within half the shorter separation or one adjacent interval, whichever is larger. Both swings must be within a factor of two at measured and predicted extrema. A final value is checked separately.</p>
+<p><strong>Matched responses.</strong> Compare two events on the same grid with identical initial measurements, fixed context and other commands. At the largest observed difference the predicted change must be within 20%. Over the response interval the RMSE must be within 50% of observed RMS. An observed RMS at most one millionth of the target’s standard deviation is insufficient. Both weak and informative comparisons stay in the table. A single-event input uses the strongest standardized output for the designated check.</p>
+<p><strong>Interpretation.</strong> The paired response can include auxiliary changes. The separate simulations that vary only the command can fall outside observed combinations. They show how the model uses an input, with no independent observation for that combination. Structural checks test necessary paths and exclusions only. Fitting all training events does not measure future prediction accuracy or identify a unique mechanism.</p>
+</section>
+<footer><p class="note" id="stamp"></p><a href="#overview">Return to overview ↑</a></footer>
+</main>
+<script type="application/json" id="data">/*SEALED_DATA*/</script>
+<script>/*INTERACTION*/</script>
+</body></html>
