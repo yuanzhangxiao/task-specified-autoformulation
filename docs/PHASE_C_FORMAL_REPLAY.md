@@ -195,8 +195,10 @@ The algorithm and budget for initial generation are described in
 [combined revision policy](PHASE_C_JOINT_RESPONSE_PLAN.md) has a separate
 upper bound of 20 fitting attempts per eligible variant. These comprise up
 to eight coefficient refits, six equation expansions, two targeted refits
-and four graph changes. It stops early after a successful intervention
-repair. Each attempt permits at most 36 optimizer evaluations. The initial
+and four graph changes. A successful targeted refit ends the intervention
+search. If graph search is needed, it evaluates the full shortlist and
+chooses the simplest qualifying repair in the error band. Each attempt
+permits at most 36 optimizer evaluations and three checkpoint audits. The initial
 construction, sensitivities, integration checks and diagnostics are separate
 work. The optional additional pass for remaining feature misses is disabled.
 

@@ -1,10 +1,17 @@
-# Phase C freeze status, 22 December 2026
+# Phase C freeze status, 23 December 2026
+
+**Milestone 1.** The [frozen method and evaluation protocol](PHASE_C_FORMAL_FREEZE.md)
+pin the formal interpretations, implementation, fitting budgets, chosen
+models, fallback order and scoring rules. The stand-alone prediction process
+reproduced all 408 training forecasts. Official validation and test remain closed.
+
+## Basis for the freeze on 22 December
 
 **The [formal training rehearsal](PHASE_C_FORMAL_TASK_RESULTS.md)
 produced 28 fitted models and reproduced all 408 training events.**
 Use the [formal definitions](PHASE_C_FORMAL_TASKS.md), [stable
 notation](PHASE_C_FORMAL_COORDINATES.md) and [combined
-policy](../scripts/protected_rehearsal/connected.py) as the main candidate
+policy](../scripts/protected_rehearsal/connected.py) as the primary method
 for the paper. Keep the [extra feature pass](PHASE_C_FEATURE_REVISION_RESULTS.md)
 as an ablation. Validation and test data stayed closed.
 
@@ -51,14 +58,12 @@ a small numerical residual is not an estimate of the measurement noise.
    was run from scratch across the full training suite without the optional
    feature pass. The [replay procedure](PHASE_C_FORMAL_REPLAY.md) includes
    an independent control and a new example outside the catalog.
-3. **Seal before official evaluation.** Choose one method with a documented
-   resource cap, stopping and tie rules, fallback order, metrics and
-   [ablations](PHASE_C_PAPER_ABLATIONS.md). Freeze the code, effective
-   prompts, fitter and response cache. Verify independent replay on training
-   data. Specify the observation and uncertainty assumptions for the separate
-   assessment study. Preserve an explicit unresolved judgment if the
-   assumptions or evidence are missing. Open validation and test only
-   under their agreed protocol.
+3. **Method sealed.** The [registration](../configs/phase_c_formal_evaluation_v1.json)
+   records the primary method and planned controls. The [evaluation protocol](PHASE_C_FORMAL_FREEZE.md)
+   specifies information access, failure handling and the conditions for
+   a scientific assessment. The primary method uses no language model or
+   response cache. Keep the [broader experiments](PHASE_C_PAPER_ABLATIONS.md)
+   separate. Open validation and test only under their agreed protocol.
 
 A perfect shape match on every training event is unnecessary for a
 method freeze. The stopping point is one reproducible rule, complete

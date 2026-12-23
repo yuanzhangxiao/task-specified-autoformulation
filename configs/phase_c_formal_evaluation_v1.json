@@ -1,0 +1,46 @@
+{
+  "protocol": "formal-open-loop-1",
+  "construction_commit": "528de3e0ba0edaa6f777313ca339d9b82367ad38",
+  "primary": {
+    "interpretation": "supplied-formal-task",
+    "coordinates": "declaration-order",
+    "construction": "all-training-events",
+    "revision": "protected-equations-then-response",
+    "expansion": "deterministic-shape-ranked",
+    "language_model_requests": 0,
+    "extra_feature_passes": 0,
+    "revision_slots": {"refit": 8, "expand": 6, "focused": 2, "route": 4},
+    "max_evaluations_per_revision_slot": 36,
+    "max_audits_per_revision_slot": 3,
+    "simplicity_band": {"absolute": 0.0001, "relative": 0.05},
+    "after_successful_response_refit": "stop",
+    "fallback": "committed-order-ending-in-persistence",
+    "uncertainty_if_no_error_contract": "unresolved"
+  },
+  "forecast": {
+    "allowed_fields": ["time", "inputs", "auxiliaries", "covariates", "initial"],
+    "initialization": "first-observations-only",
+    "updates": 0,
+    "interpolation": "piecewise_linear",
+    "issue": "all-events-before-scoring"
+  },
+  "score": {
+    "scale": "population-sd-over-all-training-samples-including-starts",
+    "loss": "squared-error-in-training-sd-units-after-first-sample",
+    "primary_mean_order": ["time", "target", "event", "presentation"],
+    "secondary_mean_order": ["time", "target", "event", "presentation-within-training-panel", "training-panel"],
+    "undefined": "withhold-affected-mean-report-counts-and-raw-rmse",
+    "fallback": "include-and-identify",
+    "incomplete_roster": "reject",
+    "features": "complete-and-individual-criteria",
+    "interventions": "all-matched-schedules-report-changed-auxiliaries"
+  },
+  "comparisons": [
+    "disable-proven-prefit-exclusions",
+    "constructed-parent-without-revision",
+    "refit-fixed-structure-only",
+    "remove-trajectory-feature-protection",
+    "deterministic-versus-20b-versus-combined-expansion",
+    "one-extra-feature-pass"
+  ]
+}
