@@ -1,0 +1,74 @@
+% Standalone floats for a LaTeX paper. Requires booktabs.
+% All three studies use different samples. See the notes in each caption.
+\begin{table*}[t]
+\centering\small
+\caption{Frozen open-loop forecasts on 28 presentations of 16 numerical
+panels. NMSE averages squared errors after the initial observation in
+units of training variance, giving equal weight to presentations.
+Validation uses 108 events. Test uses 168 events with no substitutions.
+The last columns count complete features and responses on test.
+No CSTR pair met the response criteria.}
+\label{tab:pc-forecasts}
+\begin{tabular}{lrrrrrr}
+\toprule
+Group & Variants & Test events & Val.\ NMSE & Test NMSE & Features & Responses \\
+\midrule
+T1      & 8 & 48 & 0.002020 & 0.008754 & 142/164 & 78/80 \\
+T2      & 8 & 48 & 0.006819 & 0.031666 & 326/436 & 113/120 \\
+CSTR    & 4 & 24 & 0.000069 & 0.001240 & 96/104 & --- \\
+Alien device & 4 & 24 & 0.051454 & 0.433912 & 66/148 & 6/24 \\
+Basins  & 4 & 24 & 0.000072 & 0.000118 & 90/92 & 12/16 \\
+\midrule
+All & 28 & 168 & 0.009896 & 0.073730 & 720/944 & 209/240 \\
+\bottomrule
+\end{tabular}
+\par\smallskip
+\begin{minipage}{0.95\linewidth}\footnotesize
+The 144 previously reserved events averaged 0.085999. The 24 basin events
+used schedules fixed after validation and before generating their outcomes.
+The overall median event error was 0.004298 and the equal-panel mean was
+0.064529. Two hard-device inputs, each presented twice, accounted for
+71.7\% of the total error. All are included.
+\end{minipage}
+\end{table*}
+
+\begin{table*}[t]
+\centering\small
+\caption{Descriptive validation comparisons on the same 108 events.
+Optimizer counts sum work after fitting the common parents and exclude
+ranking, auditing and forecast verification. Only the frozen procedure
+was evaluated on the official test.}
+\label{tab:pc-ablation}
+\begin{tabular}{lrrrr}
+\toprule
+Revision policy & Evaluations & Val.\ NMSE & Features & Responses \\
+\midrule
+Fitted parent & 0 & 0.011031 & 465/574 & 96/108 \\
+Longer fit of fixed equations & 5,625 & 0.011009 & 466/574 & 96/108 \\
+Through equation expansion & 5,675 & 0.009903 & 471/574 & 98/108 \\
+Full frozen procedure & 7,979 & 0.009896 & 471/574 & 98/108 \\
+Without individual feature protection & 7,227 & 0.009837 & 471/574 & 98/108 \\
+One additional pass & 13,277 & 0.009816 & 471/574 & 98/108 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering\small
+\caption{Independent blind assessment of one input and target per
+case. The 144 cases share 126 design blocks. The ordered procedure left
+all three behaviors possible in 69 cases, two in 59 and one in 16.
+One of the 16 unique decisions was wrong. The fitted alternatives in this
+study came from a separate bank of equations.}
+\label{tab:pc-assessment}
+\begin{tabular}{lrrr}
+\toprule
+Method & Effects found & History effects found & True class excluded \\
+\midrule
+Magnitude alone & 67/96 & 12/48 & 2/144 \\
+Fitted ranking & 75/96 & 15/48 & 1/144 \\
+Fitted ranking with history bonus & 75/96 & 15/48 & 1/144 \\
+Posterior threshold of 95\% & 82/96 & 35/48 & 26/144 \\
+\bottomrule
+\end{tabular}
+\end{table*}

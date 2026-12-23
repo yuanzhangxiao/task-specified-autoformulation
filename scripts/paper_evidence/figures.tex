@@ -1,0 +1,38 @@
+% Requires graphicx. Place the three PNGs on the LaTeX graphics path.
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{fast-inputs.png}
+\caption{Two held-out commands on the device. The hard model sees a
+command and a starting output. The easy model also uses two histories
+and has different equations. In A the device recovers twice while the
+hard model stays low. In B the period falls below the fastest sustained
+training sine at time 30. The shaded last third accounts for 96.97\%
+of this event's hard-model squared error.}
+\label{fig:pc-fast}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{matched-windows.png}
+\caption{Post-score comparison of the fitted internal states $m,x,v$
+and observed output changes. A compares times 50--55 (solid) and
+55--60 (dashed) under the period-5 input. Each fitted state nearly
+repeats. B compares times 45--50 on the test sweep to 53.2--58.2 on
+the training sweep. The training segment is the closest by root mean
+squared Euclidean distance between fitted state vectors, without using
+outputs in the matching rule. The output changes have opposite signs.
+The fitted state coordinates carry no assumed physical identification.}
+\label{fig:pc-windows}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{insulin.png}
+\caption{Named canonical T2. A compares the held-out infusion response
+to a meal-only training event. At minute 37 the observed difference
+was $+25.55$ pmol/L. The hard model predicted $+25.24$ and the easy model
+$-0.19$. The latter has access to changing auxiliary trajectories. This
+is a descriptive contrast across splits. B shows the held-out large meal.
+The hard model reproduces two peaks but overstates the intervening drop.}
+\label{fig:pc-insulin}
+\end{figure*}
