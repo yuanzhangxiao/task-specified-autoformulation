@@ -1,0 +1,19 @@
+{
+  "split": "test",
+  "design": "bbe5c8955521ecd78cca55ef1f0eaebaf40baefffebebc16a06dbaa9a8c3b642",
+  "method": "0019551efd9c3ad9e685eea692118e2fc7546fb3445093dd8516081b39af43a1",
+  "plan": "4bd468782b82c07ed1b8e24abb7043c66d3a0b605043cfcb027e3437042dea85",
+  "intake": "3ac38297b6886c2f10f4affc1463a21b3f0c0a560535a41129db0b64f21e078b",
+  "checks": "c061bbf99cdc631d2a3f40dd86e13aae49cc5a4eeb249740b9fd98ab4e2a2b38",
+  "deployment": "7b6cec36421015edc804eb1a602ba0f6586db118127876cbbe98dfcb7fef2f5a",
+  "request": "d2b17edcf2e29c7819c0d04fa58fe496f0bb4998ee212d9cf4847ec76fcef105",
+  "predictions": "643af96eccd68615d3732636a7c7cf8c723ec941f327238e5581d7695583c0b0",
+  "outcomes": "1d2e3658f9dffd811a2dbe144ffb4b75e5eb4a1a78f1f82925582557ea110d39",
+  "variants": 28,
+  "panels": 16,
+  "events": 168,
+  "histories": 240,
+  "scored_samples": 73440,
+  "failures": 0,
+  "fallbacks": 0
+}
