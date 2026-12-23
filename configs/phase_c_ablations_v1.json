@@ -1,0 +1,36 @@
+{
+  "protocol": "formal-controls-1",
+  "primary_method": "0019551efd9c3ad9e685eea692118e2fc7546fb3445093dd8516081b39af43a1",
+  "source_manifest": "50d8b938ad5c899600e2e7dde1224a4f7e161e7efbb4be8a3294dada68bed1ce",
+  "train": {
+    "request": "86d20714ac7f538b8b592823600c855bd6aeeca6019af9ac5c47e88609e84591",
+    "outcomes": "ec83da10064996e769c016baca65cd2d299f2a79727ced220dd742799ab933b4",
+    "predictions": "9a3bcbba99832fc97017d9cca3657c37c10dbe66d50c72ee2ba94110353c37fc",
+    "score": "1e61bf2261d12dfa6dc2406ff3be782fc5b71702a050b7f71f81b3bbcfa25251"
+  },
+  "val": {
+    "request": "011461d2001703c5fc0a4ffb0edf147095efb00e942d37e180f870d18b2ef14f",
+    "outcomes": "a17131290c06cc3a7c70d30bdaa584b2d7d244ce4771f815b30985720b853d50",
+    "predictions": "85c7cdbbadf9bb0f01c435b54105240bb07dd349141335137524946ccbf4cbf1",
+    "score": "c6ff118a7523287bd007dd38642628b44e9e817fd750dc752666deff5133f6aa"
+  },
+  "replay": ["parent", "coefficients", "equations", "no_route"],
+  "training_controls": ["refit", "unprotected", "extra"],
+  "source_controls": ["first_20b", "first_combined", "last_20b", "last_combined"],
+  "expansion": {
+    "swap": "one round at a time on the actual frozen path, run downstream policy anew",
+    "sites": "all available, flag original ask predicate separately",
+    "attempts_per_site": 3,
+    "max_calls": 36,
+    "audits": 3,
+    "generation": "one three-expression request per distinct prompt, share across arms",
+    "seed": 100,
+    "on_missing_reply": "stop",
+    "on_invalid_reply": "no LLM additions",
+    "on_empty_slot": "record and retain the incumbent",
+    "alignment": "use identical slots for shared operations"
+  },
+  "primary_comparator": "frozen",
+  "material_nmse_difference": {"absolute": 0.0001, "relative_to_smaller": 0.05},
+  "rule": "all archives and training replays committed before comparison validation scoring"
+}

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>What changed the forecasts? · Phase C</title>
+<style>@STYLE@</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="eyebrow">Autoformalism &nbsp; / &nbsp; Phase C &nbsp; / &nbsp; 23 December 2026</div>
+    <h1>What changed the forecasts?</h1>
+    <p class="intro">Twelve ways to revise the same constructed models. Each used training evidence alone. We recorded every validation forecast before scoring the comparisons. The official method stays frozen. Test data remain closed.</p>
+    <div class="hero" id="headline"></div>
+  </div>
+</header>
+<nav aria-label="Report sections"><div class="wrap">
+  <a href="#overview">Results</a><a href="#paired">Paired effects</a><a href="#event">Trajectories</a>
+  <a href="#equations">Equations</a><a href="#proposals">20B proposals</a><a href="#work">Work saved</a><a href="#checks">Verification</a>
+</div></nav>
+<main class="wrap">
+<noscript>This viewer needs local JavaScript. The archive includes tables with the same results.</noscript>
+<div id="problem" role="alert">Loading the verified forecasts…</div>
+<section id="overview">
+  <div class="eyebrow">01 &nbsp; The full roster</div>
+  <h2>Accuracy, trajectory features and cost</h2>
+  <p class="intro" id="finding"></p>
+  <div id="drivers" class="caption"></div>
+  <div id="policies" class="scroll"></div>
+  <p class="note">Lower NMSE is better. Validation columns count complete features and adequate responses. Each feature requires all its component tests on the same event and output. Calls count optimizer evaluations after construction. Added terms are totals across the 28 models. Choose a policy to open its paired comparison.</p>
+  <div class="two">
+    <div><h3>What the mean can hide</h3><p id="featureResult"></p></div>
+    <div><h3>What an additional pass buys</h3><p id="additional"></p></div>
+  </div>
+  <details><summary>What changed in each policy?</summary>
+    <div class="scroll" id="definitions"></div>
+    <p>All policies retain the original public specification, constructed parent, training scales and fallback order. The parent includes earlier structure search and fitting. Each post-construction attempt allows up to 36 objective evaluations and three checkpoint audits. The 20-slot limit comprises eight coefficient attempts, six equation additions, two focused refits and four routes. Earlier stops and the additional pass have different budgets.</p>
+  </details>
+</section>
+<section id="paired">
+  <div class="eyebrow">02 &nbsp; Matched comparisons</div>
+  <h2>Where did a change help or hurt?</h2>
+  <div class="controls">
+    <label class="grow">Reference → alternative<select id="pair"></select></label>
+    <label>Data<select id="split"><option value="val">Validation</option><option value="train">Training</option></select></label>
+    <label>Coverage<select id="subset"></select></label>
+  </div>
+  <p class="caption" id="pairWhy"></p>
+  <div class="stats" id="pairFacts"></div>
+  <div class="two">
+    <div><h3>Does the weighting matter?</h3><div id="weights" class="scroll"></div><p id="sensitivity" class="note"></p></div>
+    <div><h3>What survived on the same events?</h3><div id="changes" class="scroll"></div></div>
+  </div>
+  <h3>Change in NMSE by presentation</h3>
+  <p class="note">The alternative’s error minus the reference error. Bars to the left indicate improvement. A difference needs to exceed both 0.0001 and 5% of the smaller NMSE to count as material. Rows sharing a panel number reuse numerical training data. Choose a row to inspect the curves.</p>
+  <div class="scroll long" id="effects"></div>
+  <p id="selection" class="caption"></p>
+</section>
+<section id="event">
+  <div class="eyebrow">03 &nbsp; Matched trajectories</div>
+  <h2>Inspect the original samples</h2>
+  <div class="controls"><label class="grow">Presentation<select id="case"></select></label>
+    <label>Data<select id="part"><option value="val">Validation</option><option value="train">Training</option></select></label>
+    <label>Event<select id="sample"></select></label><label>Output<select id="target"></select></label>
+  </div>
+  <div class="controls">
+    <label class="grow first">Reference<select id="a"></select></label>
+    <button id="reverse" type="button" aria-label="Exchange policies">Swap</button>
+    <label class="grow second">Alternative<select id="b"></select></label>
+    <label>View<select id="quantity"><option value="levels">Levels</option><option value="error">Prediction error</option></select></label>
+  </div>
+  <div id="examples" class="examples"></div>
+  <p class="note">The paired table opens the output with the largest absolute change in NMSE for that presentation. These examples illustrate the scores and never determine a recommendation.</p>
+  <h3 id="title"></h3>
+  <div id="legend" class="legend"></div>
+  <div id="curve" class="chart"></div>
+  <div id="trajectoryFacts" class="scroll"></div>
+  <p class="note">Hover or use the arrow keys over a chart to read exact samples. Predictions are open-loop. Only the first sample is excluded from scoring. A level at time zero can itself be predicted for algebraic outputs.</p>
+  <div id="turningBlock">
+    <h3>Does the forecast dip at the observed times?</h3>
+    <div id="turning" class="scroll"></div>
+    <p class="note">The ordering check requires a predicted pair of peaks and a lower value at the middle of the three observed turning times. Late peaks can miss this check even if the model has two peaks.</p>
+  </div>
+  <details id="criteriaBlock" open><summary>Observed features and individual checks</summary>
+    <div class="scroll" id="criteria"></div>
+  </details>
+  <details id="traceBlock"><summary>Where protection first affected the training search</summary>
+    <div id="trace"></div>
+  </details>
+  <div id="contrastBlock">
+    <h3>Difference between two events</h3>
+    <label>Matched input comparison<select id="contrast"></select></label>
+    <p id="contrastNote" class="caption"></p>
+    <div id="contrastPlot" class="chart"></div>
+    <div class="scroll" id="contrastScore"></div>
+    <p class="note">Differences are computed on minus off. The time refers to the largest absolute observed separation. An adequate response requires the correct direction and a sufficiently accurate waveform under the frozen rule. A response match alone does not establish causality.</p>
+  </div>
+</section>
+<section id="equations">
+  <div class="eyebrow">04 &nbsp; Selected equations</div>
+  <h2>The two models for this event</h2>
+  <p id="same" class="caption"></p>
+  <p class="note">Coordinates q represent solver states. Signals u are supplied to the solver. Both can be scaled or centered. The solver clock s may differ from public time t. Each model shows the initialization for the selected event. The highlighted lines differ as written, including coefficient changes.</p>
+  <div class="two" id="formula"></div>
+</section>
+<section id="proposals">
+  <div class="eyebrow">05 &nbsp; Mathematical expansion</div>
+  <h2>What could GPT-OSS-20B contribute?</h2>
+  <p class="intro" id="modelFinding"></p>
+  <div class="scroll" id="proposalTotals"></div>
+  <p class="note">Each run replaced one expansion round. When round one changed, the algorithm reran the later deterministic search. When round two changed, the earlier search was shared. The combined menu competed for the same three attempts. No invalid reply was sampled again.</p>
+  <h3>Did the proposer supply an answer?</h3>
+  <p id="availability" class="caption"></p>
+  <div id="strata" class="scroll"></div>
+  <p class="note">This descriptive split was added after scoring. Compare the proposer-only swap against the deterministic reference in each round. The same presentation appears twice across rounds. The answer status is a property of generation. It cannot be treated as a randomized comparison of mathematical ability.</p>
+  <details open><summary>Inspect an expansion decision</summary>
+    <label>Training decision<select id="site"></select></label>
+    <p id="suggestions"></p>
+    <div id="operations" class="scroll"></div>
+    <details><summary>Exact argument settings and screening results</summary><pre id="rawSite"></pre></details>
+  </details>
+</section>
+<section id="work">
+  <div class="eyebrow">06 &nbsp; Screening before fitting</div>
+  <h2>Which fits could the constructor skip?</h2>
+  <p class="intro" id="preFinding"></p>
+  <div id="preCosts" class="stats"></div>
+  <p class="note">The experiment exhausted the same finite menus in two orders. Each fit used one start and up to 36 objective evaluations. The comparison includes screening and verification. In the actual pipeline only a shortlist reaches costlier fitting and other mathematical routes also run. These times apply to this separate experiment.</p>
+  <details><summary>By construction menu, including cases outside this comparison</summary>
+    <div class="scroll" id="preTable"></div>
+  </details>
+</section>
+<section id="checks">
+  <div class="eyebrow">07 &nbsp; Audit</div>
+  <h2>What the results support</h2>
+  <div id="verification"></div>
+  <p>These are development comparisons. The six questions were registered before primary validation. The detailed controls were specified after the primary summary. The common measurements describe this roster. They do not establish independent replications or universal gains.</p>
+  <p>Each target’s squared error after the initial sample is divided by the variance of all its training observations. Each event weights its targets equally. Each presentation weights events equally. The headline gives every presentation the same weight. The panel mean assigns total weight one to each distinct numerical training panel.</p>
+  <p>Public paths are structural checks. Scientific support remains unresolved without an observation-error model. The controls do not change the frozen policy, and no test outcomes entered this study.</p>
+  <details><summary>Reproduction receipts</summary><pre id="hashes"></pre></details>
+</section>
+</main>
+<footer class="wrap">Phase C · Frozen primary and controlled revisions · Training and validation only</footer>
+<script id="payload" type="application/json">@DATA@</script>
+<script>@VIEWER@</script>
+</body></html>
