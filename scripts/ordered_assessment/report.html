@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>What can a trajectory rule out? | Autoformalism</title>
+<style>
+:root{--ink:#122e3e;--soft:#466071;--dim:#547081;--ocean:#086960;--muted:#e5edea;--line:#d4dedc;--blue:#255594;--rust:#a54124;--bg:#f3f6f3;--warm:#fff1e7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.54 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#102e3b;color:white;padding:30px 0 86px}
+main,.wrap{max-width:1250px;margin:auto;padding:0 34px}
+main{padding-bottom:60px}
+header .name,footer,.kicker{letter-spacing:.12em;text-transform:uppercase;font-size:12px;font-weight:700}
+.name{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#abd2c9}
+h1,h2{font-family:Georgia,serif;letter-spacing:-.028em;font-weight:400;line-height:1.1}
+h1{font-size:clamp(40px,5.2vw,72px);margin:45px 0 16px}
+.lead{font-size:19px;max-width:840px;margin:0;color:#e3efed;line-height:1.5}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);margin-top:-52px;background:white;border-top:4px solid var(--ocean);box-shadow:0px 5px 14px #082f3810;border-radius:5px}
+.metrics div{padding:20px 22px;display:flex;flex-direction:column;gap:7px}
+.metrics div+div{border-left:1px solid var(--line)}
+.metrics strong{font-size:clamp(28px,3vw,44px);letter-spacing:-.045em;font-weight:650;line-height:1.05}
+.metrics b{font-size:15px}
+small,.note{color:var(--soft);font-size:14px;line-height:1.5}
+nav{display:flex;gap:13px 26px;flex-wrap:wrap;margin:22px 0 10px;padding:0 0 17px;border-bottom:1px solid #bdcdcb}
+a{color:var(--ocean);font-weight:600}nav a{text-decoration:none;font-size:14px}a:hover{text-decoration:underline}
+section{margin-top:46px;scroll-margin-top:20px}
+h2{font-size:clamp(29px,3.4vw,43px);margin:6px 0 14px}
+h3{font-size:19px;line-height:1.27;margin:0 0 10px;letter-spacing:-.012em}
+p{margin:0 0 14px;max-width:84ch}
+p:last-child{margin-bottom:0}
+.kicker{color:var(--ocean)}
+.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:18px;align-items:start}
+.card{background:white;border:1px solid var(--line);border-radius:7px;padding:22px;min-width:0}
+.table{overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14px;line-height:1.42}
+th{font-weight:650;color:var(--soft);font-size:13px;background:#eef3f1}
+td,th{padding:10px 11px;vertical-align:top}
+td{border-bottom:1px solid var(--line)}
+tr:last-child td{border:0}
+.legend{display:flex;flex-wrap:wrap;gap:4px 19px;font-size:13px;font-weight:500}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend b{width:21px;height:0;border-top:3px solid}
+.inset{background:#e3f1eb;border-left:4px solid var(--ocean);padding:14px 16px}
+.warn{background:var(--warm);border-color:var(--rust)}
+.good{background:#d9efe6!important;color:#165b45}.mistake{background:#ffdfcf!important;color:#8b2a13}
+.nums th:not(:first-child),.nums td:not(:first-child){text-align:right;white-space:nowrap}
+.matrix td{font-size:20px;font-weight:600;vertical-align:middle}
+.matrix td:first-child{font-size:13px}
+.controls{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:12px 0 16px}
+select,button{font:inherit;font-size:14px;padding:9px 12px;border:1px solid #9db5b5;background:#fff;color:var(--ink);border-radius:5px;max-width:100%;cursor:pointer}
+label{display:inline-flex;align-items:center;gap:6px;font-size:14px;flex-wrap:wrap}
+button:hover{background:#e4f4ef}
+button[aria-pressed=true]{background:var(--ocean);color:white;border-color:var(--ocean)}
+:focus-visible{outline:3px solid #ec9c49;outline-offset:3px}
+.chart svg,svg.graph{width:100%;display:block;overflow:visible;margin:10px 0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px}
+svg text{fill:#466071}svg .focus{font-weight:600;fill:var(--ink)}
+details{margin-top:12px;font-size:14px}
+summary{font-weight:650;cursor:pointer;color:var(--ocean);margin-bottom:9px}
+.switch{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.check{display:flex;align-items:center;gap:7px;font-size:14px}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--ocean)}
+.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
+.meta{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:600}
+.signal{font-size:22px;font-weight:650;letter-spacing:-.025em;line-height:1.2;margin:5px 0 10px}
+code{font:13px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
+.stack{display:grid;gap:14px}
+.scroll{max-height:420px;overflow:auto}
+.scroll th{position:sticky;top:0}
+.sub{margin-top:15px}
+.lookup{font-size:13px;margin:9px 0;color:var(--soft);min-height:1.6em}
+footer{border-top:1px solid #bfd0d1;margin-top:40px;padding-top:20px;color:var(--dim)}
+@media(max-width:920px){.two{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}.metrics div{justify-content:space-between}.metrics div:nth-child(odd){border-left:0}.metrics div:nth-child(n+3){border-top:1px solid var(--line)}}
+@media(max-width:640px){.wrap,main{padding:0 14px}main{padding-bottom:25px}header{padding-top:20px}.name span:last-child{display:none}.lead{font-size:16px}.card{padding:14px}.metrics div{padding:14px}.metrics small{font-size:12px}.metrics b{font-size:13px}h1{margin-top:30px}.chart{overflow-x:auto}.chart svg{min-width:0;font-size:12px}td,th{font-size:12px;padding:8px 5px}.nums th:not(:first-child),.nums td:not(:first-child){white-space:normal}#clauses thead{display:none}#clauses tr{display:grid;grid-template-columns:1fr auto;border-bottom:1px solid var(--line);padding:6px 0}#clauses td{padding:4px 3px;border:0;text-align:left;font-size:13px}#clauses td:first-child{font-weight:650}#clauses tr td:last-child{grid-column:1/-1;text-align:left;color:var(--ocean)}#clauses tr td:last-child:before{content:'Proposed action · '}#clauses tr td:nth-child(3){grid-column:1/-1;text-align:left}#clauses td:nth-child(2){color:var(--soft)}#design table,#pulse-table table{min-width:620px}#methods table,#envelope table{min-width:480px}.matrix td,.matrix th{font-size:13px;padding:9px 6px}select{font-size:13px}nav{gap:10px 18px}}
+@media print{body{background:white;font-size:12px}header{padding:10px 0;color:var(--ink);background:white}header *{color:var(--ink)!important}.metrics{margin-top:8px}nav,button,select,.check{display:none}.card,tr,svg{break-inside:avoid}.two{display:block}.card{margin:7px 0;padding:11px}.chart svg{max-width:650px}.scroll{max-height:none}section{margin-top:18px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="name"><span>Autoformalism &nbsp; / &nbsp; Milestone 4</span><span>23 December 2026 &nbsp; · &nbsp; Development study</span></div>
+<h1>What can a trajectory rule out?</h1>
+<p class="lead">The system often detected when a specification wrongly prohibited an input. Establishing that the input must also leave a memory required stronger evidence.</p></div></header>
+<main>
+<div class="metrics" aria-label="First blind study">
+<div><b>Incorrect bans challenged</b><strong>75 / 96</strong><small>74 also retained the true explanation</small></div>
+<div><b>Correct bans challenged</b><strong>0 / 48</strong><small>No false challenge observed here</small></div>
+<div><b>Real memory established</b><strong>15 / 48</strong><small>One additional memory claim was false</small></div>
+<div><b>Indistinguishable pairs</b><strong>18 / 18</strong><small>Both possibilities kept for both members</small></div>
+</div>
+<nav><a href="#meaning">What changed</a><a href="#cases">Inspect 144 systems</a><a href="#noise">Noise</a><a href="#simulation">Power &amp; calibration</a><a href="#prior">Prior sensitivity</a><a href="#coverage">28 variants</a></nav>
+<section id="meaning">
+<div class="kicker">01 &nbsp; / &nbsp; First blind study</div>
+<h2>One experiment, five ways to ask</h2>
+<p>Each anonymous system has a designated input. Could it affect the output with everything else fixed? Does the effect persist once the input returns to its previous value? We fitted models on one group of interventions, then predicted the outcomes of a second group. Orion scored the decisions after we locked our submission.</p>
+<div class="two">
+<div class="card">
+<h3>What the procedure would tell a scientist</h3>
+<div class="table"><table>
+<thead><tr><th>Wording</th><th>Action supported by the evidence</th></tr></thead>
+<tbody>
+<tr><td>Require an effect</td><td>Support the requirement in 75 of 96 active systems. Silence cannot establish a mistaken requirement for an effect.</td></tr>
+<tr><td>Leave the role open</td><td>Suggest an effect in 75 systems. In 16 of those, also suggest dependence on the past.</td></tr>
+<tr><td>Forbid any effect</td><td>Challenge 75 of 96 incorrect bans. Leave 21 unresolved. Challenge none of the 48 correct bans.</td></tr>
+<tr><td>Allow only a current effect</td><td>Challenge 15 of 48 hidden memory effects. Wrongly challenge one of 48 genuinely current effects.</td></tr>
+<tr><td>Current or past?</td><td>Isolate memory in 16 cases. Keep both readings open in 128, including cases where neither may be correct.</td></tr>
+</tbody></table></div>
+<p class="note sub">Every wording uses the same set of survivors. There were 144 blind cases, including 18 deliberately paired designs. Rephrasing a claim adds no observations.</p>
+</div>
+<div class="card">
+<h3>Which possibilities survived?</h3>
+<p class="note">N means no effect. C means an effect of the current level only. H allows the earlier input to matter as well.</p>
+<div class="table"><table class="nums matrix"><thead><tr><th>Actual</th><th>N C H</th><th>C H</th><th>H</th></tr></thead>
+<tbody>
+<tr><td>N &nbsp; No effect</td><td>48</td><td>0</td><td>0</td></tr>
+<tr><td>C &nbsp; Current only</td><td>9</td><td class="good">38</td><td class="mistake">1</td></tr>
+<tr><td>H &nbsp; Has memory</td><td>12</td><td>21</td><td class="good">15</td></tr>
+</tbody></table></div>
+<p class="inset sub"><b>143/144 retained the truth.</b> Only 16 answers singled out one class. Retaining all possibilities is cautious and earns no discovery credit.</p>
+<p class="note sub">Each decision uses a 2.5% exclusion limit for one input and one output under the assumed measurement law. A separate family warning has its own 2.5% limit when the family covers the truth.</p>
+</div>
+</div>
+</section><section id="cases">
+<div class="kicker">02 &nbsp; / &nbsp; Equation audit</div>
+<h2>Inspect the prediction before the answer was known</h2>
+<p>The curves show the output difference between two events, in the simulator's own units. The intervention is chosen by the largest difference in the queried input among eligible pairs. Each statistical decision uses the whole assessment panel.</p>
+<div class="controls" id="shortcuts"><button data-example="hit">Memory detected</button><button data-example="changed">Updated odds</button><button data-example="error">False memory claim</button><button data-example="weak">Weak effect</button><button data-example="alias">Same observations, different truths</button></div>
+<div class="two">
+<div class="card">
+<div class="switch"><label>Case <select id="case" aria-label="Select blind case"></select></label><div><button id="prev" aria-label="Previous case">‹</button> <button id="next" aria-label="Next case">›</button></div></div>
+<div class="controls"><label class="check"><input id="zoom" type="checkbox">After return only</label><label class="check"><input id="pred" type="checkbox" checked>Fitted predictions</label><label class="check"><input id="clean" type="checkbox" checked>Reveal clean response</label></div>
+<div id="traj" class="chart"></div>
+<div class="legend"><span><b style="border-color:#132e3e"></b>Clean response</span><span><i style="color:#647584;font-size:17px">●</i> Measured</span><span><b style="border-color:#255594;border-top-style:dashed"></b>Predicted C</span><span><b style="border-color:#ae4a26"></b>Predicted H</span></div>
+<p class="lookup" id="readout"></p><p class="note" id="example-note"></p>
+<details><summary>Generating equation and recorded forecasts</summary><div id="model"></div></details>
+</div>
+<div id="case-status" aria-live="polite" class="card"></div>
+</div>
+<div class="two sub">
+<div class="card"><h3>How should we revise the specification?</h3>
+<div id="clauses" class="table"></div>
+<p class="note sub">The recommendation uses the error-controlled decision. Unresolved means no change is justified. It leaves room for a future experiment. For the ambiguous wording the slash separates two alternative readings.</p></div>
+<div class="card"><h3>What did the new events add?</h3>
+<div id="odds" class="table"></div>
+<p class="note sub" id="update"></p><details><summary>How to read log BF</summary><p>A contains the fitting events. B contains the assessment events. For each claim we compare its odds against all other classes, before and after adding B. The natural log of that ratio is the log Bayes factor. A positive value favors the claim. Rows overlap, so the factors cannot be multiplied together.</p></details>
+</div></div>
+<div class="inset warn sub"><b>Where probability failed.</b> Only 58 of 144 cases met the conditions for reporting all three probabilities. The top class had at least 95% probability in 43 of them, yet 8 of those 43 were wrong. Five issued vectors gave the truth less than 1%. The exclusion rule made one mistake. The posterior depends on the available equations, their prior weights and the assumed effect sizes.</div>
+</section>
+<section id="noise">
+<div class="kicker">03 &nbsp; / &nbsp; Second blind study</div>
+<h2>Keep each trajectory together</h2>
+<p>Orion supplied 192 new underlying systems measured five ways. For each of the first four conditions, matched events have interchangeable error vectors. The fifth condition changes the instrument's error distribution after an intervention while keeping the same pointwise variance.</p>
+<div class="two">
+<div class="card">
+<h3>How often did a method discard the truth?</h3>
+<div class="legend"><span><b style="border-color:#086960"></b>Exchange whole events</span><span><b style="border-color:#a54124"></b>Assume independent Gaussian errors</span></div>
+<div class="chart" id="bars"></div>
+<div class="note">The dashed line is the 2.5% per-system limit. A plotted frequency can exceed it through sampling variation. The last condition deliberately violates exchangeability.</div>
+</div>
+<div class="card">
+<h3>What is the tradeoff?</h3>
+<p><b>758 / 768</b> retained the true class using whole events across four compatible conditions. The independent-error calculation retained <b>619 / 768</b>. Those are four measurements of each of 192 systems.</p>
+<p>Across the 512 active records the methods detected <b>328</b> and <b>425</b> effects, respectively. Only the first method has the stated protection under all four laws.</p>
+<p class="inset warn">When the instrument behaved differently after exposure, the whole-event method challenged <b>13 of 64</b> correct bans. Known marginal noise scales alone were insufficient.</p>
+</div></div>
+<div class="card sub">
+<div class="switch"><h3>Detection by intervention strength</h3><label>Pulse <select id="pulse"><option value="all">Combined</option><option value="return">Strong</option><option value="weak">Weak</option></select></label></div>
+<div id="pulse-table" class="table"></div>
+<p class="note sub">The first error column counts any challenge to a correct ban. A false memory claim includes no-effect and current-only systems. A record can appear in both error columns. No probability of a physical mechanism was issued in this study.</p>
+<details><summary>Did the additional weight for memory or coefficient uncertainty help?</summary>
+<p>Among the 768 compatible records, removing the memory bonus changed two decisions. Replacing coefficient distributions with point estimates changed 20. Neither comparison established an improvement for the full rule. Exchanging whole events was the material distinction when errors were correlated.</p></details>
+</div>
+</section>
+<section id="simulation">
+<div class="kicker">04 &nbsp; / &nbsp; Controlled simulation</div>
+<h2>Separate the data limit from the model limit</h2>
+<p>The nine scenarios each use 1,200 systems per true class. The same responses go to three model families. The final two noise scenarios use exactly the same data, once with the correct correlation and once ignoring it.</p>
+<div class="controls"><label>Scenario <select id="condition"></select></label><label>Family <select id="menu"><option value="broad">Broad</option><option value="small">Linear, one decay rate</option><option value="no_memory">No queried memory</option></select></label></div>
+<div class="two"><div class="card" id="power"></div><div class="card">
+<h3>How reliable was the top probability?</h3>
+<div id="reliability"></div><div id="brier"></div></div></div>
+<div class="card sub">
+<h3>Did fitting an equation help?</h3><div class="table" id="methods"></div>
+<p class="note sub">The first three rules apply the same error budget when the Gaussian measurement law holds. The probability threshold is an unguarded comparison. Reward counts one point for a correctly established response, plus one for correctly identifying memory. Each method's false exclusions are counted separately.</p>
+<details><summary>What assumptions enter the theory?</summary>
+<p>A is the fitting panel, B is the assessment panel. The rules project B onto groups with matching context, preparation and other supplied histories. In the first comparison the current input differs. In the second it agrees and the earlier input differs. Each group of events contributes independent directions after whitening under the declared Gaussian covariance.</p>
+<p>The fitted equations rank simulated current and history differences. A global rank limit protects a true ban and a separate limit within each row protects current-only responses. In exact arithmetic the joint allocation maximizes expected reward for the fitted alternative, given these contrasts and limits. Under that model its guarantee is at least 75.51% of the best comparable rule's expected reward on the simulation grid, and 82.23% on the larger first blind grid. Neither percentage is a discovery rate.</p>
+</details>
+</div>
+</section>
+<section id="prior">
+<div class="kicker">05 &nbsp; / &nbsp; Prior sensitivity</div>
+<h2>What if effects are smaller than we expected?</h2>
+<p>In this follow-up, the equations and independent observation errors are correctly specified. The unknown quantity is the typical size of the coefficients for the queried input. The same 3,600 fresh systems are measured at each scale.</p>
+<div class="card">
+<div class="switch"><h3>Keep the smallest set with at least 95% posterior mass</h3><label>Actual scale <select id="effect"><option value="weak">0.10 · lower limit</option><option value="interior">0.316 · in range</option><option value="unit">1.00 · upper limit</option><option value="below">0.01 · outside</option><option value="above">3.00 · outside</option></select></label></div>
+<div class="table" id="envelope"></div>
+<p id="prior-note" class="note sub"></p>
+<p class="inset sub">The range-based rule allows any distribution of coefficient scales between 0.1 and 1, separately for C and H. It gives a guarantee under that class of priors and the assumed observation law. It does not promise 95% coverage for every fixed physical system. An answer that keeps all three classes is counted as unresolved.</p>
+</div></section>
+<section id="coverage">
+<div class="kicker">06 &nbsp; / &nbsp; Frozen training schedules</div>
+<h2>Where do the benchmark designs permit this question?</h2>
+<p>No fitted equation or later target value enters this audit. All 28 specifications omit the measurement-error model required for the Gaussian calculation. No model probability is attached to these benchmarks. The frozen forecasts stand.</p>
+<div class="card">
+<div class="switch"><h3>Available input and output comparisons</h3><label class="check"><input id="unique" type="checkbox">One presentation per numerical panel</label></div>
+<p id="matches"></p><div class="table scroll" id="design"></div>
+<p class="note sub">Counts X and Z represent independent contrast dimensions under the specified independent Gaussian law, conditional on all other signals and initial values. The timing convention here is piecewise linear. Permutations count assignments preserving the entire remaining history. With fewer than 40 assignments a nonrandomized 2.5% comparison cannot reject. More assignments do not ensure useful power.</p>
+</div>
+</section>
+<footer>Autoformalism · Frozen forecast unchanged · Official test remains sealed</footer>
+<p class="note sub">The first study uses model-based probabilities and a separate error-controlled rule. The whole-event study and the sensitivity analysis use fresh simulations. All truth labels, clean curves and oracle limits were used solely for evaluation. The interactive views summarize locked development results.</p>
+<details><summary>Evidence identity</summary><code id="tag"></code></details>
+</main>
+<script type="application/json" id="data">__EVIDENCE__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), data=JSON.parse($("data").textContent);
+const pct=(v,d=1)=>v==null?'—':(100*v).toFixed(d)+'%';
+const f=(a,d=3)=>a==null?'—':Number(a).toFixed(d).replace(/^-0\.000$/,'0.000');
+const nfmt=x=>x.toLocaleString('en-US');
+const ratio=a=>a.n?nfmt(a.k)+' / '+nfmt(a.n):'—';
+const fmt=a=>a.n?ratio(a)+' · '+pct(a.rate):'—';
+const table=(cols,rows)=>'<table class="nums"><thead><tr>'+cols.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+const svg=(w,h,label,content)=>'<svg role="img" aria-label="'+label+'" viewBox="0 0 '+w+' '+h+'">'+content+'</svg>';
+const line=(x,y,a,b,color='#d4dedc',extra='')=>'<line x1="'+x+'" x2="'+a+'" y1="'+y+'" y2="'+b+'" stroke="'+color+'" '+extra+'/>';
+const txt=(x,y,t,align='middle',extra='')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+align+'" '+extra+'>'+t+'</text>';
+const rect=(x,y,w,h,c)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+c+'" rx="2"/>';
+const names={N:'No effect',C:'Current only',H:'Memory'};
+const desc={weak:'small pulse',return:'returning pulse',persistent:'sustained step',silent:'unchanged input',no_return:'aliased step',tied:'identical drivers',proportional:'proportional drivers'};
+const ex=Object.values(data.examples).sort((a,b)=>a.id.localeCompare(b.id));
+const shortcuts={hit:'75e7537829eb3a475ae04c67',changed:'23ed1f1f8667dc383da9ebcb',error:'effb12152d806e159b6a90fb',weak:'50ed2493bc6d3175ab613f65',alias:'05350308c359d9b43fe6b482'};
+const opt=(target,values)=>Object.entries(values).forEach(([key,label])=>$(target).add(new Option(label,key)));
+opt("case",Object.fromEntries(ex.map((z,i)=>[z.id,(i+1)+' · '+z.family+' / '+desc[z.stratum]+' / '+z.label])));
+const compact=window.matchMedia('(max-width:640px)');
+function diagram(z){
+  const ids=$("zoom").checked?z.returns:z.time.map((_,j)=>j),first=ids[0],last=ids[ids.length-1];
+  const W=compact.matches?370:680,L=compact.matches?53:62,R=W-20,H=355,X=i=>L+(R-L)*(z.time[i]-z.time[first])/Math.max(1e-12,z.time[last]-z.time[first]);
+  const series=[];
+  if($("pred").checked)series.push([z.predicted.C,"#255594",true],[z.predicted.H,"#ae4a26",false]);
+  if($("clean").checked)series.push([z.clean,"#132e3e",false]);
+  const vals=ids.flatMap(i=>[z.measured[i],...series.map(([s])=>s[i])]);
+  const lo=Math.min(...vals,0),hi=Math.max(...vals,0),dy=Math.max(hi-lo,0.00001);
+  const Y=v=>235-185*(v-lo)/dy;
+  const u=Math.max(...z.command.map(Math.abs),1e-7),Y2=v=>304-22*v/u;
+  let art=txt(4,17,'Output difference','start','class="focus"')+txt(4,269,'Input difference','start','class="focus"');
+  if(z.matched&&z.returns.length>0&&!$("zoom").checked){
+    const begin=X(z.returns[0]);art+=rect(begin,27,R-begin,214,'#e3f1eb')+txt(R-1,17,'After return','end');
+  }
+  for(let i=0;i<=4;i++){
+    const y=lo+i*dy/4;art+=line(L,Y(y),R,Y(y))+txt(L-10,Y(y)+4,f(y,dy<.4?3:2),'end');
+  }
+  art+=line(L,Y(0),R,Y(0),'#8ba2ac')+line(L,304,R,304,'#8ba2ac');
+  const path=(s,color,dash)=>'<polyline fill="none" stroke-linejoin="round" stroke-width="2.7" stroke="'+color+'" '+(dash?'stroke-dasharray="6 5"':'')+' points="'+ids.map(i=>X(i)+','+Y(s[i])).join(' ')+'"/>';
+  const cmd=ids.map((i,j)=>(j?'H'+X(i)+' V':'M'+X(i)+' ')+Y2(z.command[i])).join(' ');
+  art+='<path d="'+cmd+'" fill="none" stroke="#086960" stroke-width="2.2"/>'+txt(L-10,308,'0','end');
+  for(const sign of [1,-1])if(ids.some(i=>z.command[i]*sign>0))art+=txt(L-10,Y2(u*sign)+4,f(sign*u,2),'end');
+  for(const entry of series)art+=path(...entry);
+  for(const i of ids)art+='<circle cx="'+X(i)+'" cy="'+Y(z.measured[i])+'" fill="#647584" r="3.6" stroke="white" stroke-width="1"/>';
+  for(let i=0;i<=4;i++){
+    const t=z.time[first]+i*(z.time[last]-z.time[first])/4;
+    art+=txt(L+i*(R-L)/4,346,f(t,2));
+  }
+  art+=txt(R,269,'Time in simulation units','end')+line(0,26,0,328,'#547081','id="cursor" stroke-dasharray="3 3"');
+  $("traj").innerHTML=svg(W,H,"Output and input differences across time",art);
+  const plot=$("traj").firstElementChild;
+  function read(i){
+    $("cursor").setAttribute("transform","translate("+X(i)+",0)");
+    $("readout").textContent='Time '+f(z.time[i])+'  ·  Measured '+f(z.measured[i])+($("clean").checked?'  ·  Clean '+f(z.clean[i]):'')+($("pred").checked?'  ·  C '+f(z.predicted.C[i])+'  ·  H '+f(z.predicted.H[i]):'');
+  }
+  read(z.returns.length&&z.matched&&ids.includes(z.returns[0])?z.returns[0]:ids[Math.floor(ids.length/2)]);
+  plot.onpointermove=e=>{const q=plot.getBoundingClientRect(),x=(e.clientX-q.left)*W/q.width;read(ids.reduce((a,i)=>Math.abs(X(a)-x)<Math.abs(X(i)-x)?a:i))};
+  const words=z.matched?'Other inputs match throughout. Green marks equality of the queried input after an earlier difference.':'No isolated comparison exists. Either the input never moves or the other input changes with it. This plot alone cannot attribute a response.';
+  $("example-note").textContent='Assessment events '+(z.events[0]+1)+' minus '+(z.events[1]+1)+'. '+(z.matched&&!z.returns.length?'Other inputs match throughout. The input never returns.':words)+' Lines connect sampled outputs. A jump can occur at a switch.';
+}
+function equation(z){
+  const d=z.params, mode=z.label==='N'?(z.stratum==='tied'?'C':z.stratum==='proportional'?'H':'N'):z.label;
+  const driver=z.label!=='N'?'u':z.stratum==='tied'?'v':z.stratum==='proportional'?'v/2':'0';
+  const [g,direct,hist,extra]={
+   reservoir:['a','p','r',''],
+   feedback:['tanh(a(1.4 + 0.32v))','p(1 + 0.25 tanh(v))','(r + 0.17p)(1 + 0.25 tanh(v))',''],
+   adaptation:['tanh(a)','p','r − 0.85s','ds/dt = '+f(.22*d.rate,4)+'(p − s)'],
+   cascade:['a²(1 + 0.3 tanh(v))/(0.5 + a²)','p(1 + 0.25w)','s(1 + 0.25w)','ds/dt = '+f(d.rate,4)+'(r − s)']
+  }[z.family];
+  let q=mode==='H'?hist:mode==='C'?direct:'0';
+  if(z.stratum==='no_return'&&mode==='H')q=direct+' + (1 − u/u<sub>step</sub>)r';
+  const h=mode==='H'?'<br>dr/dt = '+f(d.rate,4)+'(p − r)'+(z.family==='feedback'?'(1 − 0.45r)':'')+(extra&&z.stratum!=='no_return'?'<br>'+extra:''):'';
+  let eq='<b>After scoring</b> · u is the queried input and v the other input. Hidden starts are zero. Values rounded.<p class="inset sub"><code>y = '+f(d.start,4)+' + 0.36v + 0.54w '+(d.gain<0?'− ':'+ ')+f(Math.abs(d.gain),4)+'q<br>dw/dt = '+f(d.rival_rate,4)+'(v − w)<br>a = '+driver+', &nbsp; p = '+g+h+'<br>q = '+q+'</code></p>';
+  eq+='<p><b>Before scoring</b> · The fitted N model uses time, v, v², tanh(2v) and filtered versions of the input functions. C adds u, u², tanh(2u) and uv. H adds filters of these new terms. Each filter follows dz/dt = λ(input − z) with λ = 1, 4 or 16. Times and inputs are normalized. Estimates average over fitted coefficients within each class.</p>';
+  eq+='<div class="table scroll">'+table(['Time','Δu','Δy','Clean','Fit N','Fit C','Fit H'],z.time.map((t,i)=>[t,z.command[i],z.measured[i],z.clean[i],z.predicted.N[i],z.predicted.C[i],z.predicted.H[i]].map(v=>f(v))))+'</div>';
+  return eq;
+}
+function readings(z){
+  const clauses=data.clauses[z.id];
+  const name={reference:'Require an effect',incomplete:'Leave the role open',incorrect:'Ban any effect',over_restrictive:'Require current only',ambiguous:'Current or past?'};
+  const copy={
+    unresolved:'Unresolved',
+    required_effect_supported:'Support an effect',
+    omission_identified:'Suggest a requirement',
+    contradicted:'Challenge the restriction',
+    one_reading_survives:'Select history'
+  };
+  const format=groups=>groups.map(group=>group.join(' or ')).join(' / ');
+  const rows=Object.entries(name).map(([k,label])=>{
+    const v=clauses[k];
+    const verdict=copy[v.judgement];
+    const action=v.judgement==='unresolved'?v.action==='retain_alternatives'?'Keep both options':'Leave unchanged':v.action==='preserve'?'Retain requirement':format(v.proposal);
+    return [label,format(v.readings),verdict,action];
+  });
+  $('clauses').innerHTML=table(['Specification','Permitted','Finding','Recommendation'],rows);
+  const updates=[['No effect',clauses.incorrect,0],['Any effect',clauses.reference,0],['Current only',clauses.ambiguous,0],['History',clauses.ambiguous,1]];
+  const digits=v=>v<0.00001?'&lt;0.001%':v>0.99999?'&gt;99.999%':pct(v,3);
+  const change=updates.map(([name,v,i])=>{
+    const item=v.reading_evidence[i];
+    if(!item)return [name,'—','—','—'];
+    return [name,digits(item.mass_a),digits(item.mass_ab),f(item.log_bf_b,2)];
+  });
+  $('odds').innerHTML=table(['Claim','A','A + B','Log BF'],change);
+  const m=clauses.ambiguous.reading_evidence[1];
+  const issue='Disclosed probabilities are unavailable. A dash indicates a withheld value.';
+  const d=m?.log_bf_b;
+  const delta=d==null?'':d>0?'increased':'decreased';
+  let note=issue;
+  if(m)note='On the fitted assumptions, the probability of memory went from '+digits(m.mass_a)+' to '+digits(m.mass_ab)+'. The odds of memory '+delta+(Math.abs(d)<12?' by a factor of '+f(Math.exp(Math.abs(d)),2):' by more than 100,000 times')+'.';
+  $('update').innerHTML=note;
+}
+function showCase(id){
+  const z=data.examples[id], keep=z.submission.keep, correct=keep.includes(z.label);
+  $("case").value=id;
+  for (const node of document.querySelectorAll('#shortcuts button')) node.setAttribute("aria-pressed",shortcuts[node.dataset.example]===id);
+  $("zoom").disabled=!z.matched||z.returns.length<2;
+  $("zoom").checked=false;
+  const message=!correct?'A false memory claim. Given the other input, the queried input enters only through its current value. The noisy history comparison crossed the rank threshold.':keep.length===1?'Memory is required. A response after return rules out an explanation using only the present input.':keep.length===2?'The input matters. The evidence leaves both a current effect and a response to earlier input possible.':'Unresolved. All three explanations remain possible.';
+  const partner=z.pair==null?null:ex.find(k=>k.pair===z.pair&&k.id!==z.id);
+  const aliases=partner?'<div class="inset sub">This pair has the same noise-free responses for every supplied event under different mechanisms. The measured noise can differ.<br><button class="sub" id="partner">View paired case · '+names[partner.label]+'</button></div>':'';
+  const issues=z.withhold.length?'Withheld · '+z.withhold.map(w=>w.replaceAll('_',' ')).join(', ')+'. The values below are internal diagnostics.':'Issued under the fitted model assumptions.';
+  const rank=z.ranks.history_rank;
+  $("case-status").innerHTML='<div class="meta">'+z.family+' &nbsp; / &nbsp; '+desc[z.stratum]+'</div><div class="signal">Kept '+keep.join(', ')+'</div><p class="inset '+(correct?'':'warn')+'">'+message+'</p><p><b>Truth revealed by Orion</b> &nbsp; '+z.label+' · '+names[z.label]+'</p><p class="note">'+z.dimensions[0]+' current and '+z.dimensions[1]+' history contrasts. '+(rank?'History rank '+rank+' of 400. Only the first ten can qualify. ':'No history rank available. ')+'Whole-family residual p = '+(z.family_p<0.0001?'&lt; 0.0001':f(z.family_p,4))+'.</p><hr class="sep"><h3>Model probabilities</h3><p class="note">'+issues+'</p>'+table(['Class','Fit only','After assessment'],['N','C','H'].map((c,i)=>[names[c],pct(z.fit[i],3),pct(z.raw[i],3)]))+'<p class="note sub">Rounded to 0.001 percentage points. These probabilities do not set the decision threshold.</p>'+aliases+'<p class="note sub">Case <code>'+z.id+'</code></p>';
+  if(partner)$("partner").onclick=()=>showCase(partner.id);
+  $("model").innerHTML=equation(z);
+  readings(z);
+  diagram(z);
+}
+for(const node of document.querySelectorAll('#shortcuts button'))node.onclick=()=>showCase(shortcuts[node.dataset.example]);
+$("case").onchange=()=>showCase($("case").value);
+for(const key of ['zoom','clean','pred'])$(key).onchange=()=>diagram(data.examples[$("case").value]);
+for(const [key,i] of [["prev",-1],["next",1]])$(key).onclick=()=>showCase(ex[($("case").selectedIndex+ex.length+i)%ex.length].id);
+showCase(shortcuts.hit);
+
+const lawNames={iid:'Independent',ar:'Correlated',heavy:'Heavy tails',nonstationary:'Nonstationary',violation:'Law changes'};
+const scenarios={matched:'Matched model',quieter:'Half the noise',louder:'Twice the noise',weak:'One tenth of the effect',identical:'Identical driver histories',never_returns:'No return to baseline',new_dynamics:'Different dynamics',correlated_known:'Correlation accounted for',correlated_ignored:'Correlation ignored'};
+const excluded=m=>m[0][1]+m[0][2]+m[1][2];
+function noise(){
+  const L=compact.matches?104:150,R=compact.matches?319:570,Y=315,scale=v=>L+(R-L)*v/.5;
+  let art='';
+  for(let i=0;i<=5;i++)art+=line(scale(i/10),8,scale(i/10),Y)+txt(scale(i/10),Y+20,pct(i/10,0));
+  Object.entries(lawNames).forEach(([law,name],i)=>{
+    const rec=data.laws[law], y=i*62+10;
+    art+=txt(L-12,y+27,name,'end','class="focus"');
+    for(const [k,m] of [rec.primary.matrix,rec.controls.diagonal.matrix].entries()){
+      const v=excluded(m), color=k?'#a54124':'#086960';
+      art+=rect(L,y+k*21+4,scale(v/192)-L,16,color)+txt(Math.max(scale(.025)+8,scale(v/192)+6),y+k*21+17,v+' / 192','start');
+    }
+  });
+  art+=line(scale(.025),6,scale(.025),Y,'#102e3b','stroke-dasharray="4 3"');
+  $('bars').innerHTML=svg(compact.matches?386:660,345,'Frequency of discarding the correct explanation, by observation error law',art);
+  const key=$("pulse").value;
+  $('pulse-table').innerHTML=table(['Measurement errors','Effects found','Memory found','Correct bans challenged','False memory','Truth excluded'],Object.entries(lawNames).map(([k,v])=>{
+    const a=(key==='all'?data.laws[k]:data.strength[k+'/'+key]).primary;
+    return [v,fmt(a.ban_power),fmt(a.memory_power),fmt(a.false_n),fmt(a.wrong_memory),fmt(a.false)];
+  }));
+}
+$("pulse").onchange=noise;
+noise();
+function calibration(a){
+  const x=v=>55+320*v, y=v=>267-235*v;
+  let art=txt(6,15,'Fraction correct','start','class="focus"')+txt(x(.5),310,'Probability assigned to the leading class');
+  for(let i=0;i<=4;i++)art+=line(x(i/4),y(0),x(i/4),y(1))+line(x(0),y(i/4),x(1),y(i/4))+txt(x(i/4),y(0)+18,pct(i/4,0))+txt(x(0)-8,y(i/4)+3,pct(i/4,0),'end');
+  art+=line(x(0),y(0),x(1),y(1),'#6c8092','stroke-dasharray="5 5"');
+  const bins=a.curves.top.bins.filter(([n])=>n>0);
+  for(const [n,p,k] of bins){
+    const color=Math.abs(p-k/n)>.1?'#a54124':'#086960';
+    art+='<circle cx="'+x(p)+'" cy="'+y(k/n)+'" r="'+(2+10*Math.sqrt(n/a.n))+'" stroke="white" stroke-width="1.4" fill="'+color+'"><title>'+nfmt(k)+' of '+nfmt(n)+' correct at mean '+pct(p)+'</title></circle>';
+  }
+  return svg(404,327,'Accuracy against model probability. The diagonal is perfect calibration.',art)+'<p class="note">All raw predictions. Larger circles show more observations per bin. The diagonal marks agreement. Orange means a gap above 10 percentage points.</p><details><summary>View the occupied probability bins</summary>'+table(['Cases','Mean probability','Correct'],bins.map(([n,p,k])=>[nfmt(n),pct(p,2),pct(k/n,2)]))+'</details>';
+}
+opt("condition",scenarios);
+function simulation(){
+  const key=$('condition').value, menu=$('menu').value, cell=data.conditions[key][menu], a=cell.primary, h=data.ceilings[key], d=cell.diagnostics;
+  const expl={
+    correlated_ignored:'The assumption of independent noise fails. Neither the exclusion guarantee nor the family check is valid here.',
+    correlated_known:'Whitening uses the known covariance. Switch to “Correlation ignored” to see the same records under the wrong error law.',
+    weak:'A matched Gaussian noise law cannot correct a prior that expects much larger effects. The ability to distinguish responses is limited even with access to the true direction.',
+    identical:'Changing either driver always changes the other. The observed design cannot separate their effects without further assumptions.',
+    never_returns:'The experiment contains no time where current values match after different histories. The procedure refuses to isolate H.',
+    new_dynamics:'The generating system includes dynamics missing from the fitted bank. A residual warning can indicate a missing equation or an incorrect error model.',
+    matched:'The broad family, effect scales and known noise agree with the generator. The two smaller menus deliberately restrict what the analyst can fit.',
+    quieter:'The post-start measurement error standard deviation is 0.5. We supply this value before fitting.',
+    louder:'The post-start measurement error standard deviation is 2. We supply this value before fitting.'
+  };
+  let rows=[['Detected effect',fmt(a.ban_power),h?pct((h.C[0]+h.H[0])/2,2):'—'],['Detected memory',fmt(a.memory_power),h?pct(h.H[1],2):'—']];
+  $("power").innerHTML='<h3>Detection and its limits</h3><p class="inset '+(key==='correlated_ignored'?'warn':'')+'">'+expl[key]+'</p><div class="table">'+table(['Decision','Observed','Oracle ceiling'],rows)+'</div><p class="note sub">An oracle knows the true difference vector and tests in its direction using these same contrasts. These are upper bounds on average power for valid tests, averaged over the simulated systems. Samples fluctuate.</p><hr class="sep">'+table(['Other outcomes','Frequency'],[['Truth excluded',fmt(a.false)],['No narrowing',fmt(a.silent)],['Largest family warned',fmt(d.warn)],['Probabilities issued',fmt(d.disclosure)]])+(menu==='no_memory'?'<p class="note sub">Without H, a diffuse alternative can still detect history. The procedure withholds a complete probability vector.</p>':'');
+  $("reliability").innerHTML=calibration(d.raw);
+  $("brier").innerHTML='<hr class="sep"><b>Three-class Brier loss</b> &nbsp; '+f(d.raw.brier,4)+' raw'+(d.disclosed?' · '+f(d.disclosed.brier,4)+' issued':' · none issued')+'<p class="note sub">Sum of squared probability errors. Lower is better. Among raw predictions giving a class at least 95%, '+ratio(d.raw.confident_wrong)+' were wrong.</p>';
+  const rules=[['Joint allocation',a.matrix,a.utility],...Object.entries({ordinary:'Without memory bonus',energy:'Contrast energy only',posterior:'95% posterior only'}).map(([k,name])=>[name,cell.controls[k].matrix,cell.controls[k].reward])];
+  $('methods').innerHTML=table(['Method','Effects / 2,400','Memory / 1,200','Truth excluded / 3,600','Mean reward'],rules.map(([name,m,reward])=>[name,nfmt(m[1][1]+m[1][2]+m[2][1]+m[2][2]),nfmt(m[2][2]),nfmt(excluded(m)),f(reward,4)]));
+}
+$('condition').onchange=simulation;
+$('menu').onchange=simulation;
+simulation();
+function prior(){
+  const key=$('effect').value,z=data.priors[key];
+  const rules={unit:'Assume scale 1',mixture:'Mixture of 17 scales',robust:'Any prior on 0.1 to 1',oracle:'Known generating scale'};
+  $('envelope').innerHTML=table(['Rule','Truth excluded','Set narrowed','One answer','Wrong among single answers','Mean set size'],Object.entries(rules).map(([k,name])=>[name,fmt(z[k].excluded),ratio(z[k].narrow),ratio(z[k].singleton),fmt(z[k].err_single),f(z[k].size,2)]));
+  $('prior-note').textContent=(key==='above'||key==='below'?'The actual scale falls outside the assumed range. The guarantee does not apply. ':'The actual scale is inside the assumed range. ')+'The known-scale rule is a comparison for this simulation. Dashes mean the denominator is zero.';
+}
+$('effect').onchange=prior;
+prior();
+function coverage(){
+  const seen=new Set(), rows=[], unique=$('unique').checked, spec=data.design[unique?'panels':'presentations'];
+  for(const [name,r] of Object.entries(data.design.rows)){
+    if(unique&&seen.has(r.panel))continue;
+    seen.add(r.panel);
+    const caption=name.replace(/^phase_c_/,'').replace(/_v1$/,'').replaceAll('_',' ');
+    for(const d of r.designs)rows.push(['<span title="'+name+'">'+caption+'</span>',d.driver+' → '+d.target,r.events,nfmt(d.current),nfmt(d.history),nfmt(d.permutations),nfmt(d.history_permutations)]);
+  }
+  $('matches').innerHTML='<b>'+spec.any+' / '+spec.pairs+' input and output pairs</b> had a matched contrast across '+spec.tasks+' '+(unique?'panels':'variants')+' ('+spec.events+' events). '+spec.group+' pairs had at least 40 whole-event assignments, '+spec.lag_group+' for the memory comparison.';
+  $('design').innerHTML=table(['Training design','Input → target','Events','X','Z','Assignments','For memory'],rows);
+}
+$('unique').onchange=coverage;
+coverage();
+compact.addEventListener('change',()=>{diagram(data.examples[$('case').value]);noise()});
+$('tag').textContent=data.digest;
+</script>
+</body>
+</html>

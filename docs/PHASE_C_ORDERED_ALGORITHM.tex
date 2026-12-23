@@ -1,0 +1,136 @@
+% This standalone algorithm sheet can be split into two floats for the paper.
+\documentclass[10pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[margin=0.86in]{geometry}
+\usepackage{amsmath,amssymb,algorithm,algpseudocode,booktabs,xcolor}
+\definecolor{nav}{HTML}{143951}
+\definecolor{sea}{HTML}{00695E}
+\newcommand{\head}[2]{\noindent\textsf{\bfseries\color{sea}AUTOFORMALISM \enspace / \enspace SPECIFICATION ASSESSMENT \hfill #1}\par\medskip
+{\LARGE\bfseries\color{nav}#2\par}\medskip}
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\classes}{\{N,C,H\}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\algrenewcommand\algorithmicindent{1.2em}
+\begin{document}
+\head{01 / 02}{One response, five scientific questions}
+Hold the preparation and all other supplied histories fixed. In class $N$,
+the input has no effect. In $C$, the response can depend on its current
+value only. In $H$, different histories can matter even at equal current
+values. These classes describe observable behavior. Different graphs can share a class.
+
+\begin{algorithm}[H]
+\caption{Assess one queried input and output using fitted equations}
+\begin{algorithmic}[1]
+\Require Fixed designs, independent fitting events $A$ and assessment events $B$,
+\Statex \hspace{\algorithmicindent}a family for each supported class, class priors and a prespecified error model.
+\Ensure Surviving classes $S$, actions for the scientist, evidence and limitations.
+\State Set $S\gets\classes$. Fix $\alpha$ and the ranking procedure before inspecting outcomes.
+\State Condition on initial preparation, fixed covariates and every other supplied history.
+\State Fit or integrate the coefficients of each available class $h$ on $A$.
+\State Save its predictive law $q_h(\cdot\mid A)$ and updated mass $\pi_h$ before scoring $B$.
+\If{post-start errors have known Gaussian covariance}
+  \State Group $B$ at each time by matching preparation and all other input prefixes.
+  \State Split each group by current input, then split each child by the earlier input history.
+  \State Form orthogonal contrasts $X$ across current values and $Z$ within equal values.
+  \State Whiten in $Z,X$ order. Apply Algorithm~\ref{alg:joint} to obtain $S$.
+  \State Test residuals on $A,B$ outside the broadest declared mean span at level $\beta$.
+  \If{all classes and both contrasts are present, the prior is specified and no warning fired}
+    \State $p_h\gets \pi_h q_h(B\mid A)/\sum_j\pi_j q_j(B\mid A)$ using the full predictive laws.
+    \State Report $p_h$ and, for a proper clause $R$, the evidence increment
+    \Statex \hspace{3\algorithmicindent}$\log {\rm BF}_B(R)=\operatorname{logit}p(R)-\operatorname{logit}\pi(R)$,
+      where $p(R)=\sum_{h\in R}p_h$.
+  \Else
+    \State Withhold the probability vector. Report missing contrasts, classes or warnings.
+  \EndIf
+\ElsIf{matched whole-event errors are exchangeable}
+  \State Apply Algorithm~\ref{alg:perm} to obtain $S$. Withhold probabilities.
+\Else
+  \State Keep all three explanations. Record the missing statistical assumption.
+\EndIf
+\State Map the common set $S$ to each reading using the table below.
+\State \Return $S$, readings, proposed changes, diagnostics and any disclosed probabilities.
+\end{algorithmic}
+\end{algorithm}
+
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+Reading & $S=\{C,H\}$ & $S=\{H\}$ \\
+\midrule
+Require influence & Support & Support \\
+Unspecified input role & Suggest influence & Suggest history dependence \\
+Prohibit influence & Challenge & Challenge \\
+Require current only & Leave unresolved & Challenge \\
+Current or history & Keep both & Identify history \\
+\bottomrule
+\end{tabular*}
+
+When all three survive, leave the five questions unresolved. The table changes
+no equation or forecast automatically. A failure to detect a weak influence
+cannot certify its absence. An input response can be mediated by the target itself.
+
+\textbf{Scope.} The scientific guarantee is per input and output, across all
+five readings. In the Gaussian study $\alpha=\beta=0.025$. With the additional
+assumption that the mean belongs to the declared span, the chance of a false
+exclusion or false residual warning is at most $\alpha+\beta$.
+\newpage
+\head{02 / 02}{Protecting the scientific decision}
+
+Under $N$ the whitened $(X,Z)$ has law $\phi_p\phi_q$ for independent standard
+Gaussian densities. Under $C$, $Z$ given $X=x$ still has law $\phi_q$.
+The densities $q_C^*,q_H^*$ together assign $90\%$ of their mass to fitted
+predictions of the contrasts, split according to the odds of $C$ versus $H$
+after $A$. They each add $5\%$ for a diffuse alternative on $X$ or $(X,Z)$,
+respectively. Fix these scores before assessment.
+
+\begin{algorithm}[H]
+\caption{Joint allocation under the Gaussian observation law}\label{alg:joint}
+\begin{algorithmic}[1]
+\Require Observed $X,Z$, grid size $n$, $k=n\alpha$ a positive integer.
+\State Set $S\gets\classes$. If no contrasts exist, \Return $S$.
+\State Put $X_1=X$ and $Z_{11}=Z$. Fill remaining positions by independent null draws.
+\State Use one $X_i$ per row and separate $Z_{ij}$ in every cell of an $n$ by $n$ table.
+\For{each row $i$}
+  \State Compute the weighted current likelihood ratio $a_i=q_C^*(X_i)/\phi_p(X_i)$.
+  \State Compute $b_{ij}=q_H^*(X_i,Z_{ij})/[\phi_p(X_i)\phi_q(Z_{ij})]$ for all $j$.
+  \State Mark the largest $k$ values of $b_{ij}$ in this row. Mark none if $q=0$.
+\EndFor
+\State Select the largest $kn$ values of $a_i+(1+\ind_{\rm marked})b_{ij}$ in the whole table.
+\If{cell $(1,1)$ is selected}
+  \State Remove $N$ from $S$. If cell $(1,1)$ is also marked, remove $C$.
+\EndIf
+\State \Return $S$.
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[H]
+\caption{Alternative when complete error vectors can be exchanged}\label{alg:perm}
+\begin{algorithmic}[1]
+\Require Groups matched on complete other histories and preparation. Use a fixed design.
+\State Center outputs within groups with different input histories.
+\Statex \hspace{\algorithmicindent}For history use only times with a past difference
+\Statex \hspace{\algorithmicindent}and equal current input throughout the group. Set $S\gets\classes$.
+\State Enumerate assignments up to 4,096. Otherwise use the observed assignment and
+\Statex \hspace{\algorithmicindent}399 independent uniform random permutations, moving entire events together.
+\State With $G$ assignments, let $k=\lfloor\alpha G\rfloor$. If $k=0$, \Return $S$.
+\State Mark up to $k$ assignments by the fitted $H$ likelihood ratio on history data alone.
+\State Use working weighted ratios $a,b$ on the full retained contrasts to select up to $k$
+\Statex \hspace{\algorithmicindent}assignments by $a+(1+\ind_{\rm marked})b$. Use no diffuse component here.
+\State Apply the same two removal rules to the observed assignment. \Return $S$.
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Error control.} Under $N$ the overall capacity limits false challenges.
+Under $C$ the history capacity limits false memory claims. $H$ always survives.
+Omit boundary ties conservatively. Conditional on the design and $A$, the
+probability of losing the truth is at most $\alpha$, averaging over reference
+randomness. The two procedures require their respective observation assumptions.
+
+\textbf{Performance.} Under its working alternative, Algorithm~\ref{alg:joint}
+maximizes expected true exclusions with the two table capacities. With both
+contrast blocks and exact ranks or symmetric tie breaking, its value is at
+least $(c_n+c_n^2)/2$ of the optimum under the same information and conditional
+limits, where $c_n=1-(1-\alpha)\Pr\{\mathrm{Bin}(n,\alpha)=k\}$. This bound
+concerns expected reward under the assumed mixture. It does not guarantee a
+particular detection rate on new systems.
+\end{document}

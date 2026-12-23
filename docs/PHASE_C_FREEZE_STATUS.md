@@ -1,5 +1,18 @@
 # Phase C freeze status, 23 December 2026
 
+**Milestone 4.** In the [blind specification study](PHASE_C_ORDERED_RESULTS.md),
+we challenged 75/96 wrong prohibitions and 0/48 valid ones. In 16 of
+144 cases only one class survived, with one error. The
+[statistical guarantee](PHASE_C_ORDERED_THEORY.md) is conditional on the
+design and observation assumptions for a single input and output.
+The study used synthetic controls and a training-design audit. It left
+the forecaster and the official test split untouched.
+
+**Milestone 3.** The [controlled comparisons](PHASE_C_FORMAL_ABLATIONS.md)
+covered all 28 variants. Equation expansion achieved mean validation
+NMSE 0.009903 versus 0.011009 from spending a similar budget on
+coefficient fitting alone. The primary method remains frozen.
+
 **Milestone 2.** [Official validation](PHASE_C_FORMAL_VALIDATION.md)
 covered all 28 variants and 108 events without fallback. Mean NMSE was
 0.00989615 across variants and 0.00866815 across the 16 numerical panels.
