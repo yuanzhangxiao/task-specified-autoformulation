@@ -1,0 +1,25 @@
+{
+  "version": "constructed-ordered-1",
+  "parent": "514e447600a29c6e0ec242dac1f4f3a2446116a9",
+  "seed": 81407659,
+  "alpha": 0.025,
+  "family_alpha": 0.025,
+  "size": 400,
+  "reserve": 0.1,
+  "prior_sd_units": 2.0,
+  "width": 16,
+  "cost": 7,
+  "terms": 3,
+  "nodes": 12000,
+  "representatives": 3,
+  "probability_cut": 0.95,
+  "primary": "graph",
+  "paired_controls": ["energy", "broad"],
+  "methods": [
+    "graph", "energy", "broad", "small", "linear", "single", "dense",
+    "hybrid", "graph_exchange", "broad_exchange", "graph_posterior", "broad_posterior"
+  ],
+  "exact_through": 4096,
+  "sampled_size": 400,
+  "official_data": false
+}
