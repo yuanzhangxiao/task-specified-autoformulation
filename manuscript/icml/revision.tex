@@ -1,0 +1,30 @@
+% Review macros. The separate reading edition contains no retired material.
+\ifdefined\WithEdits
+  \usepackage[normalem]{ulem}
+  \usepackage{pdfpages}
+  \definecolor{added}{HTML}{005A88}
+  \definecolor{removed}{HTML}{A22437}
+  \definecolor{revnote}{HTML}{584356}
+  \hypersetup{linkcolor=black,citecolor=black,urlcolor=black}
+  \newcommand{\Add}[1]{{\color{added}#1}}
+  \newcommand{\Del}[1]{{\color{removed}\sout{#1}\hspace{.14em}}}
+  \newcommand{\BeginNew}{\color{added}}
+  \newcommand{\EndNew}{\color{black}}
+  \newcommand{\RevNote}[2]{\par\smallskip\noindent
+    {\small\sffamily\color{revnote}\textbf{\hyperlink{old.#1}{Earlier p.\,#1\,$\to$}}\enspace #2\par}\smallskip}
+  \newcommand{\RevKey}{\par\noindent
+    {\small\sffamily\hyperlink{reviewmap}{\textbf{Change map\,$\to$}}\quad Retained\quad
+    \Add{Added or recast}\quad\Del{Removed}\par
+    \smallskip\noindent
+    Blue passages replace larger blocks. Follow the page links
+    to see the former text, figures and tables with deletions marked.\par}\smallskip}
+  \newcommand{\OldArchive}{\clearpage\input{review/index}}
+\else
+  \newcommand{\Add}[1]{{#1}}
+  \newcommand{\Del}[1]{\ignorespaces}
+  \newcommand{\BeginNew}{}
+  \newcommand{\EndNew}{}
+  \newcommand{\RevNote}[2]{}
+  \newcommand{\RevKey}{}
+  \newcommand{\OldArchive}{}
+\fi

@@ -1,0 +1,149 @@
+% The question is about behavior under interventions, not the name of a latent state.
+\clearpage
+\section{From graph predictions to evidence}
+\label{app:bank}
+\subsection{A common construction family for the blind study}
+For one prespecified input--output question we receive two sets of exogenous schedules, a common exact preparation including all hidden starts, common starting input values, a scalar starting output $y_0$ and the measurement standard deviation $\sigma$. We receive the outcomes on $A$ only during construction. The independent outcomes on $B$ arrive after the scores are fixed. The queried clause is withheld for all three classes. For example, a current-only restriction cannot also remain in force as a ban on every dynamic path.
+
+Scale time to $[0,1]$ and each input by its largest absolute training value, using one for a zero scale. For scaled signals $v_i$, potential drives are
+\[
+ 1,\qquad v_i,\qquad v_i-v_i(0),\qquad v_i^2,\qquad
+ \frac{v_i}{1+|v_i|},\qquad \sin(\pi v_i),\qquad \tanh(2v_i),\qquad
+ v_i v_j\quad (i\ne j).
+\]
+Remove redundant differences at shared zero starts. A drive $f$ can enter the prediction through one of
+\[
+ d_f(t)=f(t)-f(0),\qquad J_f(t)=\int_0^t f(s)\,ds,\qquad
+ \dot z_{r,f}=r(f-z_{r,f}),\quad z_{r,f}(0)=0,\quad r\in\{1,4,16\}.
+\]
+No separate instantaneous term is needed for a constant or a duplicate initial difference. Add a linear combination of the selected columns to $y_0$. With piecewise constant commands, the direct term at a knot sees the new value, while the state at the knot has integrated the preceding interval. For example,
+\[
+ z_{r,f}(t_{j+1})= e^{-r\Delta t_j}z_{r,f}(t_j)+(1-e^{-r\Delta t_j})f(t_j).
+\]
+Columns with a common rate can share one state driven by the corresponding linear combination of inputs. This is why the number of terms and the number of states can differ.
+
+Reserve a direct level and a rate-4 response per input. Interleave rankings of additional columns from successive fits, using the residualized improvement in \eqref{eq:gain}. Nominate at most $w=16$ terms. A linear term costs one, a nonlinear term two, and each distinct dynamical mode one additional unit. Search up to three terms with total cost at most seven and a limit of 12,000 nodes. There are at most $\sum_{j=0}^3\binom{16}{j}=697$ distinct supports before applying the cost limit. Enforce the independent hard constraints and check for degeneracy, inactivity and simple cancellation. A graph with no path from the query input has capacity $\Nclass$. One with a dynamic path has capacity $\Hclass$. The others have capacity $\Cclass$. Check the corresponding equalities on predictive means and on the directions in which coefficient uncertainty changes the predictions. A bad training fit can still suggest a direction for a test.
+
+\subsection{Fitting and weighting the graphs}
+For a graph $G$ let $F_A$ contain unit-gain responses at post-start training measurements. Set $a_A=(y_A-y_0)/\sigma$ and $L_A=2F_A$. The physical gains have independent centered Gaussian priors of standard deviation $2\sigma$. Thus $a_A=L_A\beta+\epsilon$ with independent standard Gaussian vectors $\beta,\epsilon$. Take a thin QR decomposition and write
+\[
+  \begin{bmatrix}L_A\\ I\end{bmatrix}=
+  \begin{bmatrix}Q_A\\ Q_0\end{bmatrix}R,\qquad
+  s=Q_A^\top a_A,\qquad
+  \|a_A-L_A\beta\|^2+\|\beta\|^2
+       =\|R\beta-s\|^2+\|a_A\|^2-\|s\|^2.
+\]
+Consequently $\beta\mid G,A=R^{-1}(s+\xi)$ in distribution for standard Gaussian $\xi$. Integrating the square gives the log marginal likelihood relative to pure noise, to which we add a structural preference. For $j$ selected terms of total cost $c$ the resulting score is
+\begin{equation}
+ \ell_G=\tfrac12\|s\|^2-\sum_i\log |R_{ii}|-\log \binom{w}{j}-c\log 2.
+ \label{eq:marginal}
+\end{equation}
+Keep up to three graphs in each available class, with $w_G\propto\exp(\ell_G)$ normalized over this shortlist. For $b_B=(y_B-y_0)/\sigma$ and $V=2F_B R^{-1}$, the predictive distribution is
+\begin{equation}
+ b_B\mid G,A\ \sim\ \Normal(Vs,I+VV^\top).
+ \label{eq:pred}
+\end{equation}
+In particular, integrating the same gains across new events induces predictive dependence. Scoring each measurement independently at the fitted coefficients would discard this dependence. The error law used for calibration concerns measurement errors around the \emph{true} trajectories.
+
+\paragraph{What makes the odds depend on the model?}
+Let $R_0$ denote the behaviors allowed by a proposed restriction and write $W$ for its total working mass before $B$, with $0<W<1$. The change in odds follows directly from \eqref{eq:working},
+\[
+ \frac{W'/(1-W')}{W/(1-W)}
+ =
+ \frac{\sum_{G:\,h(G)\in R_0}w_G q_G(b_B\mid A)/W}
+      {\sum_{G:\,h(G)\notin R_0}w_G q_G(b_B\mid A)/(1-W)}.
+\]
+A predictive likelihood ratio near one means these observations did little to distinguish the two mixtures. If either collection of graphs is missing, the odds comparison is unavailable. The construction and truncation on $A$ prevent interpreting this quantity as unconditional evidence over all possible mechanisms.
+
+\paragraph{Ranking and warning are separate.}
+For the rank statistic, apply the contrast operator from \eqref{eq:contrast} to the predictive distributions and renormalize over active graphs. Use $90\%$ of this mixture and put $5\%$ on a centered spherical alternative on $X$ with variance $1+4/\sqrt p$ per coordinate and null $Z$, and $5\%$ on one on $(X,Z)$ with variance $1+4/\sqrt{p+q}$. A zero-dimensional block has density ratio one. The reserve influences the ranking alone.
+
+For the family warning, let $P$ project onto a fixed span containing all shortlisted means and gain directions on $B$ in noise units. Conditional on $A$ and designs, if the true mean lies in this span, $(I-P)b_B$ is standard Gaussian on its orthogonal complement. Therefore
+\[
+ \|(I-P)b_B\|^2\sim\chi^2_{d-\operatorname{rank}(P)}
+\]
+for $d$ post-start measurements. Extra completion directions in a rank-deficient QR factorization only enlarge the tested span. At positive residual dimension we flag a large residual at level $0.025$. A warning questions the assumed family or observation law. A non-warning cannot certify the family. Suppress probabilities on a missing class, empty contrast block, saturated span, warning, numerical failure or missing noise law. Do not require this check to pass before using the independently calibrated ranking. Under both null assumptions a union bound gives $0.05$ for any false warning or erroneous exclusion for this query. Independence of the two statistics is unnecessary.
+
+\paragraph{Computation.}
+A $j$-term conjugate fit takes $O(N_Aj^2+j^3)$ operations for $N_A$ training readings. For $K_a$ active graphs, each with at most $s$ terms, evaluating the $n^2$ history scores after factorization takes $O(n^2(p+q)(1+K_a s))$ work using the low-rank covariance in \eqref{eq:pred}. Reuse current scores across a row. The allocation requires order statistics within rows and across the table. We stream blocks of history vectors and keep scalar scores.
+
+\section{Statistical guarantees and their scope}
+\label{app:proofs}
+\subsection{Why the comparison is valid}
+At a fixed time and within a group with matching background conditions, let $L$ and $R$ be disjoint sets of observations of sizes $s,t$ at a split. The contrast vector
+\[
+ h_{L,R}=\frac{\ind_L/s-\ind_R/t}{\sqrt{1/s+1/t}}
+\]
+has norm one and zero sum. Sibling contrasts are disjoint or compare each successive group against all previous groups. In the second case the later vector is constant on the entire support of the earlier one. A contrast within one group also sums to zero against its parent. Thus the rows for all current and history comparisons are orthonormal. Different times use different measurement errors. Applying these rows to independent Gaussian errors scaled by $\sigma$ gives independent standard coordinates. Under $\Nclass$ every group shares the same mean. Under $\Cclass$, the means within every equal-current subgroup agree, regardless of the means of other groups. This proves \eqref{eq:null}. Correlated errors, uncertain preparation or feedback from noisy measurements into later commands require a new argument.
+
+\paragraph{One set, five readings.}
+\tab{tab:actions} gives logical implications of the same surviving set. If it contains the truth, none of the five readings can lead to an erroneous exclusion. Thus \thm{thm:control} protects the five readings jointly. The probability is over the independent measurements and reference simulations, conditional on construction and design. It does not condition on a particular stored simulation seed. The procedure only tests necessary observable consequences. For instance, a demand for a specific hidden mediator permits many response laws and cannot be established by observing memory.
+
+\begin{table}[htbp]
+\centering
+\caption{\Add{\textbf{What to report for one input and output.} Every recommendation to change the specification is accompanied by the matching conditions, comparisons, competing equations when available and resulting ranks.}}
+\label{tab:actions}
+\smalltable
+\begin{tabularx}{\linewidth}{@{}P{.235\linewidth}P{.173\linewidth}LL@{}}
+\toprule
+Original clause & $\allclasses$ & $\activeclasses$ & $\{\Hclass\}$\\
+\midrule
+Effect required & Unresolved & Effect supported & Effect supported\\
+Effect forbidden & Unresolved & Relax the ban & Allow memory\\
+Effect unspecified & Unresolved & Include an effect & Include a response with memory\\
+Current value suffices & Unresolved & Memory unresolved & Relax the restriction\\
+Current or past unclear & Keep both & Keep both & Only history remains\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Proof of \thm{thm:power}}
+An action $D\in\{0,1,2\}$ removes no class, $\Nclass$, or both $\Nclass$ and $\Cclass$. Under the working active mixture, reward $\ind\{D\ge1\}+\ind\{h=\Hclass,D=2\}$. A false second exclusion on $\Cclass$ does not earn the extra point. The error constraint applies separately. We assume positive contrast dimensions here.
+
+\paragraph{Exact finite allocation.}
+By symmetry place the observed alternative uniformly in a table of null draws. For location $(i,j)$ the likelihood ratio with respect to the all-null table is $a_i+b_{ij}$, of which the history component contributes $b_{ij}$. Thus the expected reward is the null expectation of
+\[
+ \frac{1}{n^2}\sum_{i,j}\left[
+ (a_i+b_{ij})\ind\{D_{ij}\ge1\}+b_{ij}\ind\{D_{ij}=2\}\right].
+\]
+Fix $r$ selections in row $i$. Exchanging a selected smaller $b$ with an unselected larger one cannot reduce reward. The best row selects the largest $r$ and awards the history bonus to the first $\min(r,k)$. Its successive gains in decreasing order of $b$ are $a_i+2b_{ij}$ up to $k$, then $a_i+b_{ij}$. These gains are nonincreasing. Selecting the largest $kn$ gains across all rows therefore maximizes the sum pointwise subject to the capacities. Symmetric randomized tie handling gives an equivariant rule. The implemented conservative treatment of near ties retains error control but can forgo reward. All optimality statements concern the specified active mixture and reward.
+
+\paragraph{Comparison to an ideal decision.}
+Any admissible table rule induces a randomized decision given $(X,Z)$. The proof of \thm{thm:control} bounds its first exclusion probability under $\Nclass$ and its second probability for each fixed $x$ with $Z$ standard normal. This gives $V_n\le V^\star$.
+
+Conversely, apply any feasible ideal decision at every cell using independent randomization. Cap the first decisions uniformly at $k$ per \emph{column}. Independently cap the originally proposed second decisions at $k$ per \emph{row}, and retain a second only where the first also survived. There are at most $kn$ surviving first decisions and $k$ second decisions per row. Even if column alignment breaks symmetry, the pointwise table optimum dominates this feasible allocation in the displayed sum.
+
+Given a distinguished cell's coordinates and proposed first decision, competing first decisions in the same column arise from other independent null rows. Their number is stochastically bounded by $B_0\sim{\rm Bin}(n-1,\alpha)$. The retention probability is at least
+\[
+ \E\min\left\{1,\frac{k}{1+B_0}\right\}
+ =\Prob(B_0<k)+\Prob(Y_0>k)=1-(1-\alpha)\Prob(Y_0=k)=c_n,
+ \qquad Y_0\sim{\rm Bin}(n,\alpha).
+\]
+Indeed $k\Prob(B_0=j)/(j+1)=\Prob(Y_0=j+1)$ and $\Prob(B_0=k)=\Prob(Y_0=k)$ because $k=n\alpha$. For a proposed second decision, condition on the observed $x$. The other cells in that row use independent standard history draws, giving the same lower bound. Their randomness is disjoint from the other rows in the column. The probability of retaining both decisions is at least $c_n^2$. If the ideal first and second rewards are $v_1,v_2$, nesting gives $0\le v_2\le v_1$, hence
+\[
+     V_n\ \ge\ c_n v_1+c_n^2 v_2
+         \ \ge\ \tfrac12(c_n+c_n^2)(v_1+v_2).
+\]
+Taking the supremum proves \eqref{eq:eff}. The comparison excludes tests with access to additional observations or only an average constraint on history decisions.
+
+\subsection{Cost of retaining fewer graphs}
+\begin{proposition}[A computable bound for a finite family]
+\label{prop:shortlist}
+Let $u,v$ be the dropped masses of $\Cclass,\Hclass$ relative to all nominated active graphs, with $\delta=u+v<1$. Let $\rho$ be the diffuse fraction, split equally between active classes. Let $Q$ and $S$ be the full and retained working alternatives, each with the reserve. For exact optimal table policies $d_Q,d_S$ and expected reward $V_Q$ under $Q$,
+\[
+  0\le V_Q(d_Q)-V_Q(d_S)
+        \le (1-\rho)(u+2v)+\tfrac32\rho\delta .
+\]
+\end{proposition}
+\begin{proof}
+For $\delta>0$ renormalize the omitted active graphs and add the same reserve to obtain $O$. Then $Q=(1-\delta)S+\delta O$. Expected reward is linear in the law of the true class and the contrasts. The contribution from $S$ to the difference is nonpositive by optimality of $d_S$. The remainder is bounded above by the reward available under $O$, times $\delta$. At most one point is available on $\Cclass$ and two on $\Hclass$. The reserve allows at most $3/2$ in expectation. If $\delta=0$ both attain the same value.
+\end{proof}
+The two masses can be summed from \eqref{eq:marginal} after completing a finite search. A user could choose a shortlist length to meet a desired upper bound before observing $B$. We used three per class throughout and inspected the bound after scoring. It does not bound the cost of failing to nominate the right function in the first place.
+
+\subsection{What the experiment could distinguish}
+Under a fixed mean shift $m$ of a standard Gaussian vector $z$, the likelihood ratio is $\exp(m^\top z-\|m\|^2/2)$. With the true direction known, the most powerful level-$\alpha$ test \citep{neyman1933} thresholds the normalized projection onto $m$. Its power is
+\begin{equation}
+       \Phi\!\left(\Phi^{-1}(\alpha)+\|m\|\right).
+       \label{eq:oracle}
+\end{equation}
+Here $\Phi$ denotes the standard normal CDF. Use $(X,Z)$ for influence and $Z$ for the conditional history test. A nested history declaration must pass both, so the smaller power bounds its probability. If the registered design has no history contrast the procedure never declares history. We compute these diagnostics from simulator means revealed after scoring. They are unavailable to the algorithm. If two true behaviors induce identical measurement laws on both panels, no method using just these data can distinguish their labels better than chance under equal prior odds. This is a property of the intervention design, regardless of the number of candidate equations.

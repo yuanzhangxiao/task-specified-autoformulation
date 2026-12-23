@@ -1,0 +1,199 @@
+% Forecasts on familiar domains use different data from the blind statistical experiment.
+\clearpage
+\section{Forecast tasks, checks and results}
+\label{app:panels}
+\RevNote{16}{The forecast study uses the current public tasks and corrected data. We report all 28 scores here and retain the original matched-intervention case separately.}
+
+\subsection{What changes across tasks}
+\EndNew
+Obfuscated cases test whether the method depends on recognized variable names.
+\BeginNew
+The present constructor receives a formal description. Hiding a name can also withhold a sign or a physical role. The comparison is therefore between information sets. Relabeling identical histories cannot provide an independent replication. We have 18 distinct public documents, 28 task presentations, 16 numerical panels after matching by channel role, and fewer independent sources of dynamics.
+
+\begin{table}[htbp]
+\centering
+\caption{\Add{\textbf{Information supplied for a forecast.} All rows supply an initial observation of each target. The auxiliary column lists additional trajectories available throughout prediction. The last column counts samples per event, including the start.}}
+\label{tab:access}
+\smalltable
+\begin{tabularx}{\linewidth}{@{}P{.164\linewidth}P{.169\linewidth}LLr@{}}
+\toprule
+Task & Targets & External inputs & Supplied auxiliaries & Samples\\
+\midrule
+T1 easy & $G_p$ & Meal & $\mathrm{EGP},U_{\rm ii},E,G_t$ & 301\\
+T1 hard & $G_p$ & Meal & $G_t$ & 301\\
+T2 easy & $G_p,I,U$ & Meal, insulin infusion & $\mathrm{EGP},U_{\rm ii},E,G_t$ & 301\\
+T2 hard & $G_p,I$ & Meal, insulin infusion & $U_{\rm ii}$ & 301\\
+Reactor easy & $T$ & $C_f,T_f,T_{jf}$ & $C,T_j$ & 301\\
+Reactor hard & $T$ & $C_f,T_f,T_{jf}$ & None & 301\\
+Device easy & $y$ & Command & Two sensors & 601\\
+Device hard & $y$ & Command & None & 601\\
+Basins & Downstream depth & Both inflows & None & 61\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Meal response and glucose regulation.}
+In the simulator based on \citet{dalla2007}, $G_p$ and $G_t$ are plasma and tissue glucose, $I$ is plasma insulin and $U$ is total glucose disposal. $\mathrm{EGP}$ denotes endogenous glucose production, $U_{\rm ii}$ baseline disposal and $E$ renal loss. Easy T1 deliberately supplies much of the glucose balance. Its intended challenge is to construct the meal response. Hard T1 removes all but tissue glucose from the auxiliaries. T2 additionally calls for delayed regulation of disposal by insulin, with disposal itself hidden on the hard task. A perturbation changes the two exchange fluxes by state-dependent factors that vary with departure from basal glucose. The named and anonymous descriptions use the same numerical data. The records cover 300 minutes.
+
+\paragraph{Reactor.}
+We use a jacketed exothermic stirred-tank reactor \citep{bequette1998}. Feed concentration $C_f$, feed temperature $T_f$ and jacket inlet temperature $T_{jf}$ are the commands. Internal concentration $C$ and jacket temperature $T_j$ are supplied only in the easy setting. Both settings request a temperature balance with transport, internal heat generation and heat exchange. The record spans 30 time units. We use the corrected simulation with the full forcing schedule. An earlier data export could skip input windows during integration. Its scores are excluded.
+
+\paragraph{Unknown device.}
+The task tests discovery on a synthetic system without a named physical reference. It is one selected system. The design process used simulator stability and response criteria, and selected the easy telemetry using training-design sensitivity. That is privileged information in benchmark design. The constructor receives the resulting sensor signals in the easy task and no sensor histories in the hard task. Each run begins from a common hidden preparation. Input-driven output dynamics alone can meet the simple memory clause. Persistent coupling and nonlinear feedback impose stronger obligations. Records cover 60 time units.
+
+\paragraph{Detention basins.}
+Both stores receive commanded inflows. Known covariates include areas, crest levels and the starting upstream level. A connected pair transfers water between stores, while a disconnected pair permits no such influence. A clean and a noisy version of each task differ by measurement error after initialization, with standard deviation $1\%$ of the clean training standard deviation in the noisy condition. Each record covers 240 minutes. The geometry and conservation rule considerably restrict the search.
+
+\subsection{Scoring and information boundaries}
+The external commands in these tasks are continuous piecewise linear between supplied knots. Each non-basin presentation has 16 training, four validation and six test events. A basin presentation has six, three and six. A complete request includes its starts, auxiliary histories and covariates. No complete test request repeated a training or validation request in the same presentation. The clock and commands alone did repeat earlier schedules in some cases. The split is procedural within a shared development environment.
+
+\paragraph{Primary result.}
+\tab{tab:alltasks} reports every presentation, including identical forecasts. The 144 forecasts on previously reserved schedules had mean NMSE $0.085999$. The 24 forecasts on the new basin schedules had mean $0.000118$. Overall the 168 test events comprised 240 target histories with 73,440 scored samples. The median of the 28 presentation means was $0.010533$. The 96 distinct panel--event combinations can still share physical experiments.
+
+\paragraph{How much did the model change across descriptions?}
+For eight of the 12 panels with two descriptions, both versions gave the same fitted model identifier. The exceptions were the two easy T2 panels and both reactor panels. For instance, the unnamed reactor tasks produced the same three-state model at both levels of observability, even though the easy task supplied two additional signals. In total there were 19 distinct fitted model identifiers for 28 recommendations. This comparison measures sensitivity to the information supplied by the task descriptions. It cannot estimate variability across repeated random starts.
+
+\begin{table}[htbp]
+\centering
+\caption{\Add{\textbf{All test scores.} A is the named or functional description, B the obfuscated or opaque description. Each basin version has one description. State counts refer to the fitted models. The last column averages descriptions within each panel.}}
+\label{tab:alltasks}
+\smalltable
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{States} & \multicolumn{3}{c}{Test NMSE}\\
+\cmidrule(lr){2-3}\cmidrule(l){4-6}
+Panel & A & B & A & B & Panel mean\\
+\midrule
+T1 canonical easy & 3 & 3 & .00631605 & .00631605 & .00631605\\
+T1 canonical hard & 3 & 3 & .00661641 & .00661641 & .00661641\\
+T1 perturbed easy & 3 & 3 & .01290465 & .01290465 & .01290465\\
+T1 perturbed hard & 3 & 3 & .00917929 & .00917929 & .00917929\\
+\addlinespace
+T2 canonical easy & 6 & 5 & .05687385 & .02980287 & .04333836\\
+T2 canonical hard & 9 & 9 & .01188654 & .01188654 & .01188654\\
+T2 perturbed easy & 6 & 6 & .05165857 & .05904146 & .05535001\\
+T2 perturbed hard & 11 & 11 & .01608946 & .01608946 & .01608946\\
+\addlinespace
+Reactor easy & 1 & 3 & .00000025 & .00000712 & .00000369\\
+Reactor hard & 3 & 3 & .00494588 & .00000712 & .00247650\\
+Device easy & 3 & 3 & .05191792 & .05191792 & .05191792\\
+Device hard & 4 & 4 & .81590644 & .81590644 & .81590644\\
+\addlinespace
+Connected basins, clean & 2 & --- & .00002066 & --- & .00002066\\
+Connected basins, noisy & 2 & --- & .00013188 & --- & .00013188\\
+Disconnected basins, clean & 1 & --- & .00010621 & --- & .00010621\\
+Disconnected basins, noisy & 1 & --- & .00021428 & --- & .00021428\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\paragraph{Trajectory features.}
+A feature is scored only when present in the observation. For a target of training standard deviation $s$, use an amplitude floor of $0.01s$ or four times the median absolute error of linear interpolation from the two neighboring samples, whichever is larger, subject to numerical precision. Use the interpolation term for at least nine samples. For a nontrivial range require the end level within $20\%$ of the range, subject to this floor. For an isolated interior extremum check its level, the predicted level at the observed time and the extremum time. The level tolerance is $20\%$ of the excursion from the start subject to the floor. Timing tolerance is $5\%$ of the duration or one adjacent sampling interval, whichever is larger. Apply the detector to both signs of the signal.
+
+For a peak followed by a dip and a larger maximum, look for a prominent earlier peak, a drop above the floor and at least four sample intervals on each side of the dip. All three turning times must match within half the shorter separation, subject to sample resolution. Each peak-to-dip distance must lie between half and twice the measured value, both at the observed times and at the predicted turns. Thus two visible peaks can fail this seven-part check. On test, 20 of 72 eligible patterns passed, including three of 28 for T2 insulin. For the canonical 180\,g meal, the measured maximum was $766$\,pmol/L at minute 93. The named easy and hard predictions were $637$ at 79 and $721$ at 89. The hard prediction fell $76.39$ after the first peak, more than twice the measured $35.48$\,pmol/L.
+
+\paragraph{Differences across interventions.}
+For the descriptive forecast check, pair events with the same clock, covariates, starting measurements and all other command histories. Require that one command varies. Record which auxiliary histories also vary. From the first input discrepancy compare $\Delta y=y_{\rm on}-y_{\rm off}$ and $\Delta\widehat y=\widehat y_{\rm on}-\widehat y_{\rm off}$. For response RMS greater than $10^{-6}s$, require
+\begin{equation}
+ \frac{\|\Delta\widehat y-\Delta y\|_2}{\|\Delta y\|_2}\le 0.5,\qquad
+ |\Delta\widehat y(t^*)-\Delta y(t^*)|\le 0.2|\Delta y(t^*)|,\quad
+ t^*\in\arg\max_t|\Delta y(t)|.
+ \label{eq:diagnostics}
+\end{equation}
+On test, 168 eligible pairs yielded 240 target comparisons. With changing auxiliaries 149 of 164 passed, compared with 60 of 76 otherwise. The same event can appear in several pairs. These are descriptive tolerances. A comparison with changing auxiliaries does not isolate the effect of the command and cannot serve as a matched experiment for \eqref{eq:null}.
+
+\begin{table}[htbp]
+\centering
+\caption{\Add{\textbf{T2 infusion comparison.} A 90\,g meal with stronger infusion on test is compared with the meal-only training reference. Peak differences in plasma insulin are evaluated at the observed maximum difference (minute 37). RMSE is on the difference since onset. All entries are in pmol/L.}}
+\label{tab:suppinfusion}
+\smalltable
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Panel & Observed & Predicted A & Predicted B & RMSE A & RMSE B\\
+\midrule
+Canonical easy & $+25.549$ & $-0.188$ & $+3.820$ & 9.786 & 8.057\\
+Canonical hard & $+25.549$ & $+25.239$ & $+25.239$ & 1.287 & 1.287\\
+Perturbed easy & $+23.967$ & $+2.788$ & $+20.972$ & 8.266 & 2.380\\
+Perturbed hard & $+23.967$ & $+24.299$ & $+24.299$ & 1.330 & 1.330\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The prespecified comparison in \tab{tab:suppinfusion} uses an in-sample control because test contained no matched meal-only event. It carries no extra weight in \eqref{eq:loss}. The weaker training infusion gave a measured difference of $+15.992$ at minute 44 in the canonical panel. The named hard model predicted $+16.002$ and the named easy model predicted $-0.093$. A missed training response can persist in the deployed forecast even when its graph meets every structural condition.
+
+\subsection{What revision changed on validation}
+\label{app:ablate}
+\begin{table}[htbp]
+\centering
+\caption{\Add{\textbf{All revision comparisons.} NMSE averages presentations or weights numerical panels equally. Counts are totals over 28 presentations. The forecast metric uses 108 validation events. The last two columns measure the change from the parent in terms and the work after initial construction.}}
+\label{tab:allpolicies}
+\smalltable
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{Validation NMSE} & \multicolumn{2}{c}{Checks passed} & &\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Policy & Primary & By panel & /574 features & /108 responses & Terms & Evaluations\\
+\midrule
+Constructed parent & .011031 & .009661 & 465 & 96 & 0 & 0\\
+Eight refit slots & .011011 & .009644 & 465 & 96 & 0 & 2,367\\
+Longer fixed refit & .011009 & .009642 & 466 & 96 & 0 & 5,625\\
+Through equation expansion & .009903 & .008674 & 471 & 98 & 21 & 5,675\\
+Plus focused refit & .009901 & .008673 & 471 & 98 & 21 & 6,439\\
+\textbf{Frozen, with graph repair} & .009896 & .008668 & 471 & 98 & 23 & 7,979\\
+Drop individual feature veto & .009837 & .008616 & 471 & 98 & 25 & 7,227\\
+One extra pass & .009816 & .008598 & 471 & 98 & 26 & 13,277\\
+\addlinespace
+20B alone in round 1 & .010346 & .009062 & 470 & 96 & 17 & 6,925\\
+Library and 20B in round 1 & .009896 & .008668 & 471 & 98 & 23 & 7,960\\
+20B alone in round 2 & .010039 & .008793 & 471 & 96 & 21 & 6,875\\
+Library and 20B in round 2 & .009896 & .008668 & 471 & 98 & 23 & 7,973\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The 336 recommendations in \tab{tab:allpolicies} were fixed before the comparison forecasts, and the forecasts were saved before their comparison scores. Replaying the frozen policy reproduced the official validation predictions. We specified the main ablation questions before primary validation and detailed comparisons after its summary. We did not use these ablations to select a new test procedure.
+
+\paragraph{Sensitivity to the choice of panels.}
+Does a single easy system account for the gain from changing equations over a longer refit? We first averaged validation NMSE over presentations of the same numerical panel, then weighted panels equally. The reduction was $10.04\%$ with all 16 panels. We recalculated this percentage reduction in mean loss from the stored forecasts for all 120 subsets of 14 panels. The smallest reduction was $1.94\%$. By comparison, one extra revision pass beyond the frozen procedure helped on 106 of 120 such subsets and increased loss by up to $0.07\%$. This post hoc calculation changes only the weights on the existing forecasts. The subsets overlap and provide no independent replications.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{training.pdf}
+\caption{\Add{\textbf{Training responses can tell different stories from average error.} A and B show the new path from meal rate $u$ to glucose $G$ and the resulting change in the predicted glucose difference (\app{app:edits}). Only meal paths are shown. The vertical lines in B and D mark the observed maximum differences at minutes 131 and 44. C marks each curve's highest peak on a T2-hard event. The difference between the two predicted curves is small, yet their highest peaks occur 52 minutes apart. D shows the insulin difference between two T2-easy events. The search without protection recovered the rise at minute 44. All panels show selected training examples.}}
+\label{fig:training}
+\end{figure}
+
+\paragraph{Feature protection has a cost.}
+The policy without the individual feature veto obtained lower validation NMSE, yet lost ten complete training features compared with the protected policy. On a canonical hard T2 training event the measured insulin maximum occurred at minute 151. Protected and unprotected fits placed it at minutes 150 and 202, respectively. The latter had slightly lower insulin NMSE (\fig{fig:training}C).
+
+On perturbed T2-easy, protection cost the model a response (\fig{fig:training}D). The measured insulin difference between training events 15 and 3 at minute 44 was $15.19$\,pmol/L. The protected search gave $1.69$ and the unprotected search $15.17$. The two searches first diverged on a different event, where predicted rises of $12.0105$ and $12.0031$ straddled a cutoff of $12.0096$. The protected search never considered the same successful final edit. Two auxiliary histories also differed between events 15 and 3.
+
+Even with protections the separate validation diagnostic for predicted ordering at observed double peaks fell from 21 to 17 of 32. The additional pass increased optimizer evaluations by $66.4\%$ and reduced mean validation NMSE by $0.81\%$, with no change in complete validation feature or response counts.
+
+\paragraph{Language-model expansion.}
+We let GPT-OSS-20B propose operations in one round at a time. The algorithm chose arguments and fitted coefficients. Each menu could use three fit slots. Changing round one also changed the starting point for the deterministic second round. Round two comparisons shared their entire prefix. We made 38 distinct requests for 56 sites, reusing identical prompts. Fourteen requests yielded usable answers. The other 24 exhausted the 3,584-token generation allowance without a final answer. The total was 187,210 tokens. We kept failures in the denominator and did not resample.
+
+Eighteen sites had a usable proposal. In rounds one and two, replacing the library gave respectively one and zero material improvements, 20 and 26 ties, and seven and two losses. All material differences arose at sites with an empty reply. In one retained example, the new term was $0.028529\tanh(T)/(1+T^2)$ with $T=-3X+3Y$ for scaled latent and supplied arguments. Validation NMSE moved from $0.005115$ to $0.005149$. When both menus competed, no proposed addition survived and both policies reproduced the frozen forecasts. This experiment does not support a forecast gain for language-model expansion at this budget.
+
+\subsection{Why the hard device failed at high frequencies}
+\label{app:device}
+The two hard-device errors in \fig{fig:frequency} can be traced to the deployed equations without reconstructing the simulator. For hidden coordinates $h=(m,x,v)$, the fitted output equation in physical units was, to the precision shown,
+\[
+ \dot y=-0.114225y+r(h),\quad
+ r(h)=-0.29202+1.38677\tanh(0.18711-2.19387m+0.25000x+1.86896v).
+\]
+The hidden dynamics are independent of $y$. For decay $\lambda>0$ and a window of duration $P$, the endpoints determine the exponentially weighted mean source needed by this equation,
+\[
+       \bar r=\lambda\,\frac{y(t+P)-e^{-\lambda P}y(t)}{1-e^{-\lambda P}}.
+\]
+This is a diagnostic at the model's decay rate. On the fast sine from time 45 to 50, the observations require $+0.868$ and the model supplies $-1.198$. On the frequency sweep from 40 to 55 the observations require $-1.296$ and the model supplies $+0.531$. The latter forecast was close at 40, but the final third contributed $96.97\%$ of its squared error. This calculation cannot locate the first error in a hidden coordinate.
+
+\paragraph{A restriction on replacing the output equation.}
+Keep the hidden trajectories fixed. Consider $\dot y=-\lambda y+g(h)$ with a time-independent $K$-Lipschitz source in the deployed coordinates. Suppose two successive cycles have length $P$, with corresponding hidden states at distance at most $D$. Write $\widehat y_{i+1}=a\widehat y_i+B_i$, $0\le a\le1$. Nonnegative source weights of total at most $P$ imply $|B_1-B_0|\le PKD$. This holds for exact integration with $\lambda\ge0$ and for the deployed fourth-order Runge--Kutta recurrence on the same grid when $0\le\lambda\Delta t_{\rm sub}\le1$, using corresponding stage states. For observations $y_0,y_1,y_2$, put $d_1=y_1-y_0$, $d_2=y_2-y_1$. Substituting errors at most $E$ into $B_1-B_0$ yields $|d_2-a d_1|\le PKD+2(1+a)E$. Therefore
+\begin{equation}
+ \max_{i=0,1,2}|y_i-\widehat y_i|\ge
+ \min_{0\le a\le1}\frac{[\,|d_2-a d_1|-PKD\,]_+}{2(1+a)} .
+ \label{eq:cycle}
+\end{equation}
+
+For consecutive period-five cycles beginning at 50 and 55, a replay checked 3,200 corresponding stage pairs and found $D=0.00011221$. The observed endpoints were $-1.51035,\,0.50900,\,-4.54854$. With $K\simeq4.012$, the sensitivity bound of the fitted function, $PKD$ is at most $0.00226$. The maximum endpoint error is at least $1.76866$, allowing the decay to vary within the stated range. A different state scaling changes the restriction on $K$. The bound concerns fixed hidden paths. It does not establish that more states are necessary.

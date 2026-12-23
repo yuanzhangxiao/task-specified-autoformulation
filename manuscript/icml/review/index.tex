@@ -1,0 +1,85 @@
+% Author-facing comparison only. The clean source package omits this directory.
+\color{black}
+\phantomsection
+\hypertarget{reviewmap}{}
+\pdfbookmark[0]{Guide to the revision}{changes}
+\newcommand{\before}[2]{\hyperlink{old.#1}{\textcolor{removed}{#2}}}
+\newcommand{\after}[2]{\hyperref[#1]{\textcolor{added}{#2}}\enspace\textcolor{revnote}{p.\,\pageref{#1}}}
+\noindent{\sffamily\bfseries\small\color{revnote}AUTHOR REVIEW\quad/\quad CHANGE MAP}\par
+\medskip
+\noindent{\LARGE\bfseries How the argument changed}\par
+\medskip
+\noindent The starting question is the same. What state space does a scientist need when the measurements leave out variables that matter for the task? The revision separates two decisions. When a clause is a design constraint, construct a model that satisfies it. When it is a scientific hypothesis, take it out of the search constraints and test what it implies for measurements.
+
+\bigskip
+\noindent\textbf{How to compare.}
+Select a page range on the left to open the corresponding ICLR text, or a title on the right to return to the ICML version. Earlier pages are numbered separately. Their footer links return here or to the revised discussion of that topic.
+
+\medskip
+\begingroup
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.20}
+\noindent\begin{tabularx}{\linewidth}{@{}P{.23\linewidth}LP{.28\linewidth}@{}}
+\toprule
+\textbf{Earlier pages} & \textbf{Main editorial change} & \textbf{Revised text}\\
+\midrule
+\before{1}{1--3\quad Introduction} &
+Retain the motivation and glucose example. Replace the proposal loop with an experiment that distinguishes a current input from its history. &
+\after{sec:intro}{Introduction}\newline\after{fig:pulse}{Pulse example}\\
+\before{3}{3--4, }\before{13}{13\quad Prior work} &
+Clarify the distinction between assigning a role to a state and identifying its coordinates. &
+\after{sec:related}{Related work}\\
+\before{4}{4--5\quad Objective} &
+Separate constrained model search from assessment of an uncertain restriction. &
+\after{sec:model}{Problem formulation}\\
+\before{5}{5--7, }\before{14}{14--15\quad Method} &
+Make paths, initialization, graph completion, and the numerical choice of edits explicit. &
+\after{sec:search}{Graph algorithm}\newline\after{app:engines}{Revision details}\\
+\before{7}{7--9\quad Experiments} &
+Replace the earlier method rankings with enumeration checks, matched fitting controls and held-out forecasts. &
+\after{sec:results}{Experiments}\newline\after{app:ablate}{Ablations}\\
+\before{10}{10\quad Limitations} &
+Develop the question about an incorrect specification into a test with a finite-sample guarantee and a separate blinded study. &
+\after{sec:assessment}{Assessment}\newline\after{app:proofs}{Proofs}\newline\after{app:blind}{Study design}\\
+\before{11}{11--12\quad References} &
+Reconcile references with the works cited in this version. &
+\after{sec:discussion}{Conclusion and scope}\\
+\before{16}{16--22\quad Tasks} &
+Report the corrected data, what the solvers receive, all forecast results and the device's high-frequency failure. &
+\after{app:panels}{Forecast details}\newline\after{app:device}{Device analysis}\\
+\before{23}{23--36\quad Prompts} &
+Retire the earlier language-model protocol. Function proposals now enter a separate controlled comparison. &
+\after{app:ablate}{Expansion comparison}\\
+\before{10}{10, }\before{37}{37--38\quad Case study} &
+Keep the exploratory glucose figure, equations and all five comparisons. Retire the earlier reactor ranking. &
+\after{app:earlier}{Detailed case study}\\
+\bottomrule
+\end{tabularx}
+\endgroup
+
+\bigskip
+\noindent\textbf{How to read the marks.}
+In the ICML text, \Add{blue} marks new or substantially revised wording and \Del{red strikethrough} marks local deletions. The figures and tables keep their own colors. On the earlier pages, a red rule through text marks a replaced passage. A diagonal retires an entire figure, table or prompt block. Blue ink on those pages belongs to the supplied source. The comparison tracks substantive edits at the passage level. Layout changes, individual citations and every punctuation change are not marked separately.
+\clearpage
+\ClearShipoutPictureBG
+\pdfbookmark[0]{Earlier ICLR pages with deletions}{oldpages}
+\newcounter{earlier}
+\newcommand{\backlink}[1]{\hyperref[#1]{\textcolor{added}{Return to revised text}}}
+\newcommand{\backhere}{%
+\ifnum\value{earlier}<4 \backlink{sec:intro}\else
+\ifnum\value{earlier}<5 \backlink{sec:model}\else
+\ifnum\value{earlier}<7 \backlink{sec:search}\else
+\ifnum\value{earlier}<10 \backlink{sec:results}\else
+\ifnum\value{earlier}<11 \backlink{sec:discussion}\else
+\ifnum\value{earlier}<14 \backlink{sec:related}\else
+\ifnum\value{earlier}<16 \backlink{app:graph}\else
+\ifnum\value{earlier}<23 \backlink{app:panels}\else
+\ifnum\value{earlier}<37 \backlink{app:ablate}\else
+\backlink{app:earlier}\fi\fi\fi\fi\fi\fi\fi\fi\fi}
+\newcommand{\earlierfooter}{%
+  \put(72,24){\makebox(0,0)[l]{\sffamily\bfseries\footnotesize
+   \hyperlink{reviewmap}{\textcolor{revnote}{Change map}}}}%
+  \put(542,24){\makebox(0,0)[r]{\sffamily\bfseries\footnotesize\backhere}}}
+\includepdf[pages=-,link=true,linkname=old,linkfit=fit,
+pagecommand={\thispagestyle{empty}\stepcounter{earlier}},
+picturecommand={\earlierfooter}]{review/previous.pdf}

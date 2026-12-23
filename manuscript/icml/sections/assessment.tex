@@ -1,0 +1,105 @@
+\section{Assessing a Specification with Fitted Graphs}
+\label{sec:assessment}
+\RevNote{10}{The former limitation about incorrect specifications motivates this new section. The statistical guarantee covers two observable restrictions.}
+\BeginNew
+Can a fitted graph tell us that the specification was too restrictive? For one external input $u$ and measured output $y$, consider experiments with the same preparation and the same histories of all other supplied signals up to the comparison time. Let $m_e(t)$ be the noise-free output. Over the allowed experiments there are three mutually exclusive behaviors.
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt,topsep=3pt]
+\item[$\Nclass$] \textbf{No effect.} Changing $u$ alone never changes $m_e(t)$.
+\item[$\Cclass$] \textbf{Current only.} The input can matter, but equal current values always give equal outputs under the matching conditions.
+\item[$\Hclass$] \textbf{History.} Some earlier difference in $u$ can change the output even when current values agree.
+\end{itemize}
+These behaviors define two nested null hypotheses. The first is $\Nclass$. The second is $\{\Nclass,\Cclass\}$. Evidence against the second also rules out the first. An absent response on a finite design leaves open effects on other interventions.
+
+\subsection{Construct on One Set of Events}
+\label{sec:separate}
+Declare the input, output and scientific question in advance. Set aside the queried clause and any equivalent constraint. With the remaining requirements, construct competing graphs using whole training events $A$. We group graphs by the behavior they \emph{permit}. An absent path implies $\Nclass$ under shared initialization. A dynamic path can permit $\Hclass$ even when $y$ itself is the only state. Parameters can still suppress an effect. The label of a fitted graph is therefore a hypothesis about the output. Both leading models in \fig{fig:pulse} contain a state. In the first model the state responds only to a different input. Only the second model can remember the pulse.
+
+For each graph $G$ use the training data to construct a weight $w_G$ and predictive density $q_G$ on an independent set of intervention events $B$. We know the schedules of $B$ when making these predictions. We fix all graphs, scores and comparison rules before observing its outcomes. In the implementation, we fit sums of immediate, integrated and filtered inputs and integrate out uncertain gains (\app{app:bank}). We keep several graphs per class. For class $h$ the updated weight is
+\begin{equation}
+ w'_h=\frac{\sum_{G:\,h(G)=h} w_G q_G(y_B\mid A)}
+                 {\sum_G w_G q_G(y_B\mid A)}.
+ \label{eq:working}
+\end{equation}
+This is a Bayesian update within the retained family. A ban on memory, for example, has updated weight $w'_{\Nclass}+w'_{\Cclass}$. Its odds increase when those graphs predict the new data better as a mixture than the graphs allowing memory. Search used $A$ to nominate and truncate the family. These working probabilities can be misleading if every graph misses the same pattern. We use their predictive distributions to \emph{rank} evidence. A separate calculation controls the chance of a false exclusion.
+
+\subsection{Construct Two Sets of Contrasts}
+\label{sec:contrasts}
+Assume an exogenous design, a unique response, accurately supplied inputs, exact common preparation including hidden starts, and independent Gaussian measurement errors of known standard deviation $\sigma>0$ after initialization. Condition on $A$ and the designs.
+
+At each time in $B$, group events with the same preparation, context and other input histories. Split each group by the current value of $u$, then split each subgroup by the earlier history of $u$. Compare means at each split. For two sets with sizes $s,t$, use
+\begin{equation}
+ \frac{\overline y_s-\overline y_t}
+ {\sigma\sqrt{1/s+1/t}}.
+ \label{eq:contrast}
+\end{equation}
+For several children contrast each new child with the union of its predecessors. This gives orthogonal coordinates, avoiding multiple counts of a shared control. Stack current splits in $X\in\R^p$ and history splits in $Z\in\R^q$. Differences in $X$ can also reflect different pasts. In $Z$, the current value of $u$ agrees exactly. The two implications are
+\begin{align}
+ \Nclass &: (X,Z)\sim\Normal(0,I_{p+q}),\notag\\
+ \Nclass\ \text{or}\ \Cclass &: Z\mid X\sim\Normal(0,I_q).
+ \label{eq:null}
+\end{align}
+Under $\Cclass$, the mean of $X$ is unrestricted. This is why a large response during the pulse alone cannot establish memory.
+
+\subsection{Allocate Evidence to Two Decisions}
+\label{sec:rank}
+Let $\phi_d$ be the standard Gaussian density in $d$ dimensions. Condition the working alternatives on an effect, with masses $\pi_C,\pi_H$ and class-conditional contrast densities $q_C,q_H$. A current-only graph has standard, independent history contrasts. Thus the two weighted likelihood ratios against no effect are
+\begin{align}
+ a(x)&=\pi_C q_C(x)/\phi_p(x),\notag\\
+ b(x,z)&=\pi_H q_H(x,z)/[\phi_p(x)\phi_q(z)].
+ \label{eq:ratio}
+\end{align}
+They include a small diffuse component to retain sensitivity to directions missed by the graphs (\app{app:bank}). We do not multiply the resulting test decision into \eqref{eq:working}. Both use the same outcomes.
+
+\begin{algorithm}[t]
+\caption{Assess one input restriction after graph search}
+\label{alg:rank}
+\small
+\begin{algorithmic}[1]
+\REQUIRE Frozen scores $a,b$, contrasts $X,Z$, integers $0<k<n$.
+\STATE Start with $S=\allclasses$. Return $S$ if there is no comparison or no active alternative.
+\STATE Draw independent standard Gaussian $X_i$ for $n$ rows and fresh $Z_{ij}$ for $n$ cells per row.
+\STATE Replace $X_1$ by $X$ and $Z_{11}$ by $Z$.
+\STATE Compute $a_i=a(X_i)$ and $b_{ij}=b(X_i,Z_{ij})$.
+\STATE In each row mark up to the $k$ largest $b_{ij}$. If $q=0$, mark none. Write $m_{ij}$ for the indicator.
+\STATE Across all rows select up to the $kn$ largest values of $a_i+(1+m_{ij})b_{ij}$. Drop boundary ties at both steps.
+\IF{cell $(1,1)$ is selected}
+ \STATE Remove $\Nclass$ from $S$.
+ \IF{cell $(1,1)$ is also marked}
+   \STATE Remove $\Cclass$ from $S$.
+ \ENDIF
+\ENDIF
+\RETURN $S$ and the implication for the proposed clause.
+\end{algorithmic}
+\end{algorithm}
+
+\begin{theorem}[Protection after adaptive construction]
+\label{thm:control}
+Under \eqref{eq:null}, with the choice of query and ranking fixed independently of assessment outcomes, \alg{alg:rank} excludes the true behavior with probability at most $\alpha=k/n$, conditional on training and design. This holds even if every proposed equation is misspecified.
+\end{theorem}
+\begin{proof}
+Under $\Nclass$, permuting rows and permuting cells within each row leaves the table law invariant. The same permutations carry the selections to their new positions. Thus $(1,1)$ has probability at most $kn/n^2$ of selection. Under $\Cclass$, condition also on $X$ and the other rows. The history draws within the observed row are exchangeable. At most $k$ of its $n$ cells can be marked, a necessary condition for excluding $\Cclass$. The procedure always retains $\Hclass$.
+\end{proof}
+
+\paragraph{Reading the table.}
+For $n=400$ and $k=10$, each row has 400 possible history observations at one fixed current contrast vector. At most ten of them can justify memory. Across the full table, at most 4,000 of 160,000 cells can justify any input effect. A memory conclusion must clear both thresholds. For the pulse in \fig{fig:pulse} the observed cell ranked first on both comparisons, using all 57 current and 116 history contrasts. The result challenges a current-only account. It leaves the number of memory states open.
+
+\paragraph{Why give a marked cell extra weight?}
+Count one point for detecting a true effect and another for detecting true history dependence. Record false exclusions separately. Selecting a cell earns weight $a_i+b_{ij}$, and establishing memory there earns an additional $b_{ij}$. A purely sequential test that allocates all its effort to detecting any effect can miss valuable opportunities to distinguish the two active explanations.
+
+\begin{theorem}[Value of the allocation]
+\label{thm:power}
+Suppose $p,q>0$. Under the working alternative, with exact rankings and symmetric randomized tie breaking, \alg{alg:rank} maximizes expected points over permutation-equivariant nested rules with the same two table capacities. Let $V_n$ be this value. Let $V^\star$ be the supremum over rules based on $(X,Z)$ with size at most $\alpha$ under $\Nclass$ and conditional size at most $\alpha$ for the history decision at each fixed $X=x$. Then
+\begin{equation}
+ \begin{gathered}
+ \frac{c_n+c_n^2}{2}V^\star\le V_n\le V^\star,\\
+ c_n=1-(1-\alpha)\Prob\{\mathrm{Bin}(n,\alpha)=k\}.
+ \end{gathered}
+ \label{eq:eff}
+\end{equation}
+\end{theorem}
+
+The first result follows by assigning the two rewards jointly within each row. For the lower bound we construct a feasible allocation by thinning any ideal rule in columns and rows (\app{app:proofs}). At $n=400,k=10$, the bound is $82.23\%$ of the ideal \emph{expected utility under the working alternative}. It is not a detection rate. Dropping numerical ties is conservative for \thm{thm:control} and can sacrifice utility.
+
+\paragraph{Acting on a clause.}
+If $S=\activeclasses$, we can challenge a ban on input influence but cannot choose between current and historical dependence. If $S=\{\Hclass\}$, we can also challenge a current-only restriction. If all three remain, we report the question as unresolved. Omitting a class from the fitted menu is insufficient to remove it from $S$. A new query requires its own error allocation. No step identifies a particular internal edge or the physical identity of a latent state.
+\EndNew

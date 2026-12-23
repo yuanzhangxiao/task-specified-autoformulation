@@ -1,0 +1,157 @@
+% Technical appendix. Start a fresh page at independent reading units.
+\BeginNew
+\section{What graph search can certify}
+\label{app:graph}
+\RevNote{14}{The earlier appendix described an LLM search loop and coefficient pruning. Here we isolate the part of graph completion that admits an exact guarantee.}
+
+\subsection{From observations to constraints}
+Projection of a function vertex onto its argument--destination pairs gives a graph of possible dependencies. A derivative dependency reaches the corresponding differential state. An ordinary path has positive length. A memory path reaches a dynamic vertex along the route, whereas a distinct delay requires a dynamic intermediate different from both endpoints. An initial dependency is an edge from a permitted initial measurement to a differential state, followed by zero or more equation edges. Shared unknown constants cannot transmit differences across experiments.
+
+For an output, compare two designs up to a common observation time. Mark the current inputs, earlier input histories, fixed covariates and allowed starts that differ. A current difference permits an ordinary path. A past difference with no present difference permits a memory path. A different start permits an initial path. A covariate can play more than one role. Include the start of the output itself if it can change. For a differential target it is safe, though sometimes loose, to include an input change only at the endpoint. A shared state cannot jump in response to a finite input step. Overinclusive lists may lose exclusions, whereas omitting a possible source can make the exclusion unsound.
+
+For each gap exceeding $2\delta$, create one disjunction over these paths. Drop duplicates and any clause containing a stricter one. Two clauses are joined by \emph{and}. An empty disjunction is a certificate against the stated class at tolerance $\delta$, assuming exact input equality and matched preparation. With uncertain inputs no such deduction follows without additional error bounds. The screen in the finite forecast menus used $\delta=0.01$ times the target training standard deviation. This setting is a tolerance for approximating the observed values. It has no probabilistic interpretation.
+
+\paragraph{Example.}
+Let $a,b,c$ be externally supplied signals and $y$ an algebraic output. In one pair only the histories of $a,b$ differ. In another only $b,c$ differ. Suppose the current values agree in both comparisons, the initial states are shared and each output gap exceeds $2\delta$. Writing $H_i$ for a memory path from $i$ to $y$, the observations require
+\[
+ (H_a\lor H_b)\ \land\ (H_b\lor H_c).
+\]
+The inclusion-minimal possibilities are $\{H_b\}$ and $\{H_a,H_c\}$. If the specification also forbids any path from $b$ to $y$, only the second possibility remains. Both paths might use one common store. Neither a unique latent dimension nor a particular equation follows from the two comparisons.
+
+\subsection{Proof of \thm{thm:search}}
+At node $(P,U)$ all descendants correspond to $P\cup W$, $W\subseteq U$. For a missing path let $T$ be the vertices reaching the destination in $G_P$, including the destination itself. Let $S$ contain vertices reachable from the source in $G_{P\cup U}$, including the source. In any completion realizing the path, the last equation edge absent from $G_P$ has tail in $S$ and head in $T$. Include every undecided edit supplying such an edge. For an initial fact begin the forward traversal at all possible initial-edge destinations. If every equation edge already exists, a new initial edge must enter $T$. A memory or distinct-delay fact can also arise by making an existing vertex dynamic on an existing walk. Include edits that can do this, respecting the endpoint convention. Taking the union of these sets for all alternatives yields $J_B$. Every successful completion meets $J_B$. Supersets of this set are safe.
+
+Each disjoint $J_B$ requires a different edit, proving \eqref{eq:packing}. Forbidden paths persist in every completion. Conversely, failure of the graph with every available edit proves impossibility for a positive clause. At a remaining node, any feasible proper extension contains a first member of the ordered branch set. Assigning that member and excluding its predecessors partitions the extensions without duplicates. When all clauses hold we test the current set and branch on all remaining edits. This also handles a failed numerical check that a larger model could repair. Induction gives completeness. Prune against a finite incumbent cost only for a \emph{strictly} larger lower bound, to preserve ties. No selected subset occurs twice. A node limit $W$ bounds the number of generated nodes by $1+mW$. Worst-case time and space are exponential in $m$, even before nonlinear fitting.
+
+\paragraph{Stopping early.}
+Let $C_j$ be the true $j$th smallest eligible cost within budget, $U_j$ the current $j$th cost and $L_Q$ the smallest queued lower bound. Use $+\infty$ for a missing order statistic or empty queue. Any unvisited solution costs at least $L_Q$, so
+\[
+                 \min\{U_j,L_Q\}\le C_j\le U_j .
+\]
+Equality of the bounds certifies the cost. It need not decide the tied identities. A time limit with no incumbent does not prove infeasibility. To replace or remove an edge we start a new additive subproblem with the revised base.
+
+\paragraph{Combinatorial hardness and numerical bounds.}
+In set cover create one candidate edge $u_i\to y$ for set $i$, each of cost one. For element $j$, require at least one edge whose set contains $j$. The choices are exactly the covers of the same cost. The decision problem for explicit finite graph checks lies in NP by verifying a proposed subset. The hardness already holds without fitting. For fixed trajectories and linear prediction columns let $\Phi$ contain all selected and possible columns, and let $d$ be the response after subtracting the fixed part. The unrestricted projection error $\|(I-P_\Phi)d\|^2$ lower-bounds every descendant's residual because each descendant restricts the possible predictions. This argument does not apply if adding a term changes the existing columns through feedback. In the 508-candidate comparison the additional numerical bound eliminated no further models.
+
+\paragraph{Independent check.}
+We generated 24 problems at each of 9, 11 and 13 edits (seed 88973). They included cycles, shared charges, alternative paths, initial edges and a deterministic acceptance predicate that could reject a graph after the structural tests. A separate reachability implementation enumerated all subsets. It called the final predicate 10,952 times, compared with 273 calls for graph search. The top three results, or all results if fewer, agreed in every problem. This test checks the discrete algorithm. The 508-candidate comparison used actual fits. It reduced optimizer evaluations from 16,720 to 12,056.
+
+\section{Construction, revision and stopping}
+\label{app:engines}
+\RevNote{5}{This section states the assumptions supplied to construction, the choices made from training data and the budgets for each type of revision.}
+
+\subsection{What the search receives}
+A public description determines which quantities are measured, which must be predicted, what may be supplied at prediction time, how the experiment starts, and which relations the scientist requires. The forecast study starts from an author-reviewed translation. For example, a translated requirement can impose
+\[
+ \text{each command reaches at least one target},\qquad
+ I\xrightarrow{\text{distinct dynamic intermediate}}D,\qquad U=U_{\rm ii}+D .
+\]
+Here $I$ is plasma insulin, $U$ is disposal and $U_{\rm ii}$ is supplied baseline disposal when available. The additive decomposition is a modeling assumption of the corresponding construction family. The first clause alone does not require the administered insulin command to enter the plasma insulin equation. The graph search sees the indexed roles and training signals. It does not read a reference state trajectory to choose a hidden variable.
+
+\begin{table}[htbp]
+\centering
+\caption{\Add{\textbf{Forecast construction interfaces.} The same formal conditions select the same interface, irrespective of presentation name. They encode substantive assumptions about the model class.}}
+\label{tab:routes}
+\smalltable
+\begin{tabularx}{\linewidth}{@{}P{.302\linewidth}rL@{}}
+\toprule
+Declared structure & Tasks & Supplied search family and decisions\\
+\midrule
+Paths, memory or regulated removal & 18 & Coupled dynamics. Use explicit memory variables for required delays. Search feasible signal paths and interaction terms.\\
+Balance, known roles & 2 & Construct a scalar balance from assigned transport, exchange and internal source roles.\\
+Balance, unassigned roles & 2 & Also search assignments of supplied signals to balance roles.\\
+Feedback, common preparation & 2 & Compare feedback and oscillatory models with one input, one output and no auxiliary histories.\\
+Storage, connected & 2 & Share a transfer flux between an upstream and downstream balance.\\
+Storage, disconnected & 2 & Enforce the absence of the upstream pathway in the local storage law.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+For example, a connected pair can use $A_1\dot h_1=q_1-f_1$ and $A_2\dot h_2=q_2+f_1-f_2$. Internal transfer cancels from the sum by design. The data can help select $f_1$ and $f_2$. A change to the scalar form of $f_1$ alone cannot add a third store. The initial families, role assignments and limits in \tab{tab:routes} reflect development on these systems. Unsupported combinations are reported. They are outside the scope of the forecast release.
+
+\paragraph{Initial construction.}
+When a bounded graph menu is applicable, generate alternatives from changing inputs and auxiliaries, including a missing direct dependency or a filtered path with its own state. Varying measured starts can also enter another state through an allowed causal initialization. The graph pool uses a width of 24, two seeds, up to four edits, four solutions and a limit of 1,024 search nodes. The protected numerical fit has a two-parent limit and a 1,500-call setting. These limits refer to different stages. The signed feedback search instead compares an unchanged fit, a broad set of products up to degree three, and a staged introduction of products. Each search gets six rounds of up to two fits with at most 180 residual calls per fit. We compare predicted trajectories with complete events. No part of this policy treats a failed local fit as proof against every realization of a graph.
+
+\subsection{How the algorithm changes an equation}
+\label{app:revision}
+\paragraph{Finding an argument pair.}
+Give each event and target equal total weight and scale errors by the target training standard deviation. If there are recurrent discrepancies, assign a quarter of the total weight to the flagged samples and use the ordinary weights for the remaining three quarters. Multiply residuals and sensitivities by the same square-root weights. Normalize the Jacobian columns, and form $P_J$ using singular directions above $10^{-10}$ times the largest singular value. Let $X,Y$ be centered and scaled candidate argument trajectories passed through $\tanh$. For each available equation and argument pair propagate the seven rate perturbations
+\[
+                  X,\quad Y,\quad X^2,\quad Y^2,\quad XY,\quad X^2Y,\quad XY^2 .
+\]
+If $D$ contains their weighted output sensitivities and $D_\perp=(I-P_J)D$, the unconstrained joint gain is $\|P_{D_\perp}r_\perp\|^2$. It follows by minimizing $\|r_\perp-D_\perp b\|^2$ over the trial gains $b$. This answers which arguments might help after a local refit. Individual nonlinear terms at the chosen location compete for actual fitting. In particular, a residual in one target can lead to a change in a different equation. Nonlinear fitting can change this order.
+
+\begin{algorithm}[htbp]
+\caption{Training-only model revision for a supported coupled system}
+\label{alg:revision}
+\begin{algorithmic}[1]
+\REQUIRE Fitted parent, declared constraints, whole training events, feature and response checks.
+\STATE Record the current model's checks. Try up to eight coefficient-only fits in groups of two, three and three.
+\FOR{two rounds}
+  \STATE Simulate the incumbent. Locate the equation and arguments by projected output sensitivities.
+  \STATE Rank candidate functions, fit up to three additions and include the unchanged model.
+  \STATE Recheck the equations and trajectories. Select the simplest eligible alternative within the loss band.
+\ENDFOR
+\STATE Find a remaining inadequate response, prioritizing a rare intervention, then waveform error.
+\IF{an informative response fails}
+  \STATE Try up to two focused refits of existing parameters. Stop recovery on a successful refit.
+  \IF{the response still fails}
+     \STATE Rank legal direct and filtered paths. Fit all shortlisted edits, at most four.
+     \STATE Keep the simplest qualifying repair in the loss band. Otherwise retain the incumbent.
+  \ENDIF
+\ENDIF
+\RETURN Fitted equations and checks, including unresolved errors.
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{What can enter.}
+A path addition may use the signal itself, a first-order filter with zero initial state, the difference of signal and filter, or both terms. We try time scales informed by the sampling interval and event length and optimize the gain and rate along with a block of old coefficients. Eligible equations must lead to the affected target, admit the extra term and preserve the declared constraints. The focused refit uses differences between trajectories over an interval and at the measured extreme. We order failed responses by rare intervention status and then by decreasing waveform RMSE in training standard deviation units, breaking ties by input, target and event indices. We record concurrent auxiliary changes.
+
+\paragraph{How a revision wins.}
+For best eligible training loss $b$, keep candidates with loss at most $b+\max(10^{-4},0.05b)$. Prefer fewer added states, edges, terms and operations, in that order, then lower loss and a fixed tie order. For response recovery there is a separate safeguard. The chosen comparison must pass on two integration grids, and earlier protected checks must survive. Relative to the incumbent loss $a$ on each grid, allow at most $\min(10^{-4},0.05a)$ additional loss up to rounding. Numerical thresholds set the cost of small changes and are distinct from the statistical error level.
+
+\paragraph{Stopping.}
+The maximum is $8+2\cdot3+2+4=20$ post-construction attempts, each with up to 36 optimizer evaluations and three checks of intermediate parameters. The frozen run allocated 479 slots, with 475 attempts reaching an optimizer, 7,979 optimizer evaluations and 878 checkpoint audits. These counts exclude construction and sensitivity calculations. If no change passes, stopping leaves a documented failure and a forecast. A lack of evidence for a specification is reported independently.
+
+\subsection{Two realized edits}
+\label{app:edits}
+\paragraph{Adding memory.}
+Consider the named perturbed T1-easy task in \eqref{eq:edit}. The two training events (8 and 2) differ in a second meal and in the supplied histories of endogenous glucose production and tissue glucose. Write $u$ for meal rate, $G$ for plasma glucose and $g=G-172.58334$. Center the supplied measurements as $a=\mathrm{EGP}-1.91579$, $b=G_t-130.40672$, $d=U_{ii}-1$ and $e=E$. The starting value of $G$ is observed and $z_0=-0.100513$. Define
+\[
+ X=\tanh((z-z_0)/19.81451),\quad Q=\tanh((z-z_0)/19.86825),\quad Y=\tanh(b/230.06986).
+\]
+The two models share the following equations, with rounded coefficients and Bessel functions of the first kind $J_0,J_1$,
+\begin{align*}
+ \dot G &= 0.019886-\lambda g+\alpha a+\beta b-2.28867d+3.10164e-0.014340u+z\\
+ &\hspace{2em}+\gamma ab+\delta\big[J_0(-0.75Q^2-0.375Y^2)-1\big],\\
+ \dot z &= 0.220835a-0.017968z-0.000421b-0.035175J_1(-1.5Y+3XY)+\rho h_m.
+\end{align*}
+The earlier model has no $h_m$. The new state follows \eqref{eq:edit} and supplies a delayed route $u\to h_m\to z\to G$ alongside the direct meal term. Five existing coefficients also changed.
+\begin{center}
+\small
+\begin{tabular*}{.86\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Model & $\lambda$ & $\alpha$ & $\beta$ & $\gamma$ & $\delta$ & $\rho$\\
+\midrule
+Before & $0.152125$ & $-13.74843$ & $0.030767$ & $-0.027430$ & $13.59495$ & $0$\\
+After & $0.171619$ & $-13.16207$ & $0.033729$ & $-0.036756$ & $17.01736$ & $0.47077$\\
+\bottomrule
+\end{tabular*}
+\end{center}
+The observed difference reached $42.46$\,mg/kg at minute 131. The predicted maxima were $38.83$ and $39.34$, both at minute 115. At minute 131 the relative error fell from $21.17\%$ to $18.51\%$. Over minutes 91--300, starting when meal rates first differ, the RMSE of the difference fell from $3.216$ to $3.169$\,mg/kg. Validation NMSE changed from $0.003912$ to $0.003840$. Across the two descriptions of this panel four more training response checks passed. The new state integrates recent meal rate. These data do not establish a physiological identity for either latent state.
+
+\paragraph{Changing the functional form.}
+For the easy nonlinear device, let $u$ be the command, $a,b$ the supplied measurements, $y$ the target and $z,w$ two latent states. In solver time, the parent and revised output equations were, with rounded coefficients,
+\begin{align*}
+ \dot y_{\rm parent} &=0.06937-0.09363y-0.25731a-0.66119b-7.44975u+z+w,\\
+ \dot y_{\rm revised}&=0.09430-0.13558y-0.28362a-0.66415b-7.47132u+z+w+D_1+D_2.
+\end{align*}
+For the revised model,
+\begin{align*}
+ \dot z &= 0.29083a-0.37109z, & \dot w &=80.841u-9.74424w,\\
+ X &=\tanh(y/11.204),&Y &=\tanh((z+0.03698)/2.79934),\\
+ V &=\tanh((z+0.03698)/2.56119), & W&=\tanh(b/3.91833),\\
+ T &=-3(X+Y+XY), & D_2&=0.03783\tanh\big(5V/(1+9W^2)\big),\\
+ D_1&=-0.29160\{\log(1+e^T)-\log 2\}.&&
+\end{align*}
+The first term couples the output to memory. The second attenuates the influence of memory as the magnitude of a measured signal increases. Validation NMSE fell from $0.070184$ to $0.059856$. This comparison includes the refitting of existing coefficients. It leaves open whether the device actually uses either interaction.

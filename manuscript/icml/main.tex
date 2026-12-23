@@ -1,0 +1,88 @@
+% ICML 2027. Compile this file for the clean paper, or tracked.tex for the comparison.
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+\usepackage{icml2027}
+\usepackage{amsmath,amssymb,mathtools,amsthm}
+\usepackage{enumitem}
+\usepackage{multirow}
+\usepackage{bm}
+\input{revision}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newcommand{\RETURN}{\STATE \textbf{return}\ }
+\newcommand{\Nclass}{\mathsf{N}}
+\newcommand{\Cclass}{\mathsf{C}}
+\newcommand{\Hclass}{\mathsf{H}}
+\newcommand{\allclasses}{\{\Nclass,\Cclass,\Hclass\}}
+\newcommand{\activeclasses}{\{\Cclass,\Hclass\}}
+\newcommand{\G}{\mathcal{G}}
+\newcommand{\Req}{\mathcal{C}}
+\newcommand{\D}{\mathcal{D}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\iid}{\overset{\mathrm{iid}}{\sim}}
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\NMSE}{\mathrm{NMSE}}
+\newcommand{\Normal}{\mathcal{N}}
+\newcommand{\norm}[1]{\lVert #1\rVert}
+\newcommand{\abs}[1]{\lvert #1\rvert}
+\newcommand{\given}{\,\vert\,}
+\newcommand{\secnum}[1]{Section~\ref{#1}}
+\newcommand{\app}[1]{Appendix~\ref{#1}}
+\newcommand{\fig}[1]{Figure~\ref{#1}}
+\newcommand{\tab}[1]{Table~\ref{#1}}
+\newcommand{\alg}[1]{Algorithm~\ref{#1}}
+\newcommand{\thm}[1]{Theorem~\ref{#1}}
+\newcommand{\smalltable}{\small\renewcommand{\arraystretch}{1.09}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\graphicspath{{figures/}}
+\icmltitlerunning{Dynamical System Discovery from Specifications and Partial Observations}
+\begin{document}
+\twocolumn[
+  \icmltitle{Dynamical System Discovery from Specifications\texorpdfstring{\\}{ }and Partial Observations}
+  \begin{icmlauthorlist}
+    \icmlauthor{Anonymous Authors}{anon}
+  \end{icmlauthorlist}
+  \icmlaffiliation{anon}{Anonymous Institution}
+  \icmlcorrespondingauthor{Anonymous Author}{anonymous@example.org}
+  \icmlkeywords{Dynamical systems, scientific machine learning, equation discovery, partial observations, hypothesis testing}
+  \vskip 0.3in
+]
+\printAffiliationsAndNotice{}
+\input{sections/intro}
+\input{sections/related}
+\input{sections/model}
+\input{sections/search}
+\input{sections/assessment}
+\input{sections/experiments}
+\input{sections/discussion}
+\EndNew
+\bibliographystyle{icml2027}
+\bibliography{references}
+
+\clearpage
+\appendix
+\onecolumn
+\input{sections/supplement}
+\input{sections/proofs}
+\input{sections/forecast_details}
+\input{sections/blind_details}
+\EndNew
+\BeginNew
+\input{sections/case_study}
+\OldArchive
+\end{document}

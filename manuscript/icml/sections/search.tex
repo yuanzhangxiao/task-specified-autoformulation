@@ -1,0 +1,128 @@
+\section{Graph-Based Model Construction and Revision}
+\label{sec:search}
+\RevNote{5}{The graph representation is retained. The main procedure now constructs and revises equations without an LLM.}
+\Add{We build models in three steps. First, translate a required path or a discrepancy between two training runs into constraints on possible dependencies. Second, use these constraints to search a finite set of graphs in order of cost. Third, fit the equations and check what a change in one equation would do to \emph{all} measured outputs. The last step can suggest a new path, which starts another search with the current model as its starting point.}
+
+\subsection{What a Graph Represents}
+\label{sec:representation}
+\begin{definition}[Equation graph]
+\label{def:graph}
+\Add{A graph has quantity vertices and function vertices. A function takes a set of quantities as arguments and contributes to a derivative, algebraic output or initial value. Equivalently, a directed hyperedge \citep{gallo1993} consists of its argument set, destination, function and evaluation type.}
+\end{definition}
+
+For state $x_i$, the dynamics can be represented by
+\begin{equation}
+ \dot x_i=\sum_{j\in E_i}\theta_{ij}
+     \phi_{ij}\big((x,v)_{S_{ij}};\eta_{ij}\big).
+ \label{eq:graph}
+\end{equation}
+\Add{Here $E_i$ indexes contributions and $S_{ij}$ selects their arguments.}
+\Del{Unlike an ordinary graph edge, a}\Add{A} hyperedge can jointly encode dependencies on multiple states.
+\Add{For example, $kI G/(K+G)$ uses both $I$ and $G$ in one term. Replacing the term by two arrows would preserve reachability but lose the interaction.}
+
+\BeginNew
+\paragraph{Required paths.}
+Write $F(G)$ for the set of graph facts implied by reachability. A path permits transmission. A memory path passes through a differential state, possibly the target. A requirement for a distinct mediator is stronger. An initialization path enters a state through $g$ and may continue through other equations. For example, $\dot y=u-y$ supports memory of $u$ with no extra state. It cannot expose a separate delayed action. We check prohibited paths, initial information, domains and shared coefficients as well as required paths. We check the fitted equations again because inactive or cancelling terms can remove a dependency.
+
+\paragraph{What data can rule out before fitting.}
+Take two events observed at a common time $t$. For a given target, list every way the events could transmit a difference. A source that differs now can act through a path. A source that differed earlier but agrees now needs a memory path. Unequal initial information needs an initialization path. Include supplied auxiliaries and fixed covariates in the comparison. Denote the resulting set of alternative facts by $B_{et}$, with the event pair and target understood.
+
+\begin{proposition}[A necessary disjunction]
+\label{prop:clause}
+Suppose solutions are unique and the list includes all possible sources of differences, including hidden starts. If the measured gap is $d$ and $F(G)\cap B_{et}=\varnothing$, any shared parameters give maximum absolute error at least $d/2$ on the two readings.
+\end{proposition}
+\begin{proof}
+Restrict the equations to the target's ancestors. Its relevant initial conditions and every forcing history entering a dynamic ancestor agree. Any remaining instantaneous argument agrees at $t$. Uniqueness and acyclic evaluation therefore give a common prediction $p$. Apply $d\le |y_1-p|+|y_2-p|$.
+\end{proof}
+
+Thus an error tolerance $\delta$ and $d>2\delta$ force \emph{at least one} fact in $B_{et}$. If both a command and an auxiliary change, we cannot insist on the command alone. If unmeasured starts may vary freely, an apparent contradiction may disappear. This test supplies a necessary condition for meeting a tolerance. It is distinct from the statistical assessment in \secnum{sec:assessment}.
+
+\subsection{Finding Low-Cost Graphs}
+\label{sec:completion}
+For a finite menu of possible additions, edit $i$ adds a subgraph $G_i$, has cost $c_i>0$ and uses resources $R_i$, such as a filter shared by two terms. For a set $P$ of edits let
+\begin{align}
+ G_P &= G_0\cup\bigcup_{i\in P}G_i,\qquad
+ C(P)=\sum_{i\in P} c_i+\left|\bigcup_{i\in P}R_i\right|.
+ \label{eq:price}
+\end{align}
+A feasible graph satisfies each disjunction from the task and data, violates no prohibition, and passes the specified numerical checks. We seek the $K$ cheapest feasible sets within a cost budget. To see the set cover problem \citep{karp1972}, take one clause per element and one unit-cost edge per set. Each clause requires any edge whose set contains its element. Path completion introduces complementarity. Neither half of $u\to z\to y$ need help in isolation.
+
+At a search node, let $U$ contain the undecided edits. For each missing clause $B$, find a set $J_B\subseteq U$ that every feasible completion must intersect. For an ordinary path, traverse the selected graph backwards from the target and the graph containing all possible edits forwards from the source. Every new path must have a \emph{last} new edge entering the backward set from the forward set. Include every edit that could supply this edge, taking the union over the alternatives in $B$. See \app{app:graph} for initialization and memory.
+
+If $\mathcal P$ is any collection of clauses with disjoint $J_B$, a lower bound on completion cost is
+\begin{equation}
+ L(P,U)= C(P)+\sum_{B\in\mathcal P}\min_{i\in J_B} c_i .
+ \label{eq:packing}
+\end{equation}
+Each such clause needs a different unpaid edit. Omitting future shared resource charges keeps the bound valid.
+
+\begin{algorithm}[t]
+\caption{Completing a graph under path constraints}
+\label{alg:graph}
+\small
+\begin{algorithmic}[1]
+\REQUIRE Base graph, additive edits, clauses, cost limit, $K$.
+\STATE Queue the empty set with all edits undecided.
+\STATE Set cutoff to the cost limit. Once $K$ solutions are known, lower it to the $K$th smallest cost found.
+\WHILE{the queue is nonempty and its least bound is at most the cutoff}
+\STATE Pop a minimum-bound node $(P,U)$.
+\STATE Skip forbidden paths and branches where even $G_{P\cup U}$ cannot satisfy a required clause.
+\IF{some clause is unmet}
+  \STATE Compute $J_B$ for unmet clauses and update \eqref{eq:packing}. Skip if unaffordable.
+  \STATE Let $J$ be a smallest $J_B$ by cardinality.
+\ELSE
+  \STATE Check this model. If eligible, update the best $K$ solutions and cutoff.
+  \STATE Set $J\gets U$ to explore optional additions.
+\ENDIF
+\FOR{each $i$ in a fixed order on $J$}
+  \STATE Queue the child taking $i$ and excluding all members of $J$ earlier than $i$.
+\ENDFOR
+\ENDWHILE
+\RETURN Best $K$ solutions, remaining bound and status.
+\end{algorithmic}
+\end{algorithm}
+
+\begin{theorem}[Finite graph search]
+\label{thm:search}
+For fixed vertex meanings, monotone additions of graph facts, sound exclusions of descendants and deterministic candidate checks, \alg{alg:graph} returns the exact cost-ordered list on completion, breaking ties by a fixed order. With $m$ possible edits it expands at most $2^m$ nodes.
+\end{theorem}
+The proof uses the first selected member of $J$ to partition completions (\app{app:graph}). If interrupted, the least queued bound and incumbent give a cost interval. A failed numerical fit can reject a candidate without rejecting its supersets. The guarantee concerns a fixed menu and specified checks. It does not certify the optimal choice of nonlinear functions or coefficients.
+
+\subsection{From Structure to Fitted Trajectories}
+\label{sec:fit}
+\EndNew
+\Del{The LLM proposer selects state specification}\Add{The constructor chooses} $\Gamma$ and \Del{supplies}\Add{assembles} analytic interaction functions $f$, output mappings $h$, and causal initializers $g$.
+\BeginNew
+It builds a finite menu from the permitted quantities and operations. Many equations can satisfy the same clause. A memory term, for example, could integrate a signal or relax towards it with a fitted gain. The forecast study uses mathematical families for coupled systems, balances, feedback and storage. The statistical study uses a smaller family that permits exact integration over coefficient uncertainty. \app{app:engines} and \app{app:bank} specify what was supplied in each case.
+
+\EndNew
+\paragraph{Conditional linearity.}
+\Add{Given full candidate state trajectories and fixed nonlinear parameters $\eta$, stack the values of $\phi_{ij}$ as columns of $\Phi_i$ and the corresponding rates as $d_i$.} The problem of finding the optimal linear coefficients is
+\begin{equation}
+ \theta_i^\star\in\arg\min_{\theta_i\in\Theta_i}
+             \|\Phi_i\theta_i-d_i\|_2^2 .
+ \label{eq:linear}
+\end{equation}
+\BeginNew
+This conditional problem also arises with integrated columns and interval changes. It is useful for screening \citep{golub2003}. The latent trajectories themselves usually depend on $\theta$. In coupled systems we refit by simulating the equations and checking all outputs. In a linear combination of fixed filters, the entire prediction is affine in the gains and we can solve directly. We never supply hidden simulator trajectories for this calculation.
+
+\subsection{Which Equation Should Change?}
+\label{sec:revise}
+A poor forecast may be a fitting error. We first try changes to existing coefficients. For a remaining error let $r$ be the weighted vector of observed minus predicted outputs and $J$ the corresponding Jacobian of predictions with respect to the adjustable coefficients. Let $d$ be the change in all predicted outputs from a unit perturbation of a proposed term's gain. Compute $d$ by propagating the perturbation through the coupled equations. Write $P_J$ for orthogonal projection onto the columns of $J$ and put
+\begin{equation}
+ r_\perp=(I-P_J)r,\qquad d_\perp=(I-P_J)d.
+ \label{eq:resid}
+\end{equation}
+After optimally adjusting the old coefficients in the local linearization, the decrease in squared error available from the new direction is
+\begin{equation}
+ \Delta(d)=\frac{(r_\perp^\top d_\perp)^2}{\|d_\perp\|^2},
+ \qquad d_\perp\ne 0 ,
+ \label{eq:gain}
+\end{equation}
+with zero gain whenever $d_\perp=0$. This follows by minimizing $\|r_\perp-\gamma d_\perp\|^2$ over $\gamma$. A direction parallel to refitting cannot explain a new component of the discrepancy, even when it correlates strongly with the original residual.
+
+For each editable equation and allowed pair of arguments, we first score the span of several simple perturbations using \eqref{eq:resid}. At the leading location we rank individual functions by the fraction of remaining error they could explain. Only a few undergo nonlinear fitting. We then recompute the trajectories, including the hidden states, and check earlier successes. This is a local proposal rule. Bounds on coefficients, nonlinear feedback and changes to the hidden trajectories can reverse the ranking.
+
+\paragraph{When a response is still missing.}
+Averaging over events can hide a large error on a rare intervention. We compare measured and predicted \emph{differences} between matched training runs. For a missed response, we try a focused refit, then consider permitted direct paths, filtered paths, or a combination. A candidate must recover the response on two integration grids and preserve previously matched features and responses. If no change qualifies we retain the incumbent. \app{app:revision} gives the budgets, stopping rule and two realized edits.
+\EndNew

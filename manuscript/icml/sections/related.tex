@@ -1,0 +1,22 @@
+\section{Related Work}
+\label{sec:related}
+\RevNote{3}{The comparison now distinguishes learning coordinates, specifying roles and testing observable restrictions.}
+
+\paragraph{Equation discovery.}
+SINDy and PySR search for governing equations over supplied variables or engineered features \citep{brunton2016,cranmer2023}.
+\Add{A grammar can also generate and fit candidate dynamics with unobserved variables \citep{omejc2024}. Learning a description of the trajectory itself offers another route when prediction of qualitative behavior is the goal \citep{kacprzyk2025}. We use features such as extrema to evaluate changes to explicit equations.}
+
+\paragraph{Latent states and identifiability.}
+Latent ODEs and deep delay autoencoders learn hidden coordinates from partial observations \citep{rubanova2019,bakarji2023}.
+\Add{SINDy autoencoders already learn coordinates and equations jointly \citep{champion2019}. Expert ODEs can endow some coordinates with physical roles \citep{qian2021}. A role and a unique realization are different claims. Nonlinear independent component analysis obtains identifiability under additional structure such as temporal dependence, modulation by an auxiliary variable, or restrictions on the latent process and mixing function \citep{hyvarinen2016,hyvarinen2017,hyvarinen2019,khemakhem2020,halva2021}. In partially measured linear networks with known topology and excitation at each node, paths can determine which transfer functions are identifiable \citep{hendrickx2019}. Here the topology itself can vary. We ask which responses are shared by \emph{every} realization satisfying a restriction.}
+
+\paragraph{Scientific knowledge and model construction.}
+AI-Descartes and AI Hilbert combine data with formal axioms to derive or validate formulae \citep{cornelio2023,cory2024}.
+LLM-SR\Del{, SR-LLM,}\Add{ and} LLM-ODE guide equation search using scientific knowledge or candidate-derived feedback \citep{shojaee2025,bideh2026}.
+D3 combines dynamical modeling with feature acquisition \citep{holt2024d3}, while HDTwinGen searches hybrid models using natural-language modeling requirements \citep{holt2024twin}.
+\Add{Our main experiments take an explicit, reviewed interpretation as input. We separately evaluate language-model proposals for extending the functions available to the search.}
+
+\BeginNew
+\paragraph{Testing a scientific restriction.}
+Bayes factors compare predictive distributions under specified models \citep{kass1995}. Monte Carlo and permutation tests rank an observation among draws with a known symmetry under a null hypothesis \citep{dufour2006,hemerik2018}. For a conditional randomization test, \citet{katsevich2022} derive an optimal likelihood statistic against a point alternative. Sequential rejection and optimal multiple testing study which hypotheses to reject under error constraints \citep{goeman2010,rosset2022}. Here the intervention design gives two nested equalities, one marginal and one conditional. Fitted graphs determine how we allocate rejections across them. The measurement law and experimental design determine the calibration.
+\EndNew

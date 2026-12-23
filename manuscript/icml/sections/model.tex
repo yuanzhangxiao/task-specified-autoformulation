@@ -1,0 +1,50 @@
+\section{Problem Formulation}
+\label{sec:model}
+We consider the discovery of interpretable analytical dynamical models from a \Del{natural-language} task specification and partially observed trajectories.
+The input consists of a context $\Req$ describing the modeling task \Add{and constraints}, together with a dataset $\D$ of $N$ trajectories.
+\Add{One event $e$ is a complete experiment. Its record contains commanded inputs $u_e$, optional supplied measurements $a_e$, fixed covariates $c_e$, and target measurements $y_e(t_{ei})$ at times $t_{e0},\ldots,t_{en_e}$. Write $v_e=(u_e,a_e,c_e)$. An auxiliary in $a_e$ must be available throughout prediction. The same physical quantity may be a target in a different task.}
+
+Our goal is to discover a model
+\begin{equation}
+  M=(\Gamma,f,h,g\,;\psi)
+  \label{eq:object}
+\end{equation}
+that is compatible with both the context and the data.
+Here, $\Gamma$ is \Add{the} state specification, \Del{defined as}\Add{including} an ordered list of state variable definitions, \Add{their roles and domains.}
+\Add{With $x_e$ collecting observed and latent differential states, we write}
+\begin{equation}
+ \begin{aligned}
+  x_e(t_{e0})&=g(\zeta_e;\psi),\\
+  \dot x_e(t)&=f(x_e(t),v_e(t);\psi),\\
+  \widehat y_e(t)&=h(x_e(t),v_e(t);\psi).
+ \end{aligned}
+ \label{eq:ode}
+\end{equation}
+Continuous parameters $\psi$ include the parameters of the dynamics, output mappings, and initialization rules.
+\Add{Algebraic variables can enter $f$ and $h$ in acyclic order. A measured differential target is a coordinate of $x_e$. An algebraic target instead has a readout constraint, including at the start.}
+\Add{The allowed initial information $\zeta_e$ includes only quantities known at deployment.}
+Directly measured state coordinates are initialized from their first measurements.
+For a latent state, $g$ may specify a constant unknown initial value, $g_j(\zeta_e;\psi)=\alpha_j$, or an analytical map that produces different initial values for different trajectories.
+\Add{A common hidden preparation restricts these choices to the same physical starting state. Coefficients and initialization rules are shared across events.}
+
+\RevNote{4}{We replace the informal MAP objective by a constrained search and an explicit probability model for a separate statistical question.}
+\Del{We formalize compatibility with context and data through maximum a posteriori (MAP) inference.}
+\BeginNew
+\paragraph{Two uses of a specification.}
+For \emph{construction}, treat a clause as a design requirement. A model is admissible if it meets the declared structural and numerical conditions. We seek small admissible models with low training loss under a finite budget. For \emph{assessment}, treat a scientific clause as a hypothesis. Remove that clause before search, keep unrelated requirements, and compare predictions with independent measurements. Measurement permissions and the identities of the targets stay fixed. A challenge to a hypothesis is reported to the scientist, with its evidence. It does not silently rewrite the task.
+
+\paragraph{What could be identified?}
+Consider a delayed insulin action with measured input $I$, unobserved action $z$ and disposal contribution $D$,
+\begin{equation}
+ \dot z=bI-\lambda z,\quad z(0)=0,\qquad D=cz.
+ \label{eq:rescale}
+\end{equation}
+For each $s>0$, the change $(z,b,c)\mapsto(sz,sb,c/s)$ leaves $D$ unchanged under every input. Even perfect disposal measurements cannot fix the scale of this state. In contrast, a nonzero response after $I$ returns to a common level can disprove a current-only law for $D$ under matched histories of the other inputs. This distinction motivates an assessment in terms of responses.
+\EndNew
+
+\paragraph{Challenges.}
+\textbf{C1. Context grounding.} Predictive accuracy alone does not establish suitability for the task.
+\textbf{C2. Unknown state representation.} Neither the task nor the measurements uniquely determine \Add{the} state specification $\Gamma$.
+\textbf{C3. Partial observation and initialization.} Latent states \Del{additionally} require initialization rules that remain usable on new trajectories.
+\textbf{C4. Mixed discrete-continuous search.} Discovering $M$ requires jointly selecting states $\Gamma$ and functional forms for $f,h,$ and $g$, while estimating their continuous parameters $\psi$.
+\Add{The graph addresses C1--C3 by representing the allowed flows of information. We separate the discrete and continuous parts of C4 wherever the equations permit it.}

@@ -53,7 +53,7 @@ The registered score gives one point for detecting a true effect and one more fo
 | All terms together per class | 123 | 26 | 6 | 149 |
 | Equal mixture of constructed and broad | 125 | 28 | 4 | 153 |
 | Whole-event permutations, constructed | 113 | 20 | 3 | 133 |
-| Whole-event permutations, broad | 119 | 21 | 1 | 140 |
+| Whole-event permutations, broad | 119 | 21 | 2 | 140 |
 | Raw 95% probability cutoff, constructed | 90 | 34 | 2 | 124 |
 | Raw 95% probability cutoff, broad | 145 | 53 | 41 | 198 |
 

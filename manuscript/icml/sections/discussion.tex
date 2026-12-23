@@ -1,0 +1,20 @@
+\section{Conclusion and Discussion}
+\label{sec:discussion}
+We \Del{introduced}\Add{study} \emph{task-specified dynamical system discovery under specification-induced partial observability}, a setting in which the desired mechanistic model is defined \Del{not only by observed trajectories but also by a natural-language task specification}\Add{jointly by observed trajectories and a scientific task}.
+Our framework addresses these challenges by treating the state specification itself as an object of discovery.
+\Del{We assumed the task specification is always correct.}
+\BeginNew
+A graph can express a requirement precisely enough to guide the search, yet leave room for very different equations. A scientist can use that same graph to ask what the requirement would rule out in an experiment. Setting the clause aside before fitting gives competing models a chance to predict the distinguishing response.
+
+Every forecast graph had its required paths, yet the models missed 224 of 944 trajectory features. Conversely, the fitted alternatives in the blind study helped detect input effects even though their most confident class predictions were often wrong.
+
+An unresolved result can guide the next experiment. If all schedules that differ in their past inputs also differ at the observation time, repeat a pulse at a different time and compare the outputs after both inputs return to the same value. That change creates a comparison for history dependence while leaving the choice of latent coordinates open.
+
+\paragraph{Limitations.}
+We rely on reviewed task interpretations, a finite mathematical vocabulary and numerical solvers designed with the forecast suite in mind. Our statistical result covers absence of influence and dependence on the current input alone. It does not certify the sign, location or unique realization of a pathway. Unmatched hidden starts, inaccurate inputs or a wrong measurement law can invalidate the test. More diverse systems and comparisons against independently built models are needed to determine the reach of the construction procedure.
+
+\section*{AI Use Statement}
+Generative AI tools assisted with developing the research questions, finding related work, writing and testing software, designing synthetic experiments, analyzing results, checking mathematical arguments, and preparing figures and manuscript text. The optional language-model experiments are described separately from the main forecasting and assessment procedures.
+
+\section*{Impact Statement}
+Scientific models can guide the design of experiments. A model that fits the available trajectories may still recommend an unsafe intervention if it represents a mechanism incorrectly. Our method reports competing explanations and can flag a restriction that merits further investigation. The simulated glucose and reactor examples do not establish suitability for patient care or process control. Independent measurements and domain review are essential before using a proposed model in either setting.

@@ -1,0 +1,113 @@
+\clearpage
+\section{Independent assessment experiment}
+\label{app:blind}
+
+\subsection{Design and blinding}
+The task asks about one external driver and one real-valued output. We generated 240 separate cases by crossing five continuous dynamics, four intervention designs, three true behaviors and four repetitions. The other 48 cases were 24 pairs with different true behaviors but the same law of the observations on the available schedules. There were eight pairs for each unordered pair of labels. Members shared schedules and noiseless trajectories but received independent errors. We kept both members in the denominator and grouped them for uncertainty estimates.
+
+A separate generator and scoring program prepared these data. The constructor saw the indexed inputs, allowed preparation, clock, measurement law, training responses, assessment schedules and designated query. It could not use the generator, family name, behavior label, hidden state, noise-free trajectory or assessment response for nomination. We committed the fitted predictions, then released the noisy assessment observations, and committed 3,456 decisions (12 procedures on 288 cases) before revealing the scoring key. This separation used recorded files and checks in a shared workspace. A later replay reproduced the decisions. Displayed examples were chosen after scoring.
+
+\paragraph{Interventions.}
+Each system had two or three inputs in random order. There were four to eight pairs in training and eight pairs in assessment. We sampled at 16, 20, 24, 28 or 32 equal intervals over $[0,1]$, with commands held constant between knots. Companion histories matched within pairs. Commands began at zero. Initial measurements were exact. At later times we added independent Gaussian errors with the system's known standard deviation $\sigma$, sampled uniformly from $[0.035,0.125]$. The gain had a random sign. For returning, sustained, mixed and weak designs its magnitude divided by $\sigma$ was sampled uniformly on $[6,11]$, $[2,5]$, $[0.6,1.8]$ and $[0.12,0.46]$, respectively. The gain is distinct from the size of the output change after dynamics and sampling.
+
+\paragraph{Continuous systems.}
+Write $u$ for the queried input, $v$ for a second input and $b$ for the third, taking $b=0$ when absent. A shared background contains a state $\dot w=a(v+0.45b-w)$ and contribution $0.48w$. The nonlinear families add $0.31\sin(1.6v)-0.24b+0.13vb$. Add the initial output and a gain times the queried contribution. In the standalone cases the latter is zero for $\Nclass$, the drive $p$ for $\Cclass$, and the response in \tab{tab:laws} for $\Hclass$. All hidden coordinates start at zero. These laws describe the evaluator. The constructor had only the functions in \app{app:bank}.
+
+\begin{table}[htbp]
+\centering
+\caption{\Add{\textbf{Five generating families.} The history contribution is $z$ unless stated otherwise. The second-order system also starts with $\dot z(0)=0$.}}
+\label{tab:laws}
+\smalltable
+\begin{tabularx}{\linewidth}{@{}lP{.39\linewidth}L@{}}
+\toprule
+Family & Drive $p$ & History dynamics and readout\\
+\midrule
+Linear & $u$ & $\dot z=r(p-z)$\\
+Binding & $u(1+0.35\tanh v)/(1+0.8u^2+0.22\tanh b)$ & $\dot z=r(1+c u^2+0.22\tanh b)(p-z)$\\
+Resonance & $u(1+0.38v)$ & $\ddot z+2d\dot z+(d^2+\omega^2)(z-p)=0$\\
+Transport & $\arctan\{u[1+0.32\tanh(v-b)]\}$ & $\dot z=r\sinh(p-z)$, output $z(1+0.35\tanh w)$\\
+Opponent & $\dfrac{u^2}{0.32+u^2}(1+0.35\tanh(v+b))$ & $\dot z=r_v(p-z),\ \dot s=r_v(z-s)$, output $z-1.15s$, $r_v=r(1+0.5\tanh v)$\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Rates $r,a$, coefficient $c$, damping $d$ and frequency $\omega$ were drawn uniformly from $[4,13]$, $[2.8,10]$, $[0.6,1.9]$, $[1.4,4.2]$ and $[6,16]$ respectively. The generator uses exact updates on held intervals. Functions such as the transport law and the oscillatory evolution lie outside the fitted finite family.
+
+\paragraph{A deliberate ambiguity.}
+Take $u$ restricted to $-1,0,1$ and replace its occurrence in a drive by $u(1-u^2)$. This makes that contribution vanish at every supplied level, while a command of $0.5$ would activate it. Other paired controls use $u\max(v,0)$ on schedules with a closed gate, or $u-v$ when the inputs coincide. For paired current and history cases the direct part is shared, and only one member adds the silent memory component. Off-design commands verify the labels. No amount of precision on the given schedules can identify which member produced a pair's data.
+
+\subsection{A decision traced from equations to measurements}
+\label{app:pulse}
+For \fig{fig:pulse}, the leading current-only and history graphs had the following fitted means in scaled time. Their states start at zero. Subscripts of $v_i$ index scaled inputs beginning at zero.
+\begin{align*}
+ \Cclass:\quad &\dot w=1.11045v_2-w, &
+     \widehat y&=y_0+w-0.50495v_1,\\
+ \Hclass:\quad &\dot z=4(0.17056v_0-0.89079v_1+0.54190v_2-z),&
+     \widehat y&=y_0+z.
+\end{align*}
+The first equation remembers $v_2$, but its response to the queried input $v_1$ is purely instantaneous. In assessment events 9 and 13 the other inputs had identical histories. At $12/28$ the pulse ended. Every current-only model predicted a zero difference. The weighted history prediction was $-0.461$, the measured difference $-0.323$ and the noise-free value, revealed later, $-0.489$. The decision used 57 current and 116 history contrasts. The observation ranked first both within its row and globally. The returned set was $\{\Hclass\}$, calling for relaxation of a current-only constraint. The magnitude control also succeeded in this case.
+
+\subsection{Controls and paired comparisons}
+A magnitude test uses the upper tails of $\chi^2_{p+q}$ and $\chi^2_q$ for the squared norms of $(X,Z)$ and $Z$, with the second decision allowed only after the first. The small fixed family uses direct levels and a rate-4 filter. The broad family adds squares, hyperbolic tangents, products of the query input with each other input, and rates 1 and 16. Both include background terms and fitted coefficients. In the graph comparison we choose sparse supports from the nominated columns in \app{app:bank}. All three rankings use the same assessment responses and capacities. A fixed dictionary can be highly competitive when its predictive directions suit the experiment.
+
+\begin{table}[htbp]
+\centering
+\caption{\Add{\textbf{Where the gain came from.} Detection denominators count systems with the corresponding true behavior. Points equal the sum of the two successful detections.}}
+\label{tab:strata}
+\smalltable
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{Constructed graphs} &\multicolumn{2}{c}{Correct points}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Design & Cases & Effects & Memory & Graphs & Magnitude\\
+\midrule
+Strong returning pulses & 60 & 40/40 & 19/20 & 59 & 60\\
+Sustained changes & 60 & 36/40 & 0/20 & 36 & 36\\
+Mixed interventions & 60 & 33/40 & 8/20 & 41 & 19\\
+Weak effects & 60 & 5/40 & 2/20 & 7 & 2\\
+Indistinguishable pairs & 48 & 12/32 & 0/16 & 12 & 12\\
+\midrule
+Total & 288 & 126/192 & 29/96 & 155 & 129\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+For a paired difference in points $\delta_i$, give each of $N=288$ systems equal weight and group by the $B_0=264$ independent design blocks. With $\bar\delta=N^{-1}\sum_i\delta_i$ the reported standard error and intervals are
+\[
+ {\rm SE}=\frac{1}{N}\sqrt{\frac{B_0}{B_0-1}
+    \sum_{b=1}^{B_0}\bigg(\sum_{i\in b}(\delta_i-\bar\delta)\bigg)^2},\qquad
+ \bar\delta\ \pm\ \Phi^{-1}(0.9875)\,{\rm SE}.
+\]
+These paired normal intervals target approximate $95\%$ simultaneous coverage for the two registered comparisons by Bonferroni. They are distinct from the finite-sample bound on an individual scientific decision. Against magnitude alone the constructed procedure earned more, equal and fewer points on 23, 263 and two systems. Against the broad family the counts were six, 277 and five.
+
+\begin{table}[htbp]
+\centering
+\caption{\Add{\textbf{Additional controls.} These comparisons are descriptive. A rule acting directly on working probabilities has no guarantee from \thm{thm:control}.}}
+\label{tab:morecontrols}
+\smalltable
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Procedure & Effects /192 & Memory /96 & Wrong /288 & Points\\
+\midrule
+All terms together per class & 123 & 26 & 6 & 149\\
+Equal mixture of constructed and broad & 125 & 28 & 4 & 153\\
+Whole-event permutations, constructed & 113 & 20 & 3 & 133\\
+Whole-event permutations, broad & 119 & 21 & 2 & 140\\
+Raw 95\% probability rule, constructed & 90 & 34 & 2 & 124\\
+Raw 95\% probability rule, broad & 145 & 53 & 41 & 198\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\paragraph{Probability and error.}
+The raw comparator declares history at mass at least $0.95$ on $\Hclass$ and otherwise declares an effect at mass at least $0.95$ on $\activeclasses$. It cannot declare absence. It uses these probabilities even when the reporting rule would withhold them. Thus it can make few false exclusions while frequently assigning high mass to the wrong class.
+
+All classes were represented in all systems. There were 150 family warnings and 72 systems without a history contrast, 12 of which lacked both types. These groups overlap. On the 108 cases with reported probabilities, define the three-class Brier loss \citep{brier1950} as $\sum_h(p_h-\ind\{h=h_*\})^2$, where $h_*$ is the true class. Its mean fell from $0.745$ on training weights to $0.713$ after assessment, still worse than $2/3$ for equal probabilities. Among the 36 high-confidence errors, 33 assigned the most weight to no effect. A particularly informative failure was a system with true memory where absence had the largest weight but all three behaviors survived the test.
+
+\paragraph{Information and computation.}
+Of 96 systems with memory, 24 supplied no comparison after a return and another 12 produced zero true history difference on the available comparisons. Applying \eqref{eq:oracle} after scoring gave ceilings of 32.00 \emph{expected} memory detections and 135.61 expected effect detections under the indicated testing constraints. A realized count is random and can exceed such a ceiling.
+
+The primary search completed in every case. It visited 355,235 nodes, considered 185,413 supports and discarded 1,531 inactive or degenerate fits. From 183,882 fits it retained 2,592 for assessment. The leading graph had one, two or three contributions on 5, 23 and 260 systems, respectively. Of the leading graphs, 223 used a nonlinear drive. The post-scoring bound in Proposition~\ref{prop:shortlist} was at most $0.1$ expected point in 240 systems for three graphs per active class and 120 systems for one per class. These calculations concern the nominated supports only.
+
+\paragraph{Checks on generality.}
+A training replay multiplied time by eight, each input by a different power of two and both output and error scale by four. All retained supports and training scores were unchanged. Rotating the input indices and moving the query with its channel preserved the set of nine graphs on all 276 systems with distinct queried schedules. When another input reproduced the queried input on both panels, the set was unchanged in only three of 12, and the leading graph in four of 12. This is a concrete limit on interpreting a selected variable as a uniquely identified cause. These are post-scoring checks on the search.

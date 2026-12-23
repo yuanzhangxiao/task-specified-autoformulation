@@ -1,0 +1,166 @@
+\section{Experiments}
+\label{sec:results}
+\RevNote{7}{New experiments separate finite search, revision, held-out prediction and inference. The earlier comparison tables on pp.~8--9 are retired.}
+\Del{Validation performance guides candidate selection and acceptance of pruning.}
+\BeginNew
+We ask three questions. Can constraints save fits without changing the search result? Can changing equations improve on spending a similar budget refitting the same equations? Can predictions from an imperfect model help detect a false restriction?
+
+An earlier comparison of models with similar training errors motivated the use of intervention differences (\app{app:earlier}). We first check the search against enumeration. We then forecast new schedules on familiar simulators. Finally, we construct rival models for independently generated systems with a known measurement process. The forecast study uses family-specific numerical solvers. The statistical study uses one common constructor, one output per system and new assessment experiments. No test trajectory from the first study enters the second.
+
+\subsection{Does Early Elimination Save Work?}
+\label{sec:efficiency}
+On 72 finite graph problems with 9, 11 or 13 edits, a separate enumerator and \alg{alg:graph} agreed on the ordered best three solutions or all available solutions, including 27 infeasible cases. Exhaustive enumeration visited 258,048 subsets. The search expanded 2,247 nodes. The numerical check here was a deterministic predicate, so this comparison tests the discrete search in isolation (\app{app:graph}).
+
+On 24 task presentations with an enumerable initial menu we also ran the actual fitting step, moving the same checks from after to before a fit. Of 508 candidates, 44 failed public constraints alone, 83 failed training disjunctions alone and three failed both. Early checks saved \textbf{130 fits (25.6\%)}. Ten more failed later checks. Both orders retained the same 368 models, including the same best losses and ties. CPU time for this comparison fell from 141.3 to 102.0 seconds. The measurement covers one start per candidate on these menus, excluding subsequent revision.
+
+\subsection{Forecasting under Partial Observation}
+\label{sec:forecast}
+\paragraph{What was supplied.}
+We use 18 public task descriptions with author-reviewed formal interpretations. The numerical search receives indexed channels, roles, domain restrictions, initialization information, pathway and balance requirements, and training observations. It receives neither the simulator equations nor task names. These roles convey scientific information. For example, requiring a delayed contribution to disposal specifies a relationship but leaves the intervening dynamics open. The primary procedure uses no language model.
+
+We distinguish \emph{numerical panels} (the same trajectories and channel roles) from \emph{presentations} (different descriptions of a panel). The 28 presentations cover 16 numerical panels. They include meal response (T1) and glucose regulation with insulin administration (T2), based on \citet{dalla2007}, a continuously stirred tank reactor (CSTR), a synthetic nonlinear device, and connected and disconnected detention basins. T1 and T2 share a simulator. Perturbations change its exchange law. Easy and hard tasks expose different measurements. We report both weightings and every panel in \app{app:panels}.
+
+\paragraph{Protocol.}
+We fit and select one model for each presentation using all of its training events (408 in total). We fixed each model, its coefficients and the order of fallbacks for numerical failure before validation. Each forecast begins from the permitted observations and uses the supplied input and auxiliary histories without later target resets. With $d_y$ targets, $n_e$ post-start observations and target standard deviations $s_l$ over training samples including starts, the event loss is
+\begin{equation}
+ \NMSE_e=\frac{1}{d_y n_e}\sum_{l=1}^{d_y}\sum_{i=1}^{n_e}
+ \bigg(\frac{\widehat y_{el}(t_{ei})-y_{el}(t_{ei})}{s_l}\bigg)^2 .
+ \label{eq:loss}
+\end{equation}
+Average over events within each presentation, then over presentations. The 108 validation forecasts support comparisons of variants of the method. We registered the detailed comparisons after primary validation and kept them off the test split. Only the original frozen method ran on test.
+
+\begin{table}[t]
+\centering
+\caption{\Add{\textbf{Changing equations versus refitting.} Validation NMSE and work after construction across 28 presentations. The parent is already fitted. Additions count terms across the suite. Evaluations exclude search, sensitivity calculations and verification.}}
+\label{tab:revision}
+\smalltable
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Procedure & NMSE & Additions & Evaluations\\
+\midrule
+Constructed parent & .011031 & 0 & 0\\
+Longer refit & .011009 & 0 & 5,625\\
+Through expansion & .009903 & 21 & 5,675\\
+Plus focused refit & .009901 & 21 & 6,439\\
+\textbf{Frozen procedure} & .009896 & 23 & 7,979\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\paragraph{Changing functions helped more than refitting.}
+At similar realized numbers of optimizer evaluations, adding terms reduced mean validation NMSE by 10.05\% relative to a longer fixed-equation fit (\tab{tab:revision}). Eleven presentations improved materially, 17 tied and none materially worsened. We used a practical margin of the larger of $10^{-4}$ and 5\% of the smaller loss. With equal weight per numerical panel, the gain was at least 1.94\% under every omission of two panels (\app{app:ablate}). These comparisons hold the parent fixed and cannot isolate the benefit of discovering its latent states.
+
+The full revision reduced mean validation NMSE by 10.29\% relative to the parent. Two panels, the easy device and perturbed T1-hard, accounted for 88\% of the reduction. Of 108 events, 35 materially improved and two worsened. The latter were two presentations of one hard-device event. No single model gained more than one state or three terms.
+
+\paragraph{A graph change in context.}
+For perturbed T1-easy, two training schedules shared a first meal. Only one had a second meal. Their glucose difference peaked at $42.46$\,mg/kg at minute 131. The model predicted $33.47$, missing the 20\% amplitude tolerance even after trying to adjust existing coefficients. The search added a filtered meal contribution to an existing latent derivative,
+\begin{align}
+ \dot h_m&=0.08715\,(u_{\rm meal}/30-h_m),\quad h_m(0)=0,\notag\\
+ \dot z&=f_{\rm old}(x,v;\widehat\psi_{\rm new})+0.47077h_m .
+ \label{eq:edit}
+\end{align}
+At minute 131 the prediction rose to $34.60$, just inside the tolerance. Both predicted differences peaked 16 minutes early. Two auxiliary histories also changed, so the contrast cannot identify a unique physiological explanation. No presentation improved materially in validation from this last graph step alone. \fig{fig:training} shows the change. \app{app:edits} gives both equations and a second edit with a larger validation gain.
+
+\begin{table*}[t]
+\centering
+\caption{\Add{\textbf{Frozen open-loop forecasts.} Each presentation contributes six test events. Features count complete groups of timing, magnitude or recovery checks. Responses compare eligible pairs of events for each target. These diagnostics can reuse events. There was no eligible within-test reactor pair.}}
+\label{tab:forecast}
+\smalltable
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\toprule
+ & Unique & Task & Test & \multicolumn{2}{c}{Mean NMSE} & Features & Responses\\
+\cmidrule(lr){5-6}
+Task & panels & versions & events & Validation & Test & passed & passed\\
+\midrule
+Meal response (T1) & 4 & 8 & 48 & .002020 & .008754 & 142/164 & 78/80\\
+Glucose regulation (T2) & 4 & 8 & 48 & .006819 & .031666 & 326/436 & 113/120\\
+Reactor & 2 & 4 & 24 & .000069 & .001240 & 96/104 & ---\\
+Nonlinear device & 2 & 4 & 24 & .051454 & .433912 & 66/148 & 6/24\\
+Detention basins & 4 & 4 & 24 & .000072 & .000118 & 90/92 & 12/16\\
+\midrule
+\textbf{All} & 16 & 28 & 168 & \textbf{.009896} & \textbf{.073730} & 720/944 & 209/240\\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{insulin.pdf}
+\caption{\Add{\textbf{A required path leaves the size and timing of the response open.} Left, predicted changes in insulin between a held-out infusion and the meal-only training reference. Right, a separate held-out 180\,g meal. Both named T2 models represent the required pathways. The hard model predicts the infusion response closely but exaggerates the dip between insulin peaks. The easy model has additional supplied measurements.}}
+\label{fig:insulin}
+\end{figure*}
+
+\paragraph{Test forecasts and behavioral failures.}
+All 168 forecasts completed without fallback (\tab{tab:forecast}). Mean event NMSE was $0.073730$, the median was $0.004298$, and weighting the 16 panels equally gave $0.064529$. There were 144 previously reserved events and 24 basin events on new schedules fixed after validation and before generating their outcomes. Results measure new schedules on systems familiar to the developers.
+
+All fitted graphs met the path requirements. Yet their responses differed. T2 requires a delayed effect of plasma insulin on disposal and a path from each command to some target. It leaves open how administered insulin affects plasma insulin. At minute 37 the measured insulin difference between a stronger infusion and a meal-only reference was $+25.55$\,pmol/L. On the canonical task with named variables, the hard model predicted $+25.24$ and the easy model $-0.19$ (\fig{fig:insulin}). This supplementary comparison uses an in-sample reference. Changing auxiliaries in the easy task prevent a direct causal interpretation. Of 48 insulin forecasts, 44 passed the main peak timing criterion. Only three of 28 eligible two-peak patterns passed every timing and magnitude test.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{frequency.pdf}
+\caption{\Add{\textbf{A predictive failure at higher input frequencies.} The fastest sustained training sine has period 8. On the period-5 test input the hard model settles into a repeating response while the device recovers twice. During a sweep to the same frequency, the model predicts a rise in place of a fall. The easy model has two additional sensors. Each test event occurs under two presentations.}}
+\label{fig:frequency}
+\end{figure*}
+
+Two inputs on the hard device accounted for 71.7\% of total test NMSE counting both presentations (\fig{fig:frequency}). Errors reached 2.264 on the fast sine and 2.179 on the frequency sweep, versus 0.0168 on a larger pulse. \app{app:device} bounds what changing the readout alone can achieve.
+
+\subsection{Can Fitted Graphs Challenge a Restriction?}
+\label{sec:blind}
+None of the 28 task descriptions supplied the measurement law needed for \eqref{eq:null}. We left their statistical judgments unresolved and ran a separate blind study with controlled interventions, preparation and measurement noise.
+
+\paragraph{Design.}
+An independent generator provided 288 systems, 96 per behavior. We fixed predictions and rankings after 3,444 training events, received 4,608 assessment responses, then fixed the conclusions before revealing the generating mechanisms. There were 264 independent design blocks. These included 24 pairs with different true behaviors but identical laws on the supplied designs and independent noise.
+
+\begin{table}[t]
+\centering
+\caption{\Add{\textbf{Which behaviors remain?} Each cell counts systems. All three false exclusions occurred in the first row. A retained class may be one of several explanations.}}
+\label{tab:decisions}
+\smalltable
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+True behavior & $\allclasses$ & $\activeclasses$ & $\{\Hclass\}$\\
+\midrule
+No effect & 93 & 2 & 1\\
+Current only & 30 & 66 & 0\\
+History & 36 & 31 & 29\\
+\midrule
+Total & 159 & 99 & 30\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\paragraph{How often was the conclusion informative?}
+With $\alpha=0.025$, the true behavior remained in the set for 285 systems. Only 30 results left a single behavior, 29 of them correctly (\tab{tab:decisions}). The procedure reported an effect but left memory open 99 times. It left all three possibilities open 159 times. Three of 96 true no-effect cases were wrongly challenged, compared with zero of 96 current-only cases. The theorem bounds risk in repeated experiments. It does not fix a maximum count of errors in a given sample.
+
+\begin{table}[t]
+\centering
+\caption{\Add{\textbf{Independent assessment.} An effect earns one point and true memory an additional point. Wrong exclusions are counted separately. The first three rows are the prespecified primary comparisons.}}
+\label{tab:controls}
+\smalltable
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Ranking & Effect & Memory & Wrong & Points\\
+ & /192 & /96 & /288 & /288\\
+\midrule
+Constructed graphs & 126 & 29 & 3 & 155\\
+Magnitude alone & 107 & 22 & 3 & 129\\
+Broad fixed family & 124 & 27 & 4 & 151\\
+\midrule
+Small fixed family & 127 & 29 & 3 & 156\\
+Linear drives only & 124 & 28 & 1 & 152\\
+One graph per class & 125 & 28 & 3 & 153\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\paragraph{What did the fitted predictions add?}
+The magnitude control uses $\|X\|^2+\|Z\|^2$ and then $\|Z\|^2$, without using a fitted direction. The constructed alternatives earned 26 additional correct points (\tab{tab:controls}). The paired gain per system was $0.0903$ with a 97.5\% interval $[0.0422,0.1384]$. Mixed interventions supplied 22 of the 26 additional points. Predictions help when many individually weak differences line up in time and sign.
+
+A second comparison used a broad fixed collection of fitted equations. The gain was $0.0139$ points per system with interval $[-0.0209,0.0487]$. A small fixed collection scored one more point than graph search. The study supports using fitted patterns over magnitude alone. It leaves open when searching for the graphs improves on a well-chosen fixed family.
+
+\paragraph{What did the design make possible?}
+Among systems with true memory, a strong returning pulse yielded 19 detections in 20 cases. Sustained interventions yielded zero in 20. Without a return or another matched current value, no amount of fitting can supply the missing comparison. Both explanations survived on both members of 23 of the 24 indistinguishable pairs.
+
+\paragraph{Why separate probability from evidence?}
+The family checks allowed us to show working probabilities in 108 cases (\app{app:blind}). In 98 the top probability reached 95\%, yet 36 of those 98 labels were wrong. Fitted models can locate informative contrasts while assigning unreliable probabilities to the explanations.
+\EndNew

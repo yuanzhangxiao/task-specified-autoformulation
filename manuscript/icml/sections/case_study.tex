@@ -1,0 +1,87 @@
+% Earlier exploratory models. Never pool these probes with the frozen study.
+\clearpage
+\section{Detailed case study}
+\label{app:earlier}
+\RevNote{37}{Retained from the earlier paper. The method labels distinguish these exploratory models from the frozen graph procedure.}
+\paragraph{Scope.}
+This earlier, exploratory experiment motivated the comparison of absolute error and intervention response. It uses different models, selection rules and intervention schedules from \secnum{sec:forecast}. None of the scores below enters \tab{tab:forecast} or the statistical assessment.
+\EndNew
+
+Similar trajectory errors can conceal different responses to unseen interventions. We illustrate this on the canonical, obfuscated glucose-insulin model using three models\Del{: ours (validation selected),}\Add{ from an earlier study. We compare a task-guided model,} a no-specification endpoint, and a GPT-5.6 Sol model (validation selected).
+Their training NMSEs are similar\Del{:}\Add{ at} $0.0416$, $0.0436$, and $0.0368$, respectively.
+\Add{The first two models came from an LLM search with and without task requirements. The independent GPT-5.6 Sol agent had high reasoning effort, a hosted Python interpreter and limits of 12 tool calls, 30,000 output tokens and 20 minutes per provider request, with up to two provider attempts in case of failure.}
+The Sol endpoint is repetition 0, which has the lowest original validation NMSE among its three repetitions ($0.0142$ versus $0.0453$ and $0.0310$)\Del{, rather than the best result on the new probes}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=.82\linewidth]{fig_case_study.pdf}
+\caption{\textbf{Comparable training fit does not determine the held-out intervention response.}
+\Add{\emph{Ours} here denotes the earlier task-guided LLM search.} (a) On a training trajectory with meals of 30\,g at 0\,min and 60\,g at 120\,min, all three models reproduce the observed \Add{trajectory closely. (b,c) Each curve subtracts that model's own fasting control. Numbers are relative squared response errors.}}
+\label{fig:early}
+\end{figure}
+
+\paragraph{An omitted dependency makes a response impossible.}
+We change initial tissue glucose $G_t(0)$ by $\pm20\%$, keeping initial plasma
+glucose $G_p(0)$, the meal schedule, and all other physical initial states fixed.
+This changes initial total glucose mass. The physical simulator regenerates
+the target and every permitted auxiliary trajectory together\Del{; learned}\Add{. Learned} models
+retain their fitted parameters and causal initializers. As required by this task,
+prediction is conditional on the supplied auxiliary trajectories\Del{, not an autonomous simulation of all physiology}. The no-specification model has three
+latent states but ignores all physiological auxiliary channels, so
+\begin{equation}
+	\widehat G_p(t)=F_\theta\bigl(t,u_{[0,t]},G_p(0)\bigr).
+	\label{eq:exp_missing_dependency}
+\end{equation}
+Its fitted latent initial values are constants. Consequently, changing $G_t(0)$
+while preserving the arguments of $F_\theta$ leaves its prediction unchanged.
+\Del{Ours}\Add{The earlier task-guided model} instead retains an active tissue-return term,
+\begin{equation}
+	\dot G_p = h_\theta(B,H,U_{\rm ii},{\rm EGP},u)
+	+0.1377G_t-0.09523G_p,
+	\label{eq:exp_active_dependency}
+\end{equation}
+where $B,H$ are its evolving meal-related contributions. This has the positive
+direction of the canonical tissue-return flux $+0.079G_t$, although \Del{our}\Add{the} model's
+coefficients and other fluxes remain approximate. Sol 0 has no additional
+latent state and compensating fitted auxiliary gains, including
+$+0.9735G_t-18.9703\,\mathrm{EGP}-0.5936G_p$ in its plasma equation.
+
+\paragraph{Response fidelity and absolute accuracy answer different questions.}
+For intervention $c$ and its matched control $c_0$, define
+$\Delta_c G_p=G_p^{(c)}-G_p^{(c_0)}$ and subtract each model's own control to
+obtain $\Delta_c\widehat G_p$. The response error is
+\begin{equation}
+	\operatorname{RE}_c=\frac{\sum_i[\Delta_c\widehat G_p(t_i)-\Delta_cG_p(t_i)]^2}
+	{\sum_i[\Delta_cG_p(t_i)]^2}.
+	\label{eq:exp_response_error}
+\end{equation}
+All reported contrasts have nonzero denominators\Del{; predicting}\Add{. Predicting} no effect gives $\operatorname{RE}_c=1$.
+\BeginNew
+For the downward perturbation the task-guided model and Sol 0 had absolute NMSEs of $0.00932$ and $0.01985$, with response errors of $0.126$ and $0.901$. For the upward perturbation the task-guided model again had smaller response error ($0.177$ versus $1.543$), but larger absolute NMSE ($0.01944$ versus $0.01178$).
+\EndNew
+
+We retain the entire five-contrast suite\Del{: both}\Add{ including both} tissue perturbations under fasting and under a 60\,g meal at minute 60, plus splitting that meal into 30\,g at minutes 60 and 90 versus the unsplit control.
+\tab{tab:exp_response_robustness} reports the maximum error within this finite suite for every Sol repetition.
+\Add{The task-guided model had the lowest maximum response error. All three Sol repetitions had lower maximum absolute NMSE. This observation motivates assessing the change in response separately. It cannot establish a ranking of methods on other interventions.}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \setlength{\tabcolsep}{5pt}
+  \caption{\textbf{All frozen Sol repetitions, without selecting on probe outcomes.}
+    Training NMSE uses all 16 trajectories. Maxima use the same five exploratory
+    interventions\Del{; response}\Add{. Response} errors compare against the relevant matched control.
+    Absolute NMSE uses the original training variance. }
+  \label{tab:exp_response_robustness}
+  \begin{tabular}{lccc}
+    \toprule
+    Model & Train NMSE & Max. NMSE & Max. $\operatorname{RE}_c$ \\
+    \midrule
+    \Del{Ours}\Add{Earlier task-guided model} & 0.0416 & 0.0693 & \textbf{0.217} \\
+    No specification & 0.0436 & 0.1220 & 1.135 \\
+    Sol 0 (validation-selected) & 0.0368 & 0.0345 & 1.594 \\
+    Sol 1 & 0.0412 & 0.0474 & 0.366 \\
+    Sol 2 & 0.1623 & \textbf{0.0186} & 0.536 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

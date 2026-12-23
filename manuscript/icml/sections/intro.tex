@@ -1,0 +1,58 @@
+\RevKey
+\begin{abstract}
+Dynamical system discovery is often framed as fitting ordinary differential equations to observed trajectories.
+In many applications, however, the desired model is defined \Del{not only by prediction error but also}\Add{in part} by a \emph{task specification}\Del{: a natural-language description of task-critical mechanisms that the model must represent}\Add{ that calls for mechanisms we cannot observe directly}.
+\Add{We search over graphs of equations and initial conditions. Graph constraints ruled out 130 of 508 candidates before fitting. Across 28 task presentations, revising equations reduced mean normalized squared error on validation by 10.05\% relative to longer refitting.}
+\Add{To test a proposed restriction on input effects, we set it aside and use Bayesian predictions from competing graphs to rank evidence from independent experiments.}
+\Add{Under a known Gaussian measurement law and matched interventions, the test controls the probability of a false exclusion even if all the equations are wrong.}
+\Add{Across 288 simulated systems, it detected 126 of 192 input effects, compared with 107 using response magnitude alone, with three false exclusions for each procedure.}
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+Dynamical system discovery is often posed as equation discovery over a \emph{given} state space\Del{: the}\Add{. The} learner is given trajectories of measured variables and searches for a vector field that predicts their evolution.
+This view underlies sparse regression \citep{brunton2016}, symbolic regression \citep{cranmer2023}, neural ODEs \citep{chen2018}, and recent \Del{LLM-guided equation discovery}\Add{equation discovery guided by large language models (LLMs)} \citep{shojaee2025}.
+It is appropriate when the variables required by the target model are already measured, or can be constructed directly from measurements.
+In many settings, however, \textbf{the target model is defined by the task it must support}.
+A postprandial glucose model for sensor testing must represent meal appearance\Del{; a}\Add{. A} model for insulin therapy design must distinguish meal-driven glucose input from delayed insulin action\Del{; and a}\Add{. A} physiological simulator may need to expose hepatic regulation or insulin secretion.
+These task-critical mechanisms are often absent from the measurements, so accurate prediction alone does not guarantee that the discovered equations are usable for the intended task.
+
+We therefore consider \Del{a different problem: discovering}\Add{how to discover} a dynamical model whose state space is not given in advance, but must be inferred from both a task specification and data.
+The input is a \Del{natural-language}\Add{scientific} specification and partially observed time series, and the output is an analytic dynamical system with a state representation sufficient for the specified task.
+This requires deciding which state variables should be present, which are observed or latent, and how latent task-critical mechanisms can be inferred from the available measurements.
+We call this setting \textbf{task-specified dynamical system discovery under specification-induced partial observability}.
+\Del{Unlike standard equation discovery, which searches for equations over a fixed observed state space, it requires joint discovery of state variables, latent state reconstruction, and governing equations.}
+\Add{We study the search problem given a formal interpretation of the task.}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{pulse.pdf}
+\caption{\Add{\textbf{Can the current input explain the response?} The two graphs allow the queried input to act directly or through a state. Two experiments differ by a pulse. Once the inputs agree again, the current-only models (dashed) predict zero difference. The models with memory (solid) predict a persistent response. Dots are measured differences. Curves average predictions within each class before seeing these measurements. The test uses all eligible comparisons in this system (\app{app:pulse}).}}
+\label{fig:pulse}
+\end{figure*}
+
+This problem raises two difficulties\Del{ that are largely absent from standard equation discovery}.
+First, \textbf{state-specification ambiguity}\Del{: a}\Add{ arises because a} task specification may indicate \emph{which} mechanism to expose, but not \emph{the state representation in which it should be encoded}.
+For example, a delayed regulatory effect could be represented by a single insulin-action state, a short chain of compartments, or another low-dimensional surrogate.
+Thus, the state space is not a fixed input to discovery, but part of what must be inferred.
+Second, \textbf{specification-induced partial observability}\Del{: the}\Add{ means that the} variables missing from the data are often exactly those required by the task.
+In postprandial glucose modeling, the task may require separating meal appearance, insulin-driven disposal, and delayed hepatic regulation, while the data contain only glucose, insulin, and meal metadata.
+\Del{A successful model must therefore construct not only task-critical latent states themselves but also the reconstruction map from observed trajectories to latent states.}
+\Add{The model must specify how to initialize these hidden states in a new experiment. Several realizations may predict the same measurements.}
+
+Our key idea is to make the state space itself part of model discovery.
+To address \emph{state-specification ambiguity}, we search over candidate state specifications containing both observed and latent variables, with interpretable roles \Del{proposed in response to}\Add{constrained by} the task specification.
+To address \emph{specification-induced partial observability}, we connect latent mechanisms to measured outputs through explicit dynamics and observation mappings, and initialize them using causal rules that depend only on information available at deployment.
+Their parameters are estimated from training trajectories\Del{; latent}\Add{. Latent} initial conditions are not fitted to held-out trajectories.
+\RevNote{2}{The earlier overview and proposal loop are replaced by a worked intervention and two uses of the graph.}
+\Del{Operationally, a proposer large language model (LLM) constructs and revises candidate state specifications and analytic mechanisms.}
+\BeginNew
+
+\textbf{What if the specification itself is wrong?}
+Consider a scientist who proposes that the current input suffices to explain a response. A search that enforces this restriction cannot discover evidence for a delayed effect by inspecting its own graphs. Instead, set aside the restriction and fit both kinds of model. In \fig{fig:pulse}, the difference between their predictions is sharpest when a pulse \emph{ends}. Two experiments have the same current input again, yet their outputs remain separated. This observation challenges the proposed restriction without telling us which hidden state, if any, stores the past.
+
+We make three contributions.
+\textbf{(1)} We represent a partial specification as constraints on a graph of equations and initial values. We derive a lower bound for completing a graph and use training discrepancies to guide equation revision (Sections~\ref{sec:model}--\ref{sec:search}).
+\textbf{(2)} We use Bayesian predictions from competing graphs to test input influence and history dependence. We prove a finite-sample error bound, an optimal allocation for a finite simulation budget, and a bound on the cost of retaining only a few graphs (\secnum{sec:assessment}).
+\textbf{(3)} We distinguish three empirical questions. Can the model represent a mechanism, predict its response on new schedules, and supply evidence against a proposed restriction? We measure these separately and report cases where the answers differ (\secnum{sec:results}).
+\EndNew
