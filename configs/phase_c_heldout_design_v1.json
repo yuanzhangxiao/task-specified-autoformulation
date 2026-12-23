@@ -1,0 +1,91 @@
+{
+  "protocol": "phase-c-heldout-1",
+  "split": "test",
+  "freeze_commit": "36ed7dfae63b90ba44819a0d1025a37cd54359ac",
+  "method": "0019551efd9c3ad9e685eea692118e2fc7546fb3445093dd8516081b39af43a1",
+  "archive": "9ea3d88f3dc13f9095def480e7b443b35f401c6785575a85fe89a8a2baebf451",
+  "development": "0ed109005a48c0df7f50d775dfaca271258f0145f158659f494c42da87f155fd",
+  "development_plan": "57b4a4dffaae774d7ed854d614d7046a55a65dd6bf7547b4174d8d01723cde81",
+  "training_request": "86d20714ac7f538b8b592823600c855bd6aeeca6019af9ac5c47e88609e84591",
+  "training_score": "1e61bf2261d12dfa6dc2406ff3be782fc5b71702a050b7f71f81b3bbcfa25251",
+  "validation_request": "011461d2001703c5fc0a4ffb0edf147095efb00e942d37e180f870d18b2ef14f",
+  "validation_score": "c6ff118a7523287bd007dd38642628b44e9e817fd750dc752666deff5133f6aa",
+  "reserved": {
+    "T1": "cbc1a2cb657959e48134d766785a25933c3630719de3739c703d73dac18c8f2e",
+    "T2": "7eb03d45b04852051f940aa92a91a65f4ac133c9fafea6824e8ceb350542f46c",
+    "cstr": "e0347d4e6e3bc31e7f80f4c0d7577e330bb7e71ffdd30e7489b80fd1d8e53f2e",
+    "alien_device": "8f1c62b020823f087c75fc80fccaff3254758a15dc3cb4baa3b24b4ee44dd19c"
+  },
+  "detention": {
+    "root_seed": 20260919,
+    "split_index": 2,
+    "duration": 240,
+    "interval": 4,
+    "noise_fractions": [
+      0,
+      0.01
+    ],
+    "blocks": [
+      {
+        "initial_up": 0.25,
+        "initial_down": 0.16,
+        "up": [
+          [
+            80,
+            24,
+            120
+          ]
+        ],
+        "down": [
+          [
+            144,
+            36,
+            60
+          ]
+        ],
+        "runs": [
+          "up",
+          "down",
+          "both"
+        ]
+      },
+      {
+        "initial_up": 0.85,
+        "initial_down": 0.5,
+        "up": [
+          [
+            44,
+            24,
+            80
+          ],
+          [
+            120,
+            36,
+            85
+          ]
+        ],
+        "down": [
+          [
+            108,
+            24,
+            90
+          ]
+        ],
+        "runs": [
+          "neither",
+          "down",
+          "both"
+        ]
+      }
+    ]
+  },
+  "variants": 28,
+  "panels": 16,
+  "events_per_variant": 6,
+  "events": 168,
+  "histories": 240,
+  "scored_samples": 73440,
+  "method_count": 1,
+  "fit_calls": 0,
+  "llm_requests": 0
+}
