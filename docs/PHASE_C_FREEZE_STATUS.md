@@ -1,31 +1,33 @@
 # Phase C freeze status, 22 December 2026
 
-**The expanded pipeline completed a training-only rehearsal on all 28
-presentations.** The [protected rehearsal](PHASE_C_PROTECTED_REHEARSAL_RESULTS.md)
-ran the [constructor](PHASE_C_FULL_TRAINING_REHEARSAL.md) from scratch,
-then refitted, expanded and simplified equations and attempted response
-repairs. The [standalone combined policy](../scripts/protected_rehearsal/connected.py)
-then reproduced the follow-up from fresh public packets, with exact
-agreement on all 28 choices and all 408 training forecasts. I recommend
-this policy for the paper, with the simpler primary procedure as an
-ablation. The [additional feature study](PHASE_C_FEATURE_REVISION_RESULTS.md)
-supports an optional single pass for explaining specific discrepancies.
-The main remaining decision is which information to supply
-under the formal task definitions. The [narrower research freeze](PHASE_C_GRAPH_RELEASE.md)
-from 19 December remains reproducible. Official validation and test data
-stayed closed.
+**The [formal training rehearsal](PHASE_C_FORMAL_TASK_RESULTS.md)
+produced 28 fitted models and reproduced all 408 training events.**
+Use the [formal definitions](PHASE_C_FORMAL_TASKS.md), [stable
+notation](PHASE_C_FORMAL_COORDINATES.md) and [combined
+policy](../scripts/protected_rehearsal/connected.py) as the main candidate
+for the paper. Keep the [extra feature pass](PHASE_C_FEATURE_REVISION_RESULTS.md)
+as an ablation. Validation and test data stayed closed.
+
+The new procedure assumes a scientist supplies the formal interpretation.
+It uses no language model in this condition. It accepts a bounded set of
+mechanism predicates with associated mathematical solvers. The training
+run leaves scientific validity and observation uncertainty unresolved.
+Report the missed response in named T2 easy even though an earlier
+procedure reproduced it. The [19 December research release](PHASE_C_GRAPH_RELEASE.md)
+and [earlier training comparison](PHASE_C_PROTECTED_REHEARSAL_RESULTS.md)
+remain separate records.
 
 ## What we can defend
 
 | Question | Evidence | Limit |
 |---|---|---|
-| Can we get from a public packet to a model and a numerical forecast? | All 28 models replayed independently on all 408 training events. Mean NMSE across variants fell from 0.010014 to 0.009074 under the primary rule and 0.008916 under the combined rule. | The 28 presentations represent 16 numerical sets by channel role. Under the combined rule, 120 events materially improved and five worsened. This is in-sample performance. |
-| Can the algorithm revise a graph without being told which benchmark it is? | It chose a target, time and trial edits from graph roles, sensitivities and training errors. The combined rule repaired three of 17 nominated responses. Two passed through refitting and one through a filtered path. | All 22 additional adequate comparisons involved concurrent changes in auxiliary histories. Matching the response leaves its attribution open. The family and reader reflect earlier suite experience. |
+| Can we get from a formal task to a model and a numerical forecast? | The formal run reproduced 408 training events. Mean NMSE fell from 0.009981 to 0.008911 after revision. | The 28 presentations represent 16 numerical sets by channel role. Of the 408 events, 137 improved materially and four worsened. This is in-sample performance. |
+| Can the algorithm revise a graph without being told which benchmark it is? | It chose a target, time and trial edits from graph roles, sensitivities and training errors. The formal run repaired three of 16 nominated responses. Two used a filtered path on the same numerical panel. One used refitting. | All 22 additional adequate comparisons involved concurrent changes in auxiliary histories. Matching the response leaves its attribution open. The mathematical families reflect earlier suite experience. |
 | Does graph search have a guarantee? | The [finite search](PHASE_C_GRAPH_SEARCH.md) can certify the lowest-cost feasible edits, or report a remaining cost gap under interruption. | This needs a fixed finite library, sound exclusions and an explicit acceptance predicate. A local fitting failure cannot certify that a family is intrinsically inadequate. |
 | Does an LLM improve the mathematical vocabulary? | Some 20B proposals helped in the [scalar comparison](PHASE_C_EQUAL_EXPANSION_RESULTS.md). On all 28 [coupled models](PHASE_C_COUPLED_REVISION_RESULTS.md), deterministic and mixed expansion attained 0.008825 and 0.008826 versus 0.009912 for refitting. | This comparison used the same incoming graphs and bounded operators. The fresh rehearsal used deterministic expansion. The mixed arm did not receive another prompt after seeing the expanded fit. |
-| Do the extra constraints help? | Protecting trajectory features prevented the loss of 27 earlier successes under matched caps. The [combined policy](PHASE_C_PROTECTED_REHEARSAL_RESULTS.md#using-both-changes-together) kept three more reversals, repaired a third response and reached mean NMSE 0.008916. | Across the suite it used 20 extra terms versus 14 for the primary. All 28 means stayed within the practical margin of the primary. Only four of eight rare interventions passed on every output under either rule. |
+| Do the extra constraints help? | In the [earlier policy comparison](PHASE_C_PROTECTED_REHEARSAL_RESULTS.md#using-both-changes-together), protecting trajectory features prevented the loss of 27 earlier successes under matched caps. In the formal run, revision gained nine features and lost none. | The formal run added 23 terms across 28 models with at most three in any model. Only four of eight rare interventions passed on every output. |
 | How far should a missed feature take the search? | A [single extra pass](PHASE_C_FEATURE_REVISION_RESULTS.md) gained 13 of 422 missed features on all training data. Trying isolated misses cost 145 more fits and found the same winners. Another 54 attempts after success added no gains. | All eight changes came from the glucose–insulin tasks. On omitted training events the pass gained three features and lost one, with all variant means within the practical margin. It could revise 96 of the 112 reduced-data models. |
-| Does the language interpretation transfer? | After compilation, renaming preserved all 28 decisions. Five of 12 pairs with identical numerical histories by role differed materially in final error when read from scratch. | Some prompt pairs supply different sign information. These gaps predate the new revision step. Test interpretation separately from construction under fixed semantics. |
+| Does spelling affect the search? | Changing names altered predictions for four variants in the preliminary formal experiment. With the [replacement rule](PHASE_C_FORMAL_COORDINATES.md), independent refitting after renaming reproduced all 28 numerical decisions and 408 forecasts exactly. | The test keeps scientific information and declaration order fixed. Public variants with the same trajectories may supply different role or sign information. Test natural-language interpretation separately. |
 | Can we challenge a scientific claim? | A [controlled transfer study](PHASE_C_ORION_SPECIFICATION_TRANSFER.md) challenged 6 of 14 false prohibitions and 0 of 10 true ones. | This small transfer set measures detection and false challenges. A retained compatible model leaves the hypothesis open. |
 
 The [assessment theory](PHASE_C_GRAPH_CONDITIONAL.md) separates a conditional
@@ -40,21 +42,15 @@ a small numerical residual is not an estimate of the measurement noise.
 
 ## A bounded route to the paper version
 
-1. **Lock the task and information contract.** Supply the reviewed formal
-   reading of each public task for the main comparison. Specify what initial
-   observations, histories and external signals are available when forecasting.
-   Record unresolved clauses. Keep the original public text and benchmark data
-   unchanged. Use the intended reading as a control in a separate specification
-   experiment with known modifications and, separately, natural translations.
-2. **Apply one revision rule throughout.** The
-   [combined rule](PHASE_C_JOINT_RESPONSE_PLAN.md) preserved more measured
-   features and added one successful repair relative to the primary rule.
-   The [independent reproduction](PHASE_C_PROTECTED_REHEARSAL_RESULTS.md#independent-reproduction)
-   skipped all competing response fits. Keep the optional feature pass
-   separate in the paper. Report recurring misses and unique intervention
-   failures even if no small edit addresses them. If the formal contract changes,
-   repeat the training run under it. Use no validation outcomes to
-   choose between the rules.
+1. **Task information fixed.** The [catalog](../configs/phase_c_formal_tasks_v1.json)
+   records the supplied interpretations of all 18 public documents. It defines
+   initial observations, histories and available external signals. Original
+   prompts and benchmark data are unchanged. This catalog can serve as a
+   control for experiments with altered specifications and natural translations.
+2. **One revision rule applied.** The [combined rule](PHASE_C_JOINT_RESPONSE_PLAN.md)
+   was run from scratch across the full training suite without the optional
+   feature pass. The [replay procedure](PHASE_C_FORMAL_REPLAY.md) includes
+   an independent control and a new example outside the catalog.
 3. **Seal before official evaluation.** Choose one method with a documented
    resource cap, stopping and tie rules, fallback order, metrics and
    [ablations](PHASE_C_PAPER_ABLATIONS.md). Freeze the code, effective

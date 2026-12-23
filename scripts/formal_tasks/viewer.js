@@ -97,14 +97,14 @@ function overview(){
   metric("Features captured",pct(...end.complete),ratio(end.complete)+" measurable");
   metric("Paired responses",pct(...end.contrasts),ratio(end.contrasts)+" met both tests");
   const gains=a.changes.parent.features;
-  text("summary","Training error fell materially in "+better+" variants, stayed within the comparison margin in "+(diff.practical.tie||0)+" and rose materially in "+worse+". Revision captured "+(gains.gained||0)+" additional features and lost "+(gains.lost||0)+" previously captured features.");
+  text("summary","Training error fell materially in "+noun(better,"variant")+", stayed within the comparison margin in "+(diff.practical.tie||0)+" and rose materially in "+worse+". Revision captured "+noun(gains.gained||0,"additional feature")+" and lost "+noun(gains.lost||0,"previously captured feature")+".");
   table("mainTable",["Model","Mean NMSE","Panel mean","Median","Worst variant","Worst event","Features","Responses"],
     arms.map(k=>[tag("strong",names[k],k==="final"?"good":""),format(s.all[k].mean),format(s.grouped.means[k]),format(s.all[k].median),format(s.all[k].worst),format(s.all[k].worst_event),ratio(s.all[k].complete),ratio(s.all[k].contrasts)]));
   const c=$("compare");
   c.append(tag("p","Across "+noun(end.models,"variant")+" there are "+noun(s.grouped.n,"numerical panel")+". The panel mean gives each distinct set of trajectories equal weight."));
   if(old){
     const r=s.matched.previous.practical;
-    c.append(tag("p","Compared with the earlier rehearsal, "+(r.lower||0)+" variants improved materially, "+(r.tie||0)+" were tied and "+(r.higher||0)+" worsened. The earlier results were read only after the new choices were fixed."));
+    c.append(tag("p","Compared with the earlier rehearsal, "+noun(r.lower||0,"variant")+" improved materially, "+(r.tie||0)+" tied and "+(r.higher||0)+" worsened. The earlier results were read only after the new choices were fixed."));
   }
   table("rates",["Feature","Initial","Final","Capture rate"],Object.entries(features).filter(([k])=>end.features[k]).map(([k,label])=>{
     const z=end.features[k],bar=tag("div","","track"),fill=tag("span");
@@ -128,6 +128,15 @@ function overview(){
   note("Task input.","A reviewed reading of each public document supplied the scientific roles and requirements. The search used the same rules and budget throughout. No optional extra repair was run.");
   if(numbered)note("Channel names.","The solver saw numbered symbols in declaration order. The original labels are restored here. Reversing alphabetical order left the numerical inputs unchanged.");
   if(invariance)note("Independent repeat.", "After relabeling and refitting from scratch in anonymous folders, "+invariance.construction+" of "+invariance.variants+" initial model sets, "+invariance.decision+" final decisions and "+invariance.matching+" of "+invariance.events+" complete forecasts matched exactly.");
+  const targeted=cases.filter(c=>c.repairs.length);
+  if(targeted.length){
+    const passed=targeted.filter(c=>c.repairs.some(t=>t.response_passed));
+    const selected=targeted.filter(c=>c.repairs.some(t=>t.selected));
+    const missed=targeted.filter(c=>!passed.includes(c)&&c.repairs.every(t=>t.predicted!==null&&Math.abs(t.predicted-c.review.focus.observed)>0.2*Math.abs(c.review.focus.observed)));
+    const full=missed.filter(c=>c.repairs.some(t=>t.rmse!==null&&t.rmse<=0.5*c.review.focus.rms));
+    const gap=missed.length?" In "+noun(missed.length,"variant")+", no attempt matched the largest observed change. Of these, "+full.length+" had a fit that met the RMSE tolerance over the response interval.":"";
+    note("Targeted intervention repairs.", "Among "+noun(targeted.length,"variant")+" with attempted repairs, "+passed.length+" had a checkpoint that matched the response on the main grid. The algorithm accepted a repair in "+noun(selected.length,"variant")+"."+gap+" Inspect individual attempts in each model’s revision history.");
+  }
   note("Structural evidence.", "Path checks recorded "+outcomes(s.paths)+". Scientific assessments remain separate ("+outcomes(s.conclusions)+"). No measurement-error model was assumed.");
   const blocked=cases.filter(c=>c.graph.necessary_conditions==="fails_conditional_exact_interpolation");
   if(blocked.length){
@@ -351,13 +360,45 @@ function equations(){
   text("full",JSON.stringify({...q,initial:initial||q.initial,short:undefined},null,2));
   text("initialModel",JSON.stringify({...old,initial:old.initial?.[sample]||old.initial},null,2));
 }
+function trialHistory(){
+  const p=active.review.focus, trials=active.repairs;
+  $("trials").hidden=!trials.length;
+  $("trialList").open=false;
+  $("trialTable").replaceChildren();
+  if(!trials.length)return;
+  const radius=0.2*Math.abs(p.observed);
+  text("trialInput",p.driver+" → "+p.target+" · "+p.on+" minus "+p.off+" at time "+format(p.peak_time)+". Observed change "+format(p.observed)+", allowed range "+format(p.observed-radius)+" to "+format(p.observed+radius)+". Response RMSE must be at most "+format(0.5*p.rms)+".");
+  const total=new Set(trials.map(t=>t.attempt)).size;
+  const correct=trials.filter(t=>t.response_passed).length;
+  const kept=trials.find(t=>t.selected);
+  text("trialResult",noun(total,"fit")+" yielded "+noun(trials.length,"checkpoint")+". "+correct+" met both response tolerances on the main grid. "+(kept?"The algorithm selected "+kept.checkpoint+".":"The algorithm retained the model from simplification."));
+  const kind={refit:"Refit",direct:"Direct",lag:"Filtered",both:"Direct + filtered",difference:"Direct − filtered"};
+  const outcome=t=>{
+    if(t.selected)return "Selected";
+    if(!t.violations)return "Qualified";
+    const errors=t.violations.split(" | ");
+    const reasons=[];
+    if(errors.includes("missed_response"))reasons.push("Response missed");
+    else if(errors.includes("coarse_response"))reasons.push("Second grid failed");
+    if(errors.some(r=>r.startsWith("feature/")))reasons.push("Lost feature");
+    if(errors.some(r=>r!=="missed_response"&&r!=="coarse_response"&&!r.startsWith("feature/")))reasons.push("Other checks failed");
+    return reasons.join(", ");
+  };
+  const body=table("trialTable",["Checkpoint","Edit","Change","RMSE","Mean NMSE","Outcome"],trials.map(t=>[t.checkpoint,kind[t.edit]||by(t.edit),format(t.predicted),format(t.rmse),format(t.nmse,6),outcome(t)]));
+  trials.forEach((t,i)=>{
+    if(t.selected)body.rows[i].classList.add("current");
+    if(t.violations)body.rows[i].cells[5].title=t.violations;
+  });
+}
 function history(){
   const {review:r,numbers:n,graph:g}=active;
   const stages=["parent","refit","expanded","simple","final"];
   if(r.stages.parent)table("stages",["Selection step","Choice","Mean NMSE"],stages.filter(k=>r.stages[k]).map(k=>[names[k],r.stages[k].id,format(r.stages[k].nmse,7)]));
   else text("stages","This equation stayed with its initial constructor.");
-  text("editInfo", "Construction used "+by(active.method)+". The final intervention step recorded “"+by(r.outcome)+"”. Relative to the initial model, it adds "+n.added_states+" dynamic states, "+n.added_connections+" connections and "+n.added_terms+" terms. Attempts below count revision work only.");
+  const decisions={no_failed_informative_response:"No informative response required repair.",no_qualifying_repair:"No intervention repair met all requirements.",graph_repaired:"Changing the graph repaired the response.",refit_repaired:"Refitting the coefficients repaired the response."};
+  text("editInfo", "Construction used "+by(active.method)+". "+(decisions[r.outcome]||by(r.outcome)+".")+" Relative to the initial model, the final model adds "+noun(n.added_states,"dynamic state")+", "+noun(n.added_connections,"connection")+" and "+noun(n.added_terms,"term")+". Attempts below count revision work only.");
   $("work").replaceChildren();
+  trialHistory();
   if(r.effort&&Object.keys(r.effort).length)table("work",["Revision","Fit attempts","Solver calls"],["refit","expand","focused","route"].filter(k=>r.effort[k]).map(k=>[k,r.effort[k].attempts,r.effort[k].calls]));
   text("reading",active.details.review);
   table("channels",["Symbol","Role","Unit","Domain","Input use"],active.formal.channels.map(c=>[c.name,by(c.role),c.unit||"—",c.domain==="unspecified"?"—":c.domain,c.use||"—"]));
@@ -377,9 +418,12 @@ function select(i){
   options("target",targets.map(y=>[y,y]),column);
   options("event",active.events.map((r,j)=>[j,r.id]),sample);
   text("reportName",title(active));
-  text("identifier","Panel "+n.panel.slice(0,6)+" · "+n.events+" events · "+(n.dynamic_states??"unreported")+" differential states · "+n.added_terms+" added terms");
+  text("identifier","Panel "+n.panel.slice(0,6)+" · "+noun(n.events,"event")+" · "+noun(n.dynamic_states??"unreported","differential state")+" · "+noun(n.added_terms,"added term"));
   const f=$("finding");
-  f.replaceChildren(tag("p","Mean NMSE "+format(n.parent,6)+" → "+format(n.final,6)+". The final fit captured "+ratio([n.features,n.applicable])+" features and "+ratio([n.adequate,n.pairs])+" paired responses. The path assessment is “"+by(n.path_check)+"”."));
+  const shapes=n.applicable?"The final fit captured "+ratio([n.features,n.applicable])+" measurable features.":"No feature check applied.";
+  const response=n.pairs?"It matched "+ratio([n.adequate,n.pairs])+" paired responses.":"No training events met the pairing rule.";
+  const paths=n.path_check==="represented"?"The graph passed the path checks.":"The path assessment is “"+by(n.path_check)+"”.";
+  f.replaceChildren(tag("p","Mean NMSE "+format(n.parent,6)+" → "+format(n.final,6)+". "+shapes+" "+response+" "+paths));
   f.append(tag("p","NMSE by target · "+targets.map(y=>y+" "+format(active.stats.final.per_target[y])).join("    ·    ")));
   if(active.graph.necessary_conditions==="fails_conditional_exact_interpolation"){
     const bound=q=>q.minimum_worst_error/active.scales[q.target];

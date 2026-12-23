@@ -21,6 +21,8 @@ from scripts.protected_rehearsal import replication
 
 from . import assess, guide, observed, positions, public_view, tables
 
+_PAIR = ("driver", "target", "on", "off", "start", "peak_time", "observed", "rms")
+
 
 def _json(payload) -> str:
     return json.dumps(
@@ -76,6 +78,59 @@ def _case(row: dict, source: str, data: list) -> dict:
             for r in data
         ],
     }
+
+
+def _attempts(directory: Path, row: dict) -> list[dict]:
+    """Read only the intervention trials that led to the issued model."""
+    tag = row["public"]
+    selected = sealed_read(directory / tag / "selection.json")
+    record = sealed_read(directory / "runs" / tag / "decision.json")
+    if (
+        selected["artifact_sha256"] != row["selection"]
+        or record["artifact_sha256"] != selected["revision"]
+        or record["public"] != tag
+    ):
+        raise ValueError("Repair history differs from the selected model")
+    result = record["result"]
+    if result is None:
+        return []
+    focus = result["recovery"]["focus"]
+    if focus != row["review"]["focus"] or (focus is None and result["slots"]):
+        raise ValueError("Changed response under review")
+    chosen = result["rule"]["choice"]
+    checks = []
+    for slot in result["slots"]:
+        route = slot["offer"]
+        for audit in slot["audits"]:
+            pair = audit["contrast"]
+            if pair is not None and any(pair[k] != focus[k] for k in _PAIR):
+                raise ValueError("Attempt scored on another response")
+            checks.append(
+                {
+                    "attempt": slot["tag"],
+                    "edit": route["route"]["kind"] if route else "refit",
+                    "checkpoint": audit["id"],
+                    "nmse": audit["nmse"],
+                    "predicted": pair["predicted"] if pair else None,
+                    "rmse": pair["rmse"] if pair else None,
+                    "response_passed": pair["adequate"] if pair else None,
+                    "violations": " | ".join(audit["violations"]),
+                    "selected": audit["id"] == chosen,
+                }
+            )
+    return checks
+
+
+def _repair_table(plots: list[dict]):
+    """Label the audit results with public identifiers only after verification."""
+    for row in plots:
+        focus = row["review"]["focus"]
+        for check in row["repairs"]:
+            yield {
+                "variant": row["name"],
+                **{k: focus[k] for k in _PAIR},
+                **check,
+            }
 
 
 def html(payload: dict) -> str:
@@ -139,6 +194,13 @@ validation or test result contributes.
   changes a single commanded input in both observed contexts for the strongest
   measured pair per input and output. Missing counterfactual predictions are left
   blank. These are conditional model simulations with no reference outcomes.
+* repair-checks.csv lists the checkpoints evaluated within each targeted
+  intervention fit. They share the same measured pair and response interval.
+  The response flag covers the accuracy check on the main grid. Violations
+  also record failures on the second grid and losses of prior successes.
+  The start column is the zero-based index of the first response sample.
+  Several checkpoints can qualify. Only the chosen one has selected set to True.
+  Count distinct attempts within each variant to avoid counting a fit repeatedly.
 * TASKS.md groups variants by their formal meaning. The matching file
   tasks.json contains the reviewed interpretations, sources and their exact graph
   implications. equations.json includes the common time transformation, parameters
@@ -271,7 +333,9 @@ def _entries(root: Path, public: Path):
         if q["name"] != k or q["forecast_digest"] != records[k]["receipts"]:
             raise ValueError("Different issued predictions")
         text, rows[k] = _source(public, q)
-        plots.append(_case(q, text, rows[k]))
+        plot = _case(q, text, rows[k])
+        plot["repairs"] = _attempts(root / "run" / "connected", internal[k])
+        plots.append(plot)
         specifications[k] = {
             "formal": q["formal"],
             "notes": q["details"],
@@ -320,6 +384,7 @@ def _entries(root: Path, public: Path):
     yield "equations.json", _json(equations)
     yield "summary.json", _json(summary)
     yield "variants.csv", _csv(p["numbers"] for p in plots)
+    yield "repair-checks.csv", _csv(_repair_table(plots))
     for fname, extract in [
         ("events", tables.events),
         ("responses", tables.interventions),

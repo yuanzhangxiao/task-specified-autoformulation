@@ -49,6 +49,47 @@ of roles cannot certify a sign constraint. The graph projection checks necessary
 conditions. Full signs, scientific meanings, signal attribution and stability
 outside simulated schedules cannot be certified from reachability.
 
+## All 28 presentations
+
+The [training results](PHASE_C_FORMAL_TASK_RESULTS.md) use the project
+catalog. Start in the checkout with its scientific Python environment.
+The following block copies only the two permitted files for each variant.
+Choose a new `WORK` directory for a new experiment. An unchanged repeat
+compares the files before resuming.
+
+```bash
+set -e
+export PYTHONPATH=src:. PYTHONHASHSEED=0 OMP_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+WORK=output/formal-suite-reproduction
+SOURCE=artifacts/phase-c-development-final-v2/public
+PUBLIC="$WORK/inputs"
+CATALOG=configs/phase_c_formal_tasks_v1.json
+OUTPUT="$WORK/main"
+CONTROL="$WORK/control"
+for packet in "$SOURCE"/*; do
+    folder="$PUBLIC/$(basename "$packet")"
+    mkdir -p "$folder"
+    for file in proposer_prompt.txt train.json; do
+        if test -e "$folder/$file"; then
+            cmp "$packet/$file" "$folder/$file"
+        else
+            cp "$packet/$file" "$folder/$file"
+        fi
+    done
+done
+python -m scripts.formal_tasks.positions \
+    --public "$PUBLIC" --catalog "$CATALOG" --root "$OUTPUT"
+python -u -m scripts.protected_rehearsal.connected \
+    --root "$OUTPUT/run" --public "$OUTPUT/compiled" --workers 6
+```
+
+Continue with [verification and export](#check-the-exported-predictions)
+below. The optional earlier comparison in our report used
+`--prior output/connected-rehearsal-20261222`. The primary training scores
+and intervention decisions are reproducible without the earlier run.
+The following voltage example is a separate experiment with its own paths.
+
 ## A new example
 
 The [example generator](../scripts/formal_tasks/example.py) supplies a small
@@ -140,7 +181,11 @@ python -m scripts.formal_tasks.report \
    sensitivity to channel order, role semantics and family coverage open.
 5. The standalone `REPORT.html` shows initial and final models, observations
    and errors, outcome changes, fitted equations, feature tolerances, command
-   probes, formal tasks and source documents. `REVIEW.zip` includes numerical
+   probes, formal tasks and source documents. Expand the revision history
+   of a targeted model to inspect the saved optimizer steps. The same
+   comparisons appear in `repair-checks.csv` inside the archive. Group by
+   variant and attempt when counting fits. Each fit can have several steps.
+   `REVIEW.zip` includes numerical
    models, training requests, full curves, tables, model identifiers and a
    replay command. Check `checksums.txt` after transfer. Keep the numerical
    environment and source version in the sealed plans.

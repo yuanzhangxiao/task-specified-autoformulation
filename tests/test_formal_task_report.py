@@ -8,6 +8,7 @@ from zipfile import ZipFile
 
 import pytest
 
+from autoformalism.rebuttal.prefit_replay import sealed_write
 from scripts.formal_tasks import example, guide, observed, prepare, report, tables
 from tests.test_formal_task_assessment import _example
 
@@ -83,6 +84,57 @@ def test_export_counts_once_per_output_and_includes_time_zero():
     assert len(list(tables.events(q))) == len(ids)
     assert len(list(tables.interventions(q))) == 2
     assert tables.totals({"one": q})["informative_same_aux"] == 0
+
+
+@pytest.mark.parametrize("shift", [False, True])
+def test_repair_checks_track_one_response_and_the_issued_model(tmp_path, shift):
+    focus = {
+        "driver": "u",
+        "target": "y",
+        "on": "a",
+        "off": "b",
+        "start": 1,
+        "peak_time": 3,
+        "observed": 5,
+        "rms": 3,
+    }
+    pair = focus | {"predicted": 5, "rmse": 0, "adequate": True, "start": 1 + shift}
+    audits = [
+        {"id": "a", "nmse": 0.01, "contrast": pair, "violations": ["coarse_response"]},
+        {"id": "b", "nmse": 0.02, "contrast": pair, "violations": []},
+        {"id": "c", "nmse": None, "contrast": None, "violations": ["no_report"]},
+    ]
+    result = {
+        "recovery": {"focus": focus},
+        "rule": {"choice": "b"},
+        "slots": [{"offer": None, "tag": "focused0", "audits": audits}],
+    }
+    decision = sealed_write(
+        tmp_path / "runs" / "packet" / "decision.json",
+        {"public": "packet", "result": result},
+    )
+    selection = sealed_write(
+        tmp_path / "packet" / "selection.json",
+        {"revision": decision["artifact_sha256"]},
+    )
+    row = {
+        "review": {"focus": focus},
+        "public": "packet",
+        "selection": selection["artifact_sha256"],
+    }
+    with pytest.raises(ValueError, match="selected model"):
+        report._attempts(tmp_path, row | {"selection": "different"})
+    if shift:
+        with pytest.raises(ValueError, match="another response"):
+            report._attempts(tmp_path, row)
+        return
+    trials = report._attempts(tmp_path, row)
+    assert [t["selected"] for t in trials] == [False, True, False]
+    assert [t["response_passed"] for t in trials] == [True, True, None]
+    assert trials[0]["violations"] == "coarse_response"
+    view = {"name": "task", "review": {"focus": focus | {"driver": "force"}}}
+    public = list(report._repair_table([view | {"repairs": trials}]))
+    assert [r["driver"] for r in public] == ["force"] * 3
 
 
 def test_data_is_never_executable_markup_or_a_sheet_formula():

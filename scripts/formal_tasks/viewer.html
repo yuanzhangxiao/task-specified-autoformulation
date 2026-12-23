@@ -94,6 +94,8 @@ footer{padding:12px 0 35px}
 #case h3{margin:16px 0 7px}
 #responseGrid td{text-align:right}
 #responseGrid td:first-child{text-align:left}
+#trialTable td:last-child{text-align:left;white-space:normal;min-width:135px}
+#trialTable tr.current{font-weight:600;color:var(--sea)}
 #stages td:nth-child(2){max-width:370px;overflow-wrap:anywhere;white-space:normal}
 #plot{min-height:110px}
 #compare{margin-top:14px}
@@ -172,6 +174,15 @@ footer{padding:12px 0 35px}
 </details>
 <details open><summary>Construction and revision history</summary>
 <div id="stages" class="scroll"></div><p id="editInfo" class="note"></p><div id="work" class="scroll"></div>
+<div id="trials" hidden>
+<h3>Which repairs met the response requirement?</h3>
+<p id="trialInput" class="note"></p>
+<p id="trialResult"></p>
+<details id="trialList"><summary>Inspect individual fits and rejected changes</summary>
+<p class="note">Each fit can contribute up to three checkpoints. The change is measured at the observed extremum. RMSE covers the full response interval. The last column includes failures on either integration grid and any previously captured features that were lost.</p>
+<div id="trialTable" class="scroll"></div>
+</details>
+</div>
 </details>
 <details open><summary>Equations and initial values</summary>
 <div id="eqSummary"></div>

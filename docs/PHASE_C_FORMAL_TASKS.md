@@ -1,5 +1,12 @@
 # Formal tasks for the training rehearsal
 
+**Reproduction note added after the first fits.** The original commands
+at the end of this document preserve the spelling experiment. For the
+[reported run](PHASE_C_FORMAL_TASK_RESULTS.md) use the [replay
+instructions](PHASE_C_FORMAL_REPLAY.md#all-28-presentations) instead.
+They keep these scientific requirements and assign numerical symbols by
+[declaration order](PHASE_C_FORMAL_COORDINATES.md) before fitting.
+
 Decisions fixed before the run on 22 December 2026 (HST). The main condition
 assumes a scientist supplies a structured task. The
 [reviewed catalog](../configs/phase_c_formal_tasks_v1.json) is our reading of
