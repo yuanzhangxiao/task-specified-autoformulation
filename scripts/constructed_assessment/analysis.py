@@ -15,7 +15,7 @@ from scripts.formal_evaluation import identity as ids
 from scripts.graph_release import locks
 from scripts.ordered_assessment import storage
 
-from . import audit, compression, information, statistics, task
+from . import audit, compression, information, outcomes, task
 
 
 def _replay(args):
@@ -95,7 +95,7 @@ def by_design(rows, info, cfg: dict) -> dict:
         grouped[tag] = {}
         for v in sorted({r[tag] for r in rows}):
             cases = [r for r in rows if r[tag] == v]
-            methods = statistics.compare(cases, cfg)["methods"]
+            methods = outcomes.compare(cases, cfg)["methods"]
             grouped[tag][v] = {
                 "units": {k: p["units"] for k, p in methods.items()},
                 "matrix": methods[cfg["primary"]]["matrix"],
@@ -109,11 +109,11 @@ def by_design(rows, info, cfg: dict) -> dict:
 
 def summarize(data: audit.Evidence, info: dict, shadow: dict, cfg: dict) -> dict:
     rows = data.rows
-    results = statistics.compare(rows, cfg)
+    results = outcomes.compare(rows, cfg)
     audit.reconcile(results, rows, data.scores)
     primary = cfg["primary"]
     probs = {
-        n: statistics.diagnostic(rows, n, cfg["probability_cut"])
+        n: outcomes.diagnostic(rows, n, cfg["probability_cut"])
         for n in rows[0]["probabilities"]
     }
     mistakes = calibration(rows, primary, cfg["probability_cut"])

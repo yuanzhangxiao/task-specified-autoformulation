@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>Can fitted equations reveal a mistaken requirement?</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#132f3b;--sub:#455e67;--line:#cfdbdc;--bg:#f4f7f6;--green:#006755;--rust:#a44118;--blue:#2850a0;--teal:#147465}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.54 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums}
+main,nav div{max-width:1090px;margin:auto;padding:0 28px}nav{background:#102e39;color:#f1fcf8;font-size:14px}
+nav div{display:flex;gap:22px;align-items:center;padding-block:14px;flex-wrap:wrap}
+nav b{margin-right:auto;letter-spacing:.1em;font-size:13px}a{color:inherit;text-underline-offset:4px}
+nav a{text-decoration:none}nav a:hover{text-decoration:underline}
+header{padding:42px 0 22px}h1,h2,h3,p{margin:0 0 .65em}
+h1,h2{font-family:Georgia,serif;font-weight:500;letter-spacing:-.025em;line-height:1.09}
+h1{font-size:clamp(34px,5.3vw,65px);max-width:920px;margin-bottom:18px;text-wrap:balance}
+h2{font-size:clamp(28px,3.6vw,43px)}h3{font-size:19px;line-height:1.28}
+.eyebrow,.eyeline{font-weight:700;letter-spacing:.13em;color:var(--green);font-size:12px;text-transform:uppercase;margin-bottom:14px}
+.lede{font-size:clamp(17px,2vw,21px);max-width:880px;line-height:1.47}
+section{margin:18px 0 36px;padding:27px 30px;background:white;border:1px solid var(--line);border-radius:14px;box-shadow:0 5px 20px #25414a04}
+section>p{max-width:86ch}hr{border:0;border-top:1px solid var(--line);margin:23px 0}
+h3.block{margin-top:24px}.quiet,.small,small{color:var(--sub);font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);margin:19px 0;gap:20px}
+.tiles>div{border-top:3px solid var(--teal);padding-top:14px}.tiles>div:last-child{border-color:var(--rust)}
+.num{font-weight:650;font-size:clamp(32px,4.3vw,45px);letter-spacing:-.05em;line-height:1.25}
+.num span{font-size:22px;color:var(--sub);font-weight:400;letter-spacing:0}
+.good{color:var(--green)}.weak{color:var(--rust)}.strip{border-left:4px solid var(--teal);margin-top:23px;background:#edf6f3;padding:15px 20px}
+.alert{border-left-color:var(--rust);background:#fff3e9}
+table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.4}
+th,td{text-align:right;padding:10px 11px;border-bottom:1px solid #e1e8ea}
+th{font-weight:600;color:var(--sub);background:#edf3f4}
+th:first-child,td:first-child{text-align:left}tr.primary{font-weight:650;background:#def3eb}
+tr.alertrow{color:#8e3418}tr:hover{background:#f3f7f7}.scroll{overflow:auto;max-width:100%;margin:14px 0}
+.scroll table{min-width:590px}.scroll.wide table{min-width:860px}.cell tr:nth-child(2n){background:var(--bg)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}.history{color:var(--blue)}.current{color:var(--rust)}
+.chart{display:block;width:100%;height:auto;overflow:visible}
+.panel{padding:12px 0 10px;border-block:1px solid var(--line);margin-block:14px}
+.controls{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:17px 0 9px}
+label{display:block;font-size:13px;font-weight:600;color:var(--sub)}
+select,button{display:block;font:inherit;color:var(--ink);background:white;border:1px solid #b0c3c5;border-radius:6px;padding:9px 11px;max-width:100%;font-size:14px}
+label select{width:100%;margin-top:3px;font-weight:450}
+button{cursor:pointer;font-weight:520}button:hover,button[aria-pressed=true]{background:#e4f4ef;border-color:var(--green);color:#004637}
+.controls>label{max-width:100%}.grow{flex:1 1 370px}
+#caseid{font:13px ui-monospace,monospace;color:var(--sub);margin:6px 0 13px;overflow-wrap:anywhere}
+.note{background:#f4f7f7;padding:14px 16px;border-radius:7px;margin-top:14px}
+.code{font:14px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;white-space:pre-wrap}
+.eq{border-left:3px solid var(--line);padding:4px 0 4px 13px;margin:17px 0}
+.eq.C{border-left-color:var(--rust)}.eq.H{border-left-color:var(--blue)}
+.legend{display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--sub);margin:4px 0 5px}
+.legend i{display:inline-block;width:23px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px}
+summary{cursor:pointer;font-weight:600;padding:8px 0}
+.wrap{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0}
+.label{color:var(--sub);font-weight:600}.stat{color:var(--green);font-weight:650}.warning{background:#fff1e3;color:#883615;padding:12px 16px;border-radius:8px}
+footer{font-size:14px;color:var(--sub);padding:0 0 50px}
+#figure{min-height:160px}#xlate th,#xlate td{text-align:left}.line{height:11px;background:#edf3f3;display:flex;border-radius:2px;overflow:hidden}.line>b{background:var(--teal)}.line>i{background:#86a69d}.barset{display:grid;grid-template-columns:170px 1fr 58px;gap:11px;align-items:center;font-size:14px;margin:12px 0}
+.barset>strong{text-align:right}.compact{margin-bottom:3px}
+@media(max-width:690px){main,nav div{padding-inline:13px}nav div{gap:13px}nav b{width:100%}header{padding-block:25px 10px}section{padding:19px 14px}.tiles,.grid{grid-template-columns:1fr;gap:13px}.tiles>div{padding-top:6px}.num{float:left;margin-right:16px;min-width:103px;font-size:29px}.num span{font-size:16px}.barset{grid-template-columns:110px 1fr 50px;font-size:13px}.controls>label{flex:1 1 100%}.legend{gap:7px 15px}table{font-size:13px}td,th{padding:8px}.code{font-size:12px}}
+@media print{nav,.controls,.wrap,button{display:none}section{break-inside:auto;box-shadow:none;margin-block:12px}.panel,.tiles,table,.eq{break-inside:avoid}body{background:white;font-size:11pt}h1{font-size:32pt}h2{font-size:22pt}.scroll{overflow:visible}.scroll.wide table,.scroll table{min-width:0;font-size:9pt}th,td{padding:4px}details[open]{break-inside:auto}}
+</style>
+</head><body>
+<nav><div><b>AUTOFORMALISM &nbsp; / &nbsp; PHASE C</b><a href="#compare">Evidence</a><a href="#viewer">Equations &amp; data</a><a href="#limits">Design limits</a><a href="#calibration">Confidence</a><a href="#all">All methods</a></div></nav>
+<main>
+<header><p class="eyebrow">Blind study &nbsp; • &nbsp; 23 December 2026 &nbsp; • &nbsp; 288 new synthetic systems</p>
+<h1>Can fitted equations reveal a mistaken requirement?</h1>
+<p class="lede">Yes. Using fitted equations helped detect effects that a test of response magnitude missed. An earlier fixed set of equations performed similarly. The experiment gives us evidence for using predictions, with the value of graph search itself still open.</p></header>
+<section id="compare"><h2>Which restrictions could the data rule out?</h2>
+<p>For each system we asked whether one input could affect the output. If so, could its effect persist after the input returned to its previous level? We looked for matched experiments in which that input alone changed. Each system had one vote.</p>
+<div class="tiles">
+<div><div class="num">126 <span>/ 192</span></div><b>Real effects detected</b><div class="quiet">A ban on any influence would be wrong here. Magnitude alone found 107.</div></div>
+<div><div class="num">29 <span>/ 96</span></div><b>Lasting effects identified</b><div class="quiet">The data challenged an immediate-only explanation. Magnitude alone found 22.</div></div>
+<div><div class="num">3 <span>/ 288</span></div><b>Wrong exclusions</b><div class="quiet">All three occurred among the 96 systems with no effect. One was called a lasting effect.</div></div>
+</div>
+<h3 class="block">The primary rule kept the true explanation in 285 cases</h3>
+<div class="scroll"><table><thead><tr><th>True behavior</th><th>All three possible</th><th>Current or lasting</th><th>Lasting only</th><th>Cases</th></tr></thead><tbody id="matrix"></tbody></table></div>
+<p class="small">Retaining the truth is easier than identifying it. In 159 cases the procedure ruled out nothing. In 99 it established influence but could not distinguish the timing. Of 30 lasting-only conclusions, 29 were correct. This directional test cannot prove absence.</p>
+<hr>
+<h3>Did constructing equations improve the decision?</h3>
+<p>Count one point for detecting a real effect, plus a second for correctly identifying memory. Errors are audited separately. The reported gain is the change in points per system, paired on the same measurements.</p>
+<div id="scores"></div>
+<div class="legend"><span><i style="color:var(--teal)"></i>Detected influence</span><span><i style="color:#86a69d"></i>Identified memory</span><span>Maximum 288 points</span></div>
+<div class="scroll"><table><thead><tr><th>Primary comparisons</th><th>Gained / tied / lost</th><th>Mean gain</th><th>97.5% interval</th></tr></thead><tbody id="intervals"></tbody></table></div>
+<p class="small">The two predeclared intervals use 264 independent design blocks and a normal approximation, with an adjustment for two comparisons. A positive lower endpoint supports the first gain. The second interval includes zero. The small fixed bank is a descriptive control.</p>
+<div class="strip"><b>Where the gain came from.</b> Mixed interventions contributed 22 of the 26 extra points over magnitude alone. On strong pulses returning to baseline, magnitude alone already scored 60 of 60.</div>
+</section>
+
+<section id="viewer"><p class="eyebrow">Inspect the evidence</p><h2>From a proposed equation to a decision</h2>
+<p>Choose any of the 288 systems. The examples highlight successes, uncertainty and a mistake. They were selected for illustration after scoring. All fitted equations and rankings were fixed before the independent measurements became available.</p>
+<div class="wrap" id="samples"></div>
+<div class="controls"><label class="grow">System<select id="case"></select></label><label>Matched events<select id="pair"></select></label><label>Equations within each class<select id="rank"><option value="0">Average weighted by training</option><option value="1">First by training score</option><option value="2">Second by training score</option><option value="3">Third by training score</option></select></label></div>
+<div id="caseid"></div>
+<div id="resolution" class="note" aria-live="polite"></div>
+<div class="panel">
+<div class="legend"><span>● Observed difference</span><span><i class="current"></i>Current-only model</span><span><i class="history"></i>Memory model</span><span><i style="color:var(--green);border-top-style:dashed"></i>True mean difference</span></div>
+<svg id="figure" class="chart" role="img" aria-label="Difference in input between matched events and corresponding difference in the output"></svg>
+<p class="small" id="caption"></p>
+</div>
+<div id="evidence"></div>
+<h3 class="block">What the system would tell the scientist</h3>
+<div class="scroll"><table id="xlate"><thead><tr><th>Original statement</th><th>Recommended response</th></tr></thead><tbody id="words"></tbody></table></div>
+<p class="small">These are five questions about the same data. The procedure proposes changes for review. It never silently edits the original statement.</p>
+<details open><summary>Equations and fitted gains</summary><p id="eqintro" class="small"></p><div id="equations"></div></details>
+<details><summary>Working probabilities and numerical checks</summary><div id="prob"></div></details>
+</section>
+
+<section id="limits"><p class="eyebrow">After scoring &nbsp; • &nbsp; Diagnostic analysis</p>
+<h2>What limited detection of memory?</h2>
+<p>Of 96 systems with memory, <b>24</b> had no matched return to a common input level. For another <b>12</b> the true effect of past input was zero on all tested comparisons. The remaining <b>60</b> had a measurable signal in principle. Some signals were much smaller than the noise.</p>
+<div class="scroll"><table><thead><tr><th>Intervention design</th><th>Influence found</th><th>Memory found</th><th>Memory ceiling*</th><th>Score gain vs magnitude</th></tr></thead><tbody id="designs"></tbody></table></div>
+<p class="small">* Estimated maximum <b>expected count</b> if told the true mean difference, under the same Gaussian contrast and conditional error constraints. This is an analytical limit for the stated comparison, derived after opening the key. An observed count can exceed its expectation. An experiment needing no matched returns would face a different problem.</p>
+<p>For a noiseless, standardized response difference vector μ in the memory comparisons, the most powerful directional test has detection probability Φ(Φ⁻¹(0.025) + ‖μ‖). The sum is about 32 expected detections. The rule made 29 on this draw. This comparison cannot establish optimality.</p>
+<div class="strip"><b>A deliberate test of uncertainty.</b> In 24 pairs of distinct mechanisms the noiseless measurements were identical on every supplied schedule. The two members had independent measurement noise. The rule retained both possible answers for both members in 23 of the 24 pairs.</div>
+</section>
+
+<section id="calibration"><p class="eyebrow">A separate question</p><h2>How reliable were the probabilities?</h2>
+<p>Training determines weights for the shortlisted graphs. Independent measurements update those weights once. The result is conditional on those graphs, initial weights and noise assumptions. They describe a working model. Only the separate comparison of interventions can justify challenging a restriction.</p>
+<div class="tiles">
+<div><div class="num">108 <span>/ 288</span></div><b>Probabilities issued</b><div class="quiet">The rest failed a compatibility check or lacked an informative comparison.</div></div>
+<div><div class="num">0.713</div><b>Mean Brier loss</b><div class="quiet">Lower is better. Giving one third to every class would score 0.667 on these same cases.</div></div>
+<div><div class="num">36 <span>/ 98</span></div><b>Confident mistakes</b><div class="quiet">The leading class received at least 95% of the weight. Thirty-three mistakes favored no effect.</div></div>
+</div>
+<p>Of those 36 errors, 13 were on indistinguishable pairs, 18 on weak interventions and five on mixed interventions. Passing a test of fit did not validate the assumptions behind the probabilities.</p>
+<div class="strip alert"><b>Use the two outputs differently.</b> The calibrated comparison can challenge a restriction. The fitted weights can explain which working model the data favor. A weight of 95% should not be reported as a 95% chance that a scientific statement is true.</div>
+</section>
+
+<section id="all"><h2>All 12 registered methods</h2>
+<p class="small">Only the first row was primary. The two unprotected cutoffs are stress tests without exclusion guarantees. “Unresolved” counts systems that retained all three behaviors.</p>
+<div class="scroll wide"><table><thead><tr><th>Method</th><th>Effect<br>of 192</th><th>Memory<br>of 96</th><th>Wrong<br>of 288</th><th>Unresolved</th><th>Points</th><th>Probabilities<br>issued</th><th>Brier</th></tr></thead><tbody id="methods"></tbody></table></div>
+<p class="small">The probability subsets differ, so their Brier scores are not a head-to-head ranking. Selecting the highest point total without auditing errors would favor the unprotected broad cutoff, which excluded 41 true classes.</p>
+<details open><summary>How the models entered the decision</summary>
+<ol><li>On training events, search small graphs without imposing the claim under test. Fit gains and keep three competing graphs per behavior. The primary search considered 185,413 candidate supports over all systems.</li>
+<li>Lock each graph, its coefficients, uncertainty, weights, schedules and ranking procedure. The custodian then reveals the independent measurements.</li>
+<li>Use predictions of differences between matched events to prioritize evidence under two error limits. One protects a system with no influence. The other protects a current-only system. A 10% diffuse component allows effects outside the fitted shapes.</li>
+<li>Submit every decision before learning the answers. Evaluate the same survivors against each wording. No pooling across methods or repeated attempts.</li></ol>
+</details>
+<details><summary>Scope and reproducibility</summary>
+<p>Each system had two or three supplied inputs, one selected for assessment, and one measured output. The challenge includes five generating families. Signals are held between observations, starts are shared and exact, and post-start measurement errors are independent Gaussian with a known standard deviation. The test applies to one prespecified query under these assumptions. It does not certify a particular latent mechanism.</p>
+<p>Measurements in 3,444 training events informed search. Another 4,608 events were used once for assessment. Two agents shared a filesystem with staged release receipts. A separate reader tolerated floating-point overshoot in 44 vectors by at most 2.14 × 10⁻¹⁴. All scores use the original values. No forecast from the earlier 28-variant study changed.</p>
+</details>
+</section>
+<footer>Autoformalism · Constructed specification assessment · One submission · Offline report. The accompanying study notes give the protocol, equations, proofs, comparisons, limitations and replay instructions.</footer>
+</main>
+<script type="application/json" id="data">__DATA__</script><script>__INTERFACE__</script></body></html>

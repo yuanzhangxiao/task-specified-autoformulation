@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from scipy.stats import binom
 
-from scripts.constructed_assessment import statistics as analyses
+from scripts.constructed_assessment import outcomes as analyses
 from scripts.constructed_assessment import task
 
 

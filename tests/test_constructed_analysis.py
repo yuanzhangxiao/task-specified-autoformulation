@@ -38,7 +38,7 @@ def test_custodian_modules_cannot_inform_fitting_or_ranks():
                 ]
                 assert not any(
                     "orion" in s
-                    or s in {"audit", "statistics", "information", "analysis"}
+                    or s in {"audit", "outcomes", "information", "analysis"}
                     for s in imported
                 )
 
