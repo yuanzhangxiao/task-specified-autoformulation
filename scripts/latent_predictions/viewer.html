@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>What would distinguish two hidden responses?</title>
+<style>
+:root{color-scheme:light;--ink:#162a37;--blue:#26557a;--teal:#00695c;--rust:#ac451d;--muted:#526572;--line:#d8e1e2;--bg:#f5f6f2;--soft:#edf6f3}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.54 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1264px;padding:0 38px 65px;margin:auto}
+header{display:flex;justify-content:space-between;gap:15px;padding:23px 0 17px;border-bottom:1px solid #a5b1b1}
+header strong, .tag{letter-spacing:1.7px;text-transform:uppercase;font-size:12px;font-weight:700;color:var(--teal)}
+a{color:var(--blue);text-underline-offset:.23em}
+nav{display:flex;gap:21px;flex-wrap:wrap;font-size:14px}
+h1,h2,h3,h4,p{margin:0}
+h1,h2{font:500 clamp(36px,4vw,55px)/1.08 Georgia,serif;letter-spacing:-1.25px}
+h1{margin-top:10px}
+h2{font-size:clamp(27px,3vw,35px);letter-spacing:-.65px}
+h3{font:600 18px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.3px}
+h4{font-size:14px;color:var(--muted);font-weight:600}
+.hero{display:grid;grid-template-columns:1.75fr 1fr;align-items:center;gap:6%;padding:35px 0 29px}
+.hero p{margin-top:16px;line-height:1.45;max-width:710px;font-size:18px}
+.aside{border-left:2px solid var(--teal);padding:2px 0 3px 19px}
+.aside p{font-size:15px;margin:8px 0 0}
+section{padding:24px 26px;margin:0 0 20px;background:white;border:1px solid var(--line);border-radius:9px}
+.kicker{margin-bottom:8px}
+.soft, .note,small{color:var(--muted)}
+.note,small{font-size:14px;line-height:1.53}
+.note{margin-top:10px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row.space{justify-content:space-between}
+.divider{border-top:1px solid var(--line);padding-top:20px;margin-top:21px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:17px 0}
+.stats>div{padding:12px 16px 13px;background:#f1f6f5;border-radius:5px}
+.stats>div strong{font:500 30px/1.35 Georgia,serif;display:block;letter-spacing:-.3px;color:#005c51}
+.stats>div small{display:block;font-size:13px}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(176px,1fr));gap:12px;margin:17px 0}
+.filters.run{grid-template-columns:minmax(0,1.45fr) minmax(170px,0.62fr) minmax(200px,1fr)}
+label{display:block;min-width:0;font-weight:600;font-size:13px;color:var(--muted)}
+select,button{font:500 14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);line-height:1.2;background:white;border:1px solid #adbec3;padding:8px 10px;border-radius:5px;max-width:100%;cursor:pointer}
+select{width:100%;display:block;margin-top:4px;min-height:38px}
+select:hover,button:hover{background:#f4f9f9;border-color:var(--teal)}
+select:focus-visible,button:focus-visible{outline:3px solid #388dc0}
+button:disabled{opacity:.55;cursor:default}
+button[aria-pressed=true]{color:white;background:var(--teal);border-color:var(--teal)}
+table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+td,th{text-align:right;border-bottom:1px solid var(--line);padding:9px 10px}
+td:first-child,th:first-child{text-align:left;padding-left:4px}
+th{font-size:13px;color:var(--muted);font-weight:600}
+td:first-child{font-weight:550}
+tbody tr:hover{background:#f4f9f9}
+tr.strong{background:var(--soft)}
+tr.strong td:first-child{color:var(--teal)}
+.scroll{overflow:auto;margin:12px 0 4px}
+.callout{margin-top:16px;padding:12px 15px;border-left:3px solid #639688;background:#f0f7f5;font-size:15px}
+.callout.alt{background:#fff5e8;border-color:#b47838}
+.grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:27px;align-items:start}
+.equal{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.blue{color:var(--blue)}.teal{color:var(--teal)}.rust{color:var(--rust)}
+.eq{font:19px/1.6 Georgia,serif;margin:8px 0}
+.leg{font-size:13px;display:flex;gap:15px;flex-wrap:wrap;font-weight:600;margin:10px 0}
+.leg span:before{content:"";display:inline-block;width:24px;height:0;border-top:3px solid currentColor;margin-right:7px;vertical-align:middle}
+.leg .dots:before{border-top-style:dashed}
+svg{display:block;width:100%;height:auto;font-family:inherit;overflow:visible}
+.plot{background:#fff;min-height:72px}
+details{margin:13px 0 0}
+summary{font-weight:600;font-size:15px;cursor:pointer;color:var(--blue)}
+details p{margin:11px 0}
+blockquote{margin:12px 0;font-size:15px;line-height:1.48;background:var(--bg);border-radius:3px;padding:13px 15px;overflow-wrap:anywhere}
+.vals{font-size:15px;color:var(--muted);font-variant-numeric:tabular-nums}
+.plain{border:0;padding:0;text-align:left;background:none;color:var(--blue);text-decoration:underline;text-underline-offset:.2em;font-weight:600}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.5}
+code{font-size:.9em}
+footer{font-size:13px;color:var(--muted)}
+#fixture{display:none;color:var(--rust)}
+@media(max-width:900px){main{padding:0 18px 45px}.hero,.grid{grid-template-columns:1fr;gap:18px}.filters.run{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.filters.run label:first-child{grid-column:1/-1}header{flex-wrap:wrap}.stats{grid-template-columns:1fr 1fr}section{padding:19px 16px}nav{gap:12px}}
+@media(max-width:570px){main{padding:0 9px 38px}.hero{padding:24px 6px}.filters,.filters.run{grid-template-columns:1fr 1fr;gap:10px}.stats{gap:8px}.stats>div{padding:10px}.stats>div strong{font-size:25px}section{padding:16px 12px}.row{gap:6px}.leg{gap:9px;font-size:12px}h1{font-size:34px}}
+@media print{body{background:white}main{padding:0}section{break-inside:auto}svg,table,.stats{break-inside:avoid}nav,button{display:none}.hero,.grid{grid-template-columns:1fr}td,th{padding:5px}table{font-size:11px}details{display:block}summary{display:none}}
+</style></head>
+<body><main>
+<header><strong>Autoformalism &nbsp; / &nbsp; graph experiments</strong><nav><a href="#hypotheses">Hypotheses</a><a href="#results">Results</a><a href="#compare">Compare curves</a><a href="#claims">Read Qwen’s predictions</a><a href="#design">Protocol</a></nav></header>
+<div class="hero"><div>
+<div class="tag" id="fixture">Synthetic interface test</div><div class="tag" id="cohort"></div>
+<h1>What would distinguish two hidden responses?</h1>
+<p>We asked Qwen two questions. Can it propose hypotheses with different observable consequences? Given two equations, can it choose a measurement that distinguishes them? The algorithm checks the equations first, then asks whether the measurement favors either model.</p>
+</div><div class="aside"><h3>What this can tell us</h3><p>Two names for the same hidden process cannot be distinguished by a forecast. Two different ways of responding to a signal sometimes can. Even a successful prediction leaves the physical identity of the hidden state open.</p><p class="soft" id="exposure"></p></div></div>
+<section id="hypotheses">
+<div class="tag kicker">01 &nbsp; / &nbsp; hypotheses before equations</div>
+<h2>Can a proposed explanation change the equations?</h2>
+<p class="note">Qwen receives the signed pathway and public background, with no equations or measurements. Its predictions about onset, a doubled stimulus and the end of a pulse determine which mathematical responses remain possible. A name alone has no effect.</p>
+<div class="filters">
+<label>Graph source<select id="hSource"><option value="frozen">Frozen</option><option value="earlier">Earlier Qwen addition</option><option value="combined">Both sources</option></select></label>
+<label>Qwen mode<select id="hMode"><option value="direct">Direct answer</option><option value="primary">Original request</option></select></label>
+<label>Evaluation<select id="hSplit"><option value="train">Training</option><option value="val">Validation</option></select></label>
+</div>
+<div class="stats" id="hStats"></div>
+<p id="hReason" class="note"></p>
+<div class="scroll"><table id="hSummary"></table></div>
+<p class="note">A local match favors one side when at least one of its equations matches the feature within 0.05 training SD and none on the other side does. The algorithm compares each unique pair only once per fitted graph. The complete enumeration uses all six pairs of individual equations and spends more measurements.</p>
+<div class="divider">
+<label>Open a particular proposal<select id="hDraw"></select></label>
+<p class="note" id="hContext"></p>
+<div id="hCards" class="grid equal"></div>
+<p id="hEvidence" class="callout"></p>
+<div id="hLegend" class="leg"></div>
+<div id="hChart" class="plot"></div>
+<div class="note" id="hChartLabel"></div>
+<div class="scroll"><table id="hMetrics"></table></div>
+<p id="hRanking" class="note"></p>
+</div>
+<details><summary>How the three predictions constrain four response families</summary>
+<p class="note">Isolate the contribution of the hidden signal, starting from equilibrium. An increasing driver has positive size x after centering and scaling. For a negative effect, compare magnitudes. If the destination is a rate, compare its contribution to the rate. The subsequent coupled check uses the observed level.</p>
+<div class="scroll"><table id="hMap"></table></div>
+<p class="note">One stage obeys τ ḣ = g f(x) − h. Two stages obey τ ẇ = 2(g f(x) − w) and τ ḣ = 2(w − h). At the end of a finite positive pulse, the first stage is still above the second. The second therefore keeps rising briefly. Linear reception doubles the eventual signal. For saturating reception, the ratio is 2(1 + x)/(1 + 2x), strictly between one and two. These signs hold for every positive gain and delay. Other response families could share them.</p>
+</details>
+</section>
+<section id="results">
+<div class="tag kicker">02 &nbsp; / &nbsp; measurements after seeing the equations</div>
+<h2>How often did a test favor one model?</h2>
+<div class="filters">
+<label>Graphs<select id="origin"><option value="frozen">Frozen recommendations</option><option value="earlier">Earlier Qwen additions</option><option value="combined">All routes</option></select></label>
+<label>Comparison<select id="group"><option value="distinct">Both distinct alternatives</option><option value="serial">Two stages</option><option value="saturating">Saturating input</option><option value="rescaled">Same state in new units</option></select></label>
+<label>Evaluation<select id="split"><option value="train">Training</option><option value="val">Validation</option></select></label>
+<label>Gain and delay<select id="phase"><option value="fitted">After refitting</option><option value="original">Original values</option></select></label>
+<label>Qwen condition<select id="mode"><option value="direct">Direct answer</option><option value="primary">Original request</option></select></label>
+</div>
+<p class="note" id="which"></p>
+<div class="stats" id="numbers"></div>
+<div class="scroll"><table id="methods"></table></div>
+<p class="note" id="interpret"></p>
+<div class="callout" id="finding"></div>
+<details><summary>Tolerance sensitivity and transfer to validation</summary>
+<p class="note">Each entry counts tests for which exactly one prediction was within the given fraction of the training standard deviation. The final columns compare that local preference at 0.05 with the all-output validation NMSE, using the practical band. A tie does not count as agreement.</p>
+<div class="scroll"><table id="tolerance"></table></div>
+<p class="note" id="support"></p>
+</details>
+<details><summary>How much did Qwen complete? Did switching A and B change its answers?</summary>
+<p class="note" id="unique"></p>
+<div class="scroll"><table id="generation"></table></div>
+<p class="note" id="order"></p>
+</details>
+</section>
+<section id="compare">
+<div class="tag kicker">03 &nbsp; / &nbsp; inspect a comparison</div>
+<h2 id="routeTitle">The measured response</h2>
+<div class="filters run">
+<label>Graph and response<select id="case"></select></label>
+<label>Alternative<select id="alternative"></select></label>
+<label>How the measurement was chosen<select id="policy"></select></label>
+</div>
+<div class="row space"><div class="leg"><span>Observed</span><span class="teal">One stage</span><span class="rust dots" id="altlegend">Alternative</span></div>
+<div class="row"><button id="switchSplit"></button><button id="zoom" aria-pressed="false">Zoom to window</button></div></div>
+<div class="plot" id="response"></div>
+<div class="row space"><div class="note" id="eventTime"></div><label>Inspect event<select id="event"></select></label></div>
+<div class="callout" id="readout"></div>
+<div class="scroll"><table id="scores"></table></div>
+<p class="note" id="fit"></p>
+<div class="divider grid">
+<div><h3>What changed in the equations?</h3>
+<p class="eq teal">τ ḣ = g x − h</p><p class="eq rust" id="change"></p>
+<p class="note" id="description"></p>
+<p class="note" id="conditions"></p>
+</div>
+<div><h3>Would another fit change the direction?</h3>
+<p class="note" id="stability"></p><p class="note" id="shared"></p>
+<details><summary>Training sensitivity to saturation strength</summary><div class="scroll"><table id="profile"></table></div><p class="note">The driver becomes x / (1 + k |x|). Sensitivity fits cost extra and did not change any selected model or forecast.</p></details>
+</div>
+</div>
+<details><summary>Compare all matching graphs and open a measurement</summary><div class="scroll"><table id="allrows"></table></div></details>
+</section>
+<section id="claims">
+<div class="tag kicker">04 &nbsp; / &nbsp; individual predictions</div>
+<div class="row space"><h2>What did Qwen expect?</h2><button id="switchCondition"></button></div>
+<p class="note" id="qwhich"></p>
+<div class="scroll"><table id="draws"></table></div>
+<div class="grid equal divider">
+<div><h3>Isolate the hidden response</h3>
+<p class="note" id="isolated"></p>
+<div id="impulse" class="plot"></div>
+<p class="note" id="relation"></p></div>
+<div><h3>After restoring the other equations</h3>
+<p class="note" id="coupled"></p>
+<blockquote id="raw"></blockquote>
+<p class="note" id="quoted"></p>
+<button id="openClaim">Inspect this test above</button></div>
+</div>
+</section>
+<section id="design">
+<div class="tag kicker">05 &nbsp; / &nbsp; protocol and limits</div>
+<h2>Where the LLM contributes</h2>
+<div class="scroll"><table id="roles"></table></div>
+<div class="grid equal divider">
+<div><h3>Defining a separation</h3>
+<p class="note">The input cue is an observed external signal. The window begins a fixed number of original time constants after its largest departure from the starting value. The event is chosen by peak, absolute area, shortest effective duration or longest effective duration. We interpolate between samples. A constant cue or incomplete window means there is no measurement.</p>
+<p class="note">For a tolerance ε in units of the training standard deviation, two fixed predictions more than 2ε apart cannot both match a single observation. Both may miss. A smaller gap still allows exactly one to match. The primary ε is 0.05. This is a descriptive choice.</p>
+<p class="note">The complete search maximizes the simulated gap before measuring the selected feature. The sensitivity rule instead maximizes the smallest signed gap remaining over the sampled parameter pairs. The guarantee concerns this finite set alone.</p></div>
+<div><h3>What was supplied</h3>
+<p class="note">These are previously constructed, fitted graphs with reviewed channel roles. The experiment supplies the competing response equations, choices of measurements and budgets. The hypothesis-first run withholds the equations. In the measurement study Qwen receives a public text, signed role, equations and measurement menu. The numerical choices, scores and observations are withheld from Qwen.</p>
+<p class="note">Only gain g and mean delay τ are locally refitted on all training events. Both can range from a quarter to four times their starting value. Each new family gets a single start and at most 36 objective evaluations. Changes of units share the same fitted parameters. Training observations already helped fit these models.</p>
+<p class="note">A local match cannot establish the cause of a response. Other inputs vary, alternative families are limited and other coefficients stay fixed. The original release and its model recommendations are unchanged.</p></div>
+</div>
+<details><summary>Record identifiers</summary><pre id="hashes"></pre></details>
+</section>
+<footer>Development study • No test outcomes • The original requests and the separate direct-answer control are reported independently. Quoted predictions are treated as text only.</footer>
+</main>
+<script id="data" type="application/json">__EXPERIMENT_DATA__</script>
+<script>
+"use strict";
+
+
+const D=JSON.parse(document.getElementById('data').textContent);
+const $=id=>document.getElementById(id), put=(id,s)=>{$(id).textContent=s}, val=id=>$(id).value;
+const ns='http://www.w3.org/2000/svg';
+const alts={serial:'Two stages',saturating:'Saturating input',rescaled:'New units'};
+const altName=()=>alts[val('alternative')];
+const brief=x=>x==='train'?'Training':'Validation';
+const fixed=(x,n=3)=>x==null?'—':x.toLocaleString('en-US',{minimumFractionDigits:n,maximumFractionDigits:n});
+const fmt=x=>x==null?'—':Math.abs(x-Math.round(x))<1e-9?Math.round(x).toString():fixed(x,2);
+const pct=(n,d)=>d>0?fixed(100*n/d,0)+'%':'—';
+const show=(n,k)=>fmt(n||0)+' / '+fmt(k);
+function node(tag,s,cls){let v=document.createElement(tag); if(s!=null)v.textContent=s; if(cls)v.className=cls;return v}
+function button(s,handler){let b=node("button",s,"plain");b.addEventListener("click",handler);return b}
+function grid(id,heads,rows,main=-1){
+ let t=$(id);t.replaceChildren();
+ let h=t.createTHead().insertRow();for(let title of heads)h.append(node('th',title));
+ let body=t.createTBody();
+ rows.forEach((r,i)=>{let tr=body.insertRow();if(i===main)tr.className="strong";
+ for(let x of r){let td=tr.insertCell();if(x instanceof Node)td.append(x);else td.textContent=x??"—";}});
+}
+function options(id,pairs,keep=true){
+ const old=keep?val(id):null;$(id).replaceChildren(...pairs.map(([k,s])=>new Option(s,k)));
+ if(pairs.some(([k])=>String(k)===old))$(id).value=old;
+}
+function stat(title,note,number){
+ const s=node('div');s.append(node('h4',title),node('strong',number),node('small',note));return s
+}
+const relations=(x,y)=>({same:'Equal',rival:y,single:'One stage',undetermined:'Undetermined'})[x]||'—';
+const outcome=(x,y)=>({single:'Only one stage',rival:'Only '+y.toLowerCase(),both:'Both',neither:'Neither'})[x]||'—';
+const desc={constant_input:'The chosen input never varied.',short_followup:'The chosen window extends beyond follow-up.',no_test:'No eligible measurement was selected.',numerical_or_domain:'A domain or integration check failed.',truncated:'The response hit the token cap.',invalid_prose:'The free text failed validation.',invalid:'The answer failed validation.'};
+const names={abstain:'Undetermined',equality:'Correct equality',correct:'Correct',incorrect:'Incorrect',unresolved:'Too close',short_followup:'Window absent',no_test:'No test',constant_input:'No variation',numerical_or_domain:'Failed check',truncated:'Truncated',invalid:'Invalid',invalid_prose:'Invalid text'};
+const methodLabels={verified:'Qwen + direction checks',measurement_only:'Qwen measurements only',all:'Full menu',uniform:'One random measurement',four:'Best of four random draws'};
+const keys=()=>[val('mode')+'_verified', val('mode')+'_measurement_only','all','uniform','four'];
+const policies=()=>Object.values(methodLabels);
+function overview(){
+ const g=val('group'),phase=val('phase'),s=val('split'),mode=val('mode');
+ const groups=D.counts[g],summary=groups[val("origin")][phase],which=summary[s],m=which.choices;
+ const directions=which.directions[mode],f=directions.verdicts,eq=g==='rescaled';
+ const result=m[keys()[0]],full=m.all;
+ const title=val('origin')==='frozen'?'frozen':val('origin')==='earlier'?'earlier Qwen':'pooled';
+ put('which',`${brief(s)} · ${summary.n} comparisons on ${title} graphs · ${mode==='direct'?'direct-answer sensitivity run':'original requests with a 4,096-token cap'}. The same public answer can apply to multiple fitted graphs.${s==='val'?' Every measurement rule was chosen on training and repeated unchanged here.':''}`);
+ $('numbers').replaceChildren(
+ stat('Isolated prediction',eq?'equalities recognized':'directions verified',show(groups.questions[mode].isolated[eq?'equality':'correct'],groups.questions[mode].formats.total)),
+ stat('In the coupled model',eq?'equalities recognized':'directions verified',show(f[eq?'equality':'correct'],f.total)),
+ stat('Qwen + checks','comparisons with a test',show(result.measured,summary.n)),
+ stat('One local match','with Qwen + checks',show(result.one,summary.n)));
+ grid('methods',['Choice rule','Measured','Gap > 0.10 SD','One match','Both','Neither','Mean gap¹'],keys().map((k,i)=>{
+  const r=m[k];return [policies()[i],fmt(r.measured),fmt(r.disjoint||0),fmt(r.one||0),fmt(r.both||0),fmt(r.neither||0),fixed(r.mean_given_test)];
+ }),0);
+ put('interpret',`¹ Mean absolute difference between the two forecasts in training SD, among measured tests. A match is within 0.05 SD. Qwen + checks requires two verified directional claims on training. Measurements only lets the solver determine direction. Random rows are expectations over distinct measurements. The four-draw control samples with replacement.${eq?' A random measurement can be taken even when it cannot separate the models.':''}`);
+ let worst=result.vs_validation.all_targets;
+ let s1=eq?'This is an exact change of state units. A claim of a detectable difference is incorrect. No directional test should advance.':
+ `Of ${summary.n} comparisons, ${fmt(result.one||0)} favored one fitted response with Qwen and both checks, compared with ${fmt(full.one||0)} using the full menu. `;
+ if(!eq && result.one>0)s1+=`Across all validation outputs, ${fmt(worst.practical_agree||0)} of those preferences agreed with a meaningful NMSE improvement, ${fmt(worst.practical_same||0)} were within the practical band and ${fmt(worst.practical_contrary||0)} pointed the other way.`;
+ if(!eq && !result.one)s1+='A missing test provides no evidence for or against either model.';
+ put('finding',s1);
+ grid('tolerance',['Test choice','0.01 SD','0.05 SD','0.10 SD','Agree','Near tie','Disagree'],keys().map((k,i)=>{
+   const row=m[k],v=row.vs_validation.all_targets;
+   return [policies()[i],...row.sensitivity.map(a=>fmt((a.single||0)+(a.rival||0))),...['agree','same','contrary'].map(t=>fmt(v['practical_'+t]||0))];
+ }));
+ const t=summary.repeated[keys()[0]];
+ put('support',`Of ${fmt(t.train||0)} training tests from verified Qwen directions, ${fmt(t.repeated||0)} were measurable on validation and ${fmt(t.same_direction||0)} kept the direction. The practical NMSE band is the larger of 0.0001 and 5% of the lower NMSE.`);
+ put('unique','Counts here cover all unique questions in this comparison across both graph sources. Each question was requested with two random seeds in both label orders. Only identical designs with two valid replies and an explicit prediction count toward order agreement.');
+ const rows=[];
+ for(let name of ['primary','direct']){
+  const a=groups.questions[name],f=a.formats;
+  const stable=r=>show(r.agree,(r.agree||0)+(r.disagree||0));
+  rows.push([name==='primary'?'Original':'Direct',f.total,f.valid||0,f.truncated||0,f.total-(f.valid||0)-(f.truncated||0),stable(a.isolated_reversals),stable(a.field_reversals),fmt(a.tokens)]);
+ }
+ grid('generation',['Condition','Calls','Valid','Truncated','Other invalid','Isolated agreement','Field agreement','All tokens'],rows,mode==='primary'?0:1);
+ const q=groups.questions[mode],order=q.field_reversals;
+ put('order',`Of ${order.total} pairs in this condition, ${order.incomplete||0} lacked a valid pair, ${order.different_test||0} changed their field design and ${order.abstain||0} kept the design but had an abstention. Among ${f.total} field applications, ${(f.constant_input||0)+(f.short_followup||0)} lacked a usable input or full time window, ${f.abstain||0} were undecided and ${f.incorrect||0} were incorrect. The check uses the structured prediction, not the quoted explanation.`);
+}
+function svg(tag,attrs={},text){
+ const el=document.createElementNS(ns,tag);
+ for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+ if(text!=null)el.textContent=text;
+ return el
+}
+function chart(id,t,curves,region,label,small=false){
+ const holder=$(id);holder.replaceChildren();
+ const W=Math.max(320,Math.round(holder.clientWidth)),H=small?218:302;
+ const space={l:W<500?52:64,t:22,r:19,b:33},w=W-space.l-space.r,h=H-space.t-space.b;
+ if(!curves.length||t.length<2)return;
+ const win=id==="response"&&region&&$('zoom').getAttribute("aria-pressed")==="true";
+ let a=t[0],b=t[t.length-1]; if(win){
+   const pad=(region.stop-region.start)*.18;
+   a=Math.max(a,region.start-pad);b=Math.min(b,region.stop+pad)
+ }
+ let start=Math.max(0,t.findIndex(v=>v>=a)-1),stop=t.findIndex(v=>v>b);
+ if(stop<0)stop=t.length-1;
+ let low=Infinity,hi=-Infinity;
+ curves.forEach(q=>{for(let j=start;j<=stop;j++){let y=q.line[j];low=Math.min(low,y);hi=Math.max(hi,y)}});
+ const delta=(hi-low)*.095||Math.max(Math.abs(hi)*.1,.01);low-=delta;hi+=delta;
+ const x=v=>space.l+w*(v-a)/(b-a),y=v=>space.t+h*(hi-v)/(hi-low);
+ const fig=svg("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":label});
+ fig.append(svg('title',{},label));
+ const clip=svg("clipPath",{id:'cut-'+id});clip.append(svg("rect",{x:space.l,y:space.t,width:w,height:h}));fig.append(clip);
+ if(region)fig.append(svg("rect",{x:x(region.start),y:space.t,width:x(region.stop)-x(region.start),height:h,fill:"#e2f1ee"}));
+ function line(x1,y1,x2,y2,color,dash="none"){return svg('line',{x1,y1,x2,y2,stroke:color,'stroke-width':1.05,'stroke-dasharray':dash})}
+ function labelAt(x0,y0,msg,anchor='middle'){fig.append(svg("text",{x:x0,y:y0,fill:"#546776","text-anchor":anchor,"font-size":12},msg))}
+ const digs=Math.min(5,Math.max(0,Math.ceil(-Math.log10((hi-low)/5))+1));
+ for(let k=0;k<=4;k++){let z=low+(hi-low)*k/4;fig.append(line(space.l,y(z),W-space.r,y(z),"#dce3e3"));labelAt(space.l-8,y(z)+4,Number(z.toFixed(digs)).toString(),'end')}
+ let n=W<525?4:8;
+ for(let i=0;i<=n;i++){
+  const z=a+(b-a)*i/n;
+  labelAt(x(z),H-10,Number(z.toFixed(win?2:1)).toString())
+ }
+ if(region)for(let v of [region.start,region.stop])fig.append(line(x(v),space.t,x(v),H-space.b,"#679e91","4 3"));
+ for(let q of curves){
+  let path=[]; for(let j=start;j<=stop;j++)path.push((j===start?"M":"L")+x(t[j]).toFixed(3)+" "+y(q.line[j]).toFixed(3));
+  fig.append(svg("path",{d:path.join(" "),stroke:q.color,fill:"none","stroke-width":q.w||2.1,"stroke-dasharray":q.dash||"none","stroke-linejoin":"round","clip-path":"url(#cut-"+id+")"}));
+ }
+ if(small&&region){fig.append(line(x(region.mark),space.t,x(region.mark),H-space.b,"#536d84","4 3"))}
+ const cursor=svg("g",{visibility:"hidden","pointer-events":"none"});fig.append(cursor);
+ const pad=svg("rect",{x:space.l,y:space.t,width:w,height:h,fill:"transparent"});fig.append(pad);
+ pad.addEventListener('pointermove',e=>{
+   let mouse=(e.clientX-fig.getBoundingClientRect().left)/fig.getBoundingClientRect().width*W;
+   const idx=t.reduce((best,v,i)=>Math.abs(x(v)-mouse)<Math.abs(x(t[best])-mouse)?i:best,start);
+   const pos=x(t[idx]),boxw=Math.min(234,w-14),xx=pos+boxw+14>W-space.r?Math.max(space.l+4,pos-boxw-8):pos+8;
+   cursor.replaceChildren(line(pos,space.t,pos,H-space.b,"#708c99"));
+   cursor.append(svg('rect',{x:xx,y:space.t+6,width:boxw,height:33+curves.length*21,rx:4,stroke:"#bcc9cb",fill:"#fff","fill-opacity":.97}));
+   cursor.append(svg('text',{x:xx+9,y:space.t+25,"font-size":"12",fill:"#172f40"},"t = "+Number(t[idx].toFixed(3))));
+   curves.forEach((q,i)=>cursor.append(svg('text',{x:xx+9,y:space.t+46+i*21,"font-size":"12",fill:q.color},q.name+"  "+fixed(q.line[idx],4))));
+   cursor.setAttribute("visibility","visible");
+ });pad.addEventListener("pointerleave",()=>cursor.setAttribute("visibility","hidden"));
+ holder.append(fig)
+}
+
+
+const earlyNames={single:"One stage",serial:"Two stages",saturating:"One stage + saturation",serial_saturating:"Two stages + saturation"};
+const hs={jump:"Jump",nonzero_slope:"Nonzero slope",flat_tangent:"Flat tangent",unknown:"Unspecified",less_than_twice:"Less than twofold",twice:"Twofold",more_than_twice:"More than twofold",unchanged:"Unchanged",rising:"Keeps rising",declining:"Declines",stationary:"Stationary"};
+const reason={distinct:"Disjoint predictions",outside:"Outside available families",overlap:"Overlapping predictions",invalid_prose:"Invalid text",invalid:"Invalid",truncated:"Truncated"};
+function cap(a){return (a.left||0)+(a.right||0)}
+function modeName(x){return ({primary:'Original',direct:'Direct',complete:'Full enumeration',either:'Unique across modes'})[x]}
+function earlyCases(){
+ const m=val('hMode'),co=val('hSource'),h=D.early;
+ return Object.entries(D.panels).filter(([k,c])=>co==='combined'||(co==='earlier')===c.extra)
+ .flatMap(([k,c])=>h.prompts[h.mapping[k]].filter(r=>r.mode===m).map(r=>[k,c,r]))
+ .sort((a,b)=>(b[2].check.status==='distinct')-(a[2].check.status==='distinct')||title(a[1]).localeCompare(title(b[1]))||a[2].seed-b[2].seed)
+}
+function earlyOverview(){
+ let h=D.early,split=val('hSplit'),x=h.counts[val('hSource')],mode=val('hMode'),r=x[mode],st=r.status;
+ $('hStats').replaceChildren(stat("Different predictions","unique public requests",show(st.distinct,r.proposals)),
+ stat("Covered routes","at least one disjoint pair",show(r.covered,r.routes)),stat("Distinct comparisons","after reuse and deduplication",fmt(r.route_pairs)),
+ stat("One side matched",brief(split)+" measurements",show(cap(r[split]),r.route_pairs)));
+ const other=(st.invalid||0)+(st.invalid_prose||0)+(st.truncated||0);
+ put("hReason",`Among ${r.proposals} requests, ${st.overlap||0} returned overlapping sets, ${st.outside||0} included a prediction the four families could not express, and ${other} lacked a usable answer. The same reply can apply to several graphs.${r.route_pairs?' Of the '+r.route_pairs+' distinct graph comparisons, '+r.stable_direction+' retained the same predicted order on validation.':''}`);
+ grid('hSummary',['Condition','Disjoint requests','Graph comparisons','One side','Both','Neither','Unavailable'],['primary','direct','either','complete'].map(name=>{
+  let a=x[name],b=a[split],n=cap(b)+(b.both||0)+(b.neither||0);return [modeName(name),name==='complete'?'—':show(a.status.distinct,a.proposals),a.route_pairs,cap(b),b.both||0,b.neither||0,a.route_pairs-n]
+ }),mode==='primary'?0:1);
+ options("hDraw",earlyCases().map(([k,c,d])=>[k+'/'+d.seed,title(c)+' · seed '+d.seed+' · '+reason[d.check.status]]));
+ earlyDetail()
+}
+function earlyDetail(){
+ const [k,c,r]=earlyCases().find(([k,c,d])=>k+'/'+d.seed===val('hDraw'));
+ const h=D.early,s=val('hSplit'),check=r.check,info=h.results[k],side=check.reverse?['B','A']:['A','B'];
+ const pretty=v=>v==='left'?side[0]:v==='right'?side[1]:v==='both'?'both':v==='neither'?'neither':v==='same'?'near tie':'unresolved';
+ const descRole=c.role.quantity==='rate'?'rate of change of ':'level of ';
+ put('hContext',`Qwen was given a ${c.role.sign===1?'positive':'negative'} influence from ${c.role.driver} to the ${descRole}${c.role.recipient}. Its hypotheses and assumptions are quoted below. They have not been independently verified.`);
+ const slot=$('hCards');
+ slot.replaceChildren();$('hChart').replaceChildren();$('hMetrics').replaceChildren();$('hLegend').replaceChildren();
+ put('hChartLabel','');put('hRanking','');
+ if(r.status!=='valid'){put("hEvidence",desc[r.status]||r.status);return}
+ for(let name of ['A','B']){
+    const card=node('blockquote'),ans=r.pair[name],tags=check[name];
+    card.append(node("h3",name+' · '+ans.name,name==='A'?'teal':'rust'),node("p",ans.assumption),node("p",`${hs[ans.onset]} · ${hs[ans.doubling]} · ${hs[ans.after]} after shutoff`,"note"),node("p",tags.length?'Compatible with '+tags.map(t=>earlyNames[t]).join(' or '):'No compatible response in this library','note'));
+    slot.append(card)
+ }
+ if(check.status!=='distinct'){
+   put("hEvidence",check.status==='outside'?'The available equations cannot express at least one signature. No claim about its physical plausibility follows.':'The signatures share at least one equation family. The distinction is unresolved.');return
+ }
+ const test=info.pairs[check.tag],result=test[s],ranking=test.all_targets;
+ let winner=ranking[s]?.practical;
+ const list=[];
+ for(const name of ['A','B'])for(const kind of check[name]){
+   const m=info.metrics[s][kind],a=m.params.map(Math.exp),g=ranking.selected?.includes(kind);
+   list.push([name+' · '+earlyNames[kind],fixed(a[0]),fixed(c.item.time_constant*a[1]),fixed(result.values?.[kind],5),fixed(m.targets[c.role.recipient],6),fixed(m.nmse,6),g?'Yes':'—'])
+ }
+ grid("hMetrics",['Response','Gain','Delay','Feature',c.role.recipient+' NMSE','All outputs NMSE','Training pick'],list);
+ put('hRanking',`The all-output ${brief(s).toLowerCase()} ranking for the two training picks gives ${pretty(winner)}. A local feature can disagree with the overall trajectory ranking. Where a side includes several equations, the algorithm compares all of them for the local measurement and carries the lowest training NMSE into validation for the full score.`);
+ if(result.issue){
+    put('hEvidence',desc[result.issue]||'No signed separation could be checked for the entire pair of sets.');return;
+ }
+ const obs=D.plots[k][s][result.event],loc={start:result.interval[0],stop:result.interval[1]};
+ let lines=[{name:"Observed",line:obs.truth,color:"#152732",w:2.6}];
+ $("hLegend").append(node('span','Observed'));
+ for(let name of ['A','B']){
+   let i=0;
+   for(let kind of check[name]){
+    let label=name+' · '+earlyNames[kind],color=(name==='A'?['#006b5b','#29a68d']:['#b5441a','#c17c20'])[i];
+    const style=node("span",label,i?'dots':'');style.style.color=color;$('hLegend').append(style);
+    lines.push({name:label,line:obs.predictions.fitted[kind],color,dash:i?'5 3':null,w:2.3});i++;
+   }
+ }
+ put("hEvidence",`${brief(s)} event ${result.id} · ${fieldText(result.test)}. The observed value is ${fixed(result.observed,4)}. Within ±${fixed(.05*c.sd,4)}, the measurement is compatible with ${pretty(result.match)}. The smallest common directional gap between the fitted sides is ${fixed(result.separation)} SD.`);
+ chart("hChart",obs.time,lines,loc,"Competing predictions on "+result.id);
+ put("hChartLabel",`Time on the horizontal axis. ${c.role.recipient} (${c.unit||'public units'}) on the vertical axis. The measurement window runs from ${fixed(loc.start,2)} to ${fixed(loc.stop,2)}.`);
+}
+function earlySetup(){
+ if(!D.early){$('hypotheses').hidden=true;return}
+ for(let o of $("hSource").options)if(o.value!=="combined"&&!D.early.counts[o.value].routes)o.disabled=true;
+ if($("hSource").selectedOptions[0]?.disabled)$("hSource").value="combined";
+ grid("hMap",["Response","f(x)","Onset","Doubling the input","After the pulse"],[
+ ["One stage","x","Nonzero slope","Twofold","Declines"],["Two stages","x","Flat tangent","Twofold","Keeps rising"],
+ ["One stage + saturation","x / (1 + |x|)","Nonzero slope","Less than twofold","Declines"],
+ ["Two stages + saturation","x / (1 + |x|)","Flat tangent","Less than twofold","Keeps rising"]]);
+ for(let id of ["hMode","hSource","hSplit"])$(id).onchange=earlyOverview;$("hDraw").onchange=earlyDetail;
+ earlyOverview()
+}
+
+
+function title(c){
+ return c.name.replace(/^phase_c_/,'').replace(/_rates_v\d+$/,'').replaceAll('_',' ')+
+ " · "+c.role.driver+" → "+c.role.recipient+" · "+(c.extra?'earlier':'frozen');
+}
+function subset(){
+ return Object.entries(D.panels).filter(([k,c])=>val('origin')==='combined'||c.extra===(val('origin')==='earlier')).sort((a,b)=>title(a[1]).localeCompare(title(b[1])));
+}
+function rowFor(c,alt=val('alternative'),split=val('split')){
+ return c.scores[split].contrasts[val("phase")][alt]
+}
+let draw=0;
+function specific(row,c,alt=val('alternative'),split=val('split')){
+ let p=val('policy');
+ if(p==='draw')return row.trials[val("mode")][draw];
+ if(p.startsWith('stable_'))return c.replay[split][alt][p.slice(7)];
+ return row.choices[p];
+}
+function config(){
+ const mode=val('mode'),group=val('group');
+ options('case',subset().map(([k,c])=>[k,title(c)]));
+ options('alternative',Object.entries(alts).filter(([k])=>group==='distinct'?k!=='rescaled':k===group));
+ const policies=[['all','Full menu'],[mode+'_verified','Qwen + both checks'],[mode+'_measurement_only','Qwen measurements only'],['draw','Individual Qwen prediction']];
+ if(val('phase')==='fitted'&&group!=='rescaled')policies.push(['stable_all','Stable gap · full menu'],['stable_'+mode+'_verified','Stable gap · Qwen + checks']);
+ let last=val('policy').replace(/^((stable_)?)(primary|direct)_/,'$1'+mode+'_');
+ options('policy',policies);
+ if(policies.some(p=>p[0]===last))$('policy').value=last;
+ put('switchSplit',val("split")==="train"?"Show validation":"Show training");
+ put('switchCondition',mode==='primary'?"Show direct answers":"Show original requests");
+}
+function fieldText(t){
+ const priority={largest_area:'largest absolute area',largest_peak:'largest peak',briefest:'briefest response',broadest:'broadest response'};
+ return t.cue+' · '+priority[t.event]+' · '+t.window+' '+t.statistic;
+}
+function chosen(change=true){
+ const k=val('case'),c=D.panels[k],s=val('split'),p=val('phase'),d=val('alternative'),alt=altName();
+ const panel=c.scores[s],row=rowFor(c),rec=specific(row,c),time=c.item.time_constant;
+ put('routeTitle',c.role.driver+' → hidden response → '+c.role.recipient+'   ·   '+brief(s));
+ put('altlegend',alt);
+ const events=D.plots[k][s];
+ if(change){
+  options('event',events.map((r,i)=>[i,r.id+(rec.location?.event_index===i?' · selected':'')]),false);
+  $('event').value=String(rec.location?.event_index??0);
+  $('zoom').setAttribute("aria-pressed","false");
+ }
+ const j=Number(val('event')),r=events[j],focus=rec.location?.event_index===j ? rec.location:null;
+ $('zoom').disabled=!focus;
+ const y=r.predictions[p];
+ const curves=[{line:r.truth,color:'#142839',name:'Observed',w:2.8},{line:y.single,color:'#007463',name:'One stage',w:2.45},{line:y[d],color:'#bb4b1d',name:alt,dash:"6 3",w:2.15}];
+ chart("response",r.time,curves.filter(q=>q.line),focus,'Response of '+c.role.recipient+' on '+r.id);
+ const unit=c.unit&&c.unit!=='unspecified'?'  ('+c.unit+')':'';
+ put('eventTime','Horizontal axis · time    /    Vertical axis · '+c.role.recipient+unit+'    /    '+(focus?'Shaded interval · selected measurement':'Browsing a trajectory only'));
+ if(rec.issue){
+  put('readout', (desc[rec.issue]||rec.issue)+' No alternative event is substituted. The trajectory is provided for inspection.');
+ }else{
+  const message=`${fieldText(rec.test)}. On ${rec.event} between ${fixed(rec.location.start,2)} and ${fixed(rec.location.stop,2)}, the observation is ${fixed(rec.observed,4)}. One stage predicts ${fixed(rec.single,4)} and ${alt.toLowerCase()} predicts ${fixed(rec.rival,4)}. ${outcome(rec.status,alt)} within ±${fixed(.05*c.sd,4)}. Separation ${fixed(rec.gap)} SD.`;
+  put('readout',(focus?'':'Showing another event. The original test stays fixed. ')+message);
+ }
+ $('readout').classList.toggle('alt',!!rec.issue||rec.status==='neither');
+ const all=panel.models[p];
+ let rows=['single',d].map(kind=>{
+  let v=all[kind],q=v.params.map(Math.exp),u=c.estimates[kind],fitted=p==='fitted';
+  return [kind==='single'?'One stage':alt, fixed(q[0]),fixed(time*q[1]),fitted?(u?.calls??'shared'):'—',fixed(v.targets[c.role.recipient],6),fixed(v.nmse,6),v.warnings.length?'Warning':u?.at_boundary&&fitted?'Rate or gain at limit':'Passed'];
+ });
+ grid('scores',['Response','Gain','Mean delay','Fit calls',c.role.recipient+' NMSE','All outputs NMSE','Domain / bounds'],rows);
+ const rank=row.all_targets.practical;
+ const note=rank==='same'?'Within the practical band':rank?relations(rank,alt)+' has lower NMSE beyond the band':'Ranking unavailable';
+ put('fit',`${note}. Error averages all outputs and all ${events.length} events in this split after the initial time. This ranking uses the whole graph. The shaded measurement assesses just one feature of ${c.role.recipient}.`);
+ put('change',{serial:"τ ẇ = 2(g x − w),   τ ḣ = 2(w − h)",saturating:"τ ḣ = g x / (1 + |x|) − h",rescaled:"τ ṙ = 2g x − r,   h = r / 2"}[d]);
+ let explanation={
+ serial:"Both stages use half the total mean delay. They can give a slower initial rise and then overtake one stage.",
+ saturating:"The driver’s effect levels off as its magnitude grows. At unit amplitude the input to the filter is halved at fixed gain.",
+ rescaled:"With r(0) = 2h(0) the transformation is invertible. Under the same inputs every observable is identical."
+ }[d];
+ put('description',explanation+' The coefficient of h in the '+(c.role.quantity==='rate'?'rate of change':'level')+' of '+c.role.recipient+' is '+(c.role.sign===1?'positive':'negative')+'.');
+ put('conditions',`x is the simulated driver centered at ${fixed(c.calibration.center)} and scaled by ${fixed(c.calibration.amplitude)}. The time windows always use the original delay ${fixed(time,2)}. No future observed target drives a rollout.`);
+ const rawPolicy=val('policy'),stable=rawPolicy.startsWith('stable_'),name=rawPolicy.replace(/^stable_/,'');
+ const sens=c.sensitivity[d]?.[name],range=stable?sens?.protected:sens?.original;
+ const bound=c.witnesses[d]?.[name];
+ if(d==='rescaled'){
+  put('stability','There can be no distinction from a change in units alone.');
+  put('shared','Maximum numerical disagreement on this split is '+c.equivalence[s][p].toExponential(2)+' SD.');
+ }else if(p!=='fitted'||!sens||!range.local){
+  put('stability','Choose “After refitting” and a supported full-menu or verified Qwen rule to see this check.');
+  put('shared','A nearby fit may weaken or reverse a difference. The check covers sampled coefficients only.');
+ }else{
+  let a=range.local,b=range.shared;
+  put('stability',`Training only. Over ${sens.counts[0]} × ${sens.counts[1]} nearby fits close to their own family’s best local fit, one stage minus ${alt.toLowerCase()} ranged from ${fixed(a.low)} to ${fixed(a.high)} SD. ${a.reversed?'The direction reversed.':a.margin>0?'The direction held throughout this sample.':'Some comparisons could not be resolved.'}`);
+  put('shared',b.issue?'Using a common training score threshold leaves only one family represented.':'Holding both families to the same threshold gives a range from '+fixed(b.low)+' to '+fixed(b.high)+' SD. These are finite ranges and carry no probability guarantee.');
+ }
+ grid('profile',['k','Training NMSE','Calls','Best'],c.profile.map(b=>[fmtK(b.strength),fixed(b.nmse,6),b.calls,b.winner?'✓':b.warnings.length?'Warning':'']),c.profile.findIndex(q=>q.winner));
+ grid('allrows',['Inspect graph','Training gap','Selected split gap','Within tolerance','All outputs'],subset().map(([key,x])=>{
+    let ar=rowFor(x),r=specific(ar,x),base=specific(rowFor(x,d,"train"),x,d,"train");
+    return [button(title(x),()=>{$('case').value=key;refresh();$('compare').scrollIntoView()}),fixed(base.gap),fixed(r.gap),r.issue?names[r.issue]:outcome(r.status,alt), ar.all_targets.practical==='same'?'Near tie':relations(ar.all_targets.practical,alt)]
+ }),subset().findIndex(([z])=>z===k));
+}
+function fmtK(x){return String(x)}
+function isolated(t,kind,a,wave,sign){
+ const step=v=>v<=0?0:1-(kind==='serial'?(1+2*v)*Math.exp(-2*v):Math.exp(-v));
+ return sign*(kind==='saturating'?a/(1+a):a)*(step(t)-(wave==='pulse'?step(t-1):0))
+}
+function claim(){
+ const k=val('case'),c=D.panels[k],s=val("split"),alt=val('alternative'),mode=val('mode'),tag=c.questions[alt];
+ const replies=D.questions[tag].attempts[mode],field=rowFor(c).trials[mode],label=altName();
+ put('qwhich',title(c)+' · '+label+' · '+brief(s)+' · '+(val("phase")==='fitted'?'fitted':'original')+' · '+(mode==='primary'?'original request':'direct answer'));
+ grid("draws",["Seed · one stage shown as","Format","Isolated claim","Math check","Field claim","Model check","Observed match"],replies.map((r,i)=>{
+    let g=r.isolated,t=field[i];
+    return [button(r.seed+' · '+(r.side===0?'A':'B'),()=>{draw=i;claim();if(val('policy')==='draw')chosen()}),names[r.status]||r.status,relations(g.predicted,label),names[g.verdict],relations(g.field,label),names[t.verdict],t.issue?'—':outcome(t.status,label)]
+ }),draw);
+ const rec=replies[draw],answer=rec.answer,iso=rec.isolated,obs=field[draw];
+ $('openClaim').disabled=rec.status!=='valid';
+ $('impulse').replaceChildren();
+ if(rec.status!=='valid'){
+  put("isolated",desc[rec.status]||rec.status);put("relation","");put("coupled","No usable final response.");put("raw","This draw is included as a failure.");put("quoted","");return;
+ }
+ let n={half:0.5,one:1,two:2,four:4},u=n[answer.amplitude],t=n[answer.read_at];
+ let y=Array.from({length:181},(_,j)=>j/40);
+ let lines=['single',alt].map((kind,i)=>({name:i?label:'One stage',color:i?'#bb4b1d':'#007463',dash:i?'6 3':null,line:y.map(s=>isolated(s,kind,u,answer.wave,c.role.sign))}));
+ chart("impulse",y,lines,{mark:t,start:t,stop:t},"Signed contribution against time in units of the time constant",true);
+ put("isolated",`Positive ${answer.wave} of amplitude ${u}${answer.wave==='pulse'?', ending at time 1':''}. Compare the signed ${c.role.quantity} contribution at ${t}τ with unit gain and unit delay. One stage is teal. The alternative is dashed.`);
+ put('relation',`At the vertical line, one stage gives ${fixed(iso.single,4)} versus ${fixed(iso.rival,4)} for ${label.toLowerCase()}. Qwen’s prediction is ${names[iso.verdict].toLowerCase()}.`);
+ put('coupled',`${fieldText(iso.test)}. Predicted higher level statistic — ${relations(iso.field,label)}. ${obs.issue?desc[obs.issue]:'The actual model comparison gives '+(obs.actual==='same'?'no resolvable difference':relations(obs.actual,label)+' higher')+'.'}`);
+ put('raw',answer.isolated_prediction+'  /  '+answer.field_prediction);
+ put('quoted','Qwen’s final wording. A = '+(rec.side?label:'one stage')+', B = '+(rec.side?'one stage':label.toLowerCase())+'. Only the structured fields enter scoring.');
+}
+function refresh(){
+ config(); overview();
+ if(val('case')){chosen();claim()}
+}
+put('cohort',`${new Set(Object.values(D.panels).map(r=>r.panel)).size} numerical panels   /   ${Object.keys(D.panels).length} hidden responses   /   development data`);
+put('exposure',`${Object.values(D.panels).filter(c=>!c.extra).length} frozen responses plus ${Object.values(D.panels).filter(c=>c.extra).length} earlier Qwen additions. Named and anonymous presentations reuse data. Validation was previously seen during development.`);
+if(D.fixture)$('fixture').style.display="block";
+grid('roles',['Responsibility','Qwen','Algorithm'],[
+ ["Propose a latent quantity","Suggest a scientific role in earlier work","Find and verify a signed route"],
+ ["Propose a distinguishing prediction","Choose a perturbation, observable and ordering","Check the math and coupled forecasts"],
+ ["Estimate and compare","No access to responses or fitted coefficients","Fit, check coverage and compare observations"],
+ ["Interpret the evidence","Suggest an explanation","Report ties, failures and unresolved distinctions"]
+]);
+put('hashes',Object.entries(D.refs).map(([k,v])=>k.padEnd(13,' ')+v).join('\n'));
+for(const k of ['origin','group','mode','split','phase','case','alternative','policy'])$(k).addEventListener('change',()=>{if(k==='case'||k==='alternative')draw=0;refresh()});
+$('event').onchange=()=>chosen(false);
+$('zoom').onclick=()=>{$('zoom').setAttribute('aria-pressed',$('zoom').getAttribute('aria-pressed')==='true'?'false':'true');chosen(false)};
+$('switchCondition').onclick=()=>{$('mode').value=val('mode')==='direct'?'primary':'direct';refresh()};
+$('switchSplit').onclick=()=>{$('split').value=val('split')==='train'?'val':'train';refresh()};
+$('openClaim').onclick=()=>{$('policy').value="draw";chosen();$('compare').scrollIntoView()};
+let resizeTimer;window.addEventListener("resize",()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{chosen(false);claim();if(D.early)earlyDetail()},140)});
+for(const o of [...$('origin').options]){if(o.value!=='combined'&&!Object.values(D.panels).some(c=>c.extra===(o.value==='earlier')))o.disabled=true}
+if($('origin').selectedOptions[0]?.disabled)$('origin').value="combined";
+refresh();
+earlySetup();
+</script></body></html>
