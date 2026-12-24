@@ -107,3 +107,81 @@ def test_booking_and_separation_are_mandatory():
     gap = issue.normgap(v, np.zeros_like(v), 0.5)
     assert gap["event"] == 1 and gap["tick"] == 0 and gap["peak"] == 4
     assert gap["left"] == 2 and gap["right"] == 0
+
+
+def tiny_release(root):
+    """A known memory family on a recorded stimulus and a new pulse."""
+    from scripts.transfer_hybrid import draws
+
+    x = np.random.default_rng(6).normal(size=(9, 32, 2))
+    y = (
+        2.8
+        + 1.2 * draws._flow(x[:, :, 0], 0.2, 0)
+        + 0.29 * draws._flow(x[:, :, 1], 0.09, 0)
+    )
+    key = "1" * 24
+    gs = np.zeros(7, int)
+    a = r.save(root / "train" / (key + ".npz"), x=x[:7], y=y[:7], groups=gs)
+    b = r.save(root / "command" / (key + ".npz"), x=x[7:])
+    c = r.save(root / "vault" / (key + ".npz"), y=y[7:])
+    label = {
+        "group": "included",
+        "system": "Small experiment",
+        "output": 0,
+        "driver": 0,
+        "other": 1,
+        "law": "linear",
+        "coefficient": 1.2,
+        "mode": 0,
+        "post": False,
+        "rate": 0.2,
+    }
+    vault = ids.write(root / "vault" / "key.json", {"labels": {key: label}})[ids.DIGEST]
+    spec = {
+        "training": a,
+        "command": b,
+        "answers": c,
+        "description": "Photometry",
+        "cut": 0,
+        "dt": 0.2,
+    }
+    return ids.write(
+        root / "design.json", {"plan": r.REG, "custody": vault, "cases": {key: spec}}
+    )[ids.DIGEST]
+
+
+def test_whole_locked_pipeline_and_scoring(tmp_path):
+    from scripts.transfer_hybrid import compare, score
+
+    design = tiny_release(tmp_path)
+    a, b = fake_campaign(tmp_path, design)
+    decisions = train.run(tmp_path, design, a, b)
+    from scripts.transfer_hybrid import blind
+
+    solo = blind.verify(tmp_path, design)
+    assert blind.verify(tmp_path, design) == solo
+    score.check_independent(
+        tmp_path, ids.read(tmp_path / "decisions.json", decisions), design, solo
+    )
+    forecasts = issue.issue(tmp_path, design, decisions)
+    results = score.score(tmp_path, design, decisions, forecasts)
+    assert score.score(tmp_path, design, decisions, forecasts) == results
+    summary = compare.summarize(tmp_path, results)
+    s = ids.read(tmp_path / "summary.json", summary)
+    assert s["panels"]["included"]["score"]["n"] == 1
+    assert s["provider"]["states"]["requests"] == 2
+    assert s["provider"]["forms"]["requests"] == 2
+    assert s["audit"]["included"]["LF"]["truth"]["nominated_role"] == 2
+    assert s["audit"]["included"]["D"]["truth"]["nominated_role"] == 0
+    assert s["audit"]["included"]["L"]["truth"]["correct_both"] == 0
+    assert s["audit"]["included"]["LF"]["truth"]["in_menu"] == 2
+    assert (
+        s["audit"]["all"]["LF"]["exact_budget"]
+        == s["audit"]["all"]["D"]["exact_budget"]
+    )
+    path = tmp_path / "vault" / ("1" * 24 + ".npz")
+    path.write_bytes(b"bad input")
+    with pytest.raises(ValueError, match="digest"):
+        score.score(tmp_path, design, decisions, forecasts)
+    with pytest.raises(ValueError, match="external commitment"):
+        score.score(tmp_path, design, decisions, "1" * 64)
