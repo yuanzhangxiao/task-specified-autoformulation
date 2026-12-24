@@ -10,7 +10,7 @@ from autoformalism.fitting.public_fitting import _lock
 from scripts.formal_evaluation import identity as ids
 from scripts.latent_predictions import signatures
 
-from . import analysis, evidence, matched, recombine, score, supplement
+from . import analysis, breadth, evidence, matched, recombine, score, supplement
 
 TEMPLATE = Path(__file__).with_name("review.html")
 
@@ -133,6 +133,8 @@ def assemble(
         extra["balance"] = supplement.include(
             folder.parent, prev, balance_pin, db, plan_method, links, graphs
         )
+    if matched_pin:
+        extra["breadth"] = breadth.study(db, extra["proposals"], extra.get("balance"))
     return {
         "identities": {
             "scores": pin,
@@ -140,7 +142,8 @@ def assemble(
             "comparison": matched_pin,
             "balance": balance_pin,
             "analyses": [
-                ids.sha(Path(m.__file__)) for m in (supplement, recombine, analysis)
+                ids.sha(Path(m.__file__))
+                for m in (supplement, recombine, analysis, breadth)
             ],
             "template": ids.sha(TEMPLATE),
             "export": ids.sha(Path(__file__)),

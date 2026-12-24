@@ -39,7 +39,7 @@ footer{padding:18px 0 24px} [hidden]{display:none!important}
 <header><div><div class="tag">Autoformalism · T2 · Development study</div>
 <h1>What does a second hypothesis buy?</h1>
 <p id="summary">A hypothesis can describe a real difference, have an equation that expresses it, and still miss the observed response. This study checks each of those steps separately.</p>
-<nav><a href="#first">Original results</a><a id="pairlink" href="#paired">Matched prompts</a><a href="#library">New equations</a><a href="#fit">Forecasts</a><a href="#checks">Measurements</a><a href="#loss" id="losslink">Nonlinear loss</a></nav></div></header>
+<nav><a href="#first">Original results</a><a id="pairlink" href="#paired">Matched prompts</a><a id="wideLink" href="#width">Compare libraries</a><a href="#library">New equations</a><a href="#fit">Forecasts</a><a href="#checks">Measurements</a><a href="#loss" id="losslink">Nonlinear loss</a></nav></div></header>
 <main>
 <section id="first"><div class="tag">01 · Counting a success</div>
 <h2>Why did only two pairs count?</h2>
@@ -54,7 +54,7 @@ Two stages    τ dw/dt = 2 [g F(x) − w]
 <p>One stage starts with a nonzero slope and declines at shutoff. Two start flat and continue rising just after shutoff. A saturating input yields less than twice the eventual change when the step doubles.</p></details>
 </section>
 <section id="paired"><div class="tag">02 · Prompt experiment</div>
-<h2>Does asking for competition help?</h2>
+<h2>Does asking for competition help with the four original equations?</h2>
 <p>The matched comparison keeps two slots and a common cap of 4,096 generated tokens. The neutral request removes “competing” and the instruction to predict a difference. Independent requests get 2,048 generated tokens each, with the public context repeated.</p>
 <div class="controls"><label>Sample<select id="sample"><option value="new">New seeds 102–105</option><option value="historical">Earlier seeds 100–101</option><option value="pooled">All six seeds</option></select></label><label>Decoding<select id="mode"><option value="both">Both modes</option><option value="primary">Low reasoning effort</option><option value="direct">Thinking disabled</option></select></label></div>
 <div id="promptTable"></div>
@@ -71,6 +71,18 @@ Two stages    τ dw/dt = 2 [g F(x) − w]
 <details><summary>Inspect responses from the same role and seed</summary><div class="controls"><label>Block<select id="block"></select></label></div><div id="examples"></div></details>
 </section>
 
+<section id="width">
+<div class="tag">02b · Same answers, different equations</div>
+<h2>Does the conclusion depend on the library?</h2>
+<p>Here we keep every reply from the new seeds and use both decoding modes. Only the available equations change. Try counting pairs with any usable hypothesis, then pairs offering distinct predictions.</p>
+<div class="controls"><label>What counts<select id="countWhat"><option value="distinct">Both expressible, no common equation</option><option value="either">At least one expressible</option><option value="both">Both expressible</option><option value="overlap">A common equation exists</option><option value="first">First alone expressible</option><option value="slots">Individual hypotheses expressible</option><option value="random">Randomly paired, expected distinct</option><option value="best">Best reassignment, distinct</option></select></label></div>
+<div id="wideResults"></div>
+<p class="fact" id="wideConclusion"></p>
+<p class="small">The Qwen rows add only equations verified on earlier replies, pooled across roles. The full menu admits all 96 deterministic combinations. The last row also includes the two response patterns from the nonlinear loss study. Rows with extra equations describe mathematical possibilities. No parameters are fitted for this table.</p>
+<details><summary>How to read these comparisons</summary>
+<p class="small">The original four and the transfer of Qwen’s first expansion were planned before the new calls. We examined the broader libraries as a sensitivity check. The same answers appear in every row. An unreturned answer can never satisfy a claim. Counts for random and best reassignment hold the completed candidates fixed within each role and mode. The independent condition spends more input tokens.</p>
+<div id="wideChanges"></div></details>
+</section>
 <section id="library"><div class="tag">03 · Expanding the mathematical family</div>
 <h2>What could the first equations never express?</h2>
 <p id="claimTotals"></p>
@@ -87,6 +99,7 @@ Contribution  h = R(z) + D(x)</pre>
 <div id="sensitivity"></div></details>
 <details id="newpairs"><summary>Can the new library cover the fresh responses too?</summary><p class="small">No new equations were generated from these requests. Each library was built using the earlier seeds. The new seeds still cover the same seven public roles.</p><div id="transferTable"></div></details>
 <h3>Audit the missing hypotheses</h3>
+<p class="small">Certification covers the three formal predictions below. Compare the original interpretation with the equation for yourself. A formula can satisfy the predictions while conflicting with the words used to describe the mechanism.</p>
 <div class="controls"><label>Original statement<select id="statement"></select></label></div>
 <div id="audit"></div></section>
 <section id="fit"><div class="tag">04 · Coupled trajectories</div>
@@ -186,6 +199,31 @@ function prompt(){
  if(!r.complete)card.append(node("p",nice(r.status),"note"));pane.append(card)}
  }
  $("block").onchange=show;show()
+}
+
+function breadth(){
+ if(!d.breadth){$("wideLink").hidden=$("width").hidden=true;return}
+ const order={original:"Original four",qwen:"Original + Qwen",qwen_plain:"Qwen + nonlinear loss",qwen_guided:"Qwen + guided nonlinear loss",menu:"Full deterministic menu",menu_loss:"Full menu + nonlinear loss"};
+ const kinds=Object.keys(order).filter(k=>d.breadth[k]);
+ const arms=["competing","two","independent"];
+ const show=()=>{
+   const what=$("countWhat").value;
+   table("wideResults",["Equations available",...arms.map(a=>modes[a])],kinds.map(k=>[order[k],...arms.map(a=>{
+     const v=d.breadth[k].conditions[a];
+     return what==="random"?v[what].toFixed(2):v[what]+" / "+(what==="slots"?2:1)*v.n;
+   })]));
+   const high=d.breadth[kinds.at(-1)].conditions;
+   const limits=arms.map(a=>{let scores=kinds.map(k=>d.breadth[k].conditions[a][what]);return Math.max(...scores)-Math.min(...scores)});
+   const count=x=>what==="random"?x.toFixed(2):String(x);
+   const label=$("countWhat").selectedOptions[0].textContent;
+   text("wideConclusion",label+" · With "+order[kinds.at(-1)].toLowerCase()+", the competing and neutral requests yield "+count(high.competing[what])+" and "+count(high.two[what])+" respectively. Keeping the competing prompt fixed, the range across libraries is "+count(limits[0])+".");
+ };
+ table("wideChanges",["Distinct pairs","Only competing","Equal outcome","Only neutral"],kinds.map(k=>{const t=d.breadth[k].paired.two;return [order[k],t.wins,t.ties,t.losses]}));
+ if(d.breadth.menu_loss){
+   const c=d.breadth.original.conditions,w=d.breadth.menu_loss.conditions;
+   text("summary","With four equations available, the competing and neutral prompts yielded "+c.competing.distinct+" and "+c.two.distinct+" distinct pairs. With the broadest library those counts became "+w.competing.distinct+" and "+w.two.distinct+" out of "+w.competing.n+". A distinct pair is a testable contrast. It can still miss the data.");
+ }
+ $("countWhat").onchange=show;show();
 }
 
 function families(){
@@ -362,7 +400,7 @@ function followUp(){
  }
  table("losspicks",["Graphs and source","Offered","Changed","Training NMSE","Reference val.","Selected val."],rows);
 }
-first();prompt();families();cohort();followUp();option("checkarm",order.map(x=>[x,modes[x]]));checks();
+first();prompt();breadth();families();cohort();followUp();option("checkarm",order.map(x=>[x,modes[x]]));checks();
 $("sample").onchange=$("mode").onchange=prompt;
 $("cohort").onchange=cohort;$("graph").onchange=graphView;
 $("split").onchange=()=>{const old=$("law").value;graphView();$("law").value=old;chart()};
