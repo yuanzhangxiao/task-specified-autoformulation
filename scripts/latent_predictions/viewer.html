@@ -92,17 +92,25 @@ footer{font-size:13px;color:var(--muted)}
 <p class="note">Qwen receives the signed pathway and public background, with no equations or measurements. Its predictions about onset, a doubled stimulus and the end of a pulse determine which mathematical responses remain possible. A name alone has no effect.</p>
 <div class="filters">
 <label>Graph source<select id="hSource"><option value="frozen">Frozen</option><option value="earlier">Earlier Qwen addition</option><option value="combined">Both sources</option></select></label>
-<label>Qwen mode<select id="hMode"><option value="direct">Direct answer</option><option value="primary">Original request</option></select></label>
+<label>Hypothesis experiment<select id="hMode"><option value="primary">Original request</option><option value="direct">Direct answer</option></select></label>
 <label>Evaluation<select id="hSplit"><option value="train">Training</option><option value="val">Validation</option></select></label>
 </div>
 <div class="stats" id="hStats"></div>
 <p id="hReason" class="note"></p>
 <div class="scroll"><table id="hSummary"></table></div>
 <p class="note">A local match favors one side when at least one of its equations matches the feature within 0.05 training SD and none on the other side does. The algorithm compares each unique pair only once per fitted graph. The complete enumeration uses all six pairs of individual equations and spends more measurements.</p>
+<div id="hClarify" hidden class="divider">
+<h3>Would one round of feedback help?</h3>
+<p class="note">Exploratory follow-up. Both reviews keep the original names and assumptions. One also lists which groups of predictions our four equations cannot implement together. Qwen receives no equation, fitted value or score. It may retain a prediction even when the library cannot represent it.</p>
+<p id="hClarifyCounts" class="callout"></p>
+<div class="scroll"><table id="hChanges"></table></div>
+<p class="note">A withdrawal changes a stated prediction to “unspecified”. Changes and withdrawals can happen together. The minimum-disagreement control keeps all equations tied for fewest conflicts with the original predictions. This control weakens the claims and gives no scientific justification for doing so.</p>
+</div>
 <div class="divider">
 <label>Open a particular proposal<select id="hDraw"></select></label>
 <p class="note" id="hContext"></p>
 <div id="hCards" class="grid equal"></div>
+<p id="hReviewBasis" class="note"></p>
 <p id="hEvidence" class="callout"></p>
 <div id="hLegend" class="leg"></div>
 <div id="hChart" class="plot"></div>
@@ -115,6 +123,27 @@ footer{font-size:13px;color:var(--muted)}
 <div class="scroll"><table id="hMap"></table></div>
 <p class="note">One stage obeys τ ḣ = g f(x) − h. Two stages obey τ ẇ = 2(g f(x) − w) and τ ḣ = 2(w − h). At the end of a finite positive pulse, the first stage is still above the second. The second therefore keeps rising briefly. Linear reception doubles the eventual signal. For saturating reception, the ratio is 2(1 + x)/(1 + 2x), strictly between one and two. These signs hold for every positive gain and delay. Other response families could share them.</p>
 </details>
+</section>
+<section id="placement" hidden>
+<div class="tag kicker">Sensitivity to the response family</div>
+<h2>What if saturation comes after the delay?</h2>
+<p>The two placements agree on all three qualitative predictions. Even a steady response at every signal size cannot tell them apart. The rising part of a trajectory can. We added this contrast after reading the initial proposals. It tests an assumption of our constructor.</p>
+<div class="grid equal">
+<div><h3 class="teal">Saturate first</h3><p>τ ḣ = g f(x) − h</p><p class="note">The driver has a limited effect on the rate at which the hidden signal accumulates.</p></div>
+<div><h3 class="rust">Saturate last</h3><p>τ ż = x − z &nbsp; &nbsp; h = g f(z)</p><p class="note">The hidden state tracks the input linearly. Its downstream effect saturates.</p></div>
+</div>
+<details><summary>When would an isolated step be most informative?</summary>
+<p class="note">In both models f(x) = x / (1 + |x|). Start at zero, match the gain g and delay τ, and apply a positive step of size A. With q = 1 − exp(−t/τ), saturating first gives g q f(A) and saturating last gives g f(q A). The second exceeds the first during the transient. Their gap is largest at t = τ log(1 + 1/√(1 + A)). A scheduled intervention in a coupled system need not generate a step in x.</p></details>
+<div class="filters">
+<label>Pathway<select id="pRoute"></select></label>
+<label>Evaluation<select id="pSet"><option value="train">Training</option><option value="val">Validation</option></select></label>
+</div>
+<div class="scroll"><table id="pGroup"></table></div>
+<p class="note">The last column asks how often letting the effect saturate at either position changes the original proportional versus saturating decision at its original measurement. Each position uses the same two-parameter budget.</p>
+<p id="pExplanation" class="callout"></p>
+<div class="leg"><span style="color:#152732">Observed</span><span style="color:#006b5b">Saturate first</span><span style="color:#b5441a">Saturate last</span></div>
+<div class="plot" id="pChart"></div><p class="note" id="pUnits"></p>
+<div class="scroll"><table id="pTable"></table></div>
 </section>
 <section id="results">
 <div class="tag kicker">02 &nbsp; / &nbsp; measurements after seeing the equations</div>
@@ -343,7 +372,8 @@ const earlyNames={single:"One stage",serial:"Two stages",saturating:"One stage +
 const hs={jump:"Jump",nonzero_slope:"Nonzero slope",flat_tangent:"Flat tangent",unknown:"Unspecified",less_than_twice:"Less than twofold",twice:"Twofold",more_than_twice:"More than twofold",unchanged:"Unchanged",rising:"Keeps rising",declining:"Declines",stationary:"Stationary"};
 const reason={distinct:"Disjoint predictions",outside:"Outside available families",overlap:"Overlapping predictions",invalid_prose:"Invalid text",invalid:"Invalid",truncated:"Truncated"};
 function cap(a){return (a.left||0)+(a.right||0)}
-function modeName(x){return ({primary:'Original',direct:'Direct',complete:'Full enumeration',either:'Unique across modes'})[x]}
+function modeName(x){return ({primary:'Original',direct:'Direct',complete:'Full enumeration',either:'Across first attempts',submitted:'Complete first attempts',review:'Review alone',feedback:'Review + feedback',minimum:'Minimum disagreement'})[x]}
+function drawKey(k,r){return k+'/'+(r.source_mode?r.source_mode+'/':'')+r.seed}
 function earlyCases(){
  const m=val('hMode'),co=val('hSource'),h=D.early;
  return Object.entries(D.panels).filter(([k,c])=>co==='combined'||(co==='earlier')===c.extra)
@@ -357,14 +387,29 @@ function earlyOverview(){
  stat("One side matched",brief(split)+" measurements",show(cap(r[split]),r.route_pairs)));
  const other=(st.invalid||0)+(st.invalid_prose||0)+(st.truncated||0);
  put("hReason",`Among ${r.proposals} requests, ${st.overlap||0} returned overlapping sets, ${st.outside||0} included a prediction the four families could not express, and ${other} lacked a usable answer. The same reply can apply to several graphs.${r.route_pairs?' Of the '+r.route_pairs+' distinct graph comparisons, '+r.stable_direction+' retained the same predicted order on validation.':''}`);
- grid('hSummary',['Condition','Disjoint requests','Graph comparisons','One side','Both','Neither','Unavailable'],['primary','direct','either','complete'].map(name=>{
+ const changed=!!h.review_refs;
+ const scenarios=changed?['primary','direct','either','submitted','review','feedback','minimum','complete']:['primary','direct','either','complete'];
+ grid('hSummary',['Condition','Disjoint requests','Graph comparisons','One side','Both','Neither','Unavailable'],scenarios.map(name=>{
   let a=x[name],b=a[split],n=cap(b)+(b.both||0)+(b.neither||0);return [modeName(name),name==='complete'?'—':show(a.status.distinct,a.proposals),a.route_pairs,cap(b),b.both||0,b.neither||0,a.route_pairs-n]
- }),mode==='primary'?0:1);
- options("hDraw",earlyCases().map(([k,c,d])=>[k+'/'+d.seed,title(c)+' · seed '+d.seed+' · '+reason[d.check.status]]));
+ }),scenarios.indexOf(mode));
+ $('hClarify').hidden=!changed;
+ if(changed){
+   const a=x.paired;
+   put('hClarifyCounts',`We asked Qwen to review the same ${x.eligible} complete pairs twice. The two sets became or remained disjoint in both reviews for ${a.both||0} pairs, only with feedback for ${a.feedback||0}, only without it for ${a.review||0} and in neither review for ${a.neither||0}.${x.either.proposals-x.eligible?' The remaining '+(x.either.proposals-x.eligible)+' first attempts lacked complete hypotheses.':''}`)
+   grid('hChanges',['Second pass','Complete','Changed ≥1 prediction','Withdrew ≥1','Unchanged','Disjoint after change'],['review','feedback'].map(name=>{
+      const c=x.items[name];return [modeName(name),c.complete||0,c.changed||0,c.withdrawn||0,c.exact||0,c.distinct_with_change||0]
+   }));
+ }
+ options("hDraw",earlyCases().map(([k,c,d])=>[drawKey(k,d),title(c)+' · '+(d.source_mode?modeName(d.source_mode)+' · ':'')+'seed '+d.seed+' · '+reason[d.check.status]]));
  earlyDetail()
 }
 function earlyDetail(){
- const [k,c,r]=earlyCases().find(([k,c,d])=>k+'/'+d.seed===val('hDraw'));
+ const selected=earlyCases().find(([k,c,d])=>drawKey(k,d)===val('hDraw'));
+ if(!selected){
+    ['hCards','hChart','hMetrics','hLegend','hContext','hReviewBasis','hChartLabel','hRanking'].forEach(id=>$(id).replaceChildren());
+    put('hEvidence','No complete prior answer was available for this group.');return;
+ }
+ const [k,c,r]=selected;
  const h=D.early,s=val('hSplit'),check=r.check,info=h.results[k],side=check.reverse?['B','A']:['A','B'];
  const pretty=v=>v==='left'?side[0]:v==='right'?side[1]:v==='both'?'both':v==='neither'?'neither':v==='same'?'near tie':'unresolved';
  const descRole=c.role.quantity==='rate'?'rate of change of ':'level of ';
@@ -372,10 +417,19 @@ function earlyDetail(){
  const slot=$('hCards');
  slot.replaceChildren();$('hChart').replaceChildren();$('hMetrics').replaceChildren();$('hLegend').replaceChildren();
  put('hChartLabel','');put('hRanking','');
+ put('hReviewBasis',r.basis?'Qwen’s reasoning for these predictions · “'+r.basis+'”':r.mode==='minimum'?'This is a diagnostic of how many stated properties would have to be dropped. Qwen did not endorse the weakened assumptions.':'');
  if(r.status!=='valid'){put("hEvidence",desc[r.status]||r.status);return}
  for(let name of ['A','B']){
     const card=node('blockquote'),ans=r.pair[name],tags=check[name];
-    card.append(node("h3",name+' · '+ans.name,name==='A'?'teal':'rust'),node("p",ans.assumption),node("p",`${hs[ans.onset]} · ${hs[ans.doubling]} · ${hs[ans.after]} after shutoff`,"note"),node("p",tags.length?'Compatible with '+tags.map(t=>earlyNames[t]).join(' or '):'No compatible response in this library','note'));
+    const signature=x=>`${hs[x.onset]} · ${hs[x.doubling]} · ${hs[x.after]} after shutoff`;
+    card.append(node("h3",name+' · '+ans.name,name==='A'?'teal':'rust'),node("p",ans.assumption));
+    if(r.prior){
+      const flags=r.conflicts[name];
+      card.append(node("p","First reply · "+signature(r.prior[name]),"note"));
+      if(flags.length)card.append(node('p','Initial unsupported sets · '+flags.map(arr=>arr.join(' + ')).join(', '),'note'));
+    }
+    if(r.mode!=='minimum')card.append(node("p",(r.prior?'After review · ':'')+signature(ans),"note"));
+    card.append(node("p",tags.length?(r.mode==='minimum'?'Closest equations · ':'Compatible with ')+tags.map(t=>earlyNames[t]).join(' or '):'No compatible response in this library','note'));
     slot.append(card)
  }
  if(check.status!=='distinct'){
@@ -410,6 +464,7 @@ function earlyDetail(){
 }
 function earlySetup(){
  if(!D.early){$('hypotheses').hidden=true;return}
+ if(D.early.review_refs)for(const key of ["review","feedback","minimum"])$("hMode").add(new Option(modeName(key),key));
  for(let o of $("hSource").options)if(o.value!=="combined"&&!D.early.counts[o.value].routes)o.disabled=true;
  if($("hSource").selectedOptions[0]?.disabled)$("hSource").value="combined";
  grid("hMap",["Response","f(x)","Onset","Doubling the input","After the pulse"],[
@@ -421,6 +476,39 @@ function earlySetup(){
 }
 
 
+function positionSetup(){
+ const experiment=D.placement;
+ if(!experiment)return;
+ $('placement').hidden=false;
+ const cases=Object.entries(D.panels).sort((a,b)=>Number(a[1].extra)-Number(b[1].extra)||title(a[1]).localeCompare(title(b[1])));
+ options("pRoute",cases.map(([k,c])=>[k,title(c)]));
+ $('pRoute').onchange=positionDetail;
+ $('pSet').onchange=positionDetail;
+ positionDetail()
+}
+function positionDetail(){
+ const p=D.placement;
+ if(!p)return;
+ const k=val('pRoute'),s=val('pSet'),c=D.panels[k],a=p.panels[k][s],test=a.placement,first=c.scores[s].models.fitted.saturating;
+ const labels={single:'saturating first only',rival:'saturating last only',both:'both',neither:'neither'};
+ const group=Object.entries(p.counts).filter(([name,b])=>Object.values(b[s].local).some(n=>n>0));
+ grid('pGroup',['Source','Tests','First only','Last only','Both','Neither','Unavailable','Original decision changed'],group.map(([co,g])=>{
+    const r=g[s],q=r.local,total=Object.values(q).reduce((a,b)=>a+b,0);
+    return [co,total,q.single||0,q.rival||0,q.both||0,q.neither||0,total-(q.single||0)-(q.rival||0)-(q.both||0)-(q.neither||0),show(r.changed,r.supported)]
+ }),group.findIndex(([co])=>co===(c.extra?'earlier':'frozen')));
+ function metrics(name,m,y){
+  const pars=m.params?.map(Math.exp);
+  return [name,fixed(pars?.[0]),fixed(pars?c.item.time_constant*pars[1]:null),fixed(y,5),fixed(m.targets[c.role.recipient],6),fixed(m.nmse,6)]
+ }
+ grid('pTable',['Order','Gain','Delay','Window feature',c.role.recipient+' NMSE','All outputs NMSE'],[metrics("First",first,test.single),metrics("Last",a.after,test.rival)]);
+ $('pChart').replaceChildren();
+ put('pUnits','');
+ if(test.issue){put('pExplanation',desc[test.issue]||'No measurement available');return}
+ const w=test.location,obs=D.plots[k][s][w.event_index],y=obs.predictions.fitted;
+ put('pExplanation',`${brief(s)} event ${test.event} · ${fieldText(test.test)}. The observed ${c.role.recipient} feature is ${fixed(test.observed,5)}. Within ±${fixed(.05*c.sd,5)} it matches ${labels[test.status]}. The two predictions differ by ${fixed(test.gap,4)} training SD.`);
+ chart("pChart",obs.time,[{name:"Observed",line:obs.truth,color:'#152732',w:2.5},{name:'First',line:y.saturating,color:'#006b5b',w:2.3},{name:'Last',line:y.after,color:'#b5441a',w:2.3,dash:'6 2'}],w,"Saturation placement on "+test.event);
+ put("pUnits",`Time on the horizontal axis. ${c.role.recipient} (${c.unit||'public units'}) on the vertical axis. The shaded window runs from ${fixed(w.start)} to ${fixed(w.stop)}.`)
+}
 function title(c){
  return c.name.replace(/^phase_c_/,'').replace(/_rates_v\d+$/,'').replaceAll('_',' ')+
  " · "+c.role.driver+" → "+c.role.recipient+" · "+(c.extra?'earlier':'frozen');
@@ -565,9 +653,9 @@ $('zoom').onclick=()=>{$('zoom').setAttribute('aria-pressed',$('zoom').getAttrib
 $('switchCondition').onclick=()=>{$('mode').value=val('mode')==='direct'?'primary':'direct';refresh()};
 $('switchSplit').onclick=()=>{$('split').value=val('split')==='train'?'val':'train';refresh()};
 $('openClaim').onclick=()=>{$('policy').value="draw";chosen();$('compare').scrollIntoView()};
-let resizeTimer;window.addEventListener("resize",()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{chosen(false);claim();if(D.early)earlyDetail()},140)});
+let resizeTimer;window.addEventListener("resize",()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{chosen(false);claim();if(D.early)earlyDetail();positionDetail()},140)});
 for(const o of [...$('origin').options]){if(o.value!=='combined'&&!Object.values(D.panels).some(c=>c.extra===(o.value==='earlier')))o.disabled=true}
 if($('origin').selectedOptions[0]?.disabled)$('origin').value="combined";
 refresh();
-earlySetup();
+earlySetup();positionSetup();
 </script></body></html>

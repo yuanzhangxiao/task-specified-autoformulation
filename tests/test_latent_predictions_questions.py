@@ -171,3 +171,49 @@ def test_direct_control_is_matched_and_uses_separate_receipts(tmp_path, monkeypa
     assert [d["status"] for d in next(iter(out.values()))] == ["valid"] * 4
     with pytest.raises(ValueError):
         questions.replies(tmp_path, plan)
+
+
+def test_time_limit_retains_even_empty_length_stops_and_protects_adapter(tmp_path):
+    from scripts.formal_evaluation import identity as ids
+    from scripts.latent_predictions import direct, direct_worker, resume
+
+    source = tmp_path / "before"
+    dest = tmp_path / "after"
+    group = questions.plans({"q": {}}, {"q": example()}, "qwen")["serial-0"]
+    plan = group | {
+        "mode": "direct",
+        "groups": [list(group["packets"])],
+        "direct": ids.sha(Path(direct_worker.__file__)),
+    }
+    direct.build(source, plan)
+    first, next_call, *_ = direct_worker.batch(worker, pair_worker, plan)
+    source_log = source / "calls.jsonl"
+    with source_log.open("w") as stream:
+        key, body = first
+        identity = worker.identity(plan, body)
+        worker.append(stream, key, identity | {"status": "reserved"})
+        worker.append(
+            stream,
+            key,
+            identity | {"status": "responded", "finish": "length", "content": None},
+        )
+        key, body = next_call
+        worker.append(stream, key, worker.identity(plan, body) | {"status": "reserved"})
+    old = worker.requests
+    saved = source_log.read_bytes()
+    with pytest.raises(ValueError, match="interrupt"):
+        resume.copy(plan, source, dest, "42", "RUNNING")
+    assert not dest.exists() and worker.requests is old
+    with pytest.raises(ValueError, match="Wrong prompt"):
+        resume.copy(plan | {"mode": "other"}, source, dest, "42", "TIMEOUT")
+    info = resume.copy(plan, source, dest, "42", "TIMEOUT")
+    assert worker.requests is old and info["remaining"] == 3
+    assert info["unanswered_reservation"] == [next_call[0]]
+    assert saved == source_log.read_bytes()
+    assert (dest / "calls.jsonl").read_bytes() == saved.rsplit(b"\n", 2)[0] + b"\n"
+    assert (dest / "run.sh").read_bytes() == (source / "run.sh").read_bytes()
+    with pytest.raises(ValueError, match="continuation"):
+        resume.copy(plan, source, dest, "42", "TIMEOUT")
+    (source / "direct_worker.py").write_text("# changed")
+    with pytest.raises(ValueError, match="adapter"):
+        resume.copy(plan, source, tmp_path / "else", "42", "TIMEOUT")

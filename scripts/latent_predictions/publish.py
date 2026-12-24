@@ -10,7 +10,7 @@ from pathlib import Path
 
 from scripts.formal_evaluation import identity as ids
 
-from . import challenge_score, selection, tally
+from . import challenge_score, placement_score, review_score, selection, tally
 
 PAGE = Path(__file__).with_name("viewer.html")
 
@@ -199,6 +199,9 @@ def proposed(data: dict, book: dict):
                 "A": ",".join(parsed.get("A", [])),
                 "B": ",".join(parsed.get("B", [])),
             }
+            if "source_mode" in r:
+                result["initial_mode"] = r["source_mode"]
+                result["field_changes"] = str(sorted(r.get("changes", {})))
             for name in ("A", "B"):
                 for prop in ("onset", "doubling", "after"):
                     result[name + "_" + prop] = r["pair"].get(name, {}).get(prop)
@@ -221,7 +224,85 @@ def proposed(data: dict, book: dict):
             yield result
 
 
-def publish(folder: Path, pin: str, hypothesis_pin: str):
+def with_reviews(h: dict, updates: dict) -> dict:
+    """Join only a verified revision of the same graph and initial requests."""
+    if (
+        updates["mapping"] != h["mapping"]
+        or updates["results"].keys() != h["results"].keys()
+        or updates["counts"] != review_score.aggregate(updates)
+    ):
+        raise ValueError("Different clarification cohort")
+    counts = {
+        group: items | updates["counts"][group] for group, items in h["counts"].items()
+    }
+    results = {}
+    for k, base in h["results"].items():
+        changed = updates["results"][k]
+        if base["metrics"] != changed["metrics"] or base["extra"] != changed["extra"]:
+            raise ValueError("Different forecasts")
+        for tag, item in changed["pairs"].items():
+            if base["pairs"].get(tag, item) != item:
+                raise ValueError("Changed pair measurement")
+        results[k] = base | {"pairs": base["pairs"] | changed["pairs"]}
+    prompts = {tag: list(rows) for tag, rows in h["prompts"].items()}
+    for mode in ("review", "feedback", "minimum"):
+        for tag, rows in review_score.cases(updates["prompts"], mode).items():
+            original = {
+                (x["mode"], x["seed"]): x["pair"]
+                for x in h["prompts"][tag]
+                if x["status"] == "valid"
+            }
+            if len(original) != len(rows):
+                raise ValueError("Missing review")
+            for r in rows:
+                if r["prior"] != original.pop((r["mode"], r["seed"]), None):
+                    raise ValueError("Different prior explanation")
+                prompts[tag].append(r | {"source_mode": r["mode"], "mode": mode})
+    return h | {
+        "prompts": prompts,
+        "results": results,
+        "counts": counts,
+        "review_refs": updates["refs"],
+    }
+
+
+def placement_rows(data: dict, book: dict):
+    """Give the two placements separate labels from the original alternatives."""
+    labels = {"single": "before", "rival": "after"}
+    for k, panel in data["panels"].items():
+        for split in ("train", "val"):
+            c = book["panels"][k]
+            evidence = panel[split]
+            local = evidence["placement"]
+            values = detail(local)
+            rec = {labels.get(key, key): val for key, val in values.items()}
+            for tag in ("actual", "status", "at_01", "at_05", "at_10"):
+                rec[tag] = labels.get(rec[tag], rec[tag])
+            rank = evidence["all_targets"]["practical"]
+            yield {
+                "route": k,
+                "case": c["name"],
+                "extra": c["extra"],
+                "split": split,
+                "recipient": c["role"]["recipient"],
+                "before_nmse": c["scores"][split]["models"]["fitted"]["saturating"][
+                    "nmse"
+                ],
+                "after_nmse": evidence["after"]["nmse"],
+                "overall_preference": labels.get(rank, rank),
+                **rec,
+                "initial_test": evidence["expanded"].get("previous"),
+                "expanded_test": evidence["expanded"].get("status"),
+            }
+
+
+def publish(
+    folder: Path,
+    pin: str,
+    hypothesis_pin: str,
+    review_pin: str | None = None,
+    placement_pin: str | None = None,
+):
     root = folder / "review"
     book = ids.read(root / "data.json", pin)
     traces = ids.read(root / "traces.json", book["curves"])
@@ -243,14 +324,42 @@ def publish(folder: Path, pin: str, hypothesis_pin: str):
         or h["counts"] != challenge_score.count(h, h["results"])
     ):
         raise ValueError("Different hypothesis batches")
-    book = book | {"early": h}
+    supplement = {}
+    if review_pin:
+        updates = ids.read(root / "clarified.json", review_pin)
+        if updates["refs"]["baseline"] != hypothesis_pin:
+            raise ValueError("Wrong source for clarification")
+        union = with_reviews(h, updates)
+        reviewed = [r for r in proposed(union, book) if "initial_mode" in r]
+        if reviewed:
+            supplement["clarifications.csv"] = csv_file(reviewed)
+        book = book | {"early": union}
+    else:
+        book = book | {"early": h}
+    if placement_pin:
+        locations = ids.read(root / "placement.json", placement_pin)
+        plots = ids.read(root / "placement_traces.json", locations["traces"])
+        if (
+            locations["refs"]["main"] != book["refs"]["scores"]
+            or locations["refs"] != plots["refs"]
+            or locations["panels"].keys() != book["panels"].keys()
+            or plots["curves"].keys() != book["panels"].keys()
+            or locations["counts"] != placement_score.summarize(locations["panels"])
+        ):
+            raise ValueError("Different saturation placement analysis")
+        book = book | {"placement": locations}
+        supplement["placement.csv"] = csv_file(list(placement_rows(locations, book)))
     for k, panel in traces["curves"].items():
         for split, events in panel.items():
+            if placement_pin and plots["curves"][k][split]:
+                for event, curve in zip(events, plots["curves"][k][split], strict=True):
+                    event["predictions"]["fitted"]["after"] = curve
             alt = extra["traces"][k][split]
             if alt:
                 for event, curve in zip(events, alt, strict=True):
                     event["predictions"]["fitted"]["serial_saturating"] = curve
     contents = {
+        **supplement,
         "hypotheses.csv": csv_file(list(proposed(h, book))),
         "REPORT.html": html(book, traces["curves"]),
         "measurements.csv": csv_file(choices),
@@ -270,5 +379,7 @@ if __name__ == "__main__":
     cli.add_argument("folder", type=Path)
     cli.add_argument("pin")
     cli.add_argument("hypothesis_pin")
+    cli.add_argument("--reviews")
+    cli.add_argument("--placement")
     args = cli.parse_args()
-    publish(args.folder, args.pin, args.hypothesis_pin)
+    publish(args.folder, args.pin, args.hypothesis_pin, args.reviews, args.placement)

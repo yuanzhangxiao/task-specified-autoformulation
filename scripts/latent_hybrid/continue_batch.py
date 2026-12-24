@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 from scripts.formal_evaluation import identity as ids
@@ -11,7 +12,14 @@ from scripts.formal_evaluation import identity as ids
 from . import propose, worker
 
 
-def copy(source: Path, destination: Path, job: str, state: str) -> dict:
+def copy(
+    source: Path,
+    destination: Path,
+    job: str,
+    state: str,
+    *,
+    stage: Callable[[Path, dict], object] = propose.stage,
+) -> dict:
     """Require a terminal interruption and a valid prefix of this exact plan."""
     if state not in {"TIMEOUT", "PREEMPTED", "NODE_FAIL"} or not job.isdecimal():
         raise ValueError("Need the accounting state for an interrupted job")
@@ -53,7 +61,7 @@ def copy(source: Path, destination: Path, job: str, state: str) -> dict:
     prior = b"".join(lines[: 2 * completed])
     if destination.exists():
         raise ValueError("New continuation location required")
-    propose.stage(destination, plan)
+    stage(destination, plan)
     (destination / "calls.jsonl").write_bytes(prior)
     if worker.receipts(destination / "calls.jsonl", plan) != {
         k: rows[k] for k in order[:completed]
