@@ -10,7 +10,19 @@ from autoformalism.fitting.public_fitting import _lock
 from scripts.formal_evaluation import identity as ids
 from scripts.latent_predictions import signatures
 
-from . import analysis, breadth, evidence, matched, recombine, score, supplement
+from . import (
+    analysis,
+    breadth,
+    evidence,
+    matched,
+    open_trial,
+    recombine,
+    relabel,
+    report_extra,
+    score,
+    shutoff,
+    supplement,
+)
 
 TEMPLATE = Path(__file__).with_name("review.html")
 
@@ -104,6 +116,10 @@ def assemble(
     old_review: str,
     matched_pin: str | None,
     balance_pin: str | None = None,
+    expanded: str | None = None,
+    open_check: str | None = None,
+    open_score: str | None = None,
+    anonymous: str | None = None,
 ):
     db, dec, report = analysis.read(folder, pin)
     plan, plan_method, links, sources, _ = score.load(
@@ -135,16 +151,61 @@ def assemble(
         )
     if matched_pin:
         extra["breadth"] = breadth.study(db, extra["proposals"], extra.get("balance"))
+    additions = {}
+    if expanded:
+        if not (matched_pin and balance_pin):
+            raise ValueError("Both linked trials are required")
+        extra["expanded"] = report_extra.extended(
+            folder.parent, prev, expanded, plan[ids.DIGEST], matched_pin, graphs
+        )
+        additions = {
+            k: v for k, v in extra["expanded"]["library"].items() if "loss" not in v
+        }
+        for k, v in extra["expanded"]["library"].items():
+            if "loss" in v and extra["balance"]["library"].get(k) != v:
+                raise ValueError("Unrecognized removal law")
+    if open_check:
+        if not balance_pin:
+            raise ValueError("Open trial needs template comparison")
+        extra["whole"] = open_trial.whole(folder.parent, db, open_check)
+    if open_score:
+        if not open_check:
+            raise ValueError("No signed open requests")
+        supplement_fit = report_extra.extended(
+            folder.parent,
+            prev,
+            open_score,
+            plan[ids.DIGEST],
+            open_check,
+            graphs,
+            whole_equation=True,
+        )
+        extra["whole"]["fitted"] = supplement_fit["counts"]
+        extra["balance"]["library"].update(supplement_fit["library"])
+    if anonymous:
+        audit = ids.read(folder.parent / "relabel.json", anonymous)
+        if audit["inputs"] != [db[ids.DIGEST], expanded, open_check] or audit[
+            "code"
+        ] != ids.sha(Path(relabel.__file__)):
+            raise ValueError("Incorrect label audit")
+        extra["invariance"] = audit["counts"]
+    equations = db["library"] | additions | extra.get("balance", {}).get("library", {})
+    diagnostics = {k: shutoff.describe(v) for k, v in equations.items()}
     return {
         "identities": {
+            "invariance": anonymous,
+            "expanded": expanded,
+            "open": open_check,
+            "open_score": open_score,
             "scores": pin,
             "review": old_review,
             "comparison": matched_pin,
             "balance": balance_pin,
             "analyses": [
                 ids.sha(Path(m.__file__))
-                for m in (supplement, recombine, analysis, breadth)
+                for m in (supplement, recombine, analysis, breadth, report_extra)
             ],
+            "shutoff": ids.sha(Path(shutoff.__file__)),
             "template": ids.sha(TEMPLATE),
             "export": ids.sha(Path(__file__)),
         },
@@ -154,13 +215,12 @@ def assemble(
         "summary": analysis.characterize(db, dec, report),
         "slots": db["slots"],
         "names": list(signatures.OPERATORS),
-        "library": db["library"],
-        "plateau": {
-            k: supplement.plateau(v)
-            for k, v in (
-                db["library"] | extra.get("balance", {}).get("library", {})
-            ).items()
-        },
+        "library": db["library"] | additions,
+        "plateau": {k: v["plateau"] for k, v in diagnostics.items()},
+        "observables": diagnostics,
+        "contrasts": shutoff.contrasts(
+            db["slots"], diagnostics, extra.get("balance"), extra.get("whole")
+        ),
         "graph_offers": db["roles"],
         "graphs": graphs,
         "measurements": graph_tests(dec, report),
@@ -200,8 +260,23 @@ def run(
     review: str,
     comparison: str | None,
     balance: str | None = None,
+    expanded: str | None = None,
+    open_check: str | None = None,
+    open_score: str | None = None,
+    anonymous: str | None = None,
 ):
-    data = assemble(folder, prev, pin, review, comparison, balance)
+    data = assemble(
+        folder,
+        prev,
+        pin,
+        review,
+        comparison,
+        balance,
+        expanded,
+        open_check,
+        open_score,
+        anonymous,
+    )
     with _lock(dest):
         html = render(data, TEMPLATE.read_text())
         artifact = dest / "REPORT.html"
@@ -236,7 +311,23 @@ if __name__ == "__main__":
     p.add_argument("review")
     p.add_argument("--comparison")
     p.add_argument("--balance")
+    p.add_argument("--expanded")
+    p.add_argument("--open-check")
+    p.add_argument("--open-score")
+    p.add_argument("--anonymous")
     a = p.parse_args()
     print(
-        run(a.folder, a.previous, a.dest, a.scores, a.review, a.comparison, a.balance)
+        run(
+            a.folder,
+            a.previous,
+            a.dest,
+            a.scores,
+            a.review,
+            a.comparison,
+            a.balance,
+            a.expanded,
+            a.open_check,
+            a.open_score,
+            a.anonymous,
+        )
     )

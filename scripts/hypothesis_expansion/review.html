@@ -14,10 +14,11 @@ header .tag{color:#98ddcb}nav{display:flex;flex-wrap:wrap;gap:8px 20px}a{color:i
 h1,h2,h3{letter-spacing:-.025em;line-height:1.18;margin:6px 0 12px}h1{font-size:clamp(30px,4vw,46px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:19px;margin-top:22px}p{max-width:88ch;margin:8px 0 14px}
 section{border-bottom:1px solid var(--b);padding:24px 0 33px}
 section:first-child{padding-top:8px}.small,figcaption,footer{color:var(--quiet);font-size:14px}
+button{background:#036558;color:white;border:none;align-self:flex-end;font:inherit;padding:8px 16px;border-radius:6px;cursor:pointer}button:hover{background:#144a45}button:focus-visible{outline:3px solid #e6a800;outline-offset:3px}
 .controls{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600;max-width:100%}select{font:inherit;font-weight:480;color:var(--ink);background:white;border:1px solid #91acaf;border-radius:6px;padding:8px 9px;max-width:100%;min-width:108px}select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #e6a800;outline-offset:3px}
 .box,.scroll,figure{border:1px solid var(--b);background:white;border-radius:10px;margin:12px 0}.box,figure{padding:16px 20px}
 .scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th,td{padding:11px 12px;text-align:right;vertical-align:top;border-bottom:1px solid #dee9e6;line-height:1.35}th{text-align:right;background:#e9f1ef;font-size:13px;color:#294855}
-td{white-space:nowrap}td:first-child,th:first-child{text-align:left}tr:last-child td{border-bottom:0}th:last-child,td:last-child{color:var(--green);font-weight:620}tr:hover{background:#f4faf9}
+td{white-space:nowrap}td:first-child,th:first-child{text-align:left}tr:last-child td{border-bottom:0}#initial td:last-child,#promptTable td:last-child,#losspool td:last-child{color:var(--green);font-weight:620}tr:hover{background:#f4faf9}
 .logo{font-weight:740;color:var(--green)}.split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.split>.box{margin:0}
 code,.math{font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-word;color:#133e54}.math{background:#f1f6f6;padding:12px 14px;border-radius:6px;margin:10px 0;white-space:pre-wrap}
 .fact{border-left:4px solid var(--green);color:#153c47;background:#e2f3eb;margin:18px 0;padding:12px 17px;max-width:none}.box h3{margin:4px 0 10px}
@@ -39,7 +40,7 @@ footer{padding:18px 0 24px} [hidden]{display:none!important}
 <header><div><div class="tag">Autoformalism · T2 · Development study</div>
 <h1>What does a second hypothesis buy?</h1>
 <p id="summary">A hypothesis can describe a real difference, have an equation that expresses it, and still miss the observed response. This study checks each of those steps separately.</p>
-<nav><a href="#first">Original results</a><a id="pairlink" href="#paired">Matched prompts</a><a id="wideLink" href="#width">Compare libraries</a><a href="#library">New equations</a><a href="#fit">Forecasts</a><a href="#checks">Measurements</a><a href="#loss" id="losslink">Nonlinear loss</a></nav></div></header>
+<nav><a href="#first">Original results</a><a id="pairlink" href="#paired">Matched prompts</a><a id="wideLink" href="#width">Compare libraries</a><a id="slotlink" href="#slots">Second candidate</a><a href="#library">New equations</a><a href="#fit">Forecasts</a><a href="#checks">Measurements</a><a href="#loss" id="losslink">Nonlinear loss</a><a id="opennav" href="#openrate">Without the template</a><a id="taillink" href="#tails">New prediction</a></nav></div></header>
 <main>
 <section id="first"><div class="tag">01 · Counting a success</div>
 <h2>Why did only two pairs count?</h2>
@@ -83,6 +84,24 @@ Two stages    τ dw/dt = 2 [g F(x) − w]
 <p class="small">The original four and the transfer of Qwen’s first expansion were planned before the new calls. We examined the broader libraries as a sensitivity check. The same answers appear in every row. An unreturned answer can never satisfy a claim. Counts for random and best reassignment hold the completed candidates fixed within each role and mode. The independent condition spends more input tokens.</p>
 <div id="wideChanges"></div></details>
 </section>
+<section id="slots">
+<div class="tag">02c · Forecasts from the same new replies</div>
+<h2>When did asking for a second candidate help?</h2>
+<p>Use the simplest compatible equation for each proposal. Compare the first proposal with a training choice from both. The second can salvage an unavailable first model or improve on a working one. Then try keeping the best original model as a fallback.</p>
+<div class="controls">
+<label>Library for expansion<select id="pool"><option value="deterministic">Full menu + nonlinear loss</option><option value="qwen">Qwen + nonlinear loss</option></select></label>
+<label>Graphs<select id="group"><option value="frozen">Eight frozen graphs</option><option value="additional">Five earlier alternatives</option></select></label>
+<label>Available choices<select id="compare"><option value="slots">First vs both</option><option value="second">Original + first vs original + both</option><option value="incumbent">Original vs original + both</option></select></label>
+</div>
+<div id="slotCounts"></div>
+<p class="small">Availability above counts usable training fits from these proposals alone. Each opportunity applies one request to one graph. Joint and independent prompts all have at most two slots. Graphs from the same public role can reuse the same answers.</p>
+<h3 id="measureName">Effect on validation NMSE</h3>
+<div id="slotChanges"></div>
+<details><summary>Compare competing and other prompts on the same cases</summary><p class="small">Exploratory comparison for requests with no original model available. The first columns count opportunities where only one prompt supplies a usable model. The last three columns compare the competing prompt with its counterpart on their common subset, after choosing by training loss.</p><div id="headtohead"></div></details>
+<p id="slotNotes" class="fact"></p>
+<p id="costLabel" class="small"></p>
+<details><summary>See each training choice that changed the original model</summary><div id="swaps"></div><p class="small">The trajectory viewer includes these models. A gain in one measured variable can coincide with larger errors elsewhere in the same system.</p></details>
+</section>
 <section id="library"><div class="tag">03 · Expanding the mathematical family</div>
 <h2>What could the first equations never express?</h2>
 <p id="claimTotals"></p>
@@ -111,6 +130,7 @@ Contribution  h = R(z) + D(x)</pre>
 <div class="controls"><label>Graph and pathway<select id="graph"></select></label><label>Split<select id="split"><option value="val">Validation</option><option value="train">Training</option></select></label><label>Event<select id="event"></select></label><label>Compare with the original choice<select id="law"></select></label></div>
 <figure><div class="legend" id="legend"></div><div id="plot"></div><figcaption id="plotnote"></figcaption></figure>
 <div class="split"><div class="box" id="refmodel"></div><div class="box" id="newmodel"></div></div>
+<p class="small" id="scopeExpanded">The table above refers to the first expansion. The viewer also includes nonlinear removal and the equations reused in the matched forecast comparison. The final table labels equations evaluated only during reuse.</p>
 <details><summary>Every attempted equation on this graph</summary><div id="modeltable"></div></details>
 </section>
 <section id="checks"><div class="tag">05 · A single observable test</div>
@@ -134,7 +154,38 @@ Contribution  h = R(z) + D(x)</pre>
 <p>Each comparison starts again from the best of the four original equations. The <a href="#fit">trajectory viewer</a> includes these additional laws under the name “Balance”.</p>
 <div id="losspicks"></div>
 </section>
-<footer><strong>Scope</strong><p>Exploratory T2 analysis with Qwen3.8-27B. These prompts revisit the same roles and development data. No test outcomes were opened. Compatibility is conditional on the stated mathematical assumptions. Biological explanations remain hypotheses.</p><p id="seal" class="math"></p></footer>
+<section id="openrate"><div class="tag">07 · Remove the equation template</div>
+<h2>Can Qwen find the rate law on its own?</h2>
+<p>The last control withholds the idea of a nonlinear removal term. On the same nine statements Qwen writes the entire rate and output. We still give it a single hidden state, the permitted arguments and a restricted arithmetic grammar.</p>
+<pre class="math">τ dz/dt = P(x, z, g)     h = H(x, z)</pre>
+<p>First the algorithm checks for the structure P = g F(x) − B(z) and H = R(z). It then tests the three predictions for arbitrary positive gains and pulse sizes. A different structure receives separate checks. No repair is allowed.</p>
+<div id="openTable"></div>
+<p id="openCount" class="fact"></p>
+<div class="controls"><label>Whole-equation attempt<select id="openpick"></select></label></div>
+<div class="box" id="openDetail"></div>
+<p class="small">The prompt prioritized the three declared observables and allowed one hidden state. This can miss explicit claims about the mechanism, such as the presence of two stages. Read the original statement and compare it with the returned equation.</p>
+<div id="openNumerical"><h3>Test each qualifying equation on its own pathway</h3>
+<p id="openN"></p>
+<div id="openRows"></div>
+<div class="controls"><label>View one of these contrasts in the trajectory viewer<select id="openGo"></select></label><button type="button" id="showOpen">Compare trajectories ↑</button></div></div>
+</section>
+<section id="tails">
+<div class="tag">08 · A further discriminating prediction</div>
+<h2>Two equations pass. How could we tell them apart?</h2>
+<p>Here a pair contains one Qwen equation and one deterministic equation for the same claim. Section 01 counted two separate claims from a single reply. Both equations here pass the original onset, doubling and shutoff checks. An extra question is whether the response eventually levels off. Another is how long it takes to drop to a quarter of its starting value compared with the time to drop to half.</p>
+<p class="fact" id="tailCount"></p>
+<div class="controls"><label>Compare two equations for one qualitative claim<select id="tailPair"></select></label></div>
+<div id="tailClaim"></div>
+<div class="split" id="tailCases"></div>
+<figure id="tailGraph"><div class="legend" id="tailLegend"></div><div id="tailPlot"></div>
+<figcaption>The isolated effect after shutoff starts at 1. Time is divided by each model’s own time to half. Predictions use the equations alone. This panel contains no fitted trajectories.</figcaption></figure>
+<p class="small" id="tailExplain"></p>
+<details><summary>The condition for an exact timing prediction</summary>
+<p>After removing the input and any immediate component, write τ dz/dt = −B(z) and h = R(z). The algorithm tests whether B(z) R′(z) / R(z) is exactly proportional to R(z)<sup>δ</sup> at all positive levels. If the leading powers of R and B near zero are q and r, the only possible exponent is δ = (r−1)/q. The test compares polynomials exactly.</p>
+<p>When the identity holds, dividing time by the time to half removes the unknown rate and starting amplitude. The ratio of time to quarter to time to half is 1 + 2<sup>δ</sup>. An exponential has ratio 2. When the identity fails, the algorithm reports the long-time behavior alone.</p>
+<p>These extra checks were developed after the experiments and were never used for selection. In a coupled model other inputs and feedback can obscure the contribution h. The ratio cannot be read directly from the overall target in that case.</p></details>
+</section>
+<footer><strong>Scope</strong><p id="anonymous"></p><p>Exploratory T2 analysis with Qwen3.8-27B. These prompts revisit the same roles and development data. No test outcomes were opened. Compatibility is conditional on the stated mathematical assumptions. Biological explanations remain hypotheses.</p><p id="seal" class="math"></p></footer>
 </main>
 <script id="data" type="application/json">__PAYLOAD__</script>
 <script>
@@ -169,7 +220,7 @@ function formula(row){
 }
 function first(){
  const old=d.old.counts,c=old.submitted;
- table("initial",["Condition","First expressible","At least one expressible","Both expressible","Overlap","Distinct sets"],[["submitted","Initial"],["review","Review alone"],["feedback","Review with feedback"]].map(([k,title])=>{
+ table("initial",["Condition","First expressible","At least one expressible","Both expressible","Overlap","Disjoint sets"],[["submitted","Initial"],["review","Review alone"],["feedback","Review with feedback"]].map(([k,title])=>{
  const a=old[k]; return [title,...["first","either","both","overlap","distinct"].map(f=>a[f]+" / "+a.n)];}));
  text("interpret",c.explicit+" of "+c.n+" replies made explicitly different predictions. The second slot supplied an equation when the first could not in "+c.rescued+" replies. After feedback the two extra distinct pairs both involved withdrawing predictions.");
 }
@@ -181,7 +232,7 @@ function prompt(){
  }
  const sample=$("sample").value,m=$("mode").value,b=d.counts[sample+"_"+m];
  const arms=["competing","two","independent"],t=b.arms,p=b.paired.two.all.distinct;
- table("promptTable",["Request","Attempts","Both returned","Explicit difference","First expressible","At least one expressible","Both expressible","Distinct sets"],arms.map(k=>{let h=t[k];return [modes[k],h.n,h.complete,h.explicit,h.first,h.either,h.both,h.distinct]}));
+ table("promptTable",["Request","Attempts","Both returned","Explicit difference","First expressible","At least one expressible","Both expressible","Disjoint sets"],arms.map(k=>{let h=t[k];return [modes[k],h.n,h.complete,h.explicit,h.first,h.either,h.both,h.distinct]}));
  $("bars").replaceChildren();for(let k of arms){let a=t[k],r=node("div",null,"barfield"),bg=node("div",null,"barbg"),bar=node("div",null,"barfill");bar.style.width=(a.n?100*a.distinct/a.n:0)+"%";bg.append(bar);r.append(node("span",modes[k]),bg,node("strong",a.distinct+" / "+a.n));$("bars").append(r)}
  text("pairedResult","For the same role, seed and decoding mode, only the competing prompt succeeded in "+p.wins+" blocks, only the neutral prompt in "+p.losses+", and the outcomes tied in "+p.ties+". The comparison with the neutral prompt holds the request length cap and number of calls fixed.");
  const x=b.crossed;text("cross","Pairing the first responses of different neutral seeds retrospectively gave "+x.distinct+" distinct pairs out of "+x.n+" ordered combinations. These combinations reuse answers. The old competing responses were cached.");
@@ -213,15 +264,15 @@ function breadth(){
      return what==="random"?v[what].toFixed(2):v[what]+" / "+(what==="slots"?2:1)*v.n;
    })]));
    const high=d.breadth[kinds.at(-1)].conditions;
-   const limits=arms.map(a=>{let scores=kinds.map(k=>d.breadth[k].conditions[a][what]);return Math.max(...scores)-Math.min(...scores)});
+   const scores=kinds.map(k=>d.breadth[k].conditions.competing[what]);
    const count=x=>what==="random"?x.toFixed(2):String(x);
    const label=$("countWhat").selectedOptions[0].textContent;
-   text("wideConclusion",label+" · With "+order[kinds.at(-1)].toLowerCase()+", the competing and neutral requests yield "+count(high.competing[what])+" and "+count(high.two[what])+" respectively. Keeping the competing prompt fixed, the range across libraries is "+count(limits[0])+".");
+   text("wideConclusion",label+" · With "+order[kinds.at(-1)].toLowerCase()+", the competing and neutral requests yield "+count(high.competing[what])+" and "+count(high.two[what])+" respectively. Across libraries the count for the same competing replies ranges from "+count(Math.min(...scores))+" to "+count(Math.max(...scores))+".");
  };
  table("wideChanges",["Distinct pairs","Only competing","Equal outcome","Only neutral"],kinds.map(k=>{const t=d.breadth[k].paired.two;return [order[k],t.wins,t.ties,t.losses]}));
  if(d.breadth.menu_loss){
    const c=d.breadth.original.conditions,w=d.breadth.menu_loss.conditions;
-   text("summary","With four equations available, the competing and neutral prompts yielded "+c.competing.distinct+" and "+c.two.distinct+" distinct pairs. With the broadest library those counts became "+w.competing.distinct+" and "+w.two.distinct+" out of "+w.competing.n+". A distinct pair is a testable contrast. It can still miss the data.");
+   text("summary","With four equations available, the competing and neutral prompts yielded "+c.competing.distinct+" and "+c.two.distinct+" distinct pairs. With the broadest library those counts became "+w.competing.distinct+" and "+w.two.distinct+" out of "+w.competing.n+". A pair can imply different predictions while both models miss the data.");
  }
  $("countWhat").onchange=show;show();
 }
@@ -252,6 +303,7 @@ function families(){
   card.append(node("div",modes[arm]+(m.id?" · "+label(m.id):""),"tag"),node("h3",nice(m.status)));
   if(val&&val.stages!=="decline")card.append(node("div",formula(val),"math"));
   if(rec)card.append(node("p",rec.explanation));
+  if(m.id)card.append(node("p",plateauLabel(m.id)+" "+decayNote(m.id),"small"));
   if(m.reason)card.append(node("p",m.reason,"note"));
   if(m.prediction)card.append(node("p","Implied behavior · "+claimNote({...m.prediction,doubling:m.prediction.doubling||"unresolved"}),"small"));
   if(m.counterexample)card.append(node("p","At step "+m.counterexample.step+" and gain "+m.counterexample.gain+", doubling gives "+nice(m.counterexample.actual)+".","note"));
@@ -287,7 +339,7 @@ function displayModel(id,panel,name,title){
  let v=panel.scores[name];$(id).replaceChildren(node("div",title,"tag"),node("h3",label(name)),node("div",formula(d.library[name]||d.balance.library[name]),"math"));
  const p=v.params;
  $(id).append(node("p","Overall NMSE "+fmt(v.nmse)+(p?" · gain "+fmt(Math.exp(p[0]))+" · time multiplier "+fmt(Math.exp(p[1])):"")));
- $(id).append(node("p",plateauLabel(name),"small"));
+ $(id).append(node("p",plateauLabel(name)+" "+decayNote(name),"small"));
  if(v.warnings?.length)$(id).append(node("p",v.warnings.join(", "),"note"));
 }
 function chart(){
@@ -299,6 +351,8 @@ function chart(){
  displayModel("refmodel",p,b,"Best original training fit");
  let selected=order.slice(1).filter(a=>g.selected[a]===k).map(a=>modes[a]);
  if(balanceNames.includes(k))selected=Object.keys(g.secondary).filter(a=>g.secondary[a]===k).map(a=>"loss follow-up "+a);
+ if(g.extended?.choices.some(t=>t.plus_two===k&&k!==b))selected.push("second-candidate study");
+ if(g.whole?.choices.some(t=>t.plus_two===k&&k!==b))selected.push("whole equation");
  displayModel("newmodel",p,k,selected.length?"Chosen by "+selected.join(", "):"Comparison only");
 }
 function graphView(){
@@ -313,7 +367,7 @@ function graphView(){
  const assigned=d.graph_offers[d.links[graph]];
  table("modeltable",["Equation","Supplied by","Training NMSE","Validation NMSE","Warning"],options.map(k=>{
    const methods=balanceNames.includes(k)?Object.entries(d.balance.roles[d.links[graph]]).filter(([,v])=>v.includes(k)).map(([a])=>"Loss · "+a).join(", "):d.names.includes(k)?"Original":["control","direct","primary"].filter(a=>assigned[a]?.includes(k)).map(a=>modes[a]).join(", ");
-   return [label(k),methods,fmt(g.train.scores[k].nmse),fmt(g.val.scores[k].nmse),[...new Set([...g.train.scores[k].warnings,...g.val.scores[k].warnings])].join(", ")||"—"]
+   return [label(k),[methods,g.extended?.extra.includes(k)?"Reuse":"",g.whole?.choices.some(t=>t.slots.includes(k))?"Whole equation":""].filter(Boolean).join(", ")||"—",fmt(g.train.scores[k].nmse),fmt(g.val.scores[k].nmse),[...new Set([...g.train.scores[k].warnings,...g.val.scores[k].warnings])].join(", ")||"—"]
  }));
  chart()
 }
@@ -381,7 +435,7 @@ function followUp(){
      card.append(node("h3",title[a]+" · "+(check.id?label(check.id):nice(check.status))));
      if(v&&v.choice!=="decline"){
        card.append(node("div",formula(v),"math"));
-       if(check.id)card.append(node("p",plateauLabel(check.id),"small"));
+       if(check.id)card.append(node("p",plateauLabel(check.id)+" "+decayNote(check.id),"small"));
        if(check.powers)card.append(node("p","Leading powers of F, R and B are "+check.powers.join(", ")+"."));
      }
      if(check.reason)card.append(node("p",check.reason,"note"));
@@ -400,12 +454,145 @@ function followUp(){
  }
  table("losspicks",["Graphs and source","Offered","Changed","Training NMSE","Reference val.","Selected val."],rows);
 }
-first();prompt();breadth();families();cohort();followUp();option("checkarm",order.map(x=>[x,modes[x]]));checks();
+function slots(){
+ const trials=d.expanded;
+ if(!trials){$("scopeExpanded").hidden=$("slotlink").hidden=$("slots").hidden=true;return}
+ const arms=["competing","two","independent"];
+ const refresh=()=>{
+   const pool=$("pool").value, panel=$("group").value, which=$("compare").value;
+   const rows=trials.summary[panel][pool], totals=trials.counts;
+   const cols=arms.map(a=>{
+      const r=rows[a], e=r[which];
+      return [modes[a],r.n,r.first,r.either,r.either-r.first,r.attempts,r.unique]
+   });
+   table("slotCounts",["Request","Opportunities","First usable","Either usable","Rescued","Slots with equations","Unique graph–equation pairs"],cols);
+   table("slotChanges",["Request","Scored","Changed choice","Lower error","Near tie","Higher error","Mean before","Mean after"],arms.map(a=>{
+     const item=rows[a][which],v=item.val,b=v.counts;
+     return [modes[a],v.n,item.changed,b.lower||0,b.tie||0,b.higher||0,fmt(v.means[0]),fmt(v.means[1])]
+   }));
+   table("headtohead",["Competing vs","Only competing","Only other","Neither","Lower error","Near tie","Higher error"],["two","independent"].map(k=>{
+     const v=trials.matched[panel][pool][k];
+     return [modes[k],...["only_competing","only_other","neither","lower","tie","higher"].map(e=>v[e]||0)]
+   }));
+   const changed=new Set(arms.flatMap(a=>rows[a][which].graphs)),n=changed.size;
+   text("measureName","Validation NMSE · "+$("compare").selectedOptions[0].textContent);
+   text("slotNotes",(which==="slots"?"Only cases with a usable first proposal enter this comparison. The three sets of cases differ. ":"Each comparison retains the original choice if neither proposal improves training fit. ")+n+" "+(n===1?"graph had":"graphs had")+" a change of model across these three conditions. Near ties use the larger of 0.0001 and 5% of the lower NMSE.");
+   text("costLabel","Across both libraries and both graph cohorts, the runtime used "+totals.fits+" distinct graph–equation fits beyond the four originals. Of these, "+totals.extra+" required additional fitting and "+totals.usable+" passed the numerical checks. Each identical fit was counted once.");
+   const details=[];
+   for(const [g,w] of Object.entries(d.graphs)){
+     if(w.extra!==(panel==="additional"))continue;
+     for(const a of arms){
+      const v=w.extended.choices.filter(r=>r.source===pool&&r.arm===a&&r.plus_two!==r.base);
+      for(const name of new Set(v.map(r=>r.plus_two))){
+        const model=w.selected.original, f=s=>fmt(s.scores[model].nmse)+" → "+fmt(s.scores[name].nmse);
+        details.push([role(d.links[g]),modes[a],v.filter(r=>r.plus_two===name).length,label(model)+" → "+label(name),f(w.train),f(w.val)])
+      }
+     }
+   }
+   if(details.length)table("swaps",["Pathway","Request","Changes","Equation","Training","Validation"],details);
+   else $("swaps").replaceChildren(node("p","The original model was always retained."));
+ };
+ for(const k of ["pool","group","compare"])$(k).onchange=refresh;
+ refresh()
+}
+function whole(){
+ const t=d.whole;
+ if(!t){$("openrate").hidden=$("opennav").hidden=true;return}
+ const overview=t.offers, u=d.balance.offers;
+ const marked=overview.filter(o=>o.result.id), inside=overview.filter(o=>o.result.family);
+ const rows=[["Entire rate and readout",overview.length,inside.length,marked.length,overview.filter(o=>o.result.status==="declined").length]];
+ for(const a of ["plain","guided"]){
+   const r=u.map(i=>i.checks[a]);
+   rows.push([a==="plain"?"With balance template":"With template and power rule",r.length,"Supplied",r.filter(z=>z.id).length,r.filter(z=>z.status==="declined").length]);
+ }
+ table("openTable",["Qwen request","Claims","Matches structure","Meets all predictions in this structure","Declines"],rows);
+ const omitted=overview.filter(o=>o.result.status==="different_rate_verified"&&!o.result.gain_used).length;
+ text("openCount",marked.length+" of "+overview.length+" requests supplied a qualifying balance. "+(omitted===1?"One additional equation had the right predictions but omitted the adjustable gain. ":"")+(t.counts.truncated||0)+" replies reached the output limit. No truncated response was retried.");
+ const labelFor=o=>d.slots[o.slot].claim.name+" · "+nice(o.result.status);
+ option("openpick",overview.map((o,i)=>[i,labelFor(o)]));
+ const display=()=>{
+  const o=overview[+$("openpick").value], reply=t.answers[o.request], r=o.result, c=d.slots[o.slot], el=$("openDetail");
+  el.replaceChildren(node("div",role(c.role),"tag"),node("h3",c.claim.name),node("p",c.claim.assumption),node("div",claimNote(c.claim),"math"));
+  const a=reply.row;
+  if(a){
+    if(a.choice==="propose") el.append(node("div","τ dz/dt = "+numeric(a.rate)+"\nh = "+numeric(a.output),"math"));
+    el.append(node("p",a.explanation,"small"));
+  }
+  el.append(node("strong","Runtime verdict · "+nice(r.status)+(r.id?" · "+label(r.id):"")));
+  if(r.id)el.append(node("p",plateauLabel(r.id)+" "+decayNote(r.id),"small"));
+  if(r.reason)el.append(node("p",nice(r.reason),"note"));
+  if(r.restriction)el.append(node("p",nice(r.restriction),"small"));
+  if(r.example)el.append(node("div",JSON.stringify(r.example),"math"));
+  const linked=u.find(e=>e.slot===o.slot);
+  const step=x=>linked.checks[x].id?label(linked.checks[x].id):nice(linked.checks[x].status);
+  el.append(node("p","Same claim with template · "+step("plain")+"     With power rule · "+step("guided"),"small"));
+ };
+ $("openpick").onchange=display;
+ if(marked.length)$("openpick").value=overview.indexOf(marked[0]);
+ const fits=[];
+ for(const [k,g] of Object.entries(d.graphs)){
+    const options=g.whole?.choices||[];
+    for(const n of new Set(options.map(v=>v.slots[0]).filter(Boolean))){
+      const v=options.find(v=>v.slots[0]===n); fits.push({k,g,n,v})
+    }
+ }
+ $("openNumerical").hidden=!fits.length;
+ if(fits.length){
+   const c=fits.filter(({n,v})=>v.plus_two===n).length;
+   text("openN",fits.length+" distinct fits across their linked graphs. The training rule chose "+c+" of these over the best original equation. The numerical comparison excludes proposals without a verified equation in the specified class.");
+   table("openRows",["Cohort · pathway","Model","Graph ID","Original train","New train","Original val.","New val."],fits.map(({g,n,k,v})=>[(g.extra?"Additional":"Frozen")+" · "+role(d.links[k]),label(n),k.slice(0,7),...["train","val"].flatMap(s=>[fmt(g[s].scores[v.base].nmse),fmt(g[s].scores[n].nmse)])]));
+   option("openGo",fits.map(({k,n},i)=>[i,label(n)+" · "+gname(k)]));
+   $("showOpen").onclick=()=>{const {k,g,n}=fits[+$("openGo").value];$("cohort").value=g.extra?"additional":"frozen";cohort();$("graph").value=k;graphView();$("law").value=n;chart();$("graph").scrollIntoView({block:"center"})};
+ }
+ display()
+}
+function decayNote(k){
+ const t=d.observables[k];
+ if(t.recovery==="stationary")return "The remaining effect is constant after shutoff.";
+ if(t.recovery==="delayed_peak")return "The final stage continues rising just after shutoff.";
+ const tail=t.recovery==="exponential"?"exponential":"proportional to 1/t^("+t.exponent+")";
+ return t.exact?"Recovery is "+(t.recovery==="exponential"?"exponential":"a shifted power law")+". Time to quarter divided by time to half is "+fmt(t.ratio)+".":"The tail is asymptotically "+tail+". No fixed ratio is asserted.";
+}
+function tails(){
+ const all=d.contrasts;
+ if(!all?.length){$("taillink").hidden=$("tails").hidden=true;return}
+ const distinct=all.filter(x=>x.plateau||x.different_ratio);
+ const combos=new Set(distinct.map(v=>v.control+" "+v.proposed));
+ const rows=all.slice().sort((a,b)=>Number(b.different_ratio)-Number(a.different_ratio)||Number(b.plateau)-Number(a.plateau));
+ const names={primary:"Qwen low",direct:"Qwen direct",plain:"Qwen with template",guided:"Qwen with power rule",whole:"Qwen without template"};
+ text("tailCount",distinct.length+" of "+all.length+" paired realizations differ on at least one additional check. These reuse "+combos.size+" distinct equation comparisons across prompts. Counts here describe mathematical contrasts, with no extra accuracy credit.");
+ option("tailPair",rows.map((v,i)=>[i,d.slots[v.slot].claim.name+" · "+names[v.source]]));
+ const panel=$("tailCases");
+ function show(){
+   const item=rows[+$("tailPair").value], c=d.slots[item.slot].claim, keys=[item.control,item.proposed], labels=["Deterministic",names[item.source]];
+   $("tailClaim").replaceChildren(node("strong",c.name),node("p",c.assumption),node("div","Both predict   "+claimNote(c),"math"));
+   panel.replaceChildren();
+   for(const [i,k]of keys.entries()){
+      const f=d.library[k]||d.balance.library[k], z=node("div",null,"box");
+      z.append(node("div",labels[i]+" · "+label(k),"tag"),node("div",formula(f),"math"),node("p",plateauLabel(k)),node("p",decayNote(k)));
+      panel.append(z);
+   }
+   const time=Array.from({length:401},(_,i)=>i/80);
+   const active=keys.every(k=>d.observables[k].exact);
+   $("tailGraph").hidden=!active;
+   if(active)plot(time,keys.map((k,i)=>{
+     const delta=d.observables[k].ratio-1;
+     return {data:time.map(t=>delta===1?2**(-t):(1+(delta-1)*t)**(-1/Math.log2(delta))),ix:i+1,title:labels[i]};
+   }),"tailPlot","tailLegend");
+   text("tailExplain",(active&&!item.different_ratio?"The two normalized curves coincide. ":"")+(item.plateau?"Only one model approaches a finite plateau at high input. ":"")+(item.different_ratio?"The ratio differs even after the time scale and amplitude cancel. ":"")+(!active?"The runtime could not certify a fixed time ratio on both sides. ":"")+"This diagnostic requires an isolated contribution. T2 does not observe it separately.");
+ }
+ $("tailPair").onchange=show;show(); window.addEventListener("resize",show)
+}
+first();prompt();breadth();slots();whole();families();tails();cohort();followUp();option("checkarm",order.map(x=>[x,modes[x]]));checks();
 $("sample").onchange=$("mode").onchange=prompt;
 $("cohort").onchange=cohort;$("graph").onchange=graphView;
 $("split").onchange=()=>{const old=$("law").value;graphView();$("law").value=old;chart()};
 $("law").onchange=$("event").onchange=chart;$("checkarm").onchange=checks;
 window.addEventListener("resize",chart);
+if(d.invariance){
+ const a=d.invariance;
+ text("anonymous","After fixing Qwen’s replies, the audit hid all hypothesis names and explanations and replaced graph and role labels. The mathematical decisions stayed the same for "+a.slots+" initial statements, "+a.pairs+" fresh pairs and "+a.selections+" training selections. This is a check on the deterministic rules. It does not test Qwen on an unfamiliar scientific task.");
+}
 text("seal","Score record  "+d.identities.scores);
 </script>
 </body></html>
