@@ -152,6 +152,12 @@ def assemble(
         "slots": db["slots"],
         "names": list(signatures.OPERATORS),
         "library": db["library"],
+        "plateau": {
+            k: supplement.plateau(v)
+            for k, v in (
+                db["library"] | extra.get("balance", {}).get("library", {})
+            ).items()
+        },
         "graph_offers": db["roles"],
         "graphs": graphs,
         "measurements": graph_tests(dec, report),

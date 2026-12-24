@@ -114,6 +114,7 @@ Contribution  h = R(z) + D(x)</pre>
 <figcaption>Two example pulses end at time 3, with g and τ both 1. The lines show the response h over time for the mathematical example above. These curves illustrate the class in isolation.</figcaption></figure>
 <p class="small">The deterministic constructor offers one example for each eligible prediction. Qwen chooses F, B and R. The guided version also receives a necessary relation between their leading powers near zero. Both versions keep the hypotheses unchanged.</p>
 <div id="losspool"></div>
+<p class="fact">A sublinear response can still grow without bound. For example, B(z) = z³ and R(z) = z² with linear drive give a steady response of (gx)^(2/3). Doubling x multiplies it by only 1.59. The additional plateau check below describes each certified formula independently of its biological name. It was added after proposal generation and has no effect on model selection.</p>
 <p class="small">The last column reuses compatible equations across roles. For the deterministic row it adds the new equations to the deterministic library. For either Qwen row it adds them to the pooled Qwen library. The fitted comparison below uses only additions proposed for each graph.</p>
 <div class="controls"><label>Hypothesis<select id="losschoice"></select></label></div><div id="lossclaim"></div>
 <h3>Did the training choice change?</h3>
@@ -243,10 +244,12 @@ function plot(time,lines,plotId="plot",legendId="legend") {
  }
  pane.replaceChildren(svg);
 }
+const plateauLabel=k=>d.plateau[k]?"The steady contribution approaches a finite limit for large inputs.":"The steady contribution grows without bound for large inputs.";
 function displayModel(id,panel,name,title){
  let v=panel.scores[name];$(id).replaceChildren(node("div",title,"tag"),node("h3",label(name)),node("div",formula(d.library[name]||d.balance.library[name]),"math"));
  const p=v.params;
  $(id).append(node("p","Overall NMSE "+fmt(v.nmse)+(p?" · gain "+fmt(Math.exp(p[0]))+" · time multiplier "+fmt(Math.exp(p[1])):"")));
+ $(id).append(node("p",plateauLabel(name),"small"));
  if(v.warnings?.length)$(id).append(node("p",v.warnings.join(", "),"note"));
 }
 function chart(){
@@ -340,6 +343,7 @@ function followUp(){
      card.append(node("h3",title[a]+" · "+(check.id?label(check.id):nice(check.status))));
      if(v&&v.choice!=="decline"){
        card.append(node("div",formula(v),"math"));
+       if(check.id)card.append(node("p",plateauLabel(check.id),"small"));
        if(check.powers)card.append(node("p","Leading powers of F, R and B are "+check.powers.join(", ")+"."));
      }
      if(check.reason)card.append(node("p",check.reason,"note"));

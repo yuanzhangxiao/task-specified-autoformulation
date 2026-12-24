@@ -11,7 +11,27 @@ from scripts.formal_evaluation import identity as ids
 from scripts.graph_release import locks, release
 from scripts.latent_predictions import forecast, signatures
 
-from . import analysis, balance_trial, catalog, certificate, decide, evidence
+from . import analysis, balance, balance_trial, catalog, certificate, decide, evidence
+from . import rational as ar
+
+
+def plateau(spec: dict) -> bool:
+    """Is the isolated steady contribution bounded as a positive input grows?
+
+    Every map is monotone. A rational map is bounded at infinity exactly
+    when its numerator degree does not exceed its denominator degree.
+    The loss is either identity or verified unbounded, hence its inverse
+    has no finite pole and is itself unbounded. Contributions cannot cancel.
+    """
+
+    def bounded(f: ar.Map) -> bool:
+        return len(f.num) <= len(f.den)
+
+    if "loss" in spec:
+        law = balance.parse(spec)
+        return bounded(law.drive) or bounded(law.readout)
+    f = certificate.compile_family(spec)
+    return bounded(f.direct) and (bounded(f.drive) or bounded(f.readout))
 
 
 def profile(db: dict, study: dict) -> dict:
