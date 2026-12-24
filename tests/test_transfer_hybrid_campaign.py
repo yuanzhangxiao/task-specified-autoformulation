@@ -167,6 +167,16 @@ def test_whole_locked_pipeline_and_scoring(tmp_path):
     results = score.score(tmp_path, design, decisions, forecasts)
     assert score.score(tmp_path, design, decisions, forecasts) == results
     summary = compare.summarize(tmp_path, results)
+    from scripts.transfer_hybrid import report
+
+    output = tmp_path / "browser"
+    a = report.write(tmp_path, summary, output)
+    assert report.write(tmp_path, summary, output) == a
+    text = (output / "REPORT.html").read_text()
+    assert "<do not use>" not in text and "Photometry" in text
+    assert len((output / "paired.csv").read_text().splitlines()) == 7
+    assert len((output / "records.csv").read_text().splitlines()) == 13
+    assert '"hypothesis": "<do not use>"' in (output / "models.json").read_text()
     s = ids.read(tmp_path / "summary.json", summary)
     assert s["panels"]["included"]["score"]["n"] == 1
     assert s["provider"]["states"]["requests"] == 2

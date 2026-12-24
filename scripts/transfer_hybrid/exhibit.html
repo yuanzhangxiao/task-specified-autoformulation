@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Can a latent hypothesis improve a forecast? · Autoformalism</title>
+<style>
+:root{--ink:#183346;--dim:#456172;--bg:#f1f4f3;--line:#d7e1e2;--d:#3861ad;--l:#b75213;--lf:#047b6c;--alt:#8a4694;--white:white}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.48 system-ui,-apple-system,sans-serif}
+main,header>div,footer{width:min(1240px,94%);margin:auto}
+header{background:#102d40;color:#f7fbfb;border-top:5px solid #53c4ab}
+header>div{padding:29px 5px 32px}
+nav,.belt,.actions,.row,.switch{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+nav{justify-content:space-between;gap:8px}
+nav a,header a{color:#bcf0e2}
+nav a{text-decoration:none;margin-left:14px}
+nav a:hover{text-decoration:underline}
+h1{font:500 clamp(29px,4vw,50px)/1.14 ui-serif,Georgia,serif;letter-spacing:-.025em;margin:17px 0}
+header p{color:#dceae9;font-size:17px;margin:0;max-width:1010px}
+main{padding:18px 0}
+section,details{background:white;padding:22px 26px;border:1px solid var(--line);border-radius:13px;box-shadow:0 3px 10px #16374705;margin-top:14px}
+h2,h3,p{margin:0 0 10px}
+h2{font-size:24px;line-height:1.2;letter-spacing:-.025em}
+h3{font-size:18px;line-height:1.3}
+aside,.small,small,footer{color:var(--dim);font-size:14px}
+p:last-child,ul:last-child{margin-bottom:0}
+a{color:#136560;text-underline-offset:3px}
+.kicker,th,label.hd{font:650 12px/1.25 system-ui,sans-serif;letter-spacing:.055em;text-transform:uppercase}
+.kicker{color:var(--lf)}
+header .kicker{color:#9ce5d5}
+.grid,.tri{display:grid;gap:14px}
+.tri{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid>*,.tri>*{min-width:0}
+.card{padding:17px;border:1px solid var(--line);border-radius:10px;background:white;border-top:4px solid var(--c,#afc4cd)}
+.D{--c:var(--d)}.L{--c:var(--l)}.LF{--c:var(--lf)}
+[data-arm]{color:var(--c);font-weight:700}
+.card strong{color:var(--c,var(--ink))}
+.stat{font:600 26px/1.3 system-ui,sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.sheet{overflow:auto;margin:12px 0 15px}
+table{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap;width:100%;border-collapse:collapse;text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--dim);background:#f2f6f6}
+th,td{padding:10px;border-bottom:1px solid var(--line)}
+th span{display:block;font-size:11px;letter-spacing:0;text-transform:none;font-weight:500}
+td:first-child{font-weight:600}
+tr:hover td{background:#f5f8fa}
+.belt{justify-content:space-between;align-items:flex-start}
+select,button,input{font:inherit;color:inherit;accent-color:var(--lf)}
+button,select{background:#fff;border:1px solid #bccecf;padding:8px 11px;border-radius:7px;cursor:pointer;font-size:14px}
+button:hover,select:hover{border-color:#168c7b;background:#f0f6f4}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #24b6a9;outline-offset:2px}
+button[aria-pressed=true]{background:#183d52;color:white; border-color:transparent}
+button:disabled{opacity:.45;cursor:default}
+button.link{background:none;border:0;padding:0;font-weight:600;text-align:left;color:#096c61;text-decoration:underline;text-underline-offset:4px}
+.switch{gap:5px}
+.hd{display:flex;flex-direction:column;gap:6px;color:var(--dim)}
+.hd select{color:var(--ink);max-width:100%;font-weight:500}
+label.stretch{min-width:0;flex:1 1 240px}
+.actions{margin:14px 0 10px}
+.block{background:#f2f6f6;border-radius:9px;padding:14px 17px;margin:12px 0;font-size:15px}
+.outcomes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:15px 0 10px}
+.outcomes label{font-size:14px;font-weight:650;color:var(--c);cursor:pointer}
+.outcomes .stat{color:var(--ink);margin:3px 0}
+.chart{position:relative;min-height:210px}
+canvas{width:100%;height:clamp(250px,30vw,365px);display:block;touch-action:pan-y;cursor:crosshair}
+.readout{display:flex;gap:18px;flex-wrap:wrap;border-top:1px solid var(--line);padding:9px 2px;font:14px/1.5 ui-monospace,monospace;min-height:38px}
+.readout b{color:var(--c,var(--ink))}
+.spacer{margin-top:20px}
+.plotbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;color:var(--dim);font-size:14px}
+.plotbar label{cursor:pointer}
+input[type=range]{width:100%;margin:0}
+pre,code{font:13px/1.56 ui-monospace,'SF Mono',Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+pre{background:#f6f8f8;border-radius:7px;padding:11px;margin-top:9px}
+.tag{display:inline-block;margin-right:6px;border-radius:4px;padding:3px 6px;background:#e7f2ee;color:#176358;font-size:12px;font-weight:650}
+.note{overflow-wrap:anywhere}
+.note + .note{margin-top:12px;border-top:1px solid var(--line);padding-top:14px}
+.note h3{font-size:17px}
+.hyp{display:grid;grid-template-columns:minmax(220px,1fr) minmax(200px,1fr);gap:14px}
+summary{cursor:pointer;font-weight:650}
+details[open]>summary{margin-bottom:14px}
+[hidden]{display:none!important}
+footer{padding:6px 0 40px}
+#scrolldetail{scroll-margin-top:8px}
+section>p,details>p{max-width:1040px}
+@media(max-width:820px){.tri,.grid,.hyp{grid-template-columns:1fr}.card{padding:14px}section,details{padding:16px}.outcomes{gap:6px}.outcomes .stat{font-size:20px}.outcomes .card{padding:8px}.outcomes .small{font-size:12px}.readout{gap:8px}nav a{margin:0 10px 0 0}.switch{flex-wrap:wrap}}
+@media(max-width:480px){.outcomes{grid-template-columns:1fr}.outcomes .card{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.outcomes .stat{font-size:18px}h2{font-size:21px}select{padding:7px}.sheet{margin-right:-14px}th,td{padding:8px}}
+@media print{header{background:white;color:var(--ink)}header p{color:var(--dim)}nav,.switch,.actions,input[type=range]{display:none}main,header>div,footer{width:100%}.sheet{overflow:visible}table{font-size:10px}th{font-size:9px}section,details{break-inside:avoid;box-shadow:none}.card{padding:10px}.outcomes{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<header><div>
+<nav><span class="kicker">Autoformalism &nbsp; · &nbsp; Milestone A &nbsp; / &nbsp; Transfer study</span>
+<span><a href="#summary">Results</a><a href="#scrolldetail">Trajectories</a><a href="#roles">Hypotheses</a><a href="#methods">Protocol</a></span></nav>
+<h1>Can a latent hypothesis improve a forecast?</h1>
+<p id="headline"></p>
+</div></header>
+<main>
+<div class="tri">
+<div class="card D"><h3><strong>D &nbsp; Numerical search</strong></h3>The algorithm chooses every driver, memory response and function from a fixed library.</div>
+<div class="card L"><h3><strong>L &nbsp; Qwen proposes states</strong></h3>Qwen suggests a driver, a kind of memory and a prediction. The algorithm chooses the equation.</div>
+<div class="card LF"><h3><strong>LF &nbsp; Qwen also proposes functions</strong></h3>Use the very same hypotheses. Let additional mathematical forms compete for the same slots.</div>
+</div>
+<section id="summary">
+<div class="belt"><div><h2>Forecast error on reserved records</h2><p class="small">Lower NMSE is better. Each system counts once.</p></div>
+<div class="switch"><button id="primary" aria-pressed="true">Same fitting limits</button><button id="exact" aria-pressed="false">Same actual trial counts</button></div></div>
+<div id="summaryTable" class="sheet"></div>
+<p class="small" id="budgetInfo"></p>
+<div class="belt spacer"><h3>Paired comparisons</h3>
+<div class="switch"><select id="compare" aria-label="Compare two policies"><option value="LF-D">LF versus D</option><option value="L-D">L versus D</option><option value="LF-L">LF versus L</option></select></div></div>
+<div class="sheet" id="pairs"></div>
+<aside>Negative differences favor the first method. A practical tie allows 0.0001 NMSE or 5% of the smaller error, whichever is greater. Intervals resample systems together with their outputs and seeds. They describe these simulations and cannot establish equivalence on other systems.</aside>
+</section>
+<section id="devices">
+<h2>Individual devices</h2>
+<p>Open a device to inspect its predictions and fitted equations. The three steering mirror outputs share one system weight.</p>
+<div class="sheet" id="deviceTable"></div>
+<aside>These are new splits within published estimation recordings. They are separate from the external leaderboards and the official Phase C evaluation. Real devices have no known latent-state labels.</aside>
+</section>
+<section id="examples">
+<h3>Find a contrast</h3>
+<p class="small">These links point to individual output and seed examples, chosen after scoring. The tables above include every system. Gains and losses compare LF with D under the primary budget.</p>
+<div id="exampleNav" class="actions"></div>
+</section>
+<section id="scrolldetail">
+<div class="belt"><div><div class="kicker">Explore a system</div><h2 id="caseTitle"></h2></div><div class="switch"><button id="back" aria-label="Previous output">←</button><button id="next" aria-label="Next output">→</button></div></div>
+<div class="actions">
+<label class="hd stretch">System and output<select id="systems"></select></label>
+<label class="hd">Qwen seed<select id="seed"></select></label>
+<label class="hd">Forecast record<select id="event"></select></label>
+</div>
+<div class="block" id="task"></div>
+<div class="outcomes" id="outcomes"></div>
+<div class="plotbar"><label><input type="checkbox" checked id="observed"> <b>Observed</b></label><span id="axis"></span><button id="gap">Largest predicted gap</button></div>
+<div class="chart"><canvas id="forecast" aria-label="Recorded values and model trajectories"></canvas></div>
+<input type="range" min="0" id="position" value="0" aria-label="Inspect one sample">
+<div id="reading" class="readout"></div>
+<p class="small" id="comparePoint"></p>
+<h3 class="spacer">How did each equation arise?</h3>
+<p class="small" id="notation"></p>
+<div class="tri" id="equations"></div>
+<div class="block" id="simulator"></div>
+<h3 class="spacer">Qwen’s hypotheses for this output</h3>
+<p class="small">The text below comes from the model. Only the driver, response type, step predictions and checked expressions can affect numerical search. Each step prediction concerns a single isolated path.</p>
+<div id="proposals"></div>
+</section>
+<section id="rivals">
+<div class="belt"><h2>Can we tell two plausible explanations apart?</h2>
+<select id="alternate" aria-label="Choose method for a rival hypothesis"><option>LF</option><option>L</option><option>D</option></select></div>
+<p id="rivalText"></p>
+<div id="rivalBox">
+<div class="plotbar"><b>Observed</b><b style="color:var(--lf)">Preferred graph</b><b style="color:var(--alt)">Alternative graph</b></div>
+<div class="chart"><canvas id="second" aria-label="Preferred model and alternative from the training shortlist"></canvas></div>
+<div id="secondReading" class="readout"></div>
+<div id="rivalEquations" class="grid"></div></div>
+<p class="small spacer">This check uses the primary shortlist and each candidate’s original fitting coefficients. It compares alternatives before the final refit on all training records. The algorithm locates the largest forecast gap before seeing any reserved outcomes.</p>
+</section>
+<section id="roles">
+<h2>Scientific and computational checks</h2>
+<p>The controlled simulations reveal which input and type of memory generated the main response. A second path and measurement noise complicate recovery.</p>
+<div class="sheet" id="roleTable"></div>
+<div id="coverage" class="block"></div>
+<h3 class="spacer">Where did Qwen change the search?</h3>
+<div class="sheet" id="resourceTable"></div>
+<aside id="resourceNote"></aside>
+</section>
+<details id="methods">
+<summary>Design, assumptions and sources</summary>
+<p>Each system has the same input interface. The algorithm can combine two scaled inputs, choose a direct response or one of six memory types, and apply a scalar map before or after the memory. It screens candidate terms by the extra residual variation they explain and estimates all output gains jointly. Earlier nonlinear parameters remain fixed. All latent coordinates begin at zero.</p>
+<p>Four rounds each allow six candidate fits, with up to 24 parameter trials per fit. The two hybrids reserve four ordinary slots at each round. Qualified nominations compete for up to two remaining slots. Unused slots revert to numerical search. The simplest candidate within the tolerance of the best score on an internal training reserve survives. Its linear gains are then refitted using all training records.</p>
+<p>Every prediction uses only known input commands. Continuations carry the command history forward. The denominator of NMSE is the observed training variance. We average over samples, then records, seeds, outputs and finally systems. Bootstrap intervals resample 10,000 times within simulated strata. The measured sample is small and heterogeneous.</p>
+<p>Plots show at most 720 regularly spaced points per record plus extrema and selected comparisons. Tick values are rounded for display. Scores use every reserved point. This local report contains derived views of public recordings.</p>
+<p>Proposals can encode physical ideas. The system checks mathematical consequences and forecasts. A close match does not establish that a hidden coordinate has the proposed physical meaning. A numerical test for distinct functions uses signed probes and admits changes in scale or offset. It cannot certify that a law is symbolically new.</p>
+<p>Measurement sources include <a href="https://www.nonlinearbenchmark.org/benchmarks/cascaded-tanks">Cascaded Tanks</a>,
+<a href="https://www.nonlinearbenchmark.org/benchmarks/coupled-electric-drives">Coupled Electric Drives</a>,
+<a href="https://www.nonlinearbenchmark.org/benchmarks/emps">EMPS</a>,
+<a href="https://www.nonlinearbenchmark.org/benchmarks/silverbox">Silverbox</a>,
+<a href="https://www.nonlinearbenchmark.org/benchmarks/parallel-wiener-hammerstein">Parallel Wiener–Hammerstein</a> and
+<a href="https://www.nonlinearbenchmark.org/benchmarks/fine-steering-mirror">CubeSpec</a>. See <a href="https://doi.org/10.1017/dce.2026.10067">Schoukens et al.</a> for the benchmark platform. The electromechanical stage was recorded in closed loop, so conditioning on force does not establish causation. Pretraining exposure to published systems is unknown.</p>
+</details>
+</main>
+<footer id="footer"></footer>
+<script type="application/json" id="payload">@@DATA@@</script>
+<script>@@ANALYSIS@@</script>
+</body>
+</html>
