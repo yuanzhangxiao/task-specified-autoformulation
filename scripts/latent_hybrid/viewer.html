@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Latent hypotheses • What changes in T2?</title>
+<style>
+:root{--ink:#142937;--blue:#16579a;--gold:#ad500b;--green:#087467;--muted:#476172;--line:#d9e3e7;--paper:#fff;--pale:#f5f8f9}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#f7f9fa;font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:1220px;margin:auto;padding:0 3vw 42px}
+header{padding:44px 0 18px}h1,h2,h3,p{margin:0 0 .56em}h1,h2{font:600 clamp(31px,4vw,50px)/1.12 Georgia,serif;letter-spacing:-.03em;text-wrap:balance}h2{font-size:clamp(24px,2.7vw,32px)}h3{font-size:18px;margin-top:18px}
+header p{font-size:18px;max-width:76ch}p{max-width:90ch}
+section,.topline{background:white;border:1px solid var(--line);border-radius:13px;margin-bottom:20px;padding:clamp(16px,2.5vw,30px)}
+.topline{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.topline strong{font:600 30px Georgia,serif;display:block}
+.kicker{text-transform:uppercase;letter-spacing:.14em;font-weight:750;font-size:12px;color:var(--green);margin-bottom:10px}
+.muted,.note,figcaption{font-size:14px;color:var(--muted)}.note{background:var(--pale);padding:12px 16px;border-left:3px solid #9ebfc1;margin:12px 0}
+nav{display:flex;gap:16px;flex-wrap:wrap;margin:16px 0 0;font-size:14px}a{color:var(--blue);text-underline-offset:3px}
+.scroll{overflow-x:auto;margin:14px 0}table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{text-align:right;white-space:nowrap;padding:9px 11px;border-bottom:1px solid var(--line)}th{background:var(--pale);font-size:13px;color:var(--muted);font-weight:600}td:first-child,th:first-child{text-align:left}td.txt{text-align:left;white-space:normal;min-width:150px}tr.active{background:#eef8f6}tr:last-child td{border:0}
+strong,.badge{font-weight:650}b.good,.good{color:var(--green)}.bad{color:#a73323}.oss{color:var(--blue)}.qwen{color:var(--gold)}
+.badge{display:inline-block;background:#e9f4f3;color:#04584f;padding:2px 8px;border-radius:4px;font-size:13px}details{border-top:1px solid var(--line);margin-top:18px;padding-top:12px}summary{cursor:pointer;font-weight:600}
+button,select{font:inherit;background:white;max-width:100%;color:var(--ink);border:1px solid #b9c9d0;border-radius:6px;padding:7px 9px}button{font-size:14px;cursor:pointer}td button{font-size:14px;font-weight:600;border:none;padding:0;background:transparent;color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+.controls{display:flex;flex-wrap:wrap;gap:12px;margin-block:16px;align-items:end}.controls label{max-width:100%;font-size:13px;font-weight:650;color:var(--muted)}
+select{display:block;margin-top:3px;font-size:15px;font-weight:450}
+.legend{display:flex;flex-wrap:wrap;gap:10px 18px;color:var(--muted);font-size:14px}.legend label{cursor:pointer}
+#plots,#memoryPlots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:10px;margin-block:12px}
+svg{font:12px sans-serif;width:100%;display:block}svg text{fill:var(--muted)}figure{margin:0;border:1px solid #e3eaee;border-radius:7px;padding:10px;background:white}figure strong{font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px}
+.card{padding:16px;border:1px solid var(--line);border-radius:8px;margin-top:6px}.card p{font-size:15px;margin:6px 0 0}.formula{font:19px/1.55 Georgia,serif}
+#challengeChanges td,#nameSamples td,#attribution td{white-space:normal;min-width:132px;line-height:1.48;text-align:left;vertical-align:top}#challengeChanges td:last-child,#attribution td:nth-child(3),#nameSamples td:nth-child(2){min-width:220px}#challengeChanges details{margin-top:0;border-top:0}#challengeChanges summary{padding-top:0}#challengeChanges td:first-child,#nameSamples td:first-child,#attribution td:first-child{min-width:146px}
+#states,.break{overflow-wrap:anywhere}code{font-size:.91em}footer{color:var(--muted);font-size:13px}
+@media print{body{background:white}nav,button{display:none}section{border:0;padding:12px 0}td,th{font-size:10px;padding:4px}table,figure,h2{break-inside:avoid}h2{break-after:avoid}}
+</style></head>
+<body><main>
+<header><div class="kicker">Autoformalism &nbsp;·&nbsp; T2 &nbsp;·&nbsp; Post-freeze development study</div>
+<h1>Which latent states did the language models contribute?</h1>
+<p>Each proposer named a quantity, its driver, the affected target, the expected direction and a prediction. The numerical search supplied the equations, checked the graph and fitted the parameters.</p>
+<nav><a href="#comparison">Forecasts</a><a href="#trajectories">Trajectories</a><a href="#states">Hypotheses</a><a href="#format">Scaffolding</a><a href="#construction">Initial search</a><a href="#challenge" id="challengeLink" hidden>Tradeoffs</a><a href="#protocol">Protocol</a></nav></header>
+<div class="topline" id="highlights"></div>
+<section id="comparison"><div class="kicker">01 &nbsp; / &nbsp; Extending a fitted graph</div><h2>What changed after fitting?</h2>
+<p>The frozen recommendation is the reference. Each search can try four extra states, one at a time. The hybrid gives compatible LLM proposals up to two priority slots. The algorithm fills the remaining slots and protects earlier training successes.</p>
+<div id="overall"></div>
+<div id="takeaway" class="note"></div>
+<details open><summary>Can validation tell the graphs apart?</summary><div id="coincidence"></div></details>
+<details><summary>How much worse could an individual output get?</summary>
+<p>Explore the validation tolerance. This changes only the table below. The primary comparison uses 5% with an absolute floor of 0.0001 NMSE. An improvement of any size passes this one-sided check. The score is descriptive because the presentations share data.</p>
+<div class="controls">
+<label>Reference<select id="standard"><option value="algorithm">Matched deterministic search</option><option value="frozen">Full frozen pipeline</option></select></label>
+<label>Relative margin <output id="rate"></output><input type="range" min="0" max="30" step="0.5" value="5" id="margin"></label>
+<label>Absolute floor<select id="floor"><option value="0.0001">0.0001</option><option value="0">0</option><option value="0.001">0.001</option></select></label></div>
+<div id="tolerance"></div>
+</details>
+<div class="controls"><label>Panel<select id="split"><option value="val">Validation</option><option value="train">Training</option></select></label><label>Comparison<select id="policy"><option value="hybrid">Hybrid</option><option value="only">Proposals only, with protection</option><option value="diagnostic">Nominated candidates before protection</option><option value="chain">Initial graph + protected revision</option><option value="replay">Initial graph + numerical replay</option></select></label></div>
+<div id="paired"></div>
+<p class="muted">Lower NMSE is better. Each presentation has equal weight. The named and anonymous versions share data, leaving four numerical panels. The shaded row drives the trajectory and hypothesis views. Click a row label to change it.</p>
+</section>
+<section id="trajectories"><div class="kicker">02 &nbsp; / &nbsp; Event explorer</div><h2>What changed in the trajectories?</h2>
+<div class="controls"><label>Presentation<select id="case"></select></label><label>Event<select id="event"></select></label><label>Display<select id="mode"><option value="forecast">Forecast</option><option value="error">Forecast minus observed</option><option value="delta">Change from frozen</option></select></label></div>
+<div id="legend" class="legend"></div><div id="plots"></div><div id="outputs"></div>
+<p class="muted">Output NMSE uses every event in the chosen panel. A curve may coincide exactly with another. Use “Change from frozen” to see small differences. All event forecasts use only permitted initial values and supplied input and auxiliary histories.</p>
+<div id="intervention"></div>
+</section>
+<section id="states"><div class="kicker">03 &nbsp; / &nbsp; Inside the selected graph</div><h2>Existing roles and new states</h2>
+<p id="rolesCaption"></p><div id="roleList"></div><div id="readings"></div>
+<div id="memoryPanel">
+<h3>Watch the fitted memory change over time</h3>
+<p id="memoryIntro"></p>
+<div class="controls"><label>Training event<select id="memoryEvent"></select></label><label>Memory coordinate<select id="memoryKey"></select></label></div>
+<div id="memoryLegend" class="legend"></div><div id="memoryPlots"></div><p class="muted" id="memoryDetails"></p>
+</div>
+<div id="delayCheck"></div><div id="selection"></div>
+<div class="note">The mathematical state is a smoothed history. A biological label is a hypothesis about what that history represents. Matching a pathway or obtaining a good forecast does not establish its physical identity.</div>
+<details open><summary>Which suggestions actually competed?</summary>
+<div class="controls"><label>Proposer<select id="who"><option value="oss">GPT-OSS-20B</option><option value="qwen">Qwen3.8-27B</option></select></label></div>
+<div id="links"></div></details><details><summary>What did each model actually write?</summary>
+<div class="controls"><label>Seed<select id="seed"></select></label><label>Decoding<select id="decoder"><option value="guided">Guided</option><option value="plain">Plain</option></select></label></div>
+<p class="muted">Unverified model text below. A valid pair of endpoints can accompany a misleading explanation. For a rejected response, the review shows independently usable entries, if any. Only complete, strictly valid guided replies contributed to the numerical comparison.</p>
+<div id="quotes"></div></details>
+</section>
+<section id="format"><div class="kicker">04 &nbsp; / &nbsp; Output guidance</div>
+<h2>Does constraining the output help?</h2><p>Five seeds per document and four distinct public documents. Both decoders received the same messages. Only the guided condition enforced a JSON schema during sampling.</p>
+<div class="controls"><label>Parsing rule<select id="handling"><option value="strict">Original check</option><option value="spaces">Normalize typographic spaces</option><option value="separate">Also keep independent valid entries</option></select></label></div>
+<div id="scaffold"></div>
+<p class="muted">“Both routes” asks whether the reply contains at least one proposal for each requested pair of endpoints. The direction check also requires at least one increasing removal rate or decreasing stock effect for the delayed removal hypothesis. This is a specific realization of the public text. The direction can be underdetermined in anonymous tasks. Multiple conflicting suggestions can meet this coverage measure.</p><div id="roleDetail"></div>
+<details><summary>Does sampling more seeds resolve the problem?</summary>
+<p>For each prompt consider all subsets of the five answers of a given size. How often does their union cover both requested routes and the removal direction? Each prompt has equal weight. An answer can supply a missing route and also conflict with a previous one.</p>
+<div id="subsets"></div>
+<p class="muted">¹ The single answer covers both routes and the removal direction, offers no competing signs for a requested pair and treats no extra pair as required. ² All five together cover the routes and direction without opposite signs for a requested pair. These are descriptions of the saved replies, with no independence assumption or biological correctness label.</p>
+</details>
+<h3>Is it useful to ask both models?</h3><div id="pairedSeeds"></div>
+<p class="muted">Exploratory calculation on guided replies. Average every possible draw within a document, then weight each document equally. Coverage means the union includes both local roles with the removal direction. Undisputed excludes any opposing sign for either required pair. A clean set also avoids imposing a new route as a requirement. Time is the sum of measured request times. The combined suggestions did not enter the forecast experiment.</p>
+</section>
+<section id="without" hidden>
+<div class="kicker">Supplement &nbsp; / &nbsp; channel names alone</div>
+<h2>What happens when we remove the mechanism request?</h2>
+<p>Here the model receives only column names and data roles. It may return nothing, suggest direct links or propose a hidden state. No equations, trajectory values or mechanism text are supplied. These replies never enter fitting.</p>
+<div id="nameScores"></div>
+<p class="note">Even an exact match of the driver, recipient and sign can carry an incorrect biological explanation. On the named hard task, Qwen used the name of a supplied insulin-independent channel for a proposed mediator of insulin action. The numerical models use separate identifiers for hidden variables.</p>
+<p class="muted">Each cell counts replies out of five. A valid empty list counts as a usable abstention. “Delayed removal” uses the direction toward the measured removal rate, or the opposite direction toward the stored quantity when no rate is measured. “Both” additionally checks the other role, including a delay where specified. These count one possible local implementation of each role. The anonymous roles can be underdetermined. Recognizing familiar names can reflect pretraining.</p>
+<details><summary>What did they infer from the column names?</summary>
+<div id="nameSamples"></div></details></section>
+<section id="construction"><div class="kicker">05 &nbsp; / &nbsp; Separate initial construction experiment</div>
+<h2>What if the LLM enters before fitting?</h2>
+<p>Start again from the public roles and training trajectories. The original graph generator supplies an unfitted core. Compare that core with a second graph containing one additional state. The two candidates enter the same first-stage fitter. This experiment ends before later specialized alternatives and coupled revision.</p>
+<div id="early"></div><div id="earlyReason"></div>
+<h3>How far can those starting graphs go?</h3>
+<p>The following exploratory comparison replays numerical checkpoints after the first decision. It uses the two archived original candidates as a fourth control, then applies the same refit, expansion, simplification and joint intervention search to all four rosters. The complete frozen method also considered other model families and gain calibration between those steps.</p>
+<div id="recoveryResults"></div><div id="recoveryCases"></div>
+<h3>Which LLM suggestions survived the full revision step?</h3>
+<div id="attribution"></div><div id="conditional"></div>
+<div id="ablationArea" hidden>
+<h3>Does each revised model use its new state?</h3>
+<p>Keep all fitted coefficients fixed. Substitute the instantaneous driver throughout the model, hold the new state at its start, or initialize that memory at the driver’s observed start. Only the last intervention changes the initialization rule alone.</p>
+<div id="ablationResults"></div>
+<p class="muted">Training NMSE of the receiving output on both integration grids, shown at the finer resolution. † indicates a numerical or domain warning. Last column lists the individual training events whose NMSE changes by more than 10⁻⁸ after reinitialization. Only verified affine filters with independently simulated differential drivers are shown. The ranking or necessity of refitted alternatives remains unknown.</p>
+</div>
+</section>
+<section id="challenge" hidden><div class="kicker">06 &nbsp; / &nbsp; Retrospective comparison</div>
+<h2>Would an early graph replace the full frozen model?</h2>
+<p>Each early search produces one numerical challenger after revision. Recheck it against the complete frozen model using only training trajectories. These policies were examined after seeing the candidates’ validation performance, so their comparison is exploratory.</p>
+<div class="controls"><label>Decision on training events<select id="choiceRule"><option value="protected">Require improvement and preserve earlier successes</option><option value="lower">Require lower average training error only</option></select></label></div>
+<div id="challengeResults"></div>
+<p class="muted">Each row may retain the incumbent or replace it with a challenger. Counts in the last three columns compare each selected output’s validation NMSE with the incumbent, using the original 5% band with a floor of 0.0001. The second rule keeps graph, domain and numerical prerequisites. It drops the checks on individual events, shapes and intervention responses.</p>
+<h3>Where the better training average hid a tradeoff</h3>
+<p>Arrows show the frozen model followed by the challenger, including challengers that were declined. Expand a row’s flags to see which training safeguards it failed. The decision counts are fixed before scores are looked up here.</p>
+<div id="challengeChanges"></div>
+</section>
+<section id="protocol"><div class="kicker">07 &nbsp; / &nbsp; Reading the evidence</div>
+<h2>What this comparison establishes</h2>
+<p><strong>Scope.</strong> All arms use the same reviewed public roles. The LLM sees public prose and channel names. A structured suggestion can add a graph option but cannot impose a requirement. The search never executes a returned formula. Each addition has one driver, one immediate target and one positive time constant.</p>
+<p><strong>Selection.</strong> The extension screen uses simulated drivers and the sensitivity of the entire model to a new connection. It ranks the estimated reduction in normalized training error. Each fit adjusts only the gain and log time constant, with a cap of 36 optimizer evaluations. The protected decision checks two grids, domain and start conditions, responses to interventions, previous trajectory features and worst events. The diagnostic omits protection during selection and never replaces a recommendation.</p>
+<p><strong>Comparison.</strong> The practical NMSE band is the larger of 0.0001 and 5% of the smaller score. It comes from the existing simplicity rule. It is a descriptive comparison, with no claim of statistical equivalence. Validation had been used during earlier development. Both sets of new decisions were locked before the new forecasts, and predictions were saved before rescoring. The official test set was excluded.</p>
+<p class="muted">A dash denotes no eligible candidate or no score. A retained original in a protected arm still forecasts. Proposed names have no influence on acceptance. The user-facing chart rounds coordinates for display. All scores use the full saved values.</p>
+<details><summary>Execution and commitments</summary><div id="provenance" class="break"></div></details>
+</section>
+<footer>Autoformalism research &nbsp;·&nbsp; 24 December 2026 &nbsp;·&nbsp; Standalone development report</footer>
+</main>
+<script id="content" type="application/json">__RESULTS__</script>
+<script>
+"use strict";
+
+const el=id=>document.getElementById(id);
+const {summary:S,curves:C,names:blind,portfolio:P}=JSON.parse(el("content").textContent);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const set=(id,x)=>{el(id).innerHTML=x};
+const table=(head,rows)=>`<div class="scroll"><table><thead><tr>${head.map(c=>`<th scope="col">${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr class="${r.active?"active":""}">${r.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+const fig=(x,n=5)=>x==null||!Number.isFinite(x)?"—":x==0?"0":Math.abs(x)<.0001?x.toExponential(2):Number(x.toPrecision(n)).toString();
+const mean=xs=>xs.length?xs.reduce((x,y)=>x+y,0)/xs.length:null;
+const sum=xs=>xs.reduce((x,y)=>x+y,0);
+const median=xs=>{const a=xs.slice().sort((a,b)=>a-b);return (a[Math.floor(a.length/2)]+a[Math.floor((a.length-1)/2)])/2};
+const dName={oss:"GPT-OSS-20B",qwen:"Qwen3.8-27B",algorithm:"Deterministic",frozen:"Frozen"};
+const prop=["oss","qwen"];
+function human(v){
+  const [family,naming,task]=v.name.split("_t2_")[1].split("_");
+  return `${task=="easy"?"Easy":"Hard"} · ${family} · ${naming=="named"?"named":"anonymous"}`;
+}
+const cases=S.cases.slice().sort((a,b)=>{const rank=v=>4*(v.name.includes("_hard_"))+2*(v.name.includes("_perturbed_"))+Number(!v.name.includes("_named_"));return rank(a)-rank(b)});
+const byDoc=Array.from(new Map(cases.map(v=>[v.document,v])).keys()).map(key=>cases.find(v=>v.document===key));
+const title=a=>/^(replay|chain)_/.test(a)?({archive:"Original slots",algorithm:"Deterministic",oss:"GPT-OSS",qwen:"Qwen"})[a.split("_")[1]]:dName[a]||dName[a.split("_")[0]]+" "+({hybrid:"hybrid",only:"only",diagnostic:"diagnostic"})[a.split("_")[1]];
+const metrics=(v,a,s="val")=>v[s].metrics[v[s].arms[a]];
+const val=id=>el(id).value;
+const cur=()=>cases[Number(val("case"))], split=()=>val("split");
+const earlyMode=()=>["chain","replay"].includes(val("policy"));
+const arms=()=>earlyMode()?["frozen",...["archive","algorithm",...prop].map(a=>val("policy")+"_"+a)]:["frozen","algorithm",...prop.map(m=>m+"_"+val("policy"))];
+const cp=a=>S.comparisons[a].frozen;
+const total=(a,key)=>sum(cases.map(v=>v.cost[a][key]));
+const count=(a,key)=>cases.filter(v=>v.decisions[a][key]).length;
+const diff=(a,b)=>a!=null&&b!=null?Math.abs(a-b)>Math.max(.0001,.05*Math.min(a,b))?a<b?-1:1:0:null;
+const pairLabel=c=>`${c.better} / ${c.within} / ${c.worse}`;
+const colour=(x,d)=>`<span class="${d==1?"bad":d==-1?"good":""}">${x}</span>`;
+const pick=(id,options,now=0)=>{set(id,options.map((x,i)=>`<option value="${i}">${esc(x)}</option>`).join(""));el(id).selectedIndex=now};
+const description=(v,k)=>esc(v.names[k]??k);
+const link=(v,[d,t,sign])=>`${description(v,d)} → z → ${description(v,t)} (${sign===1?"+":"−"})`;
+function overview(){
+  const all=["frozen","algorithm","oss_hybrid","qwen_hybrid","oss_only","qwen_only","oss_diagnostic","qwen_diagnostic"];
+  set("highlights",[[cases.length,"T2 presentations"],[byDoc.length,"distinct prompts"],[S.replies.length,"Paired replies"],[fig(cp("frozen").nmse),"frozen validation NMSE"]].map(([n,s])=>`<div><strong>${n}</strong>${s}</div>`).join(""));
+  set("overall",table(["Search","Scored","Val. NMSE","Lower / near / higher¹","Additions","Nominated²","Fits","Calls³"],all.map(a=>{
+    const c=cp(a),diagnostic=a.endsWith("diagnostic"),r=a=="frozen";
+    return [title(a),c.eligible+"/"+c.expected,fig(c.nmse,6),r?"—":pairLabel(c),r?"—":count(a,"id"),!a.includes("_")?"—":count(a,"from_proposal"),diagnostic?"shared":r?"0":total(a,"fits"),diagnostic?"shared":r?"0":total(a,"calls")];
+  }))+`<p class="muted">¹ Against frozen, by presentation, using the practical band below. A mean covers only scored pairs. ² Selected additions also nominated by that LLM. These may coincide with deterministic choices. ³ Extra optimizer evaluations. The diagnostic reuses the nominations-only search and includes candidates that fail training safeguards.</p>`);
+  set("takeaway",prop.map(m=>{
+    const a=m+"_hybrid",b=S.comparisons[a].algorithm;
+    const swaps=cases.filter(v=>v.val.arms[a]!==v.val.arms.algorithm).length;
+    return `<div><b>${dName[m]} hybrid</b> matched the deterministic extension’s exact choice in ${cases.length-swaps}/${cases.length} cases. Its validation NMSE was within the band in ${b.within}/${b.eligible}. Of ${b.outputs} individual outputs, ${b.better_outputs} improved and ${b.worse_outputs} worsened beyond the band.</div>`;
+  }).join(""));
+}
+function contrastEvents(){
+  const rows=[], check=v=>v.val.arms;
+  const totals=prop.map(p=>{
+    const name=p+"_hybrid";
+    const total=sum(cases.map(v=>C[v.name].val.ids.length));
+    const gaps=sum(cases.map(v=>C[v.name].val.excitation[name].from_control.length));
+    const train=sum(cases.map(v=>C[v.name].train.excitation[name].from_control.length));
+    return `<b>${dName[p]}</b> produced exactly the same outputs as the numerical extension in ${total-gaps}/${total} validation events. Its training trajectories differed in ${train}/${sum(cases.map(v=>C[v.name].train.ids.length))} events.`;
+  });
+  for(const v of cases){
+    const choices=check(v);
+    if(prop.every(k=>choices[k+"_hybrid"]===choices.algorithm))continue;
+    for(const arm of ["algorithm",...prop.map(m=>m+"_hybrid")]){
+      const label=v.decisions[arm].id;
+      const data=C[v.name],e1=data.train.excitation[arm],e2=data.val.excitation[arm];
+      const nonzero=r=>r.active?r.active.filter(Boolean).length+"/"+r.active.length:"—";
+      rows.push([esc(human(v)),title(arm),label?link(v,v.fits[label].offer.link):"No addition",
+        nonzero(e1),nonzero(e2),e1.from_frozen.length,e2.from_frozen.length]);
+    }
+  }
+  set("coincidence",totals.map(s=>`<p>${s}</p>`).join("")+(rows.length?table(["Different choices","Search","Route","Driven · train","Driven · val","Changed · train","Changed · val"],rows):"")+
+    `<p class="muted">“Driven” counts events where the driver leaves the filter’s fitted center. “Changed” counts events with any difference from the original frozen forecast, using unrounded values. A centered memory receiving zero throughout the event stays at zero. Those events cannot distinguish which output it should affect.</p>`);
+}
+function renderChoices(){
+  if(!P?.receipt)return;
+  const mode=val("choiceRule");
+  const policies=["archive","algorithm",...prop];
+  const row=(v,k)=>P.rows[v.name][k];
+  const label=k=>k=="archive"?"Original slots":dName[k];
+  const key=(v,k)=>row(v,k)[mode]?"chain_"+k:"frozen";
+  const stats=policies.map(k=>{
+    const selected=cases.filter(v=>row(v,k)[mode]);
+    const outputs=cases.flatMap(v=>v.targets.map(t=>diff(metrics(v,key(v,k)).per_target[t],metrics(v,"frozen").per_target[t])));
+    return [label(k),selected.length,selected.filter(v=>v.revised[k]?.active).length,
+      fig(mean(cases.map(v=>metrics(v,key(v,k),"train").nmse)),6),
+      fig(mean(cases.map(v=>metrics(v,key(v,k)).nmse)),6),
+      ...[-1,0,1].map(x=>outputs.filter(s=>s===x).length)];
+  });
+  set("challengeResults",table(["Challenger","Replaced","With new route","Train NMSE","Val. NMSE","Outputs better","Near","Worse"],stats));
+  const rows=[];
+  for(const v of cases)for(const k of policies){
+    const d=row(v,k);
+    if(!d.lower)continue;
+    const flag=x=>x.split("/").map((part,i,a)=>{
+      if(a[0]=="feature"&&i==1)return C[v.name].train.ids[Number(part)];
+      if(a[0]=="feature"&&i==2)return v.targets[Number(part)];
+      return v.names[part]??part;
+    }).join(" / ");
+    const unroll="chain_"+k;
+    const b=metrics(v,"frozen"),a=metrics(v,unroll);
+    const deltas=v.targets.map(t=>`${esc(t)} &nbsp;${colour(fig(b.per_target[t],4)+" → "+fig(a.per_target[t],4),diff(a.per_target[t],b.per_target[t]))}`);
+    const issues=d.issues.map(t=>esc(flag(t)));
+    rows.push([esc(human(v))+"<br>"+label(k),d[mode]?"Switch":"Retain",
+      fig(d.incumbent_nmse,5)+" → "+fig(d.alternative_nmse,5),fig(b.nmse,5)+" → "+fig(a.nmse,5),
+      deltas.join("<br>"),issues.length?`<details><summary>${issues.length} flags</summary>${issues.join("<br>")}</details>`:"None"]);
+  }
+  set("challengeChanges",table(["Improved training mean","Choice","Train NMSE","Val. NMSE","Val. by output","Safeguards"],rows));
+}
+function portfolio(){
+  if(!P?.receipt)return;
+  el("challenge").hidden=false;
+  el("ablationArea").hidden=false;
+  el("challengeLink").hidden=false;
+  el("choiceRule").onchange=renderChoices;
+  el("provenance").insertAdjacentHTML("beforeend",`<p>Retrospective training comparisons<br><code>${esc(P.receipt)}</code></p>`);
+  renderChoices();
+  const rows=[];
+  for(const v of cases)for(const [k,m] of Object.entries(P.substitutions[v.name])){
+    if(!m)continue;
+    const a=m.scores,h=m.filter;
+    const names=["base","instant","hold","aligned"];
+    const cells=names.map(t=>{
+      const w=a[t].warnings;
+      return fig(a[t].per_target[h.target],5)+(w.length?" †":"");
+    });
+    const changes=Object.entries(a.base.events).filter(([id,r])=>Math.abs(r[h.target]-a.aligned.events?.[id]?.[h.target])>1e-8);
+    const d=changes.map(([e,r])=>esc(e)+" &nbsp;"+fig(r[h.target],4)+" → "+fig(a.aligned.events[e][h.target],4));
+    rows.push([esc(human(v))+"<br>"+dName[k],description(v,h.driver)+" → z → "+description(v,h.target),
+      ...cells,d.length?d.join("<br>"):"—"]);
+  }
+  set("ablationResults",table(["Revised graph","Route","Fitted","Instant","Hold","Set z(0) = driver(0)","Affected starts · before → after"],rows));
+}
+
+function tolerances(){
+  const rel=Number(val("margin"))/100,abs=Number(val("floor")),base=val("standard");
+  el("rate").textContent=val("margin")+"%";
+  const pass=(x,y)=>x-y<=Math.max(abs,rel*Math.min(x,y));
+  const rows=prop.map(k=>{
+    const total=[],parts=[];
+    for(const v of cases){
+      const a=metrics(v,k+"_hybrid"),b=metrics(v,base);
+      if(a?.nmse==null||b?.nmse==null)continue;
+      total.push(pass(a.nmse,b.nmse));
+      for(const y of v.targets){
+        const x=a.per_target[y],r=b.per_target[y];
+        parts.push({ok:pass(x,r),gap:x-r,name:esc(human(v))+" · "+esc(y),x,r});
+      }
+    }
+    const w=parts.sort((a,b)=>b.gap-a.gap)[0];
+    return [dName[k],total.filter(Boolean).length+"/"+total.length,parts.filter(x=>x.ok).length+"/"+parts.length,w&&w.gap>0?w.name:"None",w&&w.gap>0?fig(w.x,6)+" vs. "+fig(w.r,6):"—"];
+  });
+  set("tolerance",table(["Hybrid","No material loss · cases","Outputs","Largest absolute increase","Hybrid vs. reference"],rows));
+}
+function paired(){
+  const s=split(),a=arms();
+  const rows=cases.map((v,i)=>{
+    const base=metrics(v,"frozen",s).nmse;
+    const r=[`<button data-case="${i}">${esc(human(v))}</button>`,...a.map(k=>{
+      const x=metrics(v,k,s)?.nmse;
+      return colour(fig(x,6),diff(x,base));
+    })];r.active=v==cur();return r;
+  });
+  set("paired",table(["Presentation",...a.map(title)],rows));
+  el("paired").querySelectorAll("button").forEach(b=>b.onclick=()=>{el("case").value=b.dataset.case;refresh();el("trajectories").scrollIntoView()});
+}
+const lineStyle=[["#1d262e","",1.55],["#657b8c","8 4",2.8],["#008277","",2.6],["#1456ac","6 4",2.2],["#cd5915","3 3",1.8],["#963fab","4 2",1.8]];
+const hidden=new Set();
+function legend(){
+  const keys=["obs",...arms()];
+  set("legend",keys.map((a,i)=>`<label><input type="checkbox" ${hidden.has(i)?"":"checked"}><b style="color:${lineStyle[i][0]}">${i?title(a):"Observed"}</b></label>`).join(""));
+  el("legend").querySelectorAll("input").forEach((box,i)=>box.onchange=()=>{if(box.checked)hidden.delete(i);else hidden.add(i);draw()});
+}
+function svg(time,lines,y,mode){
+  const all=lines.filter(x=>x?.length);
+  if(!all.length)return "<p>No visible curves</p>";
+  let lo=Infinity,hi=-Infinity;
+  for(const series of all)for(const n of series){lo=Math.min(lo,n);hi=Math.max(hi,n)}
+  const pad=(hi-lo||1)*.07;lo-=pad;hi+=pad;
+  const X=t=>58+316*(t-time[0])/(time.at(-1)-time[0]),Y=n=>194-174*(n-lo)/(hi-lo);
+  let chart=`<svg role="img" aria-label="${esc(y)} ${esc(mode)}" viewBox="0 0 390 239">`;
+  for(let j=0;j<5;++j){
+    const h=lo+(hi-lo)*j/4,t=time[0]+(time.at(-1)-time[0])*j/4;
+    chart+=`<path d="M58 ${Y(h)}h316" stroke="#dce4e9"/><text x="52" y="${Y(h)+4}" text-anchor="end">${fig(h,3)}</text><text x="${X(t)}" y="212" text-anchor="middle">${fig(t,3)}</text>`;
+  }
+  if(lo<0&&hi>0)chart+=`<path d="M58 ${Y(0)}h316" stroke="#93a4ae"/>`;
+  lines.forEach((y,i)=>{
+    if(!y)return;
+    const [color,dash,sw]=lineStyle[i];
+    const d=y.map((n,j)=>(j?"L":"M")+X(time[j]).toFixed(2)+","+Y(n).toFixed(2)).join("");
+    chart+=`<path d="${d}" fill="none" stroke="${color}" stroke-linejoin="round" stroke-dasharray="${dash}" stroke-width="${sw}"/>`;
+  });
+  if(lines[0])lines[0].forEach((x,j)=>{if(!(j%Math.max(1,Math.floor(time.length/24))))chart+=`<circle cx="${X(time[j])}" cy="${Y(x)}" r="1.9" fill="${lineStyle[0][0]}"/>`});
+  return chart+`<text x="216" y="233" text-anchor="middle">Time (min)</text></svg>`;
+}
+function draw(){
+  const v=cur(),s=split(),p=v[s],c=C[v.name][s],event=Number(val("event")),a=arms();
+  const mode=val("mode"),index=c.time[event];
+  const nums=k=>c.predictions[p.arms[k]]?.[event];
+  set("plots",v.targets.map(y=>{
+    const obs=c.truth[event][y],prev=nums("frozen")[y];
+    const lines=[obs,...a.map(k=>nums(k)?.[y])].map((r,i)=>{
+      if(hidden.has(i)||!r||(i==0&&mode!="forecast"))return null;
+      return r.map((z,j)=>z-(mode==="forecast"?0:mode==="error"?obs[j]:prev[j]));
+    });
+    return `<figure><strong>${esc(y)}</strong>${svg(index,lines,y,mode)}</figure>`;
+  }).join(""));
+  set("outputs",table(["Target NMSE",...a.map(title)],v.targets.map(y=>[esc(y),...a.map(k=>{
+    const z=metrics(v,k,s)?.per_target?.[y];
+    return colour(fig(z,5),diff(z,metrics(v,"frozen",s)?.per_target?.[y]));
+  })])));
+  const diffs=a.slice(1).map(k=>{
+    const num=nums(k);if(!num)return title(k)+" has no forecast here.";
+    const max=v.targets.map(y=>Math.max(...num[y].map((n,j)=>Math.abs(n-nums("frozen")[y][j]))));
+    return `<b>${title(k)}</b> ${max.map((x,i)=>esc(v.targets[i])+" "+fig(x,3)).join(", ")}`;
+  });
+  set("intervention",`<div class="note">Largest absolute change in this event from the frozen forecast, in each target’s own units<br>${diffs.join("<br>")}</div>`);
+}
+
+function reviewRows(v){
+  const w=val("who");
+  const roleNames={same_sign:"Already present",other_or_unknown_sign:"Present, sign differs or unclear",candidate:"Eligible",screened_out:"Screened out"};
+  const replies=S.replies.filter(r=>r.model==w&&r.document==v.document&&r.mode=="guided");
+  const groups=v.proposals[w];
+  const fitId=r=>Object.keys(v.fits).find(k=>v.fits[k].offer.link.join("/")===r.link.join("/"));
+  const rows=groups.map(r=>{
+    const name=([seed,i])=>replies.find(x=>x.seed===seed)?.strict.states?.[i]?.name;
+    const first=esc(name(r.citations[0]));
+    const seeds=new Set(r.citations.map(x=>x[0]));
+    const k=fitId(r), picked=k&&v.decisions[w+"_hybrid"].id===k;
+    const fitted=k&&v.shortlist[w+"_hybrid"].includes(k);
+    return [first,link(v,r.link),[...seeds].join(", "),roleNames[r.role],r.rank??"—",picked?"Selected":fitted?"Fitted":"—"];
+  });
+  set("links",rows.length?table(["Proposed name","Signed route","Seeds","Frozen comparison","Rank","Hybrid"],rows)+`<div class="muted">Multiple names can describe one graph. A signed link refers to the effect on a rate for a differential target or on the level of an algebraic target. The rank comes from training, before nonlinear fitting. A match tests one local route.</div>`:"<p>No strictly usable proposals.</p>");
+  const r=S.replies.find(x=>x.document===v.document&&x.seed===Number(val("seed"))&&x.mode==val("decoder")&&x.model==w);
+  const states=r.separate.states;
+  set("quotes",`<p><span class="badge">${esc(r.status)}</span> ${Math.round(r.seconds)} s of generation &nbsp;·&nbsp; ${r.completion_tokens} completion tokens</p><div class="grid">`+states.map(z=>`<div class="card"><div class="kicker">${esc(z.basis)} according to the LLM</div><b>${esc(z.name)}</b><p>${esc(z.driver)} → z → ${esc(z.target)} (${esc(z.effect)})</p><p>“${esc(z.prediction)}”</p></div>`).join("")+"</div>"+(states.length?"":"No independently valid states."));
+}
+function showMemory(){
+  const v=cur(),data=C[v.name],b=data.train;
+  const i=Number(val("memoryEvent")),m=Object.keys(data.traces)[Number(val("memoryKey"))];
+  if(!m)return;
+  const tr=data.traces[m],routes=v.memories.filter(r=>r.hidden===m);
+  const d=v.names[routes[0].driver],y=[...new Set(routes.map(r=>v.names[r.target]))];
+  const f=b.predictions[v.train.arms.frozen][i],time=b.time[i];
+  const lines=[b.truth[i][d],f[d],tr.filtered[i]];
+  const ins=tr.alternatives.instant?.[i];
+  const hold=el("held")?.checked?tr.alternatives.hold?.[i]:null;
+  const figs=[["Driver and memory · "+d,lines],...y.map(t=>[t,[b.truth[i][t],f[t],null,ins?.[t],hold?.[t]]])];
+  set("memoryPlots",figs.map(([t,ys])=>`<figure><strong>${esc(t)}</strong>${svg(time,ys,t,"training")}</figure>`).join(""));
+  const peak=x=>time[x.indexOf(Math.max(...x))];
+  const peaks=lines.map(peak);
+  const notes=Object.values(v.probe.changes[m]).some(r=>r.warnings.length)?" See the warning on the substitution below.":"";
+  set("memoryDetails",`First maximum in this training event occurs at minute ${fig(peaks[1])} for the fitted driver and minute ${fig(peaks[2])} for its memory. The fitted time constant is ${fig(routes[0].time_constant,5)} minutes. A time constant measures the speed of a response. The difference between the two peak times also depends on the shape of the input. ${ins?"":"The instantaneous control failed a numerical check and is omitted."}${notes}`);
+}
+function memoryPanel(){
+  const v=cur(),data=C[v.name],hs=Object.keys(data.traces);
+  el("memoryPanel").hidden=!hs.length;
+  if(!hs.length)return;
+  const first=data.traces[hs[0]].filtered.findIndex(s=>s.indexOf(Math.max(...s))>0&&s.indexOf(Math.max(...s))<s.length-1);
+  pick("memoryEvent",data.train.ids,Math.max(0,first));
+  pick("memoryKey",hs.map((m,j)=>(j+1)+" · "+v.names[v.memories.find(r=>r.hidden===m).driver]));
+  set("memoryIntro",`${esc(human(v))}. The initial display uses the first event with an interior memory peak when available. The green curve is a fitted latent quantity in the driver’s units. It has no observed values. In the remaining panels the blue control substitutes the instantaneous simulated driver everywhere the state is used and reruns the entire model. Coefficients stay fixed.`);
+  const legend=["Observed","Frozen","Fitted hidden state","Instantaneous control"];
+  set("memoryLegend",legend.map((s,i)=>`<span><b style="color:${lineStyle[i][0]}">━</b> ${s}</span>`).join("")+`<label><input type="checkbox" id="held"><b style="color:${lineStyle[4][0]}"> Show memory held constant</b></label>`);
+  for(const id of ["memoryKey","memoryEvent","held"])el(id).onchange=showMemory;
+  showMemory();
+}
+function roles(){
+  const v=cur();
+  const memoryIds=[...new Set(v.memories.map(m=>m.hidden))];
+  const slot=m=>"z"+(memoryIds.length>1?"₁₂₃₄₅₆₇₈₉"[memoryIds.indexOf(m.hidden)]:"");
+  const shared=v.memories.length>memoryIds.length;
+  set("rolesCaption",esc(human(v))+` has ${v.existing.length} existing routes through one intermediate variable. ${v.eligible_signed} additional signed options reached the ranking step. The equations below rescale original states driven by a target. ${shared?"Repeated state symbols show the same state feeding several equations. Each probe changes every use of that state.":""}`);
+  const cards=v.memories.map(m=>{
+    const d=description(v,m.driver),y=description(v,m.target),x=m.receiver=="level"?y:"d"+y+"/dt";
+    const gain=m.direct_slope,org=m.origin;
+    const sign=gain!=null?(gain<0?"−":"+"):"";
+    const z0=m.start_discrepancy<1e-6?d+"(0)":"derived from the original model";
+    const eq=`<div class="formula">d${slot(m)}/dt = (${d} − ${slot(m)}) / ${fig(m.time_constant,5)}<br>${slot(m)}(0) = ${z0}</div>`;
+    const out=gain!=null?`<p class="formula">${x} = rest ${sign} ${fig(Math.abs(gain),5)} (${slot(m)} ${org<0?"+":"−"} ${fig(Math.abs(org),5)})</p>`:`<p>${x} has a state-dependent response.</p>`;
+    const nominators=prop.filter(w=>v.proposals[w].some(r=>r.role=="same_sign"&&r.matched_states.some(q=>q.state==m.hidden&&q.sign==r.link[2]&&q.driver==m.driver&&q.target==m.target)));
+    return `<div class="card"><div class="kicker">Frozen &nbsp;·&nbsp; ${d} → ${slot(m)} → ${y}</div>${eq}${out}<p class="muted">The time constant uses minutes. “Rest” includes all other terms. ${gain==null?"":"Holding the other terms fixed, one unit of sustained increase in "+d+" changes this term by "+fig(gain*(1-Math.exp(-1)),4)+" after one time constant."} ${nominators.length?"Matching signed proposals from "+nominators.map(w=>dName[w]).join(" and ")+".":"Neither proposer supplied this signed route."}</p></div>`;
+  });
+  set("roleList",`<div class="grid">${cards.join("")||"No directly rescalable route."}</div>`);
+
+  const readings=[];
+  for(const m of v.memories){
+    for(const w of prop){
+      const matches=v.proposals[w].filter(r=>r.role==="same_sign"&&r.matched_states.some(x=>x.state===m.hidden&&x.sign===r.link[2]&&x.driver===m.driver&&x.target===m.target));
+      for(const p of matches){
+        const all=p.citations.map(([seed,i])=>S.replies.find(r=>r.document===v.document&&r.seed===seed&&r.model===w&&r.mode==="guided").strict.states[i]);
+        const claims=all.map((q,i)=>`<p>${p.citations[i][0]} · <b>${esc(q.name)}</b> · “${esc(q.prediction)}”</p>`);
+        readings.push([link(v,p.link),dName[w],claims.join("")]);
+      }
+    }
+  }
+  set("readings",readings.length?`<details><summary>Which interpretations fit the same signed route?</summary>
+  <p>The following responses have compatible edges and signs. Read the claims beside the equation. A proposer can put the right sign in the structured field and still contradict it in words. Renaming an unchanged equation leaves all its forecasts identical.</p>${table(["Verified local link","Proposer","Seed and unverified interpretation"],readings)}</details>`:"");
+  const comparisons=v.memories.map(m=>{
+    const h=v.probe.changes[m.hidden];
+    const values=[v.probe.original,h.hold,h.instant];
+    const label=description(v,m.driver)+" → "+slot(m)+" → "+description(v,m.target);
+    const show=(r,t)=>fig(t?r.per_target[m.target]:r.nmse,5)+(r.warnings.length?" †":"");
+    return [label,...values.map(x=>show(x,true)),...values.map(x=>show(x,false))];
+  });
+  const reliability=Object.values(v.probe.changes).flatMap(c=>[...c.hold.warnings,...c.instant.warnings]);
+  const alerts=reliability.length?" † "+esc([...new Set(reliability)].map(x=>v.names[ x.split("/").at(-1) ]?x.split("/")[0]+" "+v.names[x.split("/").at(-1)]:x).join(", "))+".":"";
+  set("delayCheck",comparisons.length?`<h3>Does this fitted model rely on the delay?</h3><p>Change one frozen state at a time. “Hold” keeps it at the initial value for each event. “Instant” replaces it everywhere with the simulated driver. Recompute the full trajectories with all coefficients fixed.</p>`+
+    table(["Route","Target · fitted","Hold","Instant","All · fitted","Hold","Instant"],comparisons)+
+    `<p class="muted">Training NMSE for the recipient and for all outputs. The change affects every use of the same state. A loss of accuracy shows reliance on the fitted delay. A different equation or a refit could compensate.${alerts}</p>`:"");
+
+  if(earlyMode()){initialDecision();reviewRows(v);return}
+  const a=arms().slice(1);
+  const choice=table(["Search","Chosen edit","τ (min)","Gain¹","Nominated","Training NMSE"],a.map(arm=>{
+    const r=v.decisions[arm],item=v.fits[r.id],p=item?.checks?.[r.step];
+    return [title(arm),item?link(v,item.offer.link):arm.endsWith("_diagnostic")?"No executable nomination":"Original retained",fig(p?.tau),fig(p?.gain),r.from_proposal?"Yes":"—",fig(metrics(v,arm,"train")?.nmse)];
+  }));
+  const detail=Object.entries(v.fits).map(([k,q])=>{
+    const roster=["algorithm","oss_hybrid","qwen_hybrid","oss_only","qwen_only"].filter(x=>v.shortlist[x].includes(k));
+    const reasons=Array.from(new Set(q.checks.flatMap(x=>x.issues.map(issue=>String(issue).split("/")[0].replace(/^train_\d+$/,"event")))));
+    const alive=q.checks.some(x=>x.executable&&!x.issues.length);
+    return [link(v,q.offer.link),fig(q.offer.predicted_drop,3),fig(q.optimum.tau,3),q.optimum.calls,esc(roster.map(x=>({algorithm:"D",oss_hybrid:"G",qwen_hybrid:"Q",oss_only:"g",qwen_only:"q"})[x]).join(" ")),!q.checks.length?"No active fit":alive?"Pass":esc(reasons.join(", ")||"Numerical check")];
+  });
+  set("selection","<h3>Decision for this presentation</h3>"+choice+`<p class="muted">¹ Gain is in the receiving equation’s internal units per scaled response. Every new z obeys τ dz/dt = driver − z and begins at its training center. Original coefficients are fixed in this extension test.</p><details><summary>All ${detail.length} distinct numerical fits</summary>`+table(["Tested addition","Estimated gain in NMSE","τ (min)","Calls","Used by","Training review"],detail)+"<p class='muted'>D, G, Q are the deterministic extension, GPT-OSS hybrid and Qwen hybrid. Lowercase g and q denote the corresponding proposal-only trials. A fit passes if at least one reviewed gain is accepted. Failure reasons combine the tested gains.</p></details>");
+  reviewRows(v);
+}
+function prompts(){
+  const mode=val("handling"),rows=[],parts=[];
+  for(const w of prop)for(const k of ["plain","guided"]){
+    const p=S.prompts[[w,k,mode].join("/")],rr=S.replies.filter(r=>r.model==w&&r.mode==k);
+    rows.push([dName[w],k,p.valid+"/"+p.total,p.endpoints,p.compatible,p.extra_required,p.duplicates,fig(median(rr.map(r=>r.seconds)),3)+" s"]);
+    parts.push([dName[w],k,...byDoc.map(v=>{
+      const g=rr.filter(x=>x.document==v.document);
+      return [g.filter(r=>r[mode].valid).length,g.filter(r=>r[mode].compatible).length].join(" / ");
+    })]);
+  }
+  set("scaffold",table(["Proposer","Decoder","Usable","Both routes","Also direction","Extra obligations¹","Repeat pairs","Median time"],rows)+"<p class='muted'>¹ Replies claiming at least one additional route is required. The runtime gives these claims no authority. Times include generation and API overhead, excluding server startup. All counts use all attempts as denominator.</p>");
+  set("roleDetail",table(["Usable / also direction","Decoder",...byDoc.map(v=>human(v).replace(" · canonical",""))],parts)+"<p class='muted'>Each cell is out of five. Anonymous variants hide the physical labels. Each prompt serves both parameter settings.</p>");
+  const stats=[];
+  for(const w of prop)for(const k of ["plain","guided"]){
+    const rows=Object.values(S.coverage[[w,k,mode].join("/")]);
+    const percent=(n,key)=>Math.round(mean(rows.map(r=>r[n][key]))*1000)/10+"%";
+    stats.push([dName[w],k,...[1,2,3,4,5].map(n=>percent(n,"direction")),percent(1,"strict_roles"),percent(5,"uncontested")]);
+  }
+  const control=Object.values(S.two_models[mode]);
+  const extra=["oss","qwen","one_each","all"].map(a=>{
+    const rate=p=>mean(control.map(q=>q[a][p]));
+    const names={oss:"Two GPT-OSS",qwen:"Two Qwen",one_each:"One of each",all:"All five of each"};
+    return [names[a],Math.round(rate("choices")),...["direction","uncontested","strict_roles"].map(p=>fig(rate(p)*100,4)+"%"),fig(rate("time"),3)+" s"];
+  });
+  set("pairedSeeds",table(["Draw","Draws per prompt","Coverage","Undisputed","Clean","Time"],extra));
+  set("subsets",table(["Proposer","Decoder","1 seed","2","3","4","5","Clean¹ · 1","No dispute² · 5"],stats));
+}
+function noContext(){
+  if(!blind||!Object.keys(blind).length)return;
+  el("without").hidden=false;
+  const rows=[],examples=[];
+  for(const v of byDoc)for(const w of prop){
+    const all=blind[w].ledger.filter(r=>r.document==v.document);
+    const part=r=>r.checks.find(x=>x.kind=="delayed_removal");
+    const hits=all.filter(r=>part(r)?.matched);
+    const n=k=>all.filter(r=>part(r)?.[k]).length;
+    const label=human(v).replace(" · canonical","");
+    rows.push([esc(label),dName[w],all.filter(r=>r.status=="valid").length,all.filter(r=>r.status=="valid"&&!r.states.length).length,n("endpoints"),n("signed"),n("latent"),all.filter(r=>r.all_roles).length]);
+    for(const r of all){
+      const members=r.states.map(e=>`<p>${esc(e.driver)} → ${e.path=="latent"?"z → ":""}${esc(e.target)} (${esc(e.effect)}) &nbsp;<b>${esc(e.name)}</b>. ${esc(e.prediction)}</p>`);
+      examples.push([esc(label)+"<br>"+dName[w]+"<br>Seed "+r.seed,members.join("")||esc(r.status=="valid"?"No proposal":r.status),hits.includes(r)?"Yes":"—"]);
+    }
+  }
+  set("nameScores",table(["Document","Model","Usable","Empty","Removal pair","Also sign","Delayed removal","Both"],rows));
+  set("nameSamples",table(["Response","Unverified wording","Delayed removal"],examples));
+  set("provenance",el("provenance").innerHTML+prop.map(w=>`<p>Channel-only receipt · ${dName[w]}<br><code>${esc(blind[w].artifact_sha256)}</code></p>`).join(""));
+}
+function initial(){
+  const keys=["algorithm",...prop],c=cases;
+  function name(v,a){
+    const r=v.pre_fit.arms[a];
+    return r.offer?link(v,r.offer.link)+(r.suggested?" *":""):"Core";
+  }
+  const rows=c.map(v=>[esc(human(v)),v.pre_fit.eligible,...keys.map(a=>name(v,a)),keys.filter(a=>v.pre_fit.arms[a].selected).length+"/3"]);
+  set("early",table(["Presentation","Eligible options",...keys.map(x=>dName[x]),"Selected"],rows)+"<p class='muted'>Asterisk marks a proposed additional route. Entries without an asterisk use the algorithm’s first choice. Identical rosters share numeric work. Selected counts the arms that could return a verified model.</p>");
+  const result=keys.map(k=>{
+    const b=c.map(v=>v.pre_fit.arms[k]),good=b.filter(x=>x.selected);
+    return [dName[k],b.filter(x=>x.suggested).length,c.filter(v=>v.pre_fit.arms[k].key!==v.pre_fit.arms.algorithm.key).length,good.length,good.filter(x=>x.active).length,fig(cp("early_"+k).nmse)];
+  });
+  const explain=new Map();
+  for(const v of c)for(const k of keys){
+    const b=v.pre_fit.arms[k];if(!b.selected)explain.set(b.reason,(explain.get(b.reason)||0)+1);
+  }
+  set("earlyReason",table(["Initial policy","Nominated","Slot differs from control","Model returned","Extra state active","Validation NMSE"],result)+`<div class="note">${[...explain].map(([r,n])=>esc(r.replaceAll("_"," "))+" in "+n+" decisions").join(". ")}. Failure at this stage says that the first-stage solver did not verify any candidate under this budget. It leaves the hypothesis unresolved.</div>`);
+}
+
+function earlyForecasts(){
+  const names={archive:"Original roster",algorithm:"Deterministic",oss:dName.oss,qwen:dName.qwen};
+  const ks=Object.keys(names),stages=["replay","chain"];
+  const stats=ks.map(k=>{
+    const refs=stages.map(prefix=>cp(prefix+"_"+k));
+    const r=S.comparisons["chain_"+k];
+    const selected=cases.filter(v=>v.recovered[k]?.terminal?.startsWith("p01/")).length;
+    const held=cases.filter(v=>v.revised[k]?.active).length;
+    const shapes=cases.filter(v=>v.revised[k]?.final_id).length;
+    return [names[k],selected,k=="archive"?"—":held,shapes,fig(refs[0].nmse,6),fig(refs[1].nmse,6),pairLabel(r.chain_algorithm),pairLabel(r.frozen)];
+  });
+  set("recoveryResults",table(["Initial graph policy","Second chosen","New route active","Verified replay¹","Before · val","After · val","vs. D after","vs. frozen"],stats)+
+      "<p class='muted'>¹ Reconstructed after the protected revision. “Before” is the validation NMSE after recovering the best numerical checkpoint using training events. “After” adds the same protected equation revisions to all four policies. Lower / near / higher counts use the same band as above. Active requires both links and the direction at training times. This is separate from independent agreement of optimizer starts.</p>");
+  const rows=cases.map(v=>[esc(human(v)),...ks.map(k=>{
+    const r=v.revised[k],base=metrics(v,"chain_algorithm")?.nmse,y=metrics(v,"chain_"+k)?.nmse;
+    return colour(fig(y,6),diff(y,base))+(r?.active?" *":"");
+  }),fig(metrics(v,"frozen")?.nmse,6)]);
+  set("recoveryCases",table(["After revision",...ks.map(k=>names[k]),"Full frozen"],rows)+"<p class='muted'>An asterisk means the added, signed memory survived. Colors compare to the matched deterministic roster. See the two initial search settings in the comparison menu to inspect these curves.</p>");
+}
+function formula(v,k){
+  const t=v.revised[k]?.transfer;
+  if(!t)return "";
+  const d=description(v,t.driver),y=description(v,t.target),s=t.direct_slope,org=t.origin;
+  const x=t.receiver==="rate"?"d"+y+"/dt":y;
+  const init=t.start_range[1]-t.start_range[0]<1e-8?fig(t.start_range[0],5):t.start_discrepancy<1e-6?d+"(0)":"event-specific";
+  const rhs=s!=null?`<br>${x} = rest ${s>=0?"+":"−"} ${fig(Math.abs(s),5)} (z ${org<0?"+":"−"} ${fig(Math.abs(org),5)})`:"";
+  return `<p class="formula">dz/dt = (${d} − z) / ${fig(t.time_constant,5)}<br>z(0) = ${init}${rhs}</p>`;
+}
+function attribution(){
+  const rows=[],steps=[];
+  for(const v of cases)for(const k of prop){
+    const trial=v.pre_fit.arms[k];
+    if(!trial.suggested||!v.revised[k]?.active)continue;
+    const transfer=v.revised[k]?.transfer;
+    const q=transfer?.clamp;
+    if(q){
+      const s=transfer, t=Array.from({length:161},(_,i)=>5*s.time_constant*i/160);
+      const direct=t.map(()=>q.immediate), lag=t.map(x=>q.delayed*(1-Math.exp(-x/s.time_constant)));
+      const total=lag.map(x=>q.immediate+x);
+      const change=q.reversal!=null?`Sign change at ${fig(q.reversal,4)} min.`:"No sign change.";
+      steps.push(`<figure><div class="kicker">${esc(human(v))} · ${dName[k]}</div>
+      <strong>Unit step in ${description(v,s.driver)} · change in ${description(v,s.target)}</strong>
+      ${svg(t,[null,direct,lag,total],v.names[s.target],"conditional")}
+      <figcaption>Immediate ${fig(q.immediate)}, delayed limit ${fig(q.delayed)}. Combined limit ${fig(q.limit)}. ${change}</figcaption></figure>`);
+    }
+    const route=trial.offer.link, x=v.proposals[k].find(p=>p.link.join("/")==route.join("/"));
+    const [seed,index]=x.citations[0];
+    const idea=S.replies.find(r=>r.model==k&&r.document==v.document&&r.seed==seed&&r.mode=="guided").strict.states[index];
+    const changed=trial.key!==v.pre_fit.arms.algorithm.key,yes=route[2]==1;
+    const check=`A rise in ${description(v,route[0])} lifts the hidden response. Its direct effect on the ${description(v,route[1])} equation is ${yes?"positive":"negative"}.`;
+    const a=metrics(v,"chain_"+k)?.nmse,b=metrics(v,"chain_algorithm")?.nmse;
+    rows.push([esc(human(v))+"<br>"+dName[k]+" · "+seed,link(v,route)+"<br>"+(changed?"Different slot":"Same slot as control"),"<b>"+esc(idea.name)+"</b><br>“"+esc(idea.prediction)+"”",check+formula(v,k),colour(fig(a,5),diff(a,b))+" vs. "+fig(b,5)]);
+  }
+  set("attribution",rows.length?table(["Presentation / proposer","Proposed route","First wording, unverified","What the two signs imply","Val. NMSE vs. D"],rows)+"<p class='muted'>Each row uses the first seed that nominated a surviving signed route. Equations are shown when a target-driven filter can be isolated exactly. Each such contribution with constant gain has a linear steady response to the driver. A claim about saturation would need its own test. The checker tests local signs on training trajectories. The direct effect holds other equation arguments fixed. It does not guarantee the total response in a coupled simulation or validate the prose.</p>":"<p>No proposed addition survived with its signed route confirmed.</p>");
+  set("conditional",steps.length?`<h3>Does the full equation agree with the proposed sign?</h3>
+    <p>Consider a permanent one-unit increase of the driver, with every other argument held fixed except this one memory. We verified both slopes in the fitted equations and by changing their inputs independently. A positive delayed term can coexist with an immediate decrease.</p>
+    <div class="legend"><b style="color:#657b8c">┄ Immediate</b><b style="color:#008277">━ Delayed</b><b style="color:#1456ac">┄ Combined</b></div>
+    <div class="grid">${steps.join("")}</div><p class="muted">These are mathematical tests of the readout, in each target’s units per driver unit. A free simulation or an external intervention can change the other arguments too. Only algebraic outputs with verified affine responses are shown.</p>`:"");
+}
+function initialDecision(){
+  const v=cur(),stage=val("policy");
+  const rows=["archive","algorithm",...prop].map(k=>{
+    const r=v.recovered[k],c=v.revised[k],p=v.pre_fit.arms[k];
+    const use=r.terminal?(r.terminal.startsWith("p01/")?"Alternative":"Core"):"No choice";
+    const signed=c?.active,selected=p?.offer&&r.addition;
+    const details=selected?link(v,p.offer.link):"—";
+    return [k=="archive"?"Original roster":dName[k],use,details,fig(r.numerics?.nmse),fig(c?.metrics?.nmse),signed?"Yes":"—",esc(c?.final_id||"No revision")];
+  });
+  set("selection",`<h3>Initial decisions · ${stage==="chain"?"showing the revised forecasts":"showing checkpoint forecasts"}</h3>`+table(["Policy","Recovered","Selected extra route","Train before","Train after","Active after","Final step"],rows)+`<p class="muted">All four rows are the matched recovery comparison. The frozen reference in the graph above also had access to other procedures. “Selected extra route” concerns the optional slot we modified. The archived unmodified alternative can make other changes.</p>`);
+}
+
+function refresh(){
+  const c=C[cur().name][split()];
+  pick("event",c.ids);
+  paired();legend();draw();roles();memoryPanel();
+}
+function main(){
+  pick("case",cases.map(human));
+  set("seed",[100,101,102,103,104].map(n=>`<option value="${n}">${n}</option>`).join(""));
+  el("seed").value="104";
+  for(const id of ["case","split"])el(id).onchange=refresh;
+  el("policy").onchange=()=>{paired();legend();draw();roles()};
+  for(const id of ["mode","event"])el(id).onchange=draw;
+  for(const id of ["who","seed","decoder"])el(id).onchange=()=>reviewRows(cur());
+  el("handling").onchange=prompts;
+  set("provenance",["frozen","construction","recovery","revised","probed","training","issued","scored","artifact_sha256"].map(k=>`<p>${esc(k)}<br><code>${esc(S[k])}</code></p>`).join(""));
+  for(const id of ["margin","floor","standard"])el(id).oninput=tolerances;
+  overview();tolerances();refresh();prompts();initial();earlyForecasts();attribution();noContext();contrastEvents();portfolio();
+}
+main();
+</script>
+</body></html>
