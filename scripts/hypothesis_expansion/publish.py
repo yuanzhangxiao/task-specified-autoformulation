@@ -10,7 +10,7 @@ from autoformalism.fitting.public_fitting import _lock
 from scripts.formal_evaluation import identity as ids
 from scripts.latent_predictions import signatures
 
-from . import analysis, evidence, matched, score
+from . import analysis, evidence, matched, recombine, score, supplement
 
 TEMPLATE = Path(__file__).with_name("review.html")
 
@@ -98,10 +98,15 @@ def timeseries(sources: dict, links: dict, panels: dict):
 
 
 def assemble(
-    folder: Path, prev: Path, pin: str, old_review: str, matched_pin: str | None
+    folder: Path,
+    prev: Path,
+    pin: str,
+    old_review: str,
+    matched_pin: str | None,
+    balance_pin: str | None = None,
 ):
     db, dec, report = analysis.read(folder, pin)
-    plan, _, links, sources, _ = score.load(
+    plan, plan_method, links, sources, _ = score.load(
         folder, prev, report["issued"], report["previous_forecast"]
     )
     if plan != dec:
@@ -122,11 +127,21 @@ def assemble(
         extra["counts"] = cache["counts"]
         extra["transfer"] = analysis.transfer(db, cache["rows"])
         extra["proposals"] = cache["rows"]
+        extra["recombined"] = recombine.compare(cache["rows"])
+    graphs = timeseries(sources, links, report["rows"])
+    if balance_pin:
+        extra["balance"] = supplement.include(
+            folder.parent, prev, balance_pin, db, plan_method, links, graphs
+        )
     return {
         "identities": {
             "scores": pin,
             "review": old_review,
             "comparison": matched_pin,
+            "balance": balance_pin,
+            "analyses": [
+                ids.sha(Path(m.__file__)) for m in (supplement, recombine, analysis)
+            ],
             "template": ids.sha(TEMPLATE),
             "export": ids.sha(Path(__file__)),
         },
@@ -138,7 +153,7 @@ def assemble(
         "names": list(signatures.OPERATORS),
         "library": db["library"],
         "graph_offers": db["roles"],
-        "graphs": timeseries(sources, links, report["rows"]),
+        "graphs": graphs,
         "measurements": graph_tests(dec, report),
         **extra,
     }
@@ -169,9 +184,15 @@ def render(data: dict, template: str) -> str:
 
 
 def run(
-    folder: Path, prev: Path, dest: Path, pin: str, review: str, comparison: str | None
+    folder: Path,
+    prev: Path,
+    dest: Path,
+    pin: str,
+    review: str,
+    comparison: str | None,
+    balance: str | None = None,
 ):
-    data = assemble(folder, prev, pin, review, comparison)
+    data = assemble(folder, prev, pin, review, comparison, balance)
     with _lock(dest):
         html = render(data, TEMPLATE.read_text())
         artifact = dest / "REPORT.html"
@@ -191,6 +212,7 @@ def run(
                 "inputs": data["identities"],
                 "html": ids.sha(artifact),
                 "equations": len(data["library"]),
+                "nonlinear_laws": len(data.get("balance", {}).get("library", {})),
                 "graphs": len(data["graphs"]),
             },
         )[ids.DIGEST]
@@ -204,5 +226,8 @@ if __name__ == "__main__":
     p.add_argument("scores")
     p.add_argument("review")
     p.add_argument("--comparison")
+    p.add_argument("--balance")
     a = p.parse_args()
-    print(run(a.folder, a.previous, a.dest, a.scores, a.review, a.comparison))
+    print(
+        run(a.folder, a.previous, a.dest, a.scores, a.review, a.comparison, a.balance)
+    )

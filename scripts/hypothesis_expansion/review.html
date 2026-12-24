@@ -39,7 +39,7 @@ footer{padding:18px 0 24px} [hidden]{display:none!important}
 <header><div><div class="tag">Autoformalism · T2 · Development study</div>
 <h1>What does a second hypothesis buy?</h1>
 <p id="summary">A hypothesis can describe a real difference, have an equation that expresses it, and still miss the observed response. This study checks each of those steps separately.</p>
-<nav><a href="#first">Original results</a><a id="pairlink" href="#paired">Matched prompts</a><a href="#library">New equations</a><a href="#fit">Forecasts</a><a href="#checks">Measurements</a></nav></div></header>
+<nav><a href="#first">Original results</a><a id="pairlink" href="#paired">Matched prompts</a><a href="#library">New equations</a><a href="#fit">Forecasts</a><a href="#checks">Measurements</a><a href="#loss" id="losslink">Nonlinear loss</a></nav></div></header>
 <main>
 <section id="first"><div class="tag">01 · Counting a success</div>
 <h2>Why did only two pairs count?</h2>
@@ -61,6 +61,9 @@ Two stages    τ dw/dt = 2 [g F(x) − w]
 <figure><figcaption>Two disjoint sets of equations among all attempts</figcaption><div id="bars"></div></figure>
 <p id="pairedResult" class="fact"></p>
 <p id="cross" class="small"></p>
+<details><summary>Keep the same candidates and change their partners</summary>
+<p class="small">For the new seeds only, reassign the second hypotheses within each public role and decoding mode. Keep just the complete responses. Each candidate appears once. Random is the exact mean across all permutations. Best is the largest achievable count using the same candidates. Each row uses the original four equations.</p><div id="recombine"></div>
+</details>
 <h3>Does a second slot improve the forecasts?</h3>
 <p class="small">The same four fitted equations serve every request on the eight frozen graphs. Each opportunity is one request applied to one linked graph. A validation comparison requires a usable first candidate. Winner selection uses training NMSE only.</p>
 <div id="pairedForecast"></div>
@@ -102,6 +105,21 @@ Contribution  h = R(z) + D(x)</pre>
 <p>The algorithm chooses the input change, time window and statistic that best separate the two sets of fitted predictions on training schedules. The same rule is applied unchanged to validation schedules. A side matches when at least one prediction lies within 0.05 training standard deviations of the observation. Both sides can miss.</p>
 <div class="controls"><label>Library<select id="checkarm"></select></label><label>Graph and pair<select id="check"></select></label></div>
 <div id="measurement"></div></section>
+<section id="loss"><div class="tag">06 · Follow-up on nonlinear removal</div>
+<h2>When the equation family itself rules out a prediction</h2>
+<p>What starts flat, declines as soon as a pulse ends and grows at most twofold when the input doubles? The first expansion cannot do all three at every step size. The follow-up allows a nonlinear loss B in place of linear decay.</p>
+<div class="math">τ dz/dt = g F(x) − B(z)     h = R(z)</div>
+<p>Take B(z) = R(z) = z² for nonnegative z and F(x) = x/(1+x). At startup z changes but the slope of z² is initially zero. At shutoff the loss immediately lowers z. At equilibrium h = g F(x), giving a saturating response.</p>
+<figure><div class="legend" id="pulselegend"></div><div id="pulseplot"></div>
+<figcaption>Two example pulses end at time 3, with g and τ both 1. The lines show the response h over time for the mathematical example above. These curves illustrate the class in isolation.</figcaption></figure>
+<p class="small">The deterministic constructor offers one example for each eligible prediction. Qwen chooses F, B and R. The guided version also receives a necessary relation between their leading powers near zero. Both versions keep the hypotheses unchanged.</p>
+<div id="losspool"></div>
+<p class="small">The last column reuses compatible equations across roles. For the deterministic row it adds the new equations to the deterministic library. For either Qwen row it adds them to the pooled Qwen library. The fitted comparison below uses only additions proposed for each graph.</p>
+<div class="controls"><label>Hypothesis<select id="losschoice"></select></label></div><div id="lossclaim"></div>
+<h3>Did the training choice change?</h3>
+<p>Each comparison starts again from the best of the four original equations. The <a href="#fit">trajectory viewer</a> includes these additional laws under the name “Balance”.</p>
+<div id="losspicks"></div>
+</section>
 <footer><strong>Scope</strong><p>Exploratory T2 analysis with Qwen3.8-27B. These prompts revisit the same roles and development data. No test outcomes were opened. Compatibility is conditional on the stated mathematical assumptions. Biological explanations remain hypotheses.</p><p id="seal" class="math"></p></footer>
 </main>
 <script id="data" type="application/json">__PAYLOAD__</script>
@@ -112,7 +130,8 @@ const modes={competing:"Competing",two:"Two, neutral",independent:"Independent",
 const level={single:"One stage",saturating:"One, saturating",serial:"Two stages",serial_saturating:"Two, saturating"};
 const order=["original","control","primary","direct","qwen","combined"].filter(x=>d.summary.pairs[x]);
 const other=Object.keys(d.library).filter(x=>!d.names.includes(x)).sort();
-const label=k=>level[k]||"New "+(other.indexOf(k)+1);
+const balanceNames=Object.keys(d.balance?.library||{}).sort();
+const label=k=>balanceNames.includes(k)?"Balance "+(balanceNames.indexOf(k)+1):level[k]||"New "+(other.indexOf(k)+1);
 const groups=s=>s?.map(label).join(" or ")||"No compatible equation";
 const fmt=x=>x==null?"—":x.toPrecision(5), nice=t=>String(t).replaceAll("_"," ");
 const node=(tag,str,cl)=>{let n=document.createElement(tag); if(str!=null)n.textContent=str;if(cl)n.className=cl;return n;};
@@ -130,6 +149,7 @@ const gname=k=>d.graphs[k].case.replace(/^phase_c_/,"").replace(/_rates_v[0-9]+$
 const claimNote=h=>[h.onset,h.doubling,h.after].map(nice).join("  /  ");
 const numeric=v=>String(v).replaceAll("**","^").replaceAll("*","·");
 function formula(row){
+ if("loss" in row)return "τ dz/dt = g F(x) − B(z)    h = R(z)\nF(v) = "+numeric(row.drive)+"    B(v) = "+numeric(row.loss)+"    R(v) = "+numeric(row.readout);
  const t=row.stages==="one"?"1 stage":"2 stages";
  return t+"    F(v) = "+numeric(row.drive)+"    R(v) = "+numeric(row.readout)+"\na(v) = "+numeric(row.speed)+"    D(v) = "+numeric(row.direct);
 }
@@ -202,8 +222,8 @@ function families(){
  $("statement").onchange=draw;draw()
 }
 const colors=["#1e3545","#265fb5","#c35817"];
-function plot(time,lines) {
- const pane=$("plot"), ns="http://www.w3.org/2000/svg";
+function plot(time,lines,plotId="plot",legendId="legend") {
+ const pane=$(plotId), ns="http://www.w3.org/2000/svg";
  const W=pane.clientWidth<525?540:980,H=pane.clientWidth<525?345:368,L=70,B=H-38,T=19,R=W-22;
  const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 "+W+" "+H);
  const mark=(kind,attr,value)=>{const z=document.createElementNS(ns,kind);for(let a in attr)z.setAttribute(a,attr[a]);if(value!=null)z.textContent=value;svg.append(z);return z};
@@ -216,15 +236,15 @@ function plot(time,lines) {
   mark("text",{x:L-9,y:Y(y)+5,"font-size":font,"text-anchor":"end"},+y.toPrecision(4));
   mark("text",{x:X(t),y:B+24,"font-size":font,"text-anchor":"middle"},+t.toPrecision(4))
  }
- $("legend").replaceChildren();
+ $(legendId).replaceChildren();
  for(let {data,ix,title} of lines){
   mark("polyline",{points:time.map((t,i)=>X(t)+","+Y(data[i])).join(" "),stroke:colors[ix],fill:"none","stroke-linejoin":"round","stroke-linecap":"round","stroke-width":ix===0?3.25:2.5,"stroke-dasharray":ix===2?"7 4":"none"});
-  let e=node("span"),key=node("i",null,"bar");key.style.backgroundColor=colors[ix];e.append(key,document.createTextNode(title));$("legend").append(e);
+  let e=node("span"),key=node("i",null,"bar");key.style.backgroundColor=colors[ix];e.append(key,document.createTextNode(title));$(legendId).append(e);
  }
  pane.replaceChildren(svg);
 }
 function displayModel(id,panel,name,title){
- let v=panel.scores[name];$(id).replaceChildren(node("div",title,"tag"),node("h3",label(name)),node("div",formula(d.library[name]),"math"));
+ let v=panel.scores[name];$(id).replaceChildren(node("div",title,"tag"),node("h3",label(name)),node("div",formula(d.library[name]||d.balance.library[name]),"math"));
  const p=v.params;
  $(id).append(node("p","Overall NMSE "+fmt(v.nmse)+(p?" · gain "+fmt(Math.exp(p[0]))+" · time multiplier "+fmt(Math.exp(p[1])):"")));
  if(v.warnings?.length)$(id).append(node("p",v.warnings.join(", "),"note"));
@@ -237,12 +257,13 @@ function chart(){
  text("plotnote",e.label+" · horizontal axis in public time units · "+route(g.role)+". The plot shows the observed recipient level. NMSE covers every event and output in this split."+(e.curves[k]?"":" The selected comparison could not be simulated."));
  displayModel("refmodel",p,b,"Best original training fit");
  let selected=order.slice(1).filter(a=>g.selected[a]===k).map(a=>modes[a]);
+ if(balanceNames.includes(k))selected=Object.keys(g.secondary).filter(a=>g.secondary[a]===k).map(a=>"loss follow-up "+a);
  displayModel("newmodel",p,k,selected.length?"Chosen by "+selected.join(", "):"Comparison only");
 }
 function graphView(){
  const graph=$("graph").value,g=d.graphs[graph],s=$("split").value,p=g[s];
  const all=Object.keys(p.scores);
- const menu=all.filter(k=>!d.names.includes(k));
+ const menu=all.filter(k=>!d.names.includes(k)).sort((a,b)=>Number(balanceNames.includes(a))-Number(balanceNames.includes(b)));
  const options=menu.concat(d.names);
  option("law",options.map(k=>[k,label(k)+(p.scores[k].warnings?.length?" · warning":"")]));
  const winner=g.selected.combined||g.selected.control;
@@ -250,7 +271,7 @@ function graphView(){
  option("event",p.events.map((v,i)=>[i,v.label]));
  const assigned=d.graph_offers[d.links[graph]];
  table("modeltable",["Equation","Supplied by","Training NMSE","Validation NMSE","Warning"],options.map(k=>{
-   const methods=d.names.includes(k)?"Original":["control","direct","primary"].filter(a=>assigned[a]?.includes(k)).map(a=>modes[a]).join(", ");
+   const methods=balanceNames.includes(k)?Object.entries(d.balance.roles[d.links[graph]]).filter(([,v])=>v.includes(k)).map(([a])=>"Loss · "+a).join(", "):d.names.includes(k)?"Original":["control","direct","primary"].filter(a=>assigned[a]?.includes(k)).map(a=>modes[a]).join(", ");
    return [label(k),methods,fmt(g.train.scores[k].nmse),fmt(g.val.scores[k].nmse),[...new Set([...g.train.scores[k].warnings,...g.val.scores[k].warnings])].join(", ")||"—"]
  }));
  chart()
@@ -285,7 +306,59 @@ function checks(){
  }
  $("check").onchange=show;show()
 }
-first();prompt();families();cohort();option("checkarm",order.map(x=>[x,modes[x]]));checks();
+function followUp(){
+ if(d.recombined) {
+   const r=d.recombined.complete;
+   table("recombine",["Request","Complete pairs","Reassignable","Actual distinct","Random","Best"],
+     ["competing","two","independent"].map(a=>{const c=r[a],t=c.counts.distinct;
+       return [modes[a],c.pairs,c.movable,t.observed,t.random_mean.toFixed(2),t.optimal]}));
+ }
+ const u=d.balance;
+ if(!u||!u.offers.length){$("loss").hidden=$("losslink").hidden=true;return}
+ const title={control:"Deterministic",plain:"Qwen · plain",guided:"Qwen · guided"};
+ const arms=Object.keys(u.profile).sort(),kinds=[...arms];
+ if(arms.includes("guided"))kinds.push("all"); title.all="All new balance laws";
+ const time=Array.from({length:321},(_,i)=>i/40);
+ const curve=b=>{
+  const k=Math.sqrt(b/(1+b)),at=k*Math.tanh(3*k);
+  return time.map(t=>(t<=3?k*Math.tanh(t*k):at/(1+at*(t-3)))**2);
+ };
+ const pulse=()=>plot(time,[{data:curve(1),ix:1,title:"Input 1"},{data:curve(2),ix:2,title:"Input 2"}],"pulseplot","pulselegend");
+ pulse();window.addEventListener("resize",pulse);
+ table("losspool",["Source","Eligible","Certified","Distinct laws","Matches a control shape","Pooled distinct pairs"],
+   arms.map(a=>{
+    const c=u.offers.map(v=>v.checks[a]).filter(v=>v.id);
+    return [title[a],u.offers.length,c.length,new Set(c.map(v=>v.id)).size,c.filter(v=>v.control_shape).length,u.profile[a].distinct+" / "+u.profile[a].pairs]
+   }));
+ option("losschoice",u.offers.map((o,i)=>[i,d.slots[o.slot].claim.name+" · "+role(d.slots[o.slot].role)]));
+ function statement(){
+   const o=u.offers[+$("losschoice").value],s=d.slots[o.slot].claim,pane=$("lossclaim");
+   pane.replaceChildren(node("strong",s.name),node("p",s.assumption),node("div",claimNote(s),"math"));
+   for(const a of arms){
+     const check=o.checks[a],response=u.answers[o.calls[a]],v=u.library[check.id]||response?.row;
+     const card=node("div",null,"box");
+     card.append(node("h3",title[a]+" · "+(check.id?label(check.id):nice(check.status))));
+     if(v&&v.choice!=="decline"){
+       card.append(node("div",formula(v),"math"));
+       if(check.powers)card.append(node("p","Leading powers of F, R and B are "+check.powers.join(", ")+"."));
+     }
+     if(check.reason)card.append(node("p",check.reason,"note"));
+     if(response?.row?.explanation)card.append(node("p",response.row.explanation,"small"));
+     pane.append(card);
+   }
+ }
+ $("losschoice").onchange=statement;statement();
+ const rows=[];
+ for(const extra of [false,true])for(const a of kinds){
+    const all=Object.entries(d.graphs).filter(([,g])=>g.extra===extra);
+    const offered=all.filter(([k,g])=>a==="all"?Object.values(u.roles[d.links[k]]).some(v=>v.length):u.roles[d.links[k]][a].length);
+    const changed=all.filter(([,g])=>g.selected.original!==g.secondary[a]);
+    const mean=(s,k)=>{const arr=all.map(([,g])=>g[s].scores[g.secondary[k]]?.nmse);return arr.length&&arr.every(Number.isFinite)?fmt(arr.reduce((x,y)=>x+y,0)/arr.length):"—"};
+    rows.push([(extra?"Additional":"Frozen")+" · "+title[a],offered.length+" / "+all.length,changed.length,mean("train",a),mean("val","original"),mean("val",a)])
+ }
+ table("losspicks",["Graphs and source","Offered","Changed","Training NMSE","Reference val.","Selected val."],rows);
+}
+first();prompt();families();cohort();followUp();option("checkarm",order.map(x=>[x,modes[x]]));checks();
 $("sample").onchange=$("mode").onchange=prompt;
 $("cohort").onchange=cohort;$("graph").onchange=graphView;
 $("split").onchange=()=>{const old=$("law").value;graphView();$("law").value=old;chart()};
