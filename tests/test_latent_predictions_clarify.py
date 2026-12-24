@@ -232,3 +232,26 @@ def test_joint_comparison_keeps_identical_denominators_and_original_names():
     update["prompts"]["packet"][0]["pair"]["A"]["name"] = "changed"
     with pytest.raises(ValueError, match="Different prior"):
         publish.with_reviews(base, update)
+
+
+def test_sparse_review_keeps_controls_without_counting_them_as_llm_requests():
+    from scripts.latent_predictions import review_score
+
+    book = paired_fixture()
+    base = book["results"]["j"]
+    packet = book["prompts"]["packet"]
+    proposed = {
+        row[mode]["check"]["tag"]
+        for row in packet
+        for mode in ("review", "feedback", "minimum", "submitted")
+        if "tag" in row[mode]["check"]
+    }
+    subset = base | {"pairs": {k: base["pairs"][k] for k in proposed}}
+    assert proposed < base["pairs"].keys()
+    restored = review_score.reuse_controls(subset, base)
+    assert restored == base
+    counts = review_score.aggregate(book | {"results": {"j": restored}})
+    assert counts["frozen"]["feedback"]["route_pairs"] == 2
+    assert counts == book["counts"]
+    with pytest.raises(ValueError, match="different scores"):
+        review_score.reuse_controls(base | {"pairs": {"serial|single": {}}}, base)

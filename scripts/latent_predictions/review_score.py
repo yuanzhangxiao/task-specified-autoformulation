@@ -90,6 +90,20 @@ def aggregate(data: dict) -> dict:
     return cohorts
 
 
+def reuse_controls(reviewed: dict, initial: dict) -> dict:
+    """Preserve all six sealed controls for the common denominator audit.
+
+    Reviewed prompts cover only nominated pairs. The count function also
+    checks the complete operator menu, independently of those nominations.
+    """
+    if reviewed["metrics"] != initial["metrics"] or any(
+        reviewed["pairs"][tag] != initial["pairs"][tag]
+        for tag in set(initial["pairs"]) & set(reviewed["pairs"])
+    ):
+        raise ValueError("An unchanged question produced different scores")
+    return reviewed | {"pairs": initial["pairs"] | reviewed["pairs"]}
+
+
 def run(folder: Path, decision_id: str, hypothesis_id: str):
     decisions = rules.verify(folder, decision_id)
     prior = ids.read(folder / "review/hypotheses.json", hypothesis_id)
@@ -117,13 +131,9 @@ def run(folder: Path, decision_id: str, hypothesis_id: str):
         rec, _ = challenge_score.panel(
             r, method["tasks"][r["case"]], decisions["choices"][k], available, values
         )
-        frozen = prior["results"][k]
-        if rec["metrics"] != frozen["metrics"] or any(
-            rec["pairs"][tag] != frozen["pairs"][tag]
-            for tag in set(frozen["pairs"]) & set(rec["pairs"])
-        ):
-            raise ValueError("An unchanged question produced different scores")
-        results[k] = rec | {"extra": bool(r["extra"])}
+        results[k] = reuse_controls(rec, prior["results"][k]) | {
+            "extra": bool(r["extra"])
+        }
     book = {
         "refs": {
             "baseline": hypothesis_id,

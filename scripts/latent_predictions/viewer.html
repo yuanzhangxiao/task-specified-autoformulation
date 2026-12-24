@@ -86,6 +86,10 @@ footer{font-size:13px;color:var(--muted)}
 <h1>What would distinguish two hidden responses?</h1>
 <p>We asked Qwen two questions. Can it propose hypotheses with different observable consequences? Given two equations, can it choose a measurement that distinguishes them? The algorithm checks the equations first, then asks whether the measurement favors either model.</p>
 </div><div class="aside"><h3>What this can tell us</h3><p>Two names for the same hidden process cannot be distinguished by a forecast. Two different ways of responding to a signal sometimes can. Even a successful prediction leaves the physical identity of the hidden state open.</p><p class="soft" id="exposure"></p></div></div>
+<section id="guide" hidden>
+<div class="grid equal"><div><h3>Qwen proposes explanations</h3><p id="proposed" class="note"></p><div class="row" style="margin-top:15px" id="examples"></div></div><div><h3>The runtime chooses a measurement</h3><p id="checked" class="note"></p></div></div>
+<details><summary>Compare full trajectory errors on the frozen graphs</summary><div class="scroll"><table id="rolloutMeans"></table></div><p class="note" id="rolloutNote"></p></details>
+</section>
 <section id="hypotheses">
 <div class="tag kicker">01 &nbsp; / &nbsp; hypotheses before equations</div>
 <h2>Can a proposed explanation change the equations?</h2>
@@ -106,8 +110,8 @@ footer{font-size:13px;color:var(--muted)}
 <div class="scroll"><table id="hChanges"></table></div>
 <p class="note">A withdrawal changes a stated prediction to “unspecified”. Changes and withdrawals can happen together. The minimum-disagreement control keeps all equations tied for fewest conflicts with the original predictions. This control weakens the claims and gives no scientific justification for doing so.</p>
 </div>
-<div class="divider">
-<label>Open a particular proposal<select id="hDraw"></select></label>
+<div class="divider" id="hInspection">
+<div class="row space"><label style="max-width:100%">Open a particular proposal<select id="hDraw"></select></label><button id="hToggle"></button></div>
 <p class="note" id="hContext"></p>
 <div id="hCards" class="grid equal"></div>
 <p id="hReviewBasis" class="note"></p>
@@ -374,8 +378,8 @@ const reason={distinct:"Disjoint predictions",outside:"Outside available familie
 function cap(a){return (a.left||0)+(a.right||0)}
 function modeName(x){return ({primary:'Original',direct:'Direct',complete:'Full enumeration',either:'Across first attempts',submitted:'Complete first attempts',review:'Review alone',feedback:'Review + feedback',minimum:'Minimum disagreement'})[x]}
 function drawKey(k,r){return k+'/'+(r.source_mode?r.source_mode+'/':'')+r.seed}
-function earlyCases(){
- const m=val('hMode'),co=val('hSource'),h=D.early;
+function earlyCases(m=val('hMode'),co=val('hSource')){
+ const h=D.early;
  return Object.entries(D.panels).filter(([k,c])=>co==='combined'||(co==='earlier')===c.extra)
  .flatMap(([k,c])=>h.prompts[h.mapping[k]].filter(r=>r.mode===m).map(r=>[k,c,r]))
  .sort((a,b)=>(b[2].check.status==='distinct')-(a[2].check.status==='distinct')||title(a[1]).localeCompare(title(b[1]))||a[2].seed-b[2].seed)
@@ -404,6 +408,7 @@ function earlyOverview(){
  earlyDetail()
 }
 function earlyDetail(){
+ put("hToggle",val("hSplit")==="train"?"Show validation":"Show training");
  const selected=earlyCases().find(([k,c,d])=>drawKey(k,d)===val('hDraw'));
  if(!selected){
     ['hCards','hChart','hMetrics','hLegend','hContext','hReviewBasis','hChartLabel','hRanking'].forEach(id=>$(id).replaceChildren());
@@ -462,11 +467,57 @@ function earlyDetail(){
  chart("hChart",obs.time,lines,loc,"Competing predictions on "+result.id);
  put("hChartLabel",`Time on the horizontal axis. ${c.role.recipient} (${c.unit||'public units'}) on the vertical axis. The measurement window runs from ${fixed(loc.start,2)} to ${fixed(loc.stop,2)}.`);
 }
+function guide(){
+ const h=D.early;
+ if(!h?.review_refs)return;
+ const a=h.counts.combined,cohort=Object.entries(D.panels).filter(([,c])=>!c.extra);
+ if(!cohort.length)return;
+ const main=D.counts.distinct.frozen.fitted;
+ $('guide').hidden=false;
+ put('proposed',`Of ${a.eligible} complete pairs, ${a.review.status.distinct||0} described distinct mathematical responses after a second look alone. With feedback about incompatible predictions, ${a.feedback.status.distinct||0} did. Both conditions used the same ${a.eligible} originals. A withdrawal can make two hypotheses testable by relaxing an assumption.`);
+ const v=main.val.choices;
+ put('checked',`On the frozen graphs, a measurement chosen by the algorithm favored one fitted model on ${fmt(v.all.one||0)} of ${main.n} validation comparisons. Requiring Qwen’s predictions to pass both direction checks during training left ${fmt(v.primary_verified.one||0)} such results in the original condition and ${fmt(v.direct_verified.one||0)} with thinking disabled. Unsupported measurements count against all methods.`);
+ const entries=[['original','Frozen graph as supplied'],...Object.entries(earlyNames)];
+ if(D.placement)entries.push(['after','One stage + saturation at output']);
+ function loss(k,c,s,m){
+    if(m==='original')return c.scores[s].models.original.single.nmse;
+    if(m==='after')return D.placement.panels[k][s].after?.nmse;
+    return h.results[k].metrics[s][m]?.nmse;
+ }
+ const means=entries.map(([m,name])=>{
+   const train=[],val=[],better=[];
+   for(const [k,c] of cohort){
+     const x=loss(k,c,'train',m),y=loss(k,c,'val',m),r=loss(k,c,'val','single');
+     if(![x,y,r].every(Number.isFinite))continue;
+     train.push(x);val.push(y);better.push(r-y>Math.max(.0001,.05*Math.min(r,y)));
+   }
+   const mean=l=>l.length?fixed(l.reduce((u,v)=>u+v,0)/l.length,6):'—';
+   return [name,show(val.length,cohort.length),mean(train),mean(val),m==='single'?'Reference':show(better.filter(Boolean).length,val.length)];
+ });
+ grid('rolloutMeans',['Response','Paired graphs','Training NMSE','Validation NMSE','Better on validation'],means,1);
+ put('rolloutNote',`Mean over frozen graph presentations, one vote per graph. The first row keeps all coefficients. Each subsequent row refits two coefficients on training. “Better” requires a decrease over the refitted one-stage reference beyond the larger of 0.0001 and 5% of the lower NMSE. A win on one feature need not improve full trajectories.`);
+ const samples=$('examples');samples.replaceChildren();
+ function jump(mode,test,label){
+   const row=earlyCases(mode,'frozen').find(([k,c,r])=>r.check.status==='distinct'&&test(r,h.results[k].pairs[r.check.tag]));
+   if(!row)return;
+   const [k,c,r]=row;
+   const b=node('button',label);
+   b.onclick=()=>{
+     $('hSource').value='frozen';$('hMode').value=mode;$('hSplit').value='train';earlyOverview();
+     $('hDraw').value=drawKey(k,r);earlyDetail();$('hInspection').scrollIntoView();
+   };
+   samples.append(b);
+ }
+ jump('primary',(_,p)=>['left','right'].includes(p.train.match),'Inspect a single local match');
+ jump('feedback',r=>Object.values(r.changes||{}).some(x=>x[0]==='withdrawn'),'Inspect a withdrawn prediction');
+}
+
 function earlySetup(){
  if(!D.early){$('hypotheses').hidden=true;return}
  if(D.early.review_refs)for(const key of ["review","feedback","minimum"])$("hMode").add(new Option(modeName(key),key));
- for(let o of $("hSource").options)if(o.value!=="combined"&&!D.early.counts[o.value].routes)o.disabled=true;
- if($("hSource").selectedOptions[0]?.disabled)$("hSource").value="combined";
+ for(let o of $("hSource").options)if(o.value!=="combined"&&!D.early.counts[o.value].primary.routes)o.disabled=true;
+ $("hSource").value="combined";
+ $("hToggle").onclick=()=>{$("hSplit").value=val("hSplit")==="train"?"val":"train";earlyOverview()};
  grid("hMap",["Response","f(x)","Onset","Doubling the input","After the pulse"],[
  ["One stage","x","Nonzero slope","Twofold","Declines"],["Two stages","x","Flat tangent","Twofold","Keeps rising"],
  ["One stage + saturation","x / (1 + |x|)","Nonzero slope","Less than twofold","Declines"],
@@ -641,9 +692,10 @@ put('cohort',`${new Set(Object.values(D.panels).map(r=>r.panel)).size} numerical
 put('exposure',`${Object.values(D.panels).filter(c=>!c.extra).length} frozen responses plus ${Object.values(D.panels).filter(c=>c.extra).length} earlier Qwen additions. Named and anonymous presentations reuse data. Validation was previously seen during development.`);
 if(D.fixture)$('fixture').style.display="block";
 grid('roles',['Responsibility','Qwen','Algorithm'],[
- ["Propose a latent quantity","Suggest a scientific role in earlier work","Find and verify a signed route"],
- ["Propose a distinguishing prediction","Choose a perturbation, observable and ordering","Check the math and coupled forecasts"],
- ["Estimate and compare","No access to responses or fitted coefficients","Fit, check coverage and compare observations"],
+ ["Propose physically meaningful latent states","Offer rival explanations for a signed pathway","Extract the existing pathway from the graph"],
+ ["Determine dependencies and expected directions","Predict onset, response to doubling and behavior after shutoff","Find every supplied equation compatible with the predictions"],
+ ["Propose a distinguishing measurement","Suggest a perturbation, observable and ordering","Compare the suggestion with a full search over the menu"],
+ ["Evaluate and select models","No access to responses or fitted coefficients","Fit, verify predictions and compare outcomes. Keep the official selection unchanged."],
  ["Interpret the evidence","Suggest an explanation","Report ties, failures and unresolved distinctions"]
 ]);
 put('hashes',Object.entries(D.refs).map(([k,v])=>k.padEnd(13,' ')+v).join('\n'));
@@ -657,5 +709,5 @@ let resizeTimer;window.addEventListener("resize",()=>{clearTimeout(resizeTimer);
 for(const o of [...$('origin').options]){if(o.value!=='combined'&&!Object.values(D.panels).some(c=>c.extra===(o.value==='earlier')))o.disabled=true}
 if($('origin').selectedOptions[0]?.disabled)$('origin').value="combined";
 refresh();
-earlySetup();positionSetup();
+earlySetup();positionSetup();guide();
 </script></body></html>
