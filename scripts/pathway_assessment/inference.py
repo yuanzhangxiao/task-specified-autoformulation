@@ -14,6 +14,8 @@ from scipy.stats import chi2
 
 from scripts.graph_release import bayes
 
+from .geometry import basis, equal_covariance
+
 Bank = tuple[bayes.Branch, ...]
 
 
@@ -24,31 +26,13 @@ def _columns(branch: bayes.Branch) -> np.ndarray:
     return np.column_stack((branch.loadings, branch.envelope))
 
 
-def _unit_columns(matrix: np.ndarray) -> np.ndarray:
-    """Keep all directions, dropping only zeros and exact repeated columns."""
-    if not matrix.shape[1]:
-        return matrix
-    unique = np.unique(matrix, axis=1)
-    scales = np.max(np.abs(unique), axis=0)
-    return unique[:, scales > 0] / scales[scales > 0]
-
-
-def _span(matrix: np.ndarray) -> np.ndarray:
-    """An orthonormal superset. Even redundant SVD directions count in the df."""
-    return np.linalg.svd(matrix, full_matrices=False)[0]
-
-
 def _equals(bank: Bank) -> tuple[tuple[int, ...], ...]:
-    """Group identical registered predictions, never similar realized scores.
-
-    Parameterizations proven equivalent must be expressed in the same prior
-    coordinates by the caller. This test does not invent equivalences.
-    """
+    """Compare registered Gaussian predictive laws, never realized scores."""
     groups: list[list[int]] = []
     for i, b in enumerate(bank):
         for group in groups:
             a = bank[group[0]]
-            if np.array_equal(a.mu, b.mu) and np.array_equal(a.loadings, b.loadings):
+            if np.array_equal(a.mu, b.mu) and equal_covariance(a.loadings, b.loadings):
                 group.append(i)
                 break
         else:
@@ -108,13 +92,17 @@ def compare(
     if not y.size or y.ndim != 2:
         raise ValueError("Supply a nonempty batch")
     log_likelihood, _ = bayes.model_scores(bank, y)
+    aliases = _equals(bank)
+    for group in aliases:
+        # Exactly equal predictive laws must also have equal numerical scores.
+        log_likelihood[:, list(group)] = log_likelihood[:, [group[0]]]
     log_mass = bayes.normalize(prior + log_likelihood)
 
     origin = bank[0].mu
     directions = [b.mu - origin for b in bank]
     directions.extend(_columns(b) for b in bank)
     # All means lie in origin + span(Q). No statistical rank selection.
-    q = _span(_unit_columns(np.column_stack(directions)))
+    q = basis(np.column_stack(directions))
     common_df = len(origin) - q.shape[1]
     centered = y - origin
     coordinates = centered @ q
@@ -122,7 +110,15 @@ def compare(
     degrees, tails = [], []
     for b in bank:
         delta = coordinates - (b.mu - origin) @ q
-        nuisance = _span(q.T @ _unit_columns(_columns(b)))
+        original = basis(_columns(b))
+        if original.shape[1] > q.shape[1]:
+            raise ArithmeticError("Nuisance dimensions exceed joint space")
+        projected = q.T @ original
+        if not np.allclose(
+            projected.T @ projected, np.eye(original.shape[1]), atol=1e-10, rtol=0
+        ):
+            raise ArithmeticError("Branch span is outside the joint space")
+        nuisance = np.linalg.qr(projected, mode="reduced")[0]
         df = q.shape[1] - nuisance.shape[1]
         degrees.append(df)
         tails.append(_tail(delta - (delta @ nuisance) @ nuisance.T, df))
@@ -134,7 +130,7 @@ def compare(
     keep = (common[:, None] >= alpha / 2) & (branch >= alpha / 2)
     return Evidence(
         tuple(b.name for b in bank),
-        _equals(bank),
+        aliases,
         prior,
         log_mass,
         common_df,

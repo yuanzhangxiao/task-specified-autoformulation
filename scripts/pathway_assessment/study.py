@@ -20,6 +20,7 @@ def run(root: Path, *, smoke: bool = False) -> dict:
     local = (
         "__init__",
         "inference",
+        "geometry",
         "questions",
         "control",
         "witness",

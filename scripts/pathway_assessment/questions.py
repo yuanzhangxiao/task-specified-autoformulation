@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 import numpy as np
-from scipy.special import logsumexp
+from scipy.special import logsumexp, softmax
 
 from scripts.graph_release.bayes import Claim
 
@@ -72,7 +72,7 @@ def _answer(e: Evidence, labels: Labels) -> Answer:
         raise ValueError("One Boolean or unknown per graph is required")
     yes = np.array([v is True for v in labels])
     no = np.array([v is False for v in labels])
-    mass = np.exp(e.log_mass)
+    mass = softmax(e.log_mass, axis=-1)
     lower = np.zeros(mass.shape[0])
     upper = np.zeros_like(lower)
     for group in e.aliases:
@@ -84,7 +84,14 @@ def _answer(e: Evidence, labels: Labels) -> Answer:
             upper += pooled
 
     tested = (yes | no).all()
-    posterior = mass[:, yes].sum(axis=1) if tested else None
+    posterior = None
+    lower = lower.clip(0, 1)
+    upper = upper.clip(0, 1)
+    if tested:
+        point = mass[:, yes].sum(axis=1)
+        if (point < lower - 1e-12).any() or (point > upper + 1e-12).any():
+            raise ArithmeticError("Probability outside identification range")
+        posterior = point.clip(lower, upper)
     factor = None
     if tested and yes.any() and no.any():
 
@@ -134,13 +141,13 @@ def failure_sets(e: Evidence, report: Report, row: int) -> list[dict]:
     if report.entire.status[row] == Decision.EMPTY:
         return []
     grouped: dict[tuple[str, ...], float] = {}
-    for i, log_p in enumerate(e.log_mass[row]):
+    for i, p in enumerate(softmax(e.log_mass[row])):
         values = {k: a.labels[i] for k, a in report.components.items()}
         if None in values.values():
             raise ValueError("Unassessed component in failure sets")
         failures = tuple(sorted(k for k, value in values.items() if not value))
-        grouped[failures] = grouped.get(failures, 0.0) + float(np.exp(log_p))
+        grouped[failures] = grouped.get(failures, 0.0) + float(p)
     return [
-        {"failed": list(names), "mass": p}
+        {"failed": list(names), "mass": min(p, 1.0)}
         for names, p in sorted(grouped.items(), key=lambda pair: (-pair[1], pair[0]))
     ]

@@ -119,6 +119,7 @@ def run(root: Path, *, smoke: bool = False) -> dict:
     sources = (
         "__init__",
         "inference",
+        "geometry",
         "questions",
         "control",
         "simulation",
