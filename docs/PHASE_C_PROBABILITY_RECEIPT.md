@@ -11,3 +11,13 @@ All 1008 graph banks and predictions issued. No B response has been released to 
 | Public design manifest | `80209ec2f86318874de89035573cd7288b7142be9237d2c0abcef2035ce70c78` |
 | Generation protocol | `218318376968289c154ea828b65c366395f5231ebd70f2e45ef7989e0c860e1b` |
 | Forecast bank | `d5b11ab65d9ee763153a671e8edafb1ff6f89e679a83dc706d5178cfcbb7344f` |
+
+## Before the answer key
+
+The measurements were released after `8c7e6c65`. All 1008 decisions have been sealed. The evaluator is committed here before joining the truth labels.
+
+| Artifact | SHA-256 |
+|---|---|
+| Measurement release | `17628e37e6b17de1db0af09be16ea802e057a4c01e6abc86c0027d4a2184eaf7` |
+| Independent responses | `19bfc06a5367e967303a1ed9d78e710385c5ffd5ee3005fbfdbc7a98ecdb0f7b` |
+| Decision index | `da6d982f89b6d60bafdc7ff3c24f5e55b674c8d2f8c1dee272ff86215e8c763e` |
