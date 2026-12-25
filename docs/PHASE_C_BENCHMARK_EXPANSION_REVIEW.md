@@ -45,6 +45,24 @@ Orion compared a rectangular pulse at template time 8–12 with the linear inter
 |---|---:|---:|---:|---:|---:|---:|
 | Difference as a percentage of excursion | 5.79% | 7.84% | 4.65% | 3.58% | 2.99% | 2.52% |
 
+### A portable check before fitting
+
+The [circuit reader check](../scripts/check_benchmark_forcing.py) requires only Python 3.10 or later. Both conventions use the same irregularly spaced samples, nonzero initial voltage and first-order relaxation. The resulting voltage traces differ by as much as 0.442 V. This deliberately simple problem tests whether the benchmark writer and a downstream reader agree about what happens between samples.
+
+~~~bash
+python scripts/check_benchmark_forcing.py --convention linear > request.json
+~~~
+
+Pass the request through the actual input reader, integrate the specified equation and save the voltages as a JSON object with one field `y` containing all nine values, including the start. Check that array with
+
+~~~bash
+python scripts/check_benchmark_forcing.py --convention linear --check predictions.json
+~~~
+
+Use `held` for the distinct held-input track. Add `--reference` to the first command to inspect analytic answers separately. Exit codes are 0 for a match, 1 for a mismatch and 2 for malformed input. A mismatch can identify the other convention without silently accepting it. The absolute tolerance of $10^{-7}$ V checks numerical agreement on this noiseless control only. It does not define acceptable forecast error. The [tests](../tests/test_benchmark_forcing_check.py) compare both conventions against separate interval integrations and exercise the project's linear input reader. Each generator still needs a check on its own exported inputs.
+
+### Evidence that the measured output alone can be insufficient
+
 A useful **partial observability check** emerged from the same audit. Two runs starting in different orders crossed under identical forcing in these six canonical hard tasks. With well-posed unique evolution, a scalar state equal to the observed output, shared parameters, identical time and forcing, and no additional changing covariates, this cannot happen. At a meeting point the two future solutions would coincide. A strict order reversal rejects that scalar explanation. It does not identify a particular hidden mechanism. Apply the check with integration uncertainty accounted for. Multi-output systems need a different check.
 
 ## Two independent tracks
