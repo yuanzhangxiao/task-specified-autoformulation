@@ -163,6 +163,7 @@ python -m "$m.replicate" "$w" "$w/verification.json" --outcomes "$summary"
 python -m "$m.late_scores" "$w" "$final" --outcomes "$summary"
 late=$(jq -r .artifact_sha256 "$w/final-round-scores.json")
 python -m "$m.display" "$w" "$w/report" --scores "$summary" --exchange "$exchange" --same-parent "$late"
+python -m "$m.figure" "$w" "$exchange" "$w/report"
 ```
 
 The independent ODE check uses a matrix exponential of the augmented
@@ -172,6 +173,14 @@ maximum pointwise disagreement normalized by the larger of the training
 standard deviation and the absolute original prediction. A trajectory
 requiring a fallback cannot certify the equation and is counted separately.
 The check changes no forecast or score.
+
+The static figure in `allocation.svg` and `allocation.png` reads the frozen
+LF policy, the counts of realized schedules and the paired estimates.
+One square marks one distinct fit. The color identifies which search paid
+for it. A guided fit may still be an ordinary numerical edit. The numbers
+of runs include both seeds. The interval calculation groups the two seeds
+within each system. The reassignment comparison isolates the benefit of
+using feedback at the same overall mix of schedules.
 
 The offline report includes the individual traces, equations, refitted
 gains, decision evidence, and matched-trial sensitivity. The two CSV
