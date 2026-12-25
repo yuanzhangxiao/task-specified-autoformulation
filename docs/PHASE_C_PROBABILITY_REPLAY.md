@@ -74,7 +74,7 @@ B=$(jq -r .outcomes "$D/release-b.json")
 python -m "$T" assess --root "$R" --folder "$P" --workers 5 --digest "$M" --bank "$F" --outcomes "$B" > "$D/decisions.json"
 V=$(jq -r .results "$D/decisions.json")
 python -m "$G" label --folder "$P" --root "$R" --protocol "$H" --bank "$F" --results "$V" > "$D/release-labels.json"
-python -m scripts.probability_challenge.score --root "$R" --folder "$P" --output "$D/report" --receipt "$(jq -r .release "$D/release-labels.json")"
+python -m scripts.probability_challenge.score --root "$R" --folder "$P" --output "$D/report" --receipt "$(jq -r .release "$D/release-labels.json")" > "$D/score1.json"
 python -m scripts.probability_challenge.calibration --output "$D/prior"
 ~~~
 
@@ -100,4 +100,11 @@ python -m "$M" assess --folder "$R" --workers 5 --previous "$(jq -r .issue "$D/f
 python -m "$M" score --folder "$R" --workers 5 --previous "$(jq -r .assess "$D/f2.json")" > "$D/f3.json"
 ~~~
 
-The summaries and case tables are in `report/`, `confirm/scores/` and `last/`. For regression checks run `pytest -q tests/test_probability_*.py`. Source for constructing the estimators lives in `scripts/probabilistic_assessment/`. Private simulation, keys and scoring live in `scripts/probability_challenge/`. The estimator never imports the latter package.
+**After scoring.** Repeat only the measurement error on the final no-effect cases as a diagnostic. The report verifies the three score receipts and the post-score audit before reading the case table.
+
+~~~bash
+python -m scripts.probability_challenge.null_check --folder "$D/last" --receipt "$(jq -r .score "$D/f3.json")" --output "$D/noise-audit" --workers 5 > "$D/noise.json"
+python -m scripts.probability_challenge.report --root "$D" --first "$(jq -r .commitment "$D/score1.json")" --second "$(jq -r .digest "$D/c3.json")" --third "$(jq -r .score "$D/f3.json")" --audit "$(jq -r .summary "$D/noise.json")"
+~~~
+
+Open `REPORT.html` in the reproduction directory. Its threshold controls are for interpretation after scoring. The summaries and case tables are in `report/`, `confirm/scores/` and `last/`. For regression checks run `pytest -q tests/test_probability_*.py`. Source for constructing the estimators lives in `scripts/probabilistic_assessment/`. Private simulation, keys and scoring live in `scripts/probability_challenge/`. The estimator never imports the latter package.

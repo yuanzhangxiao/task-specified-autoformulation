@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Is the input needed? · Specification assessment</title>
+<style>
+:root{--ink:#152d39;--sea:#00665d;--blue:#41679d;--clay:#a45329;--soft:#eff3f3;--quiet:#49616a;--line:#ccd7da}
+*{box-sizing:border-box}
+body{margin:0;background:#f5f6f3;color:var(--ink);font:16px/1.56 system-ui,sans-serif}
+main,header>div{max-width:1120px;margin:auto;padding:0 26px}
+header{background:#102e39;color:white;padding:39px 0 37px;border-bottom:5px solid #409b88}
+header p{max-width:780px;color:#d9e7e7;margin-bottom:0}
+h1,h2{font-family:Georgia,serif;font-weight:500;letter-spacing:-.02em;line-height:1.13;margin:.35em 0}
+h1{font-size:clamp(35px,5vw,54px)}
+h2{font-size:clamp(26px,3.6vw,34px)}
+h3{margin:0 0 .55em;font-size:1.08em}
+.kicker{font-size:12px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:var(--sea)}
+header .kicker{color:#98dece}
+nav{display:flex;flex-wrap:wrap;gap:12px 25px;margin:23px 0;font-weight:550;font-size:14px}
+nav a{color:var(--sea);text-underline-offset:4px}
+section{background:white;border:1px solid var(--line);padding:clamp(16px,3.8vw,37px);margin:20px 0 24px;border-radius:9px}
+p{margin:.45em 0 .9em}
+.quiet,small,figcaption{color:var(--quiet);font-size:14px}
+.numbers{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin:22px 0}
+.num{border-top:3px solid var(--sea);padding:15px 16px;background:#eef6f3;font-size:14px}
+.num strong{display:block;color:var(--sea);font-size:clamp(24px,3.2vw,36px);line-height:1.4}
+.num.note,.notice{border-color:var(--clay);background:#fcf2eb}
+.num.note strong{color:var(--clay)}
+.notice{border-left:3px solid var(--clay);padding:14px 18px;margin-top:16px}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:12px 0 20px}
+th,td{border-bottom:1px solid var(--line);padding:11px 9px;vertical-align:top}
+th{background:var(--soft);font-weight:650}
+th,td{text-align:left}
+.nums :is(th,td):not(:first-child){text-align:right}
+.nums,.num,output{font-variant-numeric:tabular-nums}
+tr.feature{background:#eef6f3;font-weight:600}
+.columns{display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:start}
+.axis{border:1px solid var(--line);border-radius:7px;padding:15px;margin-top:9px}
+svg{display:block;width:100%;height:auto;font:13px system-ui,sans-serif}
+svg text{fill:var(--quiet)}
+svg .hi{fill:var(--sea);font-weight:650}
+.control{display:flex;flex-wrap:wrap;align-items:center;gap:12px 23px;margin:17px 0 20px}
+.control label{font-weight:600;font-size:14px}
+select{font:inherit;color:var(--ink);padding:7px 10px;background:white;border:1px solid #acbfc2;border-radius:5px;max-width:100%}
+input[type=range]{width:min(385px,90%);accent-color:var(--sea);vertical-align:middle}
+output{font-size:1.35em;font-weight:650}
+.key{display:flex;flex-wrap:wrap;gap:8px 20px;color:var(--quiet);font-size:13px}
+.key span::before{content:"";width:11px;height:11px;display:inline-block;background:var(--k);margin-right:6px;border-radius:2px}
+.case{display:grid;grid-template-columns:205px 1fr;align-items:center;gap:5px;margin:17px 0}
+.case strong{font-size:14px}
+.track{display:grid;gap:4px}
+.line{display:flex;align-items:center;gap:9px;font-size:13px}
+.run{flex:1;height:8px;background:#edf0f2}
+.run i{display:block;height:8px;width:0;background:var(--k)}
+.line b{min-width:53px;font-weight:550;font-variant-numeric:tabular-nums}
+#stats{display:flex;gap:16px 24px;flex-wrap:wrap;margin-bottom:21px;border-block:1px solid var(--line);padding:14px 0}
+#stats div{flex:1;min-width:93px;color:var(--quiet);font-size:14px}
+#stats strong{display:block;font-size:25px;color:var(--ink)}
+summary{font-weight:600;color:var(--sea);cursor:pointer}
+footer{margin:10px 0 38px;color:var(--quiet);font-size:13px}
+@media(max-width:740px){.numbers,.columns{grid-template-columns:1fr}.case{grid-template-columns:1fr}main,header>div{padding:0 13px}.num{display:flex;align-items:center;gap:14px}.num strong{white-space:nowrap}.control label{max-width:100%}th,td{padding:8px 6px}table{font-size:13px}}
+@media print{body{background:white;font-size:12px}header{background:white;color:var(--ink);padding:0}header p,header .kicker{color:var(--quiet)}nav{display:none}section{break-before:page;padding:14px;border:none;margin:0}section:first-of-type{break-before:auto}*{print-color-adjust:exact}tr,.case{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div>
+<div class="kicker">Autoformalism &nbsp; / &nbsp; Methods study &nbsp; / &nbsp; 25 Dec 2026</div>
+<h1>Can changing this input change the output?</h1>
+<p>What a pair of experiments tells us about a scientific claim, when an equation helps, and when even a perfect equation cannot settle the question.</p>
+</div></header>
+<main>
+<nav><a href="#finding">Main result</a><a href="#meaning">Input effects</a><a href="#design">Intervention design</a><a href="#review">Review threshold</a><a href="#record">Evidence</a></nav>
+<noscript>Enable JavaScript to inspect the local data and adjust the review threshold. This file makes no network requests.</noscript>
+<section id="finding">
+<div class="kicker">Final independent draw · 1,152 simulated systems</div>
+<h2>Training evidence helped when the second experiment was weak</h2>
+<p>For questions specified before any output was observed, we reserved a small part of the original test’s error budget for unusually strong evidence from both experiments. All three procedures shared the same fitted equations.</p>
+<div class="numbers" id="hero"></div>
+<div class="scroll"><table class="nums">
+<thead><tr><th>Decision rule</th><th>Detected input effects<br>of 672</th><th>Detected memory<br>of 336</th><th>False input effects<br>of 336</th><th>False memory for current only<br>of 336</th></tr></thead>
+<tbody id="mainTable"></tbody></table></div>
+<p id="gain"></p>
+<p class="quiet">A denotes the training experiments. B denotes independent assessment experiments. Of 1,152 systems, 144 never moved the queried input independently of another input. All three procedures left those questions unresolved. The remaining 1,008 include mechanisms that could not switch on in either experiment.</p>
+<div class="notice"><strong>Observed errors matter.</strong> <span id="audit"></span> The 2.5% bound concerns repeated sampling under the assumptions. The extra measurements check the calculation on these designs. They do not increase the number of systems tested.</div>
+</section>
+
+<section id="meaning">
+<div class="kicker">One measured state · An electrical circuit</div>
+<h2>A pulse can matter after it ends</h2>
+<div class="columns"><div>
+<p>Start two runs at the same voltage. Apply a one-volt pulse to just one circuit between seconds 1 and 3. The other supplied signal stays identical across runs.</p>
+<p>The measured voltage difference obeys <strong>ΔV′ = Δu − ΔV</strong>, with time in seconds. At second 3 the commands agree again, yet the voltage difference is <strong>0.865 V</strong>. One second later it is still <strong>0.318 V</strong>.</p>
+<p>That is evidence of memory. Here the measured voltage stores it. We need no extra hidden state to explain the observation.</p>
+</div><div class="axis">
+<svg viewBox="0 0 455 245" role="img" aria-label="Rectangular input pulse and delayed voltage difference">
+<g stroke="#d3dfe0"><path d="M40 40H425M40 120H425M40 200H425" fill="none"/></g>
+<rect x="184" y="30" width="240" height="170" fill="#00665d" opacity=".055"/>
+<path d="M40 200H88V40H184V200H424" fill="none" stroke="#41679d" stroke-width="2.3" stroke-dasharray="6 4"/>
+<path id="circuit" stroke="#00665d" fill="none" stroke-width="3.4"/>
+<circle cx="184" cy="61.65" r="4" fill="#00665d"/>
+<text x="200" y="62" class="hi">0.865 V</text><text x="238" y="109">Commands equal</text><text x="238" y="127">again from 3 s</text>
+<text x="8" y="44">1 V</text><text x="8" y="125">0.5</text><text x="17" y="204">0</text>
+<text x="35" y="221">0</text><text x="83" y="221">1</text><text x="180" y="221">3</text><text x="420" y="221">8</text><text x="195" y="239">Time (s)</text>
+</svg>
+<div class="key"><span style="--k:var(--blue)">Input difference</span><span style="--k:var(--sea)">Voltage difference</span></div>
+<p class="quiet">Analytic illustration, one matched pair. The separate noisy smoke test found memory and flagged imperfect full-trajectory fits.</p></div></div>
+<div class="scroll"><table><thead><tr><th>Public claim</th><th>Action with these same observations</th></tr></thead><tbody>
+<tr><td>The input must matter.</td><td>Preserve the requirement. The response supports it.</td></tr>
+<tr><td>No statement about the input.</td><td>Suggest adding the dependence.</td></tr>
+<tr><td>The input cannot matter.</td><td>Challenge the prohibition using the matched responses.</td></tr>
+<tr><td>Only the present input matters.</td><td>Challenge the restriction using the post-pulse difference.</td></tr>
+<tr><td>Current only or history dependent?</td><td>The history-dependent interpretation survives. The scientist’s intent remains separate.</td></tr>
+</tbody></table></div>
+<small>Five readings of one experiment count once. The circuit is a verification example outside the research panels.</small>
+</section>
+<section id="design">
+<div class="kicker">Same graphs, different uses of evidence</div>
+<h2>Where did the gains come from?</h2>
+<div class="control"><label>Outcome &nbsp;<select id="outcome"><option value="effects">Influence of the input</option><option value="memory">Influence of its history</option></select></label></div>
+<div class="key"><span style="--k:var(--blue)">Independent B test</span><span style="--k:var(--clay)">A+B likelihood test</span><span style="--k:var(--sea)">Combined rule</span></div>
+<div id="bars" aria-live="polite"></div>
+<p id="note"></p>
+<p class="quiet">Each row contains 48 no-effect, 48 current-only and 48 history-dependent systems. Bars count detections in classes that really do have the requested property. A positive call under a completely inactive mechanism can happen by chance and is no evidence the experiment identified it.</p>
+</section>
+<section id="review">
+<div class="kicker">Interactive · Descriptive analysis of the last draw</div>
+<h2>Which claims warrant a closer look?</h2>
+<p>The probabilities rank hypotheses for a scientist to review. Raising the cutoff reduces the number of leads. It does not control the formal error rate. Both registered procedures have exactly the same probabilities.</p>
+<div class="control"><label>Claim <select id="claim"><option value="0">Any input effect</option><option value="1">Memory</option></select></label>
+<label>Cases <select id="subset"><option value="undecided">Unresolved by original test</option><option value="common">All with both comparisons</option><option value="weak">Weak throughout</option><option value="quiet">Mechanism inactive</option></select></label>
+<label>Probabilities <select id="method"><option value="1">Registered A+B</option><option value="0">Independent B</option></select></label></div>
+<div class="control"><label for="cut">Flag for review at or above</label><input id="cut" type="range" min="0" max="99.9" value="95" step="0.1"><output id="cutval" for="cut">95%</output></div>
+<div id="stats" aria-live="polite"></div>
+<div class="columns">
+<div class="axis"><h3>Does probability match frequency?</h3>
+<svg id="plot" viewBox="0 0 380 294" role="img" aria-label="Reported probabilities and observed class frequencies in bins"></svg>
+<figcaption>Each dot is one occupied tenth of the probability scale. Larger dots contain more cases. A calibrated estimate follows the diagonal on average. Dots above the line signal underestimation.</figcaption></div>
+<div><h3>How to read these results</h3><p id="assessment"></p>
+<p>The Brier score here is the mean squared error for this binary claim. The three-class score elsewhere sums three squared errors per system. Lower is better within either scale.</p>
+<p>These controls exclude cases where B alone could not distinguish a history effect. The observed frequencies refer to these controlled simulations and class proportions. They cannot certify percentages for a new scientific domain.</p></div>
+</div>
+<details><summary>See the numbers behind the dots</summary><div class="scroll"><table class="nums"><thead><tr><th>Bin</th><th>Cases</th><th>Mean probability</th><th>Observed frequency</th></tr></thead><tbody id="binTable"></tbody></table></div></details>
+</section>
+<section id="record">
+<div class="kicker">Investigator-designed simulations</div><h2>What was tested in each study?</h2>
+<p>Forecasts were committed before the independent responses. Recorded decisions were committed before the answer keys. Each later design used lessons from the preceding one. These are separate comparisons. Earlier examples cannot count as independent validation for later changes.</p>
+<div class="scroll"><table><thead><tr><th>Study</th><th>Change evaluated</th><th>Comparison size</th><th>Difference and 97.5% interval</th></tr></thead><tbody id="evidence"></tbody></table></div>
+<p class="quiet">Lower Brier loss favors the newer probability model. Positive changes in detection favor the newer decision rule. Intervals are approximate paired bootstrap intervals over design blocks within response law and intervention type. There were 20,000 draws and two planned contrasts per study.</p>
+<h3>Conditions for use</h3>
+<p>A single external input and scalar output. The comparison assumes common reproducible starts, exact held inputs and independent Gaussian measurement errors of known size after initialization. The independent test can evaluate a question raised on A. The two registered rules need the question, priors, schedules and decision procedure fixed before training.</p>
+<p>Without a defensible measurement model, report the observed differences and any mathematical contradictions separately. A small response under particular interventions cannot establish universal absence of influence. None of the official test data entered these studies.</p>
+</section>
+<footer>Autoformalism research · All calculations and figures run locally in this file · No external requests</footer>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const by=id=>document.getElementById(id), data=JSON.parse(by("data").textContent);
+const last=data.last, rules=["independent","likelihood","reserve"], colors=["#41679d","#a45329","#00665d"];
+const labels=["Independent B test","Registered A+B likelihood","Registered combined rule"];
+const groups=["pulse","mixed","small_gain","small_command","weak_training","step","unexcited","tied"];
+const names=["Strong pulse","Mixed responses","Weak throughout","Strong training, weak B","Weak training, strong B","Step without return on B","Mechanism never activated","Inputs always tied"];
+const percent=p=>(p*100).toFixed(1)+"%";
+function put(target,str){by(target).innerHTML=str;}
+const main=last.informative_design, chosen=main.reserve;
+const audit=data.audit;
+by("audit").textContent="The combined rule made "+audit.before[2]+" false influence calls in "+audit.designs+" eligible no-effect systems ("+(100*audit.before[2]/audit.designs).toFixed(2)+"%). With "+audit.draws_per_design+" fresh noise draws per system and all fitted graphs fixed, the same rule made "+audit.alarms[2]+" false calls out of "+audit.total.toLocaleString("en-US")+" ("+(100*audit.rates[2]).toFixed(2)+"%).";
+put("hero",[
+ [chosen.effects+" / "+chosen.active,"true input effects detected"],
+ [chosen.memory+" / "+chosen.has_history,"true history effects detected"],
+ [chosen.false_influence+chosen.false_history_given_current,"wrong exclusions across the 1,008 eligible cases"]
+].map(([n,label],i)=>'<div class="num '+(i===2?"note":"")+'"><strong>'+n+'</strong>'+label+'</div>').join(""));
+put("mainTable",rules.map((k,i)=>{
+ const r=main[k];
+ return '<tr class="'+(i===2?"feature":"")+'"><td>'+labels[i]+"</td>"+[r.effects,r.memory,r.false_influence,r.false_history_given_current].map(x=>"<td>"+x+"</td>").join("")+"</tr>";
+}).join(""));
+by("gain").textContent="Compared with the original test, the combined rule found "+(chosen.effects-main.independent.effects)+" more true input effects, all when training was informative and B was weak. It found "+(chosen.memory-main.independent.memory)+" more history effects overall.";
+const wave=t=>t<1?0:t<=3?1-Math.exp(1-t):(1-Math.exp(-2))*Math.exp(3-t);
+by("circuit").setAttribute("d",Array.from({length:201},(_,i)=>(i?"L":"M")+(40+48*i/25)+" "+(200-160*wave(i/25))).join(""));
+function bars(){
+ const outcome=by("outcome").value, memory=outcome==="memory";
+ const rows=[0,3,4,2,1,5,6].map(i=>{
+  const r=last.regime[groups[i]];
+  const lines=rules.map((k,j)=>{
+   const x=r[k][outcome], n=memory?r[k].has_history:r[k].active;
+   return '<div class="line" aria-label="'+labels[j]+' '+x+' of '+n+'"><div class="run"><i style="--k:'+colors[j]+';width:'+percent(x/n)+'"></i></div><b>'+x+" / "+n+"</b></div>";
+  }).join("");
+  return '<div class="case"><strong>'+names[i]+'</strong><div class="track">'+lines+"</div></div>";
+ });
+ put("bars",rows.join(""));
+ by("note").textContent=memory
+  ?"When B consisted of a step with no return, it could not directly reveal memory. The training pulses returned to a common value and supplied the missing comparison."
+  :"The combined rule kept all 22 weak-effect detections. Using the likelihood threshold alone detected only three. Both procedures used the same probability model.";
+}
+function review(){
+ const h=Number(by("claim").value), k=Number(by("method").value), group=by("subset").value;
+ const threshold=Number(by("cut").value)/100;
+ by("cutval").value=percent(threshold);
+ const values=data.cases.filter(r=>r[7]!==null && (group==="common" ||
+  (group==="undecided"&&r[2]<1+h)||(group==="weak"&&r[0]===2)||(group==="quiet"&&r[0]===6)))
+  .map(r=>[r[5+h*2+k],Number(r[1]>=1+h)]);
+ const selected=values.filter(r=>r[0]>=threshold);
+ const trueLeads=selected.reduce((n,r)=>n+r[1],0);
+ const truth=values.reduce((n,r)=>n+r[1],0);
+ const bs=values.reduce((n,[p,y])=>n+(p-y)**2,0)/values.length;
+ put("stats",[[values.length,"eligible cases"],[selected.length,"for review"],[trueLeads,"true leads"],[selected.length-trueLeads,"false leads"],[truth-trueLeads,"missed positives"],[bs.toFixed(3),"Brier score"]].map(([n,title])=>"<div><strong>"+n+"</strong>"+title+"</div>").join(""));
+ const avg=values.reduce((n,r)=>n+r[0],0)/values.length;
+ by("assessment").textContent="The average reported probability was "+percent(avg)+". The actual proportion was "+percent(truth/values.length)+". "+(selected.length?"Of the "+selected.length+" flagged cases, "+trueLeads+" really had this property.":"No cases reached this threshold.");
+ const bins=Array.from({length:10},()=>[0,0,0]);
+ for(const [p,y] of values){const b=bins[Math.min(9,Math.floor(p*10))];b[0]++;b[1]+=p;b[2]+=y;}
+ const x=v=>52+300*v, y=v=>236-204*v;
+ let plot="";
+ for(const p of [0,.25,.5,.75,1]){
+  plot+='<path stroke="#dae2e4" d="M52 '+y(p)+'H352M'+x(p)+' 32V236"/><text x="45" y="'+(y(p)+4)+'" text-anchor="end">'+Math.round(100*p)+'%</text><text x="'+x(p)+'" y="255" text-anchor="middle">'+Math.round(100*p)+'%</text>';
+ }
+ plot+='<path stroke="#859aa4" stroke-dasharray="4 4" d="M52 236L352 32"/><text x="52" y="16">Observed frequency</text><text x="202" y="281" text-anchor="middle">Mean reported probability</text>';
+ let table="";
+ bins.forEach(([n,ps,ys],i)=>{
+  if(!n)return;
+  const p=ps/n,rate=ys/n;
+  plot+='<circle cx="'+x(p)+'" cy="'+y(rate)+'" r="'+(3.8+9*Math.sqrt(n/values.length))+'" fill="#00665d" fill-opacity=".8" stroke="white"><title>'+n+' cases · '+percent(p)+' predicted · '+percent(rate)+' observed</title></circle>';
+  table+="<tr><td>"+i*10+"–"+(i+1)*10+"%</td><td>"+n+"</td><td>"+percent(p)+"</td><td>"+percent(rate)+"</td></tr>";
+ });
+ put("plot",plot);put("binTable",table);
+}
+const contrasts=[
+ ["1 · 1,008 cases","Brier loss vs earlier graph probabilities",data.first.previous],
+ ["1","Brier loss vs no fitted directions",data.first.spherical],
+ ["2 · 1,152 cases","Brier loss, A+B vs B",data.second[0]],
+ ["2","Influence detection, likelihood vs independent",data.second[1],true],
+ ["3 · 1,152 cases","Influence detection, combined vs independent",last.effect_difference,true],
+ ["3","History detection, combined vs independent",last.history_difference,true]
+];
+put("evidence",contrasts.map(([s,m,c,rate])=>{
+ const f=v=>(v>0?"+":"")+(rate?(100*v).toFixed(2):v.toFixed(3));
+ return "<tr><td>"+s+"</td><td>"+m+"</td><td>"+c.n+"</td><td>"+f(c.diff)+" ["+c.interval.map(f).join(", ")+"]"+(rate?" pp":"")+"</td></tr>";
+}).join(""));
+by("outcome").addEventListener("change",bars);
+for(const id of ["claim","subset","method","cut"])by(id).addEventListener("input",review);
+bars();review();
+</script>
+</body>
+</html>

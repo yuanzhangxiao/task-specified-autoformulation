@@ -88,3 +88,18 @@ Assessment responses followed `1fdcd05d`. All three decisions were committed bef
 | Registered likelihood | `23512e2603fde1d02db5f72c77ba2eb86acae8603b6e6b0c99616f357641f65d` |
 | Reserved ranks | `04cb236c4c593c77d5c098b9d0d2916c27bd66ed0d9020301d57979d26c53faf` |
 | Assessment receipt | `e35f970ed0f4be1c53c6a8389e58c959b80a0e6466c887a694bbbb4328d50b6e` |
+
+## Final comparison after scoring
+
+The scorer joined the answer key after `50ff3a6f`. See [results and limitations](PHASE_C_PROBABILITY_RESULTS.md).
+
+| Artifact | SHA-256 |
+|---|---|
+| Truth labels | `36da35672608f120e08967301a409be70030b3f7c632cd47623b32494d3646b8` |
+| Case table | `e01c9055539ce9d8df06f657b95752dfbb8a0db33f86aab1e5d57c0ac3abb4e3` |
+| Summary | `69f33ad0cb0825e4e86a35eaaedd72f1c9dd3a535094a69667e4b4b3a26a5f03` |
+| Score receipt | `6200c5b585e8be67cb28ff559ab7ca6c66573c493553f2072358da010e253c20` |
+
+## Post-score noise audit
+
+The 14 influence calls among 336 no-effect cases motivated a separate, exploratory audit. It held all designs, training measurements and reference comparisons fixed, checked reproduction of the original calls and drew 32 new sets of B measurement errors per case. Its summary SHA-256 is `093aa9aa97e2d2fc5af7a72ffa363557657479bcc20c74076a6d8c9f7168a468`. The audit leaves all three prospective experiments and their decisions unchanged.
