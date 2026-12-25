@@ -76,6 +76,21 @@ Among the 505 of those 864 cases left unresolved by the original test, the proba
 
 Of the 53 high-probability leads, the combined rule formally detected 43. The other ten remained leads for review. At the other end of the scale, **49 of 319 cases assigned at most 5% probability of memory actually had memory**, across the 1,008 informative designs. Twenty-eight were unexcited and 21 had weak effects. Avoid adding a prohibition on the basis of a low posterior. The posterior depends on the specified scales, prior odds and chance that a real pathway stays inactive.
 
+### A worked example where the leading explanation was wrong
+
+Consider final case `85a0e67f7c8d9393440bb05e`, chosen after scoring to illustrate uncertainty. Among the strong A, weak B experiments it was the only case with no exclusion by the combined rule and a registered probability of influence between 75% and 95%. Each class started with a third of the prior mass.
+
+| Hypothesis | Using B for evidence | Using A and B for evidence |
+|---|---:|---:|
+| No input effect | 67.4% | 13.9% |
+| Current effect only | 24.1% | 60.7% |
+| Some memory | 8.5% | 25.4% |
+| **Any effect** (sum of the last two hypotheses) | **32.6%** | **86.1%** |
+
+The two analyses use the same training graphs. The registered analysis can also use the measured training responses as evidence under the prespecified model. The odds for an effect went from 2 to 1 **before observing either panel** to approximately 6.19 to 1 afterwards. The likelihood ratio for influence is about 3.10. That is useful evidence, but falls short of the pure likelihood test's cutoff of 40. The combined rule also left all three classes open. For a prohibition, the estimated probability of consistency would be 13.9%. For a requirement it would be 86.1%. An omission would prompt a possible addition rather than a claim of inconsistency.
+
+The simulator had memory. In B the true maximum contrast size was only 0.0058 in output units, compared with noise SD 0.142. The 95% simultaneous bounds for that maximum ran from 0 to 0.114, spanning the prespecified practical threshold of 0.071. A larger matched pulse followed by a return to common input would be more informative than enforcing the most probable class.
+
 ## How the design evolved
 
 * **[Study 1](PHASE_C_PROBABILITY_PLAN.md), 1,008 cases across six response families.** On 525 cases eligible for the earlier graph posterior, Brier loss fell from 0.56440 to 0.54166. The difference of −0.02274 had interval [−0.07325, +0.02798], so this comparison was inconclusive. The earlier model assigned a class at least 95% probability in 486 cases and was wrong 138 times. The new model did so in only 30 and was wrong zero times. On 720 cases with both comparison types, fitting graph directions improved loss from 0.56341 to 0.50248 against a direction-free mixture, difference −0.06093 [−0.07635, −0.04605]. Historical frequencies scored 0.47181. A secondary analysis suggested using evidence from A when the question is fixed in advance.
