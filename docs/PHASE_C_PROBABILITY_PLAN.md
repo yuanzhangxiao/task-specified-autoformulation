@@ -1,0 +1,38 @@
+# Prospective evaluation of probabilistic specification assessment
+
+25 December 2026. The question is how well we can quantify evidence about an input when an automatic ODE search might miss the right equation. This study leaves the frozen forecast pipeline, official evaluation data and existing challenge decisions unchanged.
+
+## Fixed before the fresh panel
+
+The [previous 288 cases](PHASE_C_CONSTRUCTED_RESULTS.md) are **development** data. We examined their results, including an earlier empirical calibration, and used that information to design this study. Two shortcomings motivate the study. A finite family can favor absence even when an omitted response exists, and a binary decision does not quantify how much a response matters.
+
+Commit the [estimator](../scripts/probabilistic_assessment), [generator](../scripts/probability_challenge/systems.py), [release order](../scripts/probability_challenge/release.py) and analysis plan before generating the new panel. Unit tests use unrelated seeds. Generation, fitting and scoring are separated in software, with the same investigator and repository. This is a prospective internal simulation, not an externally blinded validation or evidence of performance on real data.
+
+## Question and actions
+
+Use a single external input and one scalar observed response. Assume exact held inputs, reproducible common starts and independent Gaussian measurement noise of known SD after the start. Construct models on A with the queried assertion set aside. Commit the graphs and predictions from A and the schedules of B. Use independent B responses once. Score all five statements on the same evidence. They are five interpretations of one measurement, not five independent observations. The three possible behaviors are no influence (N), current influence only (C), and an effect of past input at equal current input (H). H may have a current effect too.
+
+Retain the existing one-query, 2.5% ordered exclusion rule as the only trigger for a formal challenge. The separate 95% simultaneous intervals concern magnitudes on the supplied experiments. Neither probabilities nor intervals are used to select a competing graph or to change a formal challenge. There is no joint error claim across both analyses or across queries.
+
+## Probability model
+
+Separate the orthonormal differences comparing distinct current inputs, X, from those comparing different histories at equal current values, Z. Each block compares runs with the same starts and other supplied histories. Scale measurements by their SD. In a block of dimension n use the pair-equivalent RMS magnitude of the true difference, $\sigma\sqrt{2/n}\|\mu\|$. For this experiment all informative comparisons are disjoint pairs at each time. Report the maximum magnitude over available blocks and separately the magnitude of the history block. A material response exceeds a threshold $\delta$ on these schedules. Use $\delta=0.5\sigma$ in this simulation as a test convention. Applications supply their own threshold and scale before B.
+
+The primary working model uses conditional class weights proportional to
+$\pi_N,\ \pi_C B_X,\ \pi_H B_X B_Z$.
+The prior class weights are equal in this balanced study. An active block can be silent in the tested design with probability 0.1. Otherwise split its prior equally between unrestricted isotropic directions and distinct normalized predictions of the constructed graphs in that block. Use only the former when no projected prediction is available. Within each component use a zero-mean Gaussian with expected squared pair-equivalent RMS given by the squared scale, mixing equally over 0.125, 0.5, 1, 2 and 8 times the base scale. The base scale is one measurement SD here. Average each component's likelihood and corresponding conditional probability of a material effect. All numerical choices are shared across the panel.
+
+Report sensitivity to the base scale (one quarter, one, four), prior silence (0, 0.1, 0.25), graph fraction (0 or half) and independent multiplicative weights between 0.5 and 2 on each class. Keep the primary estimate fixed. With no history contrast withhold the C/H split. With neither comparison withhold all probabilities. Do not assume that a model discrepancy is measurement noise.
+
+## Independent simulation and comparison
+
+Use seed 17831542731098403. Six response families cover a two-stage cascade, opposing relaxation rates, variable turnover, a response modulated by a second process, driven rotation and an integral with nonlinear readout. Seven designs are returning pulses, mixed schedules, small gains, attenuated assessment commands, sustained changes, no excitation of a necessary interaction, and perfectly tied inputs. Eight independent blocks per family and regime each supply all three response classes with the same nuisance system and independent measurement errors. This yields 336 blocks and 1,008 cases. Each case has 10–18 fitting events and 16 assessment events. No hidden class, pairing information, generator, family name or regime may enter the estimator.
+
+* Commit every A forecast before release of any B measurements. Commit every B decision before release of the labels. Require successful replay for each release. Never retry an unfavorable draw. Report any failures.
+* Primary endpoint 1 is the paired difference in three-class Brier loss (sum over classes, smaller is better) against the previous graph weights on exactly the cases where the old procedure allowed them to be shown.
+* Primary endpoint 2 compares the same loss to the identical new model without graph directions on **all cases with both comparison types**. This measures whether fitted graphs help beyond measurement magnitudes.
+* For these two endpoints use a paired bootstrap resampling design blocks within each family and regime, retaining all three outcomes together, 20,000 draws seeded with 20261225. Use two-sided 97.5% percentile intervals for the two contrasts. An upper endpoint below zero is evidence of improvement for that comparison. Intervals are approximate and conditional on these six families. Do not claim universal superiority.
+* Secondary comparisons include equal class probabilities, calibration by the historical protected decision alone and an alternative that also updates initial class odds using only the isotropic likelihood of matched A observations. The historical baseline uses frequencies with a half-count per class in the 216 earlier cases with both comparisons. For retained NCH, CH and H respectively the old N/C/H counts were (69,26,28), (2,46,15) and (1,0,29). This is a strong benchmark for returning the same number to every unresolved case.
+* Report decisiveness, wrong exclusions and how often answers at or above 95% confidence were wrong. Examine Brier loss, reliability and discrimination of any input influence among cases keeping all three explanations. Use half credit for ties in AUROC. Show separate regimes, including controllers that cannot distinguish the alternatives. Keep historical performance descriptive.
+* Score material response and material memory using the noiseless pair differences held by the evaluator. Report probability losses, interval coverage, unresolved magnitudes, and whether a practical threshold can be ruled in or out. Report unsupported cases separately. An inadequate intervention can unambiguously have negligible response on the supplied schedules even when the system has a genuine mechanism.
+* Verify analytic probability calculations against independent draws under the stated prior. Include checks of changed units, absent comparisons and resumption. These checks concern implementation and conditional theory. They cannot certify that a real problem has this prior.
