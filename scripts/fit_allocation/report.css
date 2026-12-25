@@ -1,0 +1,147 @@
+:root {
+  color-scheme: light;
+  --paper:#fbfbf8; --ink:#142b39; --dim:#506172; --rule:#d7dedf; --mist:#eef4f3;
+  --green:#006d62; --light:#e0f2ec; --blue:#355fa0; --ochre:#a3471f;
+  --purple:#7b4895; --warm:#fff5e8;
+  --mono:ui-monospace,"SFMono-Regular",Consolas,monospace;
+  --display:"Iowan Old Style",Charter,"Palatino Linotype",Georgia,serif;
+}
+* {box-sizing:border-box}
+html {scroll-padding-top:12px}
+body {margin:0 auto; max-width:1130px; padding:0 36px; background:var(--paper); color:var(--ink);
+  font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-variant-numeric:tabular-nums}
+header {padding:34px 0 6px}
+.line,footer {display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between; align-items:center}
+.line {padding:0 0 12px; border-bottom:1px solid #92a5a8}
+.tag,.cap {font-size:12px; text-transform:uppercase; font-weight:700; letter-spacing:.105em;color:var(--green)}
+#phase {color:var(--dim)}
+h1,h2,h3,h4,p,ul {margin:0}
+h1,h2,h3 {font-family:var(--display); line-height:1.12; font-weight:500; letter-spacing:-.025em; text-wrap:balance}
+h1 {font-size:clamp(37px,5.1vw,62px); margin:26px 0 10px}
+h2 {font-size:clamp(29px,3.3vw,40px); margin:5px 0 14px}
+h3 {font-size:26px; margin:26px 0 10px}
+h4 {font-size:17px; margin:0 0 6px; font-weight:650}
+p {max-width:86ch; margin:10px 0 14px}
+.lead {max-width:75ch; color:#394e60; font-size:18px; line-height:1.45}
+nav {display:flex; flex-wrap:wrap; gap:4px 24px; margin:18px 0 0; font-size:14px; font-weight:580}
+a {color:var(--green); text-decoration-color:#9ccac1; text-underline-offset:4px}
+a:hover,button:hover {text-decoration:underline}
+section {border-bottom:1px solid #a8b6b9; padding:36px 0}
+#comparisons {padding-top:18px}
+label {display:grid; gap:5px; color:#374f60; font-size:12px; font-weight:600; letter-spacing:.015em; min-width:0}
+select,button {font:inherit; cursor:pointer; color:var(--ink)}
+select {background:white; padding:10px 28px 10px 10px; font-size:14px; font-weight:500; max-width:100%;
+  border:1px solid #9cafb6; border-radius:5px; min-height:40px}
+button {border:0; background:none; padding:0}
+input[type=range] {width:100%; accent-color:var(--green); cursor:pointer; min-height:34px; margin:0}
+label:has(output) {display:block}
+label.zoom {display:flex; gap:6px; align-items:center; font-size:14px; font-weight:450; cursor:pointer}
+label.zoom input {accent-color:var(--green)}
+output {font:600 13px var(--mono); color:var(--green); padding-left:10px}
+.controls {display:flex; flex-wrap:wrap; align-items:end; gap:14px; padding:15px 18px; background:var(--mist); border-radius:6px; margin:14px 0}
+.controls label {flex:1 1 auto}
+.controls.compact {background:transparent; padding:0; margin:16px 0 12px}
+.controls .grow {flex:2 1 310px}
+#comparisons .controls {margin-top:0}
+#comparisons .controls label {flex:1 1 210px}
+#panelNote {margin:8px 0 18px}
+.metrics {display:grid; grid-template-columns:repeat(4,1fr); background:white; border-top:2px solid var(--ink); margin:15px 0 10px; border-bottom:1px solid var(--rule)}
+.metric {padding:12px 14px 14px; border-left:1px solid var(--rule)}
+.metric:first-child {border:0; background:var(--light)}
+.big {display:block; font:normal clamp(25px,3.2vw,38px)/1.2 var(--display); font-variant-numeric:lining-nums tabular-nums; margin:3px 0; letter-spacing:-.015em}
+.small,.note,.metric small {font-size:14px; color:var(--dim); line-height:1.46}
+.metric small {font-size:12px}
+.metric strong {display:block; font-size:13px; font-weight:580}
+#contrast {max-width:unset}
+.scroll {overflow:auto; max-width:100%; margin:14px 0; background:white; border:1px solid var(--rule); border-radius:5px}
+.bounded {max-height:22rem}
+table {border-spacing:0; width:100%; font-size:14px; text-align:right; white-space:nowrap}
+th,td {padding:8px 11px; border-bottom:1px solid #e4e9e9}
+th:first-child,td:first-child {text-align:left}
+th {padding-top:10px; padding-bottom:10px; font-weight:600; font-size:12px; color:#364d5b;
+  background:#edf2f3; position:sticky; top:0; z-index:1}
+tr:last-child td{border-bottom:0}
+tr.pick {background:var(--light); font-weight:650}
+td button {color:var(--green); text-decoration:underline; text-underline-offset:3px}
+td.number {font-family:var(--mono)}
+.inset {max-width:none; margin:15px 0; padding:12px 16px; background:var(--mist); border-left:3px solid var(--green); font-size:15px}
+details {margin:17px 0 0; border-top:1px solid var(--rule); padding-top:12px}
+summary {cursor:pointer; color:var(--green); width:fit-content; font-weight:570; font-size:15px}
+summary:hover {text-decoration:underline}
+.defs {columns:2; gap:30px; font-size:14px; margin:12px 0 0; color:#384e5b}
+.defs p {break-inside:avoid; margin:0 0 10px}
+.math {white-space:nowrap; font-family:var(--display); font-size:18px; font-style:italic}
+.plot {position:relative; background:white; padding:5px; border:1px solid var(--rule); border-radius:6px; touch-action:pan-y; width:100%; line-height:0}
+.plot svg {max-width:100%; width:100%; color:var(--dim); font:12px -apple-system,BlinkMacSystemFont,sans-serif}
+#pathTable {max-width:820px; padding:4px 0 6px}
+.route {display:grid; grid-template-columns:minmax(280px,1fr) minmax(65px,1fr) 7em; align-items:center; gap:16px; margin:9px 0; font-size:14px}
+.route b {font:13px var(--mono)}
+.route span {text-align:right}
+.bar {background:#e5eae9; height:12px; border-radius:3px; overflow:hidden}
+.bar i {display:block; height:100%; background:var(--green)}
+.legend {display:flex; flex-wrap:wrap; gap:7px 21px; margin:13px 0; font-size:14px; font-weight:550}
+.legend label {display:flex; align-items:center; cursor:pointer; font-size:14px}
+.legend input {margin:0}
+.legend i {display:inline-block; width:20px; border-top:3px solid; margin:0 1px 0 3px}
+#system {max-width:100%; width:100%}
+.tape {display:flex; flex-direction:column; margin:12px 0; align-items:stretch; gap:6px}
+.tape>div {display:flex; gap:14px; flex-wrap:wrap; align-items:baseline}
+.tape .blocks {display:grid; grid-template-columns:repeat(4,1fr); gap:8px}
+.blocks div {display:grid; grid-template-columns:repeat(6,1fr); gap:2px; min-width:0}
+.blocks button {color:#254a84; background:#e0e9fc; height:32px; font:600 13px/1 var(--mono); border-radius:3px}
+.blocks .guided {color:#00665c; background:#c8ece4}
+.blocks .won {outline:2px solid #213d49; outline-offset:-2px}
+.blocks button.active {box-shadow:inset 0 -4px 0 var(--ochre)}
+.laws {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr)); gap:14px}
+.laws article,.claim {min-width:0; border:1px solid var(--rule); background:white; padding:14px 16px; border-radius:5px}
+.laws article {border-top:3px solid}
+pre {font:13px/1.52 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0}
+.claim {margin:12px 0}
+.claim p {font-size:14px; margin:4px 0 7px; max-width:none; overflow-wrap:anywhere}
+.claim .quote {font:17px/1.46 var(--display); color:#344754; max-width:84ch}
+.fine {color:var(--green)}
+.warn {color:var(--ochre)}
+#pins {font-size:12px}
+:focus-visible {outline:3px solid #ca722e; outline-offset:3px}
+footer {color:var(--dim); padding:22px 0 48px; font-size:14px}
+@media (max-width:800px){
+  body {padding:0 20px}
+  .metrics{grid-template-columns:1fr 1fr}
+  .metric:nth-child(3){border-left:none}
+  .metric:nth-child(n+3){border-top:1px solid var(--rule)}
+  .defs {columns:1}
+  .tape .blocks {gap:4px}
+}
+@media (max-width:580px){
+  body {padding:0 14px; font-size:15px}
+  header {padding-top:18px}
+  .lead {font-size:16px}
+  .line {gap:5px}
+  h1 {margin-top:18px}
+  .controls {padding:11px; gap:8px}
+  .controls label {flex:1 1 100%}
+  .controls .grow {flex:1 1 100%}
+  .metric {padding:10px}
+  .route {grid-template-columns:1fr 6em; gap:3px}
+  .route .bar {order:3; grid-column:1/-1; height:6px; margin-bottom:7px}
+  .route b {font-size:11px}
+  .blocks div {gap:1px}
+  .blocks button {font-size:10px; height:27px}
+  .tag,.cap {font-size:10px}
+  .tape>div {gap:3px 8px}
+  section {padding:25px 0}
+  nav {gap:4px 14px}
+  .legend {gap:5px 13px}
+  th,td {padding:7px}
+}
+@media print{
+  body{max-width:none; padding:0; font-size:12px}
+  nav, .controls input, footer {display:none}
+  .plot, .metrics, table,article,.claim {break-inside:avoid}
+  * {print-color-adjust:exact}
+  .scroll {overflow:visible; max-height:none}
+  table {font-size:10px}
+  td,th{padding:4px}
+  .tag, .note,.small,p {font-size:11px}
+  summary {font-size:12px}
+}

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Autoformalism · How to allocate 24 fits</title>
+<style>%%CSS%%</style>
+</head>
+<body>
+<header>
+  <div class="line"><span class="tag">Autoformalism &nbsp; / &nbsp; Model search</span><span class="tag" id="phase"></span></div>
+  <h1>How should we spend 24 fits?</h1>
+  <p class="lead">A numerical search ranks equation edits. A second search reserves space for Qwen’s hypotheses. We compare a fixed split with a rule that changes course after seeing fitting results.</p>
+  <nav><a href="#comparisons">Results</a><a href="#search">All 25 splits</a><a href="#allocation">Feedback</a><a href="#examples">Trajectories &amp; equations</a><a href="#checks">Scientific checks</a></nav>
+</header>
+<main>
+  <section id="comparisons">
+    <div class="controls">
+      <label>Systems<select id="population"></select></label>
+      <label>Qwen’s role<select id="arm"><option value="LF">LF · Latent states and functions</option><option value="L">L · Latent states only</option></select></label>
+      <label>Fitting budget<select id="budget"><option value="primary">24 candidate fits</option><option value="equal_trials">Equal parameter trials</option></select></label>
+    </div>
+    <p id="panelNote" class="note"></p>
+    <div id="headline" aria-live="polite"></div>
+    <div id="metrics" class="metrics"></div>
+    <p id="contrast"></p>
+    <div class="scroll"><table id="comparison"></table></div>
+    <p class="note" id="how"></p>
+    <details>
+      <summary>How to read the rows and the uncertainty interval</summary>
+      <div class="defs">
+        <p><b>Numerical only (D)</b> uses four rounds of six candidates each. The first four offers in the two searches are the same. <b>Guided only</b> continues on the Qwen-guided side from the beginning. Each round retains four numerical offers and can prioritize up to two nominations. A guided fit can still be an ordinary numerical edit.</p>
+        <p><b>Fixed 18/6</b> keeps all 18 numerical fits. The guided search can reuse any identical fit for free once it reaches it. Its next six purchases can follow a different parent. <b>Adaptive</b> chooses a schedule in six-fit blocks. <b>Adaptive after 18</b> makes only the last decision adaptively.</p>
+        <p><b>Learned fixed</b> uses the strongest fixed allocation on earlier internal scores. <b>Projected gain</b> buys the most promising immediate edit. <b>Race</b> completes the two candidate lists at each common parent and commits when the parents differ. The <b>single switch</b> comparison below allows just one handoff.</p>
+        <p>Each forecast uses supplied inputs only. Error is mean squared deviation divided by training output variance. We average over records, seeds, outputs and finally systems. A tie is an absolute NMSE gap no larger than the greater of 0.0001 and 5% of the smaller error. It does not establish statistical equivalence.</p>
+        <p>Intervals for simulations use 10,000 paired resamples of whole systems, stratified by group. Both seeds travel together. We show individual measured systems because there are so few of them. The primary comparison on fresh simulations is adaptive LF against fixed 18/6 LF. Other comparisons are descriptive.</p>
+      </div>
+    </details>
+  </section>
+  <section id="search">
+    <div class="cap">01 &nbsp; / &nbsp; Fixed schedules</div>
+    <h2>How much does the split matter?</h2>
+    <p>Each point spends <i>k</i> fits on the numerical search first, then advances the guided search for the rest. Move the slider to inspect the results. The horizontal dashed line shows the adaptive rule across the same systems.</p>
+    <div class="controls compact">
+      <label>Vertical axis<select id="splitAxis"><option value="error">Held-out NMSE</option><option value="minimum">Best internal NMSE before refitting</option><option value="trials">Realized parameter trials</option><option value="sponsored">Fits prioritized for Qwen</option></select></label>
+      <label class="grow">Numerical fits first <output id="allocText"></output><input id="split" type="range" min="0" max="24" value="18"></label>
+    </div>
+    <div id="splitPlot" class="plot"></div>
+    <p class="note" id="splitTip"></p>
+    <p id="singleSwitch"></p>
+  </section>
+  <section id="allocation">
+    <div class="cap">02 &nbsp; / &nbsp; Fitting feedback</div>
+    <h2>Did the rule adapt to the right systems?</h2>
+    <p>The rule uses only the training records. At each checkpoint it may ask one yes/no question. Each block shows the number of numerical fits followed by the number of guided fits. The bars count decisions per output and seed.</p>
+    <div id="pathTable"></div>
+    <div id="swap"></div>
+    <details open><summary>How the rule was learned</summary>
+      <p id="ruleText"></p>
+      <p>We replayed the earlier fitting histories to choose the decision tree with the highest average <span class="math">1 / (1 + s)</span>. Here <span class="math">s</span> is the best NMSE available on an internal training subset before refitting. We solve exactly within the allowed trees using backward induction. The result depends on the earlier systems and the chosen objective.</p>
+      <p id="floor"></p>
+    </details>
+  </section>
+  <section id="examples">
+    <div class="cap">03 &nbsp; / &nbsp; Individual systems</div>
+    <h2>Trace the choice from fits to forecasts</h2>
+    <p class="note">This section uses the full 24-fit budget. The system list averages both seeds. The trajectory, fitting history and equations below use the specified seed and output.</p>
+    <div class="controls">
+      <label>Order systems by<select id="sort"><option value="name">System name</option><option value="better">Largest adaptive gain vs 18/6</option><option value="worse">Largest adaptive loss vs 18/6</option><option value="dBetter">Largest adaptive gain vs D</option><option value="dWorse">Largest adaptive loss vs D</option></select></label>
+      <label class="grow">System<select id="system"></select></label>
+      <label>Output<select id="channel"></select></label>
+      <label>Seed<select id="seed"><option>617</option><option>829</option></select></label>
+    </div>
+    <details id="allRows"><summary>View the system scores and jump to an example</summary><div class="scroll bounded"><table id="bySystem"></table></div></details>
+    <div class="line"><h3 id="caseName"></h3><a class="small" id="permalink" href="#examples">Link to this comparison</a></div>
+    <p id="caseTask"></p>
+    <div class="controls compact">
+      <label>Compare adaptive with<select id="versus"></select></label>
+      <label>Held-out record<select id="event"></select></label>
+      <label class="grow">Sample <output id="tickText"></output><input id="tick" type="range" min="0" value="0"></label>
+    </div>
+    <div id="legend" class="legend"></div>
+    <div id="curves" class="plot"></div>
+    <div id="readings"></div>
+    <p class="note" id="same"></p>
+    <h3>Where did the fits go?</h3>
+    <p class="note">Every cell is one new candidate fit, even if the edit fails. N means numerical search and G means guided search. The outlined cell supplied the selected model. Identical candidates are paid for only once. Select a cell to inspect progress.</p>
+    <div id="tapes"></div>
+    <p id="paid" class="inset"></p>
+    <div id="scorePath" class="plot"></div>
+    <label class="zoom"><input type="checkbox" id="zoom"> Show fits 4 through 24 for a closer look</label>
+    <h3>Why the adaptive rule chose each block</h3>
+    <div class="scroll"><table id="reason"></table></div>
+    <p class="note">Each search can reuse a fit only after reaching it in its own order. A numerical lead is measured on the internal training subset. The rule learned which block to try after each answer from earlier searches. It can explore even when one search has a clear lead.</p>
+    <h3>Selected equations</h3>
+    <p class="note" id="units"></p>
+    <div id="equations" class="laws"></div>
+    <h3>Qwen’s hypotheses and the fitted response</h3>
+    <p class="note">The text below is a proposal. The mathematical checks use only explicit sign and doubling predictions. “Absent” means the selected model has no matching driver and memory type. A numerical fit can also implement a proposed route.</p>
+    <div id="hypotheses"></div>
+  </section>
+  <section id="checks">
+    <div class="cap">04 &nbsp; / &nbsp; Interpretation</div>
+    <h2>Does the fitted equation support the claim?</h2>
+    <p>For each proposed input and memory type we test its matching terms separately and together, after fitting. We compare the signed response to a sustained unit command and a doubled command. An untested statement is left open. These checks cannot establish a physical mechanism.</p>
+    <div id="auditTable" class="scroll"></div>
+    <p id="meaning" class="note"></p>
+    <h3>Scope and reproducibility</h3>
+    <p id="cost"></p>
+    <p>The tasks predict one sensor at a time. The numerical search has a fixed set of latent response types and a restricted grammar for Qwen’s additional functions. Simulations use new input histories. Device evaluations forecast the final part of recorded data. These comparisons do not establish performance on arbitrary coupled ODEs.</p>
+    <details><summary>Evidence identifiers</summary><pre id="pins"></pre></details>
+  </section>
+</main>
+<footer><span>Autoformalism · Fitting allocation study</span><a href="#comparisons">Back to results ↑</a></footer>
+<script type="application/json" id="data">%%DATA%%</script>
+<script>%%JS%%</script>
+</body></html>
