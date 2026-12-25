@@ -30,6 +30,21 @@ const fs = require("fs");
         sel("population",g);
         sel("budget","equal_trials");
         check($("comparison").tBodies[0].rows.length===8);
+        const depth=$("depth").tBodies[0].rows;
+        check(depth.length>=4 && !/NaN|undefined/.test($("depth").textContent));
+        check([2,3].every(i=>Number(depth[i].cells[2].textContent)===6));
+        check(depth[3].cells[4].textContent.split(" / ").every(
+          (value,_,both)=>Number(value)>0&&value===both[0]));
+        const available=$("kept").tBodies[0].rows;
+        check(available.length===5 && available[4].cells[1].textContent===available[4].cells[2].textContent);
+        check($("recovery").hidden===!["simulated","included","outside"].includes(g));
+        if(!$("recovery").hidden){
+          check(!/undefined|NaN/.test($("recovery").textContent));
+          for(const r of $("roleTable").tBodies[0].rows){
+            const counts=Array.from(r.cells).slice(1).map(cell=>Number(cell.textContent));
+            check(counts[0]>=counts[1] && counts[1]>=counts[2] && counts[0]>=counts[3]);
+          }
+        }
         sel("budget","primary");
         if(g==="simulated")continue;
         for(const system of vals("system")){
@@ -71,7 +86,9 @@ const fs = require("fs");
     await page.selectOption("#sort","better");
     const scroll=async selector=>page.locator(selector).evaluate(e=>e.scrollIntoView({block:"start"}));
     await scroll("#search");await screenshot("search");
+    await scroll("#singleSwitch");await screenshot("depth");
     await scroll("#caseName");await screenshot("case");
+    await scroll("#recovery");await screenshot("recovery");
     await page.locator("#tapes button").nth(8).click();
     assert.match(await page.locator("#paid").innerText(),/after 9 fits/);
     await scroll("#tapes");await screenshot("equations");

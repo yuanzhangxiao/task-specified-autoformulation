@@ -208,7 +208,26 @@ function sweep(){
   words("singleSwitch","If we allow just one handoff from numerical to guided fitting, the training-calibrated rule gives mean NMSE "+
     f(stop.error.mean)+", a difference of "+sig(other.mean)+" from adaptive fitting with a return option."+ci(other));
 }
+function depthTable(){
+  const names=["s18","learned","D","s00",...(d.lateId?["late"]:[])];
+  const n=items.length*2;
+  const rows=names.map(name=>{
+    let missed=0,fourth=0,paid=0,overlap=0;
+    for(const c of items)for(const seed of [617,829]){
+      const trial=c.cases[name==="D"?"D":arm+seed+"_"+name];
+      const extent=trial.order.filter(v=>Math.abs(v)>18).length;
+      if(extent===0)missed++;
+      paid+=extent;
+      if(c.checks[trial.audit].limits.length===4)fourth++;
+      if(trial.model===c.cases[arm+seed+"_s00"].model)overlap++;
+    }
+    return [caption[name],missed+" / "+n,f(paid/n,2),fourth+" / "+n,overlap+" / "+n];
+  });
+  table($("depth"),["Method","Missed round four","Mean fits in round four","Selected four terms","Same record as guided only"],rows,0);
+  words("depthNote","Descriptive check after scoring, using all 24 fits. Counts include both seeds for each output. The numerical search repeats unchanged across seeds. The round is the position within a search, even when a fit was paid for later. Term counts omit the constant. Record identity includes the fitted parameters and their provenance.");
+}
 function finalRound(){
+  depthTable();
   const panel=d.last[g];
   $("late").hidden=!panel;
   if(!panel)return;
@@ -327,7 +346,7 @@ function traces(){
     let box;
     r.order.forEach((v,i)=>{
       if(i%6===0){box=el("div");bar.append(box);}
-      const title=(v>0?"Numerical":"Guided")+" offer "+Math.abs(v)+", payment "+(i+1)+", current best internal NMSE "+f(r.trajectory[i+1],6);
+      const title=(v>0?"Numerical":"Guided")+" round "+Math.ceil(Math.abs(v)/6)+", offer "+Math.abs(v)+", payment "+(i+1)+", current best internal NMSE "+f(r.trajectory[i+1],6);
       const b=el("button",v>0?"N":"G",v<0?"guided":"");
       if(i+1===x.model.slot)b.classList.add("won");
       if(i+1===spent)b.classList.add("active");
@@ -411,9 +430,30 @@ function statements(){
   });
   $("hypotheses").replaceChildren(...(boxes.length?boxes:[el("p","No validated Qwen statement for this response. The guided searches can continue with ordinary edits.")]));
 }
+function recovery(count){
+  const names=["learned","s18","guarded","s00","D"];
+  const a=count.learned, n=a.known_structure;
+  table($("kept"),["Method","18-fit winner available","24-fit winner available","Different equation from numerical"],names.map(m=>{
+    const x=count[m];
+    return [caption[m],...[x.held_core,x.held_d,x.different_from_d].map(v=>v+" / "+x.runs)];
+  }),0);
+  $("recovery").hidden=!n;
+  if(!n)return;
+  const extra=a.truth.specific_suggestion;
+  const message=extra?" A new Qwen function matched the main shape on that path in "+pair(extra,"run")+".":
+    " No newly admitted Qwen function matched the main shape on that path.";
+  words("eligible","Only the two groups with known two-path models support this check. Qwen suggested the simulator’s main input and memory type in "+
+    a.truth.nominated_role+" of "+n+" eligible runs."+(arm==="LF"?message:"")+
+    " The table includes ordinary functions chosen by numerical search. We count both seeds at 24 fits and use simulator labels only after forecasting.");
+  table($("roleTable"),["Method","Main path","Both paths","Only those paths","Main function"],names.map(m=>{
+    const x=count[m].truth;
+    return [caption[m],x.chosen_role,x.both_roles,x.exact_roles,x.true_single_map];
+  }),0);
+}
 function checks(){
   const tbl=el("table");
   const count=metrics.counts;
+  recovery(count);
   table(tbl,["Selected method","Consistent","Contradicted","Mixed","Unresolved","Absent","Models with a nomination","New map"],["learned","s18","s00","guarded","race","local"].map(m=>{
     const x=count[m];
     return [caption[m],...["consistent","contradicted","mixed","unresolved","absent"].map(k=>x.claims[k]||0),x.sponsored+" / "+x.runs,x.new_map+" / "+x.runs];

@@ -49,6 +49,10 @@
     <div id="splitPlot" class="plot"></div>
     <p class="note" id="splitTip"></p>
     <p id="singleSwitch"></p>
+    <h3>Where did the last six fits go?</h3>
+    <p>Each search tries six edits before it chooses a parent for the next round. Under fixed 18/6, the guided search can revisit earlier rounds. If it needs two new fits in each of the first three rounds, it spends all six before either search reaches round four.</p>
+    <div class="scroll"><table id="depth"></table></div>
+    <p class="note" id="depthNote"></p>
     <div id="late" hidden>
       <h3>What if both searches extend exactly the same parent?</h3>
       <p>In the main 18/6 comparison the guided search can take a different branch. In this additional control, both searches have to extend the numerical parent after round three. Four of the last six offers are reserved by numerical rank, so the first 22 fits agree. At most two offers can change.</p>
@@ -112,6 +116,15 @@
     <p>For each proposed input and memory type we test its matching terms separately and together, after fitting. We compare the signed response to a sustained unit command and a doubled command. An untested statement is left open. These checks cannot establish a physical mechanism.</p>
     <div id="auditTable" class="scroll"></div>
     <p id="meaning" class="note"></p>
+    <h3>Did the numerical winner remain available?</h3>
+    <div class="scroll"><table id="kept"></table></div>
+    <p class="note">The two reference models are the winners of numerical search stopped at 18 and 24 fits. We check whether the same terms and nonlinear parameters were available for selection, even if another candidate won. Each column counts output–seed runs at 24 fits.</p>
+    <div id="recovery">
+      <h3>Which parts of the simulated mechanisms were recovered?</h3>
+      <p id="eligible"></p>
+      <div class="scroll"><table id="roleTable"></table></div>
+      <p class="note">A path pairs an input with a type of memory. “Only those paths” requires exactly the two simulator paths, including multiplicities. “Main function” also checks the position and shape of the main function on its path. This numerical comparison allows rescaling and tests a finite grid. It cannot certify the full equation or its parameters.</p>
+    </div>
     <h3>Scope and reproducibility</h3>
     <p id="cost"></p>
     <p>The tasks predict one sensor at a time. The numerical search has a fixed set of latent response types and a restricted grammar for Qwen’s additional functions. Simulations use new input histories. Device evaluations forecast the final part of recorded data. These comparisons do not establish performance on arbitrary coupled ODEs.</p>
