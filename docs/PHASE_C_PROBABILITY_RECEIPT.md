@@ -68,3 +68,12 @@ The answer key was joined after `997121dd`. One record per simulated system, bot
 | Score receipt | `d2fecc70f0dd0891c7af663d0a01910fad6586906804036441b6bfb66aaeaedb` |
 
 The independent prior simulation used 8,192 draws. The SHA-256 of the summary is `2c644be20a9995a6a5f400c3d0e7a356c5f0b692e22ae135e982138fde32b52c`.
+
+## Final comparison before measurement
+
+Commit `2ff95071` froze the [reservation rule and plan](PHASE_C_RESERVE_PLAN.md) in advance of the independent replication. All three decisions share the same 1,152 forecast sets.
+
+| Artifact | SHA-256 |
+|---|---|
+| Forecast bank | `02c4f740e4f7f057a53c89de4f7ac9b07209e38d6aee056ecefd09b96ce59236` |
+| Issue receipt | `69678c9608db277feecb488e33adadb6867507efdd043759f745be790d44040f` |
