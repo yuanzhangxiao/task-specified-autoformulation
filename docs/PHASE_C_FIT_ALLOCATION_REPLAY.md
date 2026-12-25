@@ -63,7 +63,10 @@ stop=ae43bbb8eb04b538d22df57bec23db8764ec7ebeb89f0a3cfb171e4478625159
 python -m "$m.compare" "$w/past-summary.json" --panel "$a" "$d" "$measure" "$cold"
 python -m "$m.switch_scores" "$w/past-switch.json" --panel "$a" "$d" "$measure" "$cold" "$stop"
 python -m "$m.replicate" "$w" "$w/past-verification.json" --earlier "$a"
-python -m "$m.display" "$w" "$w/earlier-replay" --earlier "$a"
+python -m "$m.late" "$w" "$prior" --earlier "$a" --workers 5
+python -m "$m.late_scores" "$w" 2e91dddaedc6eff78d6ed5a43c5ab025f74765f230ce70aeb9f7312d05f4b2e0 --earlier "$a"
+python -m "$m.display" "$w" "$w/earlier-replay" --earlier "$a" \
+  --same-parent 60f38494186d7ba5c92144d1aede4c4552ba14e22cbcf26488ebdef1bc8fef7a
 ```
 
 ## New panels and inference boundary
@@ -129,20 +132,26 @@ python -m "$m.freeze" "$w" seal "${pins[@]}"
 lock=$(jq -r .artifact_sha256 "$w/trial-lock.json")
 python -m "$m.routes" "$w" "$lock"
 routes=$(jq -r .artifact_sha256 "$w/schedules.json")
-printf '%s\n' "$lock" "$routes"
+python -m "$m.late" "$w" "$lock" --workers 5
+final=$(jq -r .artifact_sha256 "$w/final-round.json")
+printf '%s\n' "$lock" "$routes" "$final"
 ```
 
 The batch command performs original searches, policy comparisons,
 command-only forecasts, separate cold deployments and one-way switch
 checks. The supplemental routes file commits all possible schedules of
 the learned trees, including routes that the policy did not take.
-Its checks use the same two archived prefixes. None of these commands
-needs the held-out response arrays. `--redo` on a batch or routes
-command requires reproduced results to agree with the cached files.
+Its checks use the same two archived prefixes. The
+[same-parent control](PHASE_C_FIT_ALLOCATION_PARENT.md) reuses
+those same proposals and changes only the final round of the ordinary
+search. It locks both full-budget and exact-trial forecasts. None of
+these commands needs the held-out response arrays. The `--redo` option
+requires reproduced results to agree with the cached files.
 
 ## Score and audit
 
-Commit the two external pins before scoring. The following commands assume that `lock` and `routes` have already been compared
+Commit all three external pins before scoring. The following commands
+assume that `lock`, `routes` and `final` have already been compared
 with the committed values.
 
 ```bash
@@ -151,7 +160,9 @@ summary=$(jq -r .artifact_sha256 "$w/outcomes.json")
 python -m "$m.exchange" "$w" "$summary" "$routes"
 exchange=$(jq -r .artifact_sha256 "$w/exchange.json")
 python -m "$m.replicate" "$w" "$w/verification.json" --outcomes "$summary"
-python -m "$m.display" "$w" "$w/report" --scores "$summary" --exchange "$exchange"
+python -m "$m.late_scores" "$w" "$final" --outcomes "$summary"
+late=$(jq -r .artifact_sha256 "$w/final-round-scores.json")
+python -m "$m.display" "$w" "$w/report" --scores "$summary" --exchange "$exchange" --same-parent "$late"
 ```
 
 The independent ODE check uses a matrix exponential of the augmented
@@ -166,7 +177,7 @@ The offline report includes the individual traces, equations, refitted
 gains, decision evidence, and matched-trial sensitivity. The two CSV
 files contain scores at system and record levels. `systems.csv`
 gives the primary and trial-matched comparisons. `events.csv` uses
-the full 24-fit budget and includes the single switch. `model` indexes
+the full 24-fit budget and includes the single switch and shared-parent control. `model` indexes
 a model within one output only. Neither file is input to search.
 
 ```bash

@@ -8,7 +8,7 @@ const groupNames = {
   transfer:"Earlier simulator families", physical:"Earlier devices", daisy:"Additional measured devices"
 };
 const caption = {
-  D:"Numerical only", s00:"Guided only", s18:"Fixed 18/6", fixed:"Learned fixed",
+  D:"Numerical only", s00:"Guided only", s18:"Fixed 18/6", fixed:"Learned fixed", late:"Same parent",
   learned:"Adaptive", guarded:"Adaptive after 18", local:"Projected gain", race:"Race", switch:"Single switch"
 };
 const green="#006d62", blue="#355fa0", purple="#874f9e", grey="#172937", amber="#a3471f";
@@ -208,6 +208,20 @@ function sweep(){
   words("singleSwitch","If we allow just one handoff from numerical to guided fitting, the training-calibrated rule gives mean NMSE "+
     f(stop.error.mean)+", a difference of "+sig(other.mean)+" from adaptive fitting with a return option."+ci(other));
 }
+function finalRound(){
+  const panel=d.last[g];
+  $("late").hidden=!panel;
+  if(!panel)return;
+  const cell=panel[arm];
+  table($("end"),["Last-round choices","Mean NMSE","Equal trials","Different fits¹","Different equation¹","Nomination retained¹"],["D","L","LF"].map(v=>{
+    const t=panel[v];
+    return [v==="D"?"Numerical only":v==="L"?"L · State":"LF · State and function",f(t.error),f(t.matched),
+      ...["new_fits","changed","selected_nomination"].map(k=>v==="D"?"—":t[k]+" / "+panel.runs)];
+  }),arm==="LF"?2:1);
+  words("lateNote","¹ Counts are output–seed runs with at least one change from D, or with a retained nomination. For "+arm+
+    " the difference from numerical search is "+sig(cell.against.D.mean)+"."+ci(cell.against.D)+
+    " The equal-trial column uses a separate common cap for these three strategies. Choose “Same parent” below to inspect these equations.");
+}
 function updateControls() {
   const old=$("system").value;
   const sorter=$("sort").value;
@@ -365,7 +379,7 @@ function laws(){
     const model=x.model;
     const title=el("h4",x.label);title.style.color=x.color;
     block.append(title,el("p","Chosen at fit "+model.slot+" · "+f(model.reserve,6)+" internal NMSE","small"),el("pre",model.law));
-    if(x.tag!=="D")block.append(el("p",(x.trial.ordinary?"The full numerical winner was available.":"The full numerical winner was unavailable.")+
+    if(x.tag!=="D")block.append(el("p",(x.tag==="late"?"The first 22 fits match numerical search.":x.trial.ordinary?"The full numerical winner was available.":"The full numerical winner was unavailable.")+
       " "+pair(model.retained,"prioritized term")+" retained.","small"));
     if(model.fallback)block.append(el("p","Refit fallback recorded.","warn"));
     const limits=current.checks[x.trial.audit].limits;
@@ -418,18 +432,18 @@ function checks(){
     " cached Qwen calls with "+nfmt(cost.all_tokens)+" total tokens, including prompts. Identical proposals were reused across policies. A numerical-only run needs no LLM calls. All "+
     nfmt(cost.cold)+" separate checks of fitting decisions reproduced the search with public descriptions removed and the sampling time reset after proposals were fixed.");
   words("pins","Method  "+d.method+"\nComparison  "+d.scores+"\nSingle switch  "+d.switchId+
-    (d.exchangeId?"\nSchedule exchange  "+d.exchangeId:""));
+    (d.exchangeId?"\nSchedule exchange  "+d.exchangeId:"")+(d.lateId?"\nCommon parent  "+d.lateId:""));
 }
 function change(){
   fillSummary();
   const include=x=>g==="simulated"?["included","outside","transfer"].includes(x):x===g;
   all=d.systems.filter(x=>include(x.group));
   items=d.cases.filter(x=>include(x.label.group));
-  sweep();pathBars();updateControls();checks();
+  sweep();finalRound();pathBars();updateControls();checks();
 }
 words("phase",d.development?"Development replay":"Prospective comparison");
 options("population",groups.map(n=>[n,groupNames[n]+" ("+d.tables[n].n+")"]),"simulated");
-options("versus",["s18","s00","fixed","guarded","switch","race","local"].map(n=>[n,caption[n]]),"s18");
+options("versus",["s18",...(d.lateId?["late"]:[]),"s00","fixed","guarded","switch","race","local"].map(n=>[n,caption[n]]),"s18");
 $("population").onchange=change;
 $("arm").onchange=change;
 $("budget").onchange=fillSummary;

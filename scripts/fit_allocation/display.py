@@ -13,7 +13,7 @@ import numpy as np
 
 from scripts.formal_evaluation import identity as ids
 from scripts.transfer_hybrid import records as r
-from scripts.transfer_hybrid import render, train
+from scripts.transfer_hybrid import render, score, train
 
 from . import (
     calibrate,
@@ -41,7 +41,7 @@ def display_indices(curves: dict[str, np.ndarray], event: int) -> np.ndarray:
     return np.array(sorted(indices), dtype=int)
 
 
-def arrays(source, key, spec, lock, active, models):
+def arrays(source, key, spec, lock, active, models, extra):
     """Select every issued curve needed for the displayed schedules."""
     keys = sorted(models)
     predictions = r.load(
@@ -50,7 +50,7 @@ def arrays(source, key, spec, lock, active, models):
         *["p" + i for i in keys],
     )
     (observed,) = r.load(source.data / "vault" / f"{key}.npz", spec["answers"], "y")
-    values = {"obs": observed}
+    values = {"obs": observed} | {active[k]: p for k, p in extra.items() if k in active}
     for name, p in zip(keys, predictions, strict=True):
         if name in active:
             values[active[name]] = p
@@ -143,13 +143,41 @@ def explain(archive: profiles.Archive, tree: dict, ticket: dict) -> list[dict]:
     return notes
 
 
+def final_round(source, key, spec, info, row):
+    """Collect the sealed predictions for the common third-round parent."""
+    if not info:
+        return {}, {}, {}, {}
+    base = source.dest / "final-round"
+    file = ids.read(base / (key + ".json"), info["selection"])
+    names = sorted(file["models"])
+    curves = r.load(base / (key + ".npz"), info["forecast"], *["p" + x for x in names])
+    (y,) = r.load(source.data / "vault" / (key + ".npz"), spec["answers"], "y")
+    scores = {
+        s: score.loss(y, p, row["variance"]) for s, p in zip(names, curves, strict=True)
+    }
+    if file["complete"]["D"]["model"] != row["complete"]["D"]["model"]:
+        raise ValueError("Different ordinary winner")
+    return (
+        file["complete"],
+        file["models"],
+        dict(zip(names, curves, strict=True)),
+        scores,
+    )
+
+
 def sample(
-    source: evidence.Source, record: tuple, switch: dict, policies: dict
+    source: evidence.Source, record: tuple, switch: dict, policies: dict, info=None
 ) -> dict:
     key, spec, row, ref, _, summary, lock, language = record
     stopping = ids.read(
         source.dest / "stopping" / (key + ".json"), switch["selection"]
     )["selected"]
+    additional, extra, curves, scores = final_round(source, key, spec, info, row)
+    all_models = row["models"] | extra
+    all_scores = summary["scores"] | scores
+    methods = (
+        (*compare.METHODS, "switch", "late") if info else (*compare.METHODS, "switch")
+    )
     budget = row["complete"]
     lookup = {}
     cases = {}
@@ -160,7 +188,7 @@ def sample(
         for arm in calibrate.ARMS:
             guide = train.name(arm, seed)
             archive = profiles.Archive(training, ref["D"], ref[guide])
-            for method in (*compare.METHODS, "switch"):
+            for method in methods:
                 name = contest.key(arm, seed, method)
                 if name in cases:
                     continue
@@ -169,16 +197,16 @@ def sample(
                     picked = budget[rec["source"]]
                     order = rec["order"]
                 else:
-                    picked = budget[name]
+                    picked = additional[guide] if method == "late" else budget[name]
                     order = picked["ledger"]["order"]
                 mid = picked["model"]
                 audit_id = guide + "_" + mid if method != "D" else mid
                 if audit_id not in audit:
                     claims = (
                         row["checks"][picked["check"]]
-                        if method != "switch"
+                        if method not in ("switch", "late")
                         else consequences.audit(
-                            row["models"][mid], language[seed][0]["states"], horizon
+                            all_models[mid], language[seed][0]["states"], horizon
                         )
                     )
                     audit[audit_id] = {
@@ -189,14 +217,26 @@ def sample(
                 if method in ("learned", "guarded"):
                     plan = policies[arm][row["context"]["scope"]][method]["policy"]
                     decisions = explain(archive, plan, picked["ledger"])
+                if method == "late":
+                    progress = [ref["D"]["null"]["selection"]]
+                    for value in picked["internal"]:
+                        progress.append(
+                            min(progress[-1], value)
+                            if value is not None
+                            else progress[-1]
+                        )
+                    if progress[-1] != picked["minimum"]:
+                        raise ValueError("Late fit history changed")
+                else:
+                    progress = fit_progress(ref, guide, order, picked["minimum"])
                 cases[name] = {
                     "decisions": decisions,
                     "model": lookup.setdefault(mid, str(len(lookup))),
                     "audit": audit_id,
-                    "trajectory": fit_progress(ref, guide, order, picked["minimum"]),
+                    "trajectory": progress,
                     "order": order,
-                    "core": picked["has_core"],
-                    "ordinary": picked["has_d"],
+                    "core": picked.get("has_core", True),
+                    "ordinary": picked.get("has_d"),
                     "guided": picked["guided"],
                     "funded": picked["sponsored"],
                     "extended": picked["extended"],
@@ -206,9 +246,7 @@ def sample(
     audit_labels = {x: str(i) for i, x in enumerate(audit)}
     for entry in cases.values():
         entry["audit"] = audit_labels[entry["audit"]]
-    models = {
-        v: fitted(row["models"][k], summary["scores"][k]) for k, v in lookup.items()
-    }
+    models = {v: fitted(all_models[k], all_scores[k]) for k, v in lookup.items()}
     return {
         "key": key,
         "label": {k: summary["label"][k] for k in ("group", "system", "output")},
@@ -220,7 +258,7 @@ def sample(
         "checks": {audit_labels[k]: v for k, v in audit.items()},
         "proposals": {str(s): language[s][0]["states"] for s in r.SEEDS},
         "operators": {str(s): ref[train.name("LF", s)]["operators"] for s in r.SEEDS},
-        "events": arrays(source, key, spec, lock, lookup, row["models"]),
+        "events": arrays(source, key, spec, lock, lookup, row["models"], curves),
     }
 
 
@@ -293,7 +331,11 @@ def event_rows(cases):
 
 
 def assemble(
-    root: Path, earlier: Path | None, scores: str | None, exchange: str | None
+    root: Path,
+    earlier: Path | None,
+    scores: str | None,
+    exchange: str | None,
+    same_parent: str | None = None,
 ):
     development = earlier is not None
     if development:
@@ -313,6 +355,13 @@ def assemble(
         if supplement["outcomes"] != scores:
             raise ValueError("Different score sheet")
         paths = [freeze.paths(root, label) for label in study.enrollment(root)]
+    end = last = None
+    if same_parent:
+        where = root / "development" if earlier else root
+        last = ids.read(where / "final-round-scores.json", same_parent)
+        if last["results"] != (scores or OLD_MAIN):
+            raise ValueError("Different last-round scores")
+        end = ids.read(where / "final-round.json", last["lock"])["panels"]
     entries = []
     _, policies = calibrate.open_policies(root / "calibration", study.POLICY_PIN)
     usage = {"all_tokens": 0, "seconds": 0.0, "requests": 0}
@@ -324,7 +373,10 @@ def assemble(
             raise ValueError("Different stopping input")
         aux = ids.read(dest / "stopping.json", item["transfer"])
         for record in evidence.load(source):
-            entries.append(sample(source, record, aux["cases"][record[0]], policies))
+            info = end[dest.name][record[0]] if end else None
+            entries.append(
+                sample(source, record, aux["cases"][record[0]], policies, info)
+            )
             for pair in record[-1].values():
                 for rec in pair:
                     if rec.get("request"):
@@ -346,6 +398,8 @@ def assemble(
         "scores": main[ids.DIGEST],
         "switchId": stops[ids.DIGEST],
         "exchangeId": exchange,
+        "last": last["tables"] if last else {},
+        "lateId": same_parent,
         "tables": main["tables"],
         "stop": stops["tables"],
         "exchange": supplement["tables"] if supplement else {},
@@ -378,8 +432,9 @@ def build(
     earlier: Path | None,
     scores: str | None,
     exchange: str | None,
+    same_parent: str | None = None,
 ):
-    data, sheet = assemble(root, earlier, scores, exchange)
+    data, sheet = assemble(root, earlier, scores, exchange, same_parent)
     target.mkdir(exist_ok=True, parents=True)
     files = {
         "REPORT.html": render_page(data),
@@ -401,9 +456,18 @@ if __name__ == "__main__":
     p.add_argument("--earlier", type=Path)
     p.add_argument("--scores")
     p.add_argument("--exchange")
+    p.add_argument("--same-parent")
     arg = p.parse_args()
     print(
         json.dumps(
-            build(arg.root, arg.target, arg.earlier, arg.scores, arg.exchange), indent=2
+            build(
+                arg.root,
+                arg.target,
+                arg.earlier,
+                arg.scores,
+                arg.exchange,
+                arg.same_parent,
+            ),
+            indent=2,
         )
     )
