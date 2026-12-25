@@ -77,3 +77,14 @@ Commit `2ff95071` froze the [reservation rule and plan](PHASE_C_RESERVE_PLAN.md)
 |---|---|
 | Forecast bank | `02c4f740e4f7f057a53c89de4f7ac9b07209e38d6aee056ecefd09b96ce59236` |
 | Issue receipt | `69678c9608db277feecb488e33adadb6867507efdd043759f745be790d44040f` |
+
+## Final comparison before labels
+
+Assessment responses followed `1fdcd05d`. All three decisions were committed before the answer key was joined.
+
+| Artifact | SHA-256 |
+|---|---|
+| Independent decision index | `e1526da51500b2a18439e08caa6bde9a71e88e164d28c8813da3ba784f257fbd` |
+| Registered likelihood | `23512e2603fde1d02db5f72c77ba2eb86acae8603b6e6b0c99616f357641f65d` |
+| Reserved ranks | `04cb236c4c593c77d5c098b9d0d2916c27bd66ed0d9020301d57979d26c53faf` |
+| Assessment receipt | `e35f970ed0f4be1c53c6a8389e58c959b80a0e6466c887a694bbbb4328d50b6e` |
