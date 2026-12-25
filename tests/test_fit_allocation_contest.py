@@ -57,8 +57,32 @@ def test_checked_live_replay_and_no_metadata():
     assert x == c.compare(
         replace(data, dt=13.0, description="unrelated"), ideas, ref, plans
     )
+    from scripts.fit_allocation import handoff, stopping
     from scripts.fit_allocation import standalone as cold
 
+    def always(k):
+        leaf = {"stop": k}
+        for _ in range(k):
+            leaf = {"continue": leaf}
+        return {"policy": leaf}
+
+    choices = handoff.select(
+        data, ideas, {"L": always(0), "LF": always(stopping.B)}, plans, x
+    )
+    assert choices["selected"]["LF829"]["source"] == "D"
+    assert choices["selected"]["L617"]["source"] == "L617_s00"
+    assert all(z["trials"] == choices["cap"] for z in choices["prefix"].values())
+
+    zero = {"d": 0, "next": {"d": 0, "next": {"d": 0, "next": {"d": 0}}}}
+    short = {a: {"learned": {"policy": zero}} for a in c.ARMS}
+    # The short validation policy below is exercised via a fresh audited panel.
+    for a in c.ARMS:
+        short[a].update(fixed=plans[a]["fixed"], guarded=plans[a]["guarded"])
+    switched = c.compare(data, ideas, ref, short)
+    early = handoff.select(
+        data, ideas, {"L": always(0), "LF": always(0)}, short, switched
+    )
+    assert early["prefix"]["D"]["trials"] == early["cap"]
     model = cold.select(data, ideas["LF617"], {"split": 18})
     cold.verify(x, "LF617_s18", model)
     model["receipt"]["trials"] += 1
