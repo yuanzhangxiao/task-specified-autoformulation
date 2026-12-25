@@ -44,3 +44,14 @@ Commit `e0ce3e86` froze the [new hypothesis and replication design](PHASE_C_REGI
 | Public manifest | `1320da0f4e11ecea9d0e8bf70cef13299a4a72ad864f89533e0acbdf534f222d` |
 | Forecast bank | `edb287a65755f82fcc93d7ff3140967e90df5c55714fa2b980ef25f10c4077ac` |
 | Issue receipt | `b699d2499fa4624e139d41b7028fae98c9f4df73058e2bb36e33b831b572d5ee` |
+
+## Follow-up before scoring
+
+Both procedures were evaluated on all 1,152 cases. The independent responses were released after `9a6873ac`. The replication score command requires this decision receipt before releasing any labels.
+
+| Artifact | SHA-256 |
+|---|---|
+| Independent responses | `37634434a2a190f9e97f8b733d7aa84c8a08ed6a5afa635269f51ab0a79b08f5` |
+| B-only decisions | `a5943a2d940cfc0bfab5c966a8f148073b688e95e2044eece1d8883fb6ac9502` |
+| Registered decisions | `3be4fe0568470e975223785ac5a3de87a76c8fb3da483ac87e4d0b91b0b11882` |
+| Assessment receipt | `45d2e6e393be74765043a7dfc8a87a16cadbb99ba86cd888fa64333977d698fd` |
