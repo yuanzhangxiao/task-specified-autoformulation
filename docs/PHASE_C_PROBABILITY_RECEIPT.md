@@ -33,3 +33,14 @@ The label release followed commit `953ba63b`. Both release commands replayed the
 | Cases table | `12ead981f2805f744d30670842da765f4a9e2170979a5443e3115334d96ef60c` |
 | Summary | `fe56a54694ce150f73f244bfe2e7f4a03faa0cdeade8e30d4b9ebadfd82005a6` |
 | Score receipt | `e8ee52d1c28473ca8f26c8448344077abe79255b8a38d09fa306fc564cbd1525` |
+
+## Follow-up with preregistered questions
+
+Commit `e0ce3e86` froze the [new hypothesis and replication design](PHASE_C_REGISTERED_PLAN.md) after the initial study. The design receipt is `33df39335f9d13af99db38730562d797a2a7fdc48b2c26833a57eabcabf8adc5`. The 1,152 graphs and forecast sets below were issued before exposing B to either procedure.
+
+| Artifact | SHA-256 |
+|---|---|
+| Replication protocol | `02e0cb315bae15e8e5fabd02ea30c409dd3cab08f5b535159d943e3eca79f5e3` |
+| Public manifest | `1320da0f4e11ecea9d0e8bf70cef13299a4a72ad864f89533e0acbdf534f222d` |
+| Forecast bank | `edb287a65755f82fcc93d7ff3140967e90df5c55714fa2b980ef25f10c4077ac` |
+| Issue receipt | `b699d2499fa4624e139d41b7028fae98c9f4df73058e2bb36e33b831b572d5ee` |
