@@ -55,3 +55,16 @@ Both procedures were evaluated on all 1,152 cases. The independent responses wer
 | B-only decisions | `a5943a2d940cfc0bfab5c966a8f148073b688e95e2044eece1d8883fb6ac9502` |
 | Registered decisions | `3be4fe0568470e975223785ac5a3de87a76c8fb3da483ac87e4d0b91b0b11882` |
 | Assessment receipt | `45d2e6e393be74765043a7dfc8a87a16cadbb99ba86cd888fa64333977d698fd` |
+
+## Replication evaluation
+
+The answer key was joined after `997121dd`. One record per simulated system, both procedures on the same public evidence.
+
+| Artifact | SHA-256 |
+|---|---|
+| Truth labels | `622a0a2161677231de5d44c32a5210417410a789cf8801972f227d7bc144d811` |
+| Cases table | `49c48ecb338e28056a37c271396a6a9d2d261b69259fb15b43d59951059f4f0f` |
+| Statistical summary | `5b4e456a3afee327a0245be858c98d7a159311076ae987aab8c58cef5f6be093` |
+| Score receipt | `d2fecc70f0dd0891c7af663d0a01910fad6586906804036441b6bfb66aaeaedb` |
+
+The independent prior simulation used 8,192 draws. The SHA-256 of the summary is `2c644be20a9995a6a5f400c3d0e7a356c5f0b692e22ae135e982138fde32b52c`.

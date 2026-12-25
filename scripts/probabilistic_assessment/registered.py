@@ -14,7 +14,7 @@ from scripts.formal_evaluation import identity as ids
 from scripts.graph_release import locks
 from scripts.ordered_assessment import geometry, storage
 
-from . import evidence, magnitudes, posterior, sequential
+from . import evidence, magnitudes, posterior, reserve, sequential
 from .__main__ import bind
 
 
@@ -59,6 +59,7 @@ def run(
     training: Path | None = None,
     issued: str | None = None,
     outcomes: Path | None = None,
+    rule: str = "likelihood",
 ) -> dict:
     """Require external digests at both data boundaries and refuse changed inputs."""
     steps = {
@@ -71,11 +72,17 @@ def run(
     ):
         raise ValueError("Pass training after register. Pass outcomes only at assess.")
     cfg = task.settings()
+    if rule not in ("likelihood", "reserve"):
+        raise ValueError("Unknown registered policy")
+    assess = sequential.assess if rule == "likelihood" else reserve.assess
     raw = ids.sha(design)
     d, public, prior = _schema(storage.read(design, raw), cfg)
     with _lock(root):
         pin = bind(
-            root, cfg, {"preregistered": raw}, extra=("registered", "sequential")
+            root,
+            cfg,
+            {"preregistered": raw, "rule": rule},
+            extra=("registered", "sequential", "reserve"),
         )
         plan = root / "registration.json"
         forecasts = root / "forecasts.json"
@@ -87,6 +94,7 @@ def run(
                 "plan": pin,
                 "raw_design": raw,
                 "alpha": cfg["alpha"],
+                "rule": rule,
                 "question": public["statement"],
                 "query": d.query,
                 **design_summary(d, prior.delta),
@@ -124,9 +132,7 @@ def run(
             root,
             "assessment",
             marker,
-            lambda: sequential.assess(
-                case, forecast, response, cfg, public["statement"]
-            ),
+            lambda: assess(case, forecast, response, cfg, public["statement"]),
         )
         answer = report["assessment"]
         return {
@@ -148,6 +154,7 @@ def main():
     p.add_argument("--training", type=Path)
     p.add_argument("--issued")
     p.add_argument("--outcomes", type=Path)
+    p.add_argument("--rule", choices=("likelihood", "reserve"), default="likelihood")
     print(json.dumps(run(**vars(p.parse_args())), indent=2, allow_nan=False))
 
 
