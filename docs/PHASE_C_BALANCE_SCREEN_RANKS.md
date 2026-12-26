@@ -8,7 +8,7 @@ The [plan](PHASE_C_BALANCE_SCREEN_PLAN.md) preceded this ranking. We reproduced 
 | Pooled, no quota | 1, 4, 5 |
 | Separate increment blocks, no quota | 1, 7, 10 |
 
-Five forms tied for the smallest worst relative squared error, 0.0671267, in the last ranking because held-interval error dominated for those forms. The tie rule in the plan determines which of them fit the three slots. No model was fit by this screening diagnostic.
+Ten forms tied for the smallest worst relative squared error, 0.0671267, in the last ranking. Five input transformations combined with either linear or mixed feedback gave the same error on held intervals. It dominated their errors on the changing intervals. The tie rule in the plan determines which of them fit the three slots. No model was fit by this screening diagnostic.
 
 The immutable manifest in `output/process-evidence-20261226/ranking/manifest.json` has seal `52a57d7b462870e2bdb3e5af421ee065ff7bb565e90cddda7d0642cefee5e74e`. It includes one pinned record for every training packet, including the eight with no slots. The records contain the rankings, grid work, individual errors, structure identifiers and hashes of the two original starting points.
 

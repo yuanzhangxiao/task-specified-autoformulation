@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Which equations changed the forecast? · Phase C</title>
+<style>
+:root{color-scheme:light;--bg:#f4f5f2;--paper:#fff;--ink:#102f39;--sub:#48616b;--line:#d4dfdf;
+--teal:#007369;--pale:#e3f5f0;--blue:#405cbe;--red:#a33c20;--gold:#8d5208;--clay:#fff3e3}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);font:16px/1.53 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+main,header>div,footer{max-width:1260px;margin:auto;padding-inline:3%}
+header{background:var(--ink);color:white;border-bottom:4px solid #40b79e}
+header>div{display:flex;justify-content:space-between;gap:14px;align-items:center;flex-wrap:wrap;padding-block:15px}
+header span{font-size:.81rem;letter-spacing:.12em;font-weight:720;color:#d7eee9}
+a{color:var(--teal);text-underline-offset:3px}
+nav{display:flex;gap:22px;font-size:.9rem}nav a{color:#fcfffd;text-decoration:none}nav a:hover{text-decoration:underline}
+h1,h2,h3,h4,p{margin:0}h1,h2{font-family:Georgia,"Times New Roman",serif;font-weight:500;line-height:1.1;letter-spacing:-.031em}h1{font-size:clamp(2.15rem,4.7vw,3.8rem);margin:.16em 0 .24em}h2{font-size:clamp(1.68rem,3vw,2.45rem)}h3{font-size:1.15rem;line-height:1.32;margin-bottom:.36rem;letter-spacing:-.012em}h4{font-size:1.01rem}
+.kicker{color:var(--teal);font-weight:740;font-size:.75rem;letter-spacing:.09em;text-transform:uppercase}
+.intro{padding-top:32px}.lede{font-size:1.09rem;max-width:1000px;color:#354f57}
+section{margin-bottom:28px;scroll-margin-top:16px}
+.card,details{background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:20px}
+.metric{display:grid;grid-template-columns:1.05fr 1fr 1fr;column-gap:2rem;margin:22px 0;background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.metric>div{padding-block:18px}.metric>div:first-child{background:#115b57;padding-inline:24px;color:white}.metric>div:first-child .sub{color:#d6ebe6}
+.metric>div:last-child{padding-right:1.6rem}
+.metric label{font-weight:630;font-size:.88rem}.metric strong{font-size:clamp(1.85rem,2.8vw,2.65rem);font-weight:630;letter-spacing:-.045em;line-height:1.26;display:block;margin:1px 0}
+.sub,.note{font-size:.88rem;color:var(--sub);line-height:1.47}.sub b,.note b{color:var(--ink)}
+.metric>div:first-child b{color:#fff}
+.heading,.flex,.tools{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 22px}
+.heading,.flex{justify-content:space-between}
+.heading{margin-bottom:13px}.tools{padding-block:13px;align-items:end}
+.box{overflow-x:auto}.flush{padding:0;overflow:hidden}.flush .bar{padding:18px 22px 12px}
+table{width:100%;border-spacing:0;border-collapse:collapse;font-size:.935rem;text-align:right}
+th,td{border-bottom:1px solid #e4eae9;padding:8px 14px;white-space:nowrap}th{background:#f0f5f4;font-size:.79rem;letter-spacing:.013em;font-weight:630;color:var(--sub)}th:first-child,td:first-child{text-align:left}tr:last-child td{border:none}tfoot td{background:#e8f0ee;font-weight:700;border-top:1px solid var(--line)}td.em{font-weight:680;color:var(--teal)}
+button,select{background:#fff;color:var(--ink);font:inherit;border:1px solid #b9ceca;border-radius:7px;padding:7px 11px;cursor:pointer}
+button:hover,select:hover{border-color:var(--teal)}button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible,input:focus-visible,.plot:focus-visible{outline:3px solid #278aab;outline-offset:2px}
+button.link{font-weight:610;color:var(--teal);padding:1px 0;border:none;background:transparent;text-align:left;font-size:inherit}
+button.link:hover{text-decoration:underline}
+tr.here td{background:var(--pale)}tr.here td:first-child{box-shadow:inset 4px 0 var(--teal)}.visit tr:hover td{background:#f0f9f7}
+.pill{display:inline-block;font-weight:620;padding:2px 8px;border-radius:7px;font-size:.79rem;line-height:1.4;color:#56636e;background:#e9eef0}
+.pill.good{color:#006057;background:#def2ed}.pill.mid{color:var(--gold);background:#fff0d5}.pill.bad{color:#933b22;background:#fce4db}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0 36px}
+.rules article{border-left:3px solid #71988e;padding:2px 17px}
+.rules p{font-size:.91rem;color:var(--sub);margin:5px 0}
+.hint{padding:14px 19px;background:#fdf9ed;border-top:1px solid #f0e8c9;font-size:.88rem;color:#695331}
+.detail{border-top:1px solid var(--line);padding-top:24px}.detail .tools{display:grid;grid-template-columns:1.04fr 1.36fr .95fr auto;gap:14px}
+label{font-size:.88rem;font-weight:580;min-width:0}select{display:block;width:100%;font-size:.94rem;margin-top:4px;text-overflow:ellipsis;padding:9px 7px}
+label.check{padding:10px 0;display:flex;align-items:center;gap:5px}input{accent-color:var(--teal)}
+[hidden]{display:none!important}
+blockquote{border-left:3px solid #b7d5cd;padding:4px 16px;margin:9px 0;color:#25464f;background:#edf5f2}
+#story{font-size:1rem;max-width:1040px;padding:6px 0 4px}
+.cols,.plots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:12px 0 18px}
+.plots.wide{grid-template-columns:minmax(0,1fr)}
+.plots article{padding:15px 16px 6px}
+.legend{display:flex;gap:8px 20px;align-items:center;flex-wrap:wrap;font-size:.89rem;margin-block:6px;font-weight:540}
+.legend span{display:inline-flex;gap:7px;align-items:center}
+.legend i{width:26px;border-top:3px solid var(--teal);display:inline-block}.legend i.ref{border-top:3px dashed #c36329}
+.legend i.pts{width:9px;height:9px;background:#142d39;border-radius:50%;border:none}.legend i.limit{border-top:2px dotted #7853ba}
+.plot{display:block;width:100%;height:auto;touch-action:pan-y}
+.plot text{font-size:12.5px;fill:#526975;font-weight:510}.plot .tick{stroke:#dbe4e6;stroke-width:1}
+.plot .marker{pointer-events:none}.plot .trace{vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.teal{color:var(--teal)}.amber{color:var(--red)}.blue{color:var(--blue)}.over{font-weight:590}
+.plotnums{display:flex;gap:14px;font-size:.86rem;padding-top:4px;flex-wrap:wrap}
+.hoverread{min-height:1.65em;line-height:1.34;font-size:.8rem;color:var(--sub)}
+.figbutton{font-size:.8rem;padding:3px 9px}#pages button{padding:4px 13px}#pages button[aria-pressed=true]{background:var(--ink);color:white}
+details{margin:12px auto;padding:14px 19px}summary{cursor:pointer;font-weight:640;color:#184f55}
+details[open] summary{margin-bottom:12px}details p+p,.card p+p{margin-top:.6em}
+pre,code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f5f4;color:#193840;margin:.65rem 0 .9rem;padding:13px;font-size:.88rem;line-height:1.55;border-radius:7px}
+#equations article{min-width:0}.eqtag{font-size:.77rem;color:var(--sub);word-break:break-all}
+.ruleline{padding:8px 0;border-bottom:1px solid #dee7e5;font-size:.9rem}
+.ruleline p{font-size:.85rem;margin:.2rem 0;color:var(--sub)}
+.group{margin-top:30px;padding-top:26px;border-top:1px solid var(--line)}.group>p{max-width:980px;margin:9px 0 15px}
+.small{font-size:.89rem}.wrap{white-space:normal;text-align:left;line-height:1.43;min-width:245px}
+.small th,.small td{padding:7px 10px}
+#choices td:first-child{min-width:168px}
+#plans{padding:12px 16px}
+footer{font-size:.86rem;padding-block:20px 44px;color:var(--sub)}footer p{overflow-wrap:anywhere}
+@media(max-width:880px){.metric{column-gap:14px}.metric>div:first-child{padding-inline:14px}.rules{grid-template-columns:1fr}.detail .tools{grid-template-columns:1fr 1fr}.cols,.plots{grid-template-columns:1fr}.metric>div:last-child{padding-right:8px}th,td{padding-inline:9px}}
+@media(max-width:610px){header>div{padding:12px 5%}nav{font-size:.84rem;gap:12px}main{padding-inline:4%}.metric{grid-template-columns:1fr}.metric>div,.metric>div:first-child{padding:15px 19px}.metric>div+div{border-bottom:1px solid #dce6e2}.intro{padding-top:22px}.detail .tools{gap:8px 13px}.lede{font-size:1rem}.detail .tools label:nth-child(2){grid-column:1/-1;grid-row:2}.card:not(.flush),details{padding:13px}th,td{padding:7px 9px}button.link{max-width:100%}.plot text{font-size:14px}table{font-size:.88rem}.small{font-size:.85rem}.box{max-width:100%}.plots article{padding:11px 11px 4px!important}.hoverread{min-height:2.7em}}
+@media print{main{padding:0}body{background:white;font-size:11pt}button,nav,.tools,#pages,.hoverread,footer a{display:none!important}button.link{display:inline!important}h1{font-size:26pt}tr,article,blockquote,.metric{break-inside:avoid}details:not([open]){display:none}table,th,.small{font-size:8.75pt}.plots,.cols{grid-template-columns:1fr 1fr}td,th{padding-inline:5px}.group,.detail{break-before:page}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header id="top"><div><span>AUTOFORMALISM &nbsp; / &nbsp; PHASE C</span>
+<nav><a href="#results">Comparison</a><a href="#curves">Trajectories</a><a href="#interpretation">Interpretation</a><a href="#methods">Controls</a></nav></div></header>
+<main>
+<noscript>This offline report needs JavaScript. The bundle also contains CSV scores and JSON equations.</noscript>
+<section class="intro" id="results">
+<p class="kicker">26 December 2026 &nbsp; · &nbsp; Development validation &nbsp; · &nbsp; Clean data</p>
+<h1>Which equations changed the forecast?</h1>
+<p class="lede">We compared two ways to spend the same number of extra fits. One optimized existing equations again. The other let the algorithm change how a hidden state interacts with a measurement. The largest gains came from respiration and chemotaxis.</p>
+<div class="metric" id="headlines"></div>
+<div class="card flush">
+<div class="bar flex"><h3>Validation NMSE by system</h3><span class="sub">Lower is better. Select a system to inspect its curves.</span></div>
+<div class="box" id="overall"></div>
+<div class="hint">The automatic check evaluates the extracted requirements on the fitted equations and training behavior. Orion separately reviewed the public text, anonymized equations and training curves. Agreement with a mechanism does not identify a unique physical cause.</div>
+</div>
+</section>
+<div class="rules">
+<article><h3>One loss, two equations</h3><p>Respiration consumes nutrient and depletes a hidden stock. The new graph subtracts one fitted rate from both balances. It still misses part of the faster oscillation.</p><button class="link" data-jump="A4">Inspect respiration →</button></article>
+<article><h3>A phase coordinate</h3><p>The junction’s voltage drives a pure integrator. Restoring the original units gives a simple sine feedback. The automatic check still asks for an extra route into phase.</p><button class="link" data-jump="A3">Inspect the junction →</button></article>
+<article><h3>A return with an offset</h3><p>Activity responds directly to the stimulus and indirectly through an integral correction. Held at a constant input, the model approaches 0.34484. The measured start was 0.32681.</p><button class="link" data-jump="chemotaxis">Inspect chemotaxis →</button></article>
+</div>
+<section id="curves" class="detail">
+<div class="heading"><h2 id="focusTitle">Trajectories</h2><a href="#results" class="small">Back to the nine systems ↑</a></div>
+<div id="clauses"></div><p id="story"></p>
+<div class="tools">
+<label>System<select id="system"></select></label>
+<label>Compare the revision with<select id="other"></select></label>
+<label>Events<select id="split"><option value="validation">Validation</option><option value="training">Training</option></select></label>
+<label class="check"><input type="checkbox" id="residual">Show errors</label>
+</div>
+<div class="flex"><div class="legend" id="legend"></div><div class="legend" id="pages" hidden></div></div>
+<div class="sub" id="plotNote"></div><div id="plots" class="plots"></div>
+<article id="stationary" class="card" style="margin:0 0 18px" hidden></article>
+<div class="heading"><h3>Equations and evidence</h3><span class="sub">Shown to seven significant digits. Full precision in the download.</span></div>
+<div class="cols" id="equations"></div>
+<details><summary>All forecast choices and scientific alternatives for this system</summary><div class="box" id="choices"></div><p class="sub">A scientific alternative is shown only when an equation with full support was available. It can fall outside the primary forecast’s training tolerance. The grade for the earlier comparison uses the earlier checklist.</p></details>
+<details><summary>Training evidence, fit counts and order constraints</summary><div id="audit"></div></details>
+</section>
+<section id="interpretation" class="group"><h2>What did the specification actually require?</h2>
+<p>A proposed mechanism can improve a forecast even when the text never required it. Conversely, an additional inferred obligation can make a good equation fail. We kept the original choices fixed while checking how Qwen phrased and evaluated those obligations.</p>
+<div class="card">
+<h3>Two ways to read the same sentence</h3>
+<p class="sub">The first question asks which processes the words describe. The second asks if omitting a property would contradict the statement. Each used three seeded calls and required agreement from two. The latter also required a literal supporting phrase for a positive answer.</p>
+<div class="box" id="language"></div>
+<p class="note">For the nine tasks, Orion classified five properties in each of ten public bullets. “Optional” and “unsupported” count as absent obligations. These 50 judgments concern whether a property appears anywhere in a bullet. They do not test which variable it belongs to. The other two panels contain one labeled property per authored sentence.</p>
+</div>
+<details open><summary>Where the two readings and the independent reader differed</summary><div id="differences" class="box"></div></details>
+<details><summary>All 24 authored contrasts, with labels and predictions</summary><div id="artificial" class="box"></div></details>
+<p id="conditional"></p>
+</section>
+<section id="methods" class="group">
+<h2>Where the improvement came from</h2>
+<p>Every comparison starts with the same previously fitted equations. All 16 training curves per system enter selection. The validation schedules and outcomes are separate. The examples motivated development and the previous scores were known, so this is a comparison on familiar systems.</p>
+<div class="card flush"><div class="bar"><h3>Change one part of the search</h3></div><div class="box" id="ablation"></div><div class="hint">The primary comparison pools ordinary and intervention-focused fits in both arms. Removing the observation equations does not reallocate their attempts. The earlier pipeline used a smaller budget and a different checklist.</div></div>
+<div class="cols" id="checks"></div>
+<h3>Transfer to six authored systems</h3><p class="sub">Here the process type was given directly. Each row used eight training events and three new schedules. Every second generating law includes arctangent, which the constructor lacks. These are small mathematical controls for the search, independent of prose interpretation.</p>
+<div class="card flush"><div id="controls" class="box"></div></div>
+<details><summary>How the comparison was run</summary>
+<p><b>Interpret.</b> Retain the public specification, prior graph proposals and fit archive. Read each relevant public bullet separately with Qwen3.8-27B. Bind supported suggestions to typed roles. No equation or private simulator was supplied by the evaluator. New structures were proposed by code.</p>
+<p><b>Construct.</b> Where a requirement suggests joint loss, accumulation or compensation, enumerate shared flows, simplified feedback graphs, or an observation linked to an internal differential state. The public role and initialization contracts determine eligibility. The search uses a designed, limited library and a heuristic shortlist.</p>
+<p><b>Fit.</b> Compare new candidates with reoptimization of retained candidates. Use two starting points per graph, the same cap of 108 sensitivity evaluations per attempt and a two-grid check. A matched-response objective also compares extremum and end errors when the training set has comparable interventions. An attempted failure consumes a slot.</p>
+<p><b>Select.</b> Keep the numerical reference available. Within the minimum full training loss plus max(0.0001, 5% of that loss), prefer simplicity and a fully supported equation. Keep a scientific alternative separately when necessary. Withhold endorsement when any necessary check is missing. Forecast every event regardless.</p>
+<p><b>Validate.</b> Lock all choices first. Use the allowed measured start and supplied inputs. Simulate through all 600 subsequent samples without measurement updates. Divide each output’s MSE by its full training variance, then average across targets, events and systems. No test data entered this study.</p>
+<p><b>Review.</b> Orion reviewed anonymous equations without policy labels or new validation scores. Orion had prior experience with the tasks. This is an independent AI reading, subject to error. No assessment is a posterior probability of scientific truth.</p>
+</details>
+</section>
+</main>
+<footer><p id="ids"></p><a href="#top">Back to top ↑</a></footer>
+<script type="application/json" id="data">/*DATA*/</script>
+<script>/*READER*/</script>
+</body>
+</html>
