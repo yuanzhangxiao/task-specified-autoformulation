@@ -71,9 +71,16 @@ def _score(rss: float, f: Fold) -> float:
     return max(0.0, value - 1e-9 * (1 + value)) if np.isfinite(value) else 0.0
 
 
-def _removal(program: grammar.Program, f: Fold, m: ft.Removal) -> Work:
-    """Partition by regulator parents, rates and route before relaxing terms."""
-    solver = routes.Removal(f, m)
+def _removal(
+    program: grammar.Program,
+    training: Fold,
+    m: ft.Removal,
+    *,
+    objective: Fold | None = None,
+) -> Work:
+    """Keep upstream coefficients fixed even when bounding another objective."""
+    solver = routes.Removal(training, m)
+    f = training if objective is None else objective
     bank = program.bank
 
     def predict(j: Job):
