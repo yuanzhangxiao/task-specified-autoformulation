@@ -168,3 +168,28 @@ def test_scope_is_explicit():
     )
     with pytest.raises(CycleError):
         compile_program(task)
+
+
+@pytest.mark.parametrize("task", examples())
+def test_coverage_invariant_to_renaming_all_channel_roles(task):
+    """Give every process a fresh vocabulary, including all input and output IDs."""
+    name_map = {
+        name: f"signal_{i}"
+        for i, name in enumerate(sorted(c.name for c in task.channels))
+    }
+
+    def renamed(value):
+        if isinstance(value, dict):
+            return {k: renamed(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [renamed(v) for v in value]
+        return name_map.get(value, value)
+
+    new = Task.model_validate(renamed(task.model_dump(mode="json")))
+    a, b = map(compile_program, (task, new))
+    assert len(a.bank) == len(b.bank)
+
+    def pattern(g):
+        return [tuple(r.key in h.fails for r in g.requirements) for h in g.bank]
+
+    assert pattern(a) == pattern(b)

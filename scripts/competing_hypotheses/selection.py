@@ -109,13 +109,15 @@ def arm(
         info = {k: group[k] for k in ("status", "collateral", "companions")}
         nearest = None
         distance = None
-        if ids and parent:
+        if ids and parent and alt:
             base = forms[parent.split("_")[0]]
             gaps = {
-                i: sum(v != base[u] for u, v in bank[i].choice.items()) for i in ids
+                i: sum(v != base[u] for u, v in bank[i].choice.items())
+                for i in ids
+                if not clean or any(not a.warnings for a in by_key[bank[i].key])
             }
             distance = min(gaps.values())
-            nearest = choose([i for i in ids if gaps[i] == distance])
+            nearest = choose([i for i, gap in gaps.items() if gap == distance])
         opposite[key] = dict(
             info, rival=alt, alternatives=len(ids), closest=nearest, edits=distance
         )

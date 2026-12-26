@@ -101,3 +101,26 @@ def test_simplicity_breaks_only_numerical_ties():
     assert selection.best([b, c, a]) == b
     assert selection.best([a, c]) == a
     assert selection.best([]) is None
+
+
+def test_nearest_domain_safe_choice_skips_unsafe_neighbors():
+    p = compile_program(list(examples())[1])
+    states = [h for h in p.bank if h.base]
+    root = next(h for h in states if not h.fails)
+
+    def edits(x):
+        return sum(v != root.choice[u] for u, v in x.choice.items())
+
+    other = max((h for h in states if h.fails), key=edits)
+    assert edits(other) > 1
+    pool = {
+        h.key: [
+            selection.Fit(
+                h.key, 0, 0.2, (1, 1, 1), {} if h in (root, other) else {"x": -1.0}
+            )
+        ]
+        for h in states
+    }
+    report, _ = selection.arm(p, states, pool, clean=True)
+    assert report["against"]["entire"]["closest"] == other.key + "_0"
+    assert report["against"]["entire"]["edits"] == edits(other)

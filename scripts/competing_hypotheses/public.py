@@ -23,11 +23,12 @@ from scripts.graph_release import locks, release
 from scripts.ordered_assessment.storage import export
 from scripts.pathway_assessment.public import public_code
 
+from .activity import probe
 from .generation import comparisons
 from .grammar import Program, compile_program
 from .numerics import split
 from .overlap import forced_by
-from .selection import select
+from .selection import TIE, select
 
 
 def packet(compiled: Path, key: str, item: dict) -> tuple[formal_task.Task, list[dict]]:
@@ -140,13 +141,16 @@ def contrast(folds: Sequence[dict], arm: str, claim: str, which: str) -> dict | 
         pairs.append([f["selected"][t] for t in tags])
     a, b = np.array([[x["score"] for x in pair] for pair in pairs]).T
     c, d = np.array([[x["error"] for x in pair] for pair in pairs]).T
+    tolerance = TIE * np.maximum(1, np.maximum(a, b))
     return {
         "fitting": float(c.mean()),
         "rival_fitting": float(d.mean()),
         "compliant": float(a.mean()),
         "rival": float(b.mean()),
         "difference": float((b - a).mean()),
-        "both_folds_favor_same_side": bool(np.all(b > a) or np.all(b < a)),
+        "both_folds_favor_same_side": bool(
+            np.all(b - a > tolerance) or np.all(a - b > tolerance)
+        ),
         "warnings": any(
             x["warnings"] or x["omitted_warnings"] for pair in pairs for x in pair
         ),
@@ -164,9 +168,13 @@ def task_result(
     selection = []
     for j in range(2):
         data = split(task, rows, j)
-        selection.append(
-            locks.stage(root, f"fit_{i:03d}_{j}", plan, partial(select, program, data))
+        saved = locks.stage(
+            root, f"fit_{i:03d}_{j}", plan, partial(select, program, data)
         )
+        activity = locks.stage(
+            root, f"probe_{i:03d}_{j}", plan, partial(probe, program, data, saved)
+        )
+        selection.append({**saved, "input_checks": activity})
     folds = [score(a, rows) for a in selection]
     reports = {
         arm: {
@@ -207,6 +215,7 @@ def run(
             "competing_hypotheses/" + n
             for n in (
                 "__init__",
+                "activity",
                 "public",
                 "selection",
                 "routes",

@@ -205,6 +205,10 @@ class Storage:
         initial = np.column_stack((h0, upper_start))
         active = tuple(x for x in extras if x in f.task.names("external_inputs"))
         extras_gain = (0.01, 0.1, 1.0) if active else (0.0,)
+        # |tanh| <= 1. Use the same safe bound for every rival and every
+        # schedule. An omitted survey value must not change the fitting mesh.
+        fixed = sum("extra/" + x in p for x in f.task.names("fixed_covariates"))
+        bound = float(np.exp(0.25 * fixed))
         for a, b, extra in product(RATES, RATES if source else (0.0,), extras_gain):
             key = (
                 a,
@@ -241,7 +245,7 @@ class Storage:
                     initial,
                     field_,
                     steps=self.refine,
-                    max_step=0.3 / max(a * float(np.max(rate_mult)), b),
+                    max_step=0.3 / max(a * bound, b),
                 )
                 self.cache[key] = path[:, :, 0]
             yield Prediction({y: self.cache[key]}, {}, 0, (a, b, extra))

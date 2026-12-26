@@ -78,6 +78,7 @@ def run(
             "competing_hypotheses/" + k
             for k in (
                 "__init__",
+                "activity",
                 "stress",
                 "proximity",
                 "prospective",
