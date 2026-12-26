@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>When the measured state drives memory · Nine systems</title>
+<style>
+*{box-sizing:border-box}
+:root{--fg:#142e3e;--soft:#52697a;--hair:#d4dfe1;--wash:#ecf2f1;--teal:#006a66;--cream:#fbfbf7;--wine:#953632;--d:#04766b;--h:#893991;--f:#4f6eb1;--old:#a86615}
+body{margin:0;color:var(--fg);background:var(--cream);font:16px/1.52 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+main,header>div,footer{width:min(1152px,93%);margin:auto}
+header{background:#0e2c37;color:white;padding:32px 0 36px;border-top:6px solid #67d1ba}
+h1,h2,h3,p{margin:0 0 12px}h1,h2{font-family:Georgia,serif;font-weight:500;letter-spacing:-.03em;line-height:1.1}
+h1{font-size:clamp(2rem,4.2vw,3.6rem);margin:19px 0 16px}h2{font-size:clamp(1.72rem,3vw,2.2rem)}
+h3{font-size:1.04rem;line-height:1.35}header p{max-width:880px;color:#e7f1f2;font-size:1.07rem}
+small,.muted{font-size:.89rem;color:var(--soft)}.k{font-weight:680;letter-spacing:.15em;text-transform:uppercase;color:var(--teal);font-size:.74rem}
+header .k{color:#91e2ce}
+nav{display:flex;gap:22px;flex-wrap:wrap;margin-top:22px}nav a{color:#fff;text-underline-offset:4px;font-size:.93rem}
+section{padding:30px 0 36px;border-bottom:1px solid #c3d3d7}section>.k{margin-bottom:7px}
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0 18px}
+.panel,.stat{background:white;border:1px solid var(--hair);border-radius:9px;padding:19px}
+.stat{border-top:4px solid var(--ink);font-variant-numeric:tabular-nums;padding:13px 15px}
+.stat b{display:block;color:var(--ink);font-weight:680;font-size:1.75rem;line-height:1.4}
+.stat p{font-size:.9rem;font-weight:600;margin-bottom:0}
+.row,.line{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.line{justify-content:flex-start}.ctrl{font-size:.9rem;color:var(--soft);display:grid;gap:3px;min-width:0;max-width:100%}
+button,select{background:#fff;padding:9px 13px;font:inherit;font-size:.92rem;color:var(--fg);border:1px solid #9eb6ba;border-radius:6px;cursor:pointer;min-width:0;max-width:100%}
+button:hover,select:hover,button:focus,select:focus{border-color:var(--teal);outline:2px solid #9ed1c7}
+button[aria-pressed="true"]{color:white;background:var(--teal);border-color:var(--teal)}
+.scroller{overflow:auto;max-width:100%;margin:10px 0 16px}
+table{background:white;border-collapse:collapse;width:100%;font-size:.9rem;line-height:1.35;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:10px 13px;border-bottom:1px solid #dfE7E7;white-space:nowrap}
+th{background:#e7efed;font-weight:650}td:first-child,th:first-child{text-align:left}
+tbody tr:hover td{background:#eef7f5}td.best{color:#006358;font-weight:700;background:#e1f1eb}
+td button{background:none;border:0;padding:0;color:#12536d;font-weight:550;text-decoration:underline;text-underline-offset:3px}
+td.warn,.warn{color:var(--wine)}.good{color:var(--teal)}.selected td:first-child{box-shadow:inset 4px 0 var(--teal)}
+.number{font-variant-numeric:tabular-nums;font-weight:590}details{border-top:1px solid var(--hair);padding:11px 0}
+summary{font-size:.94rem;font-weight:590;cursor:pointer}details[open]>summary{margin-bottom:13px}
+#chooser{padding:18px 0;align-items:end}#legend{display:flex;gap:10px 23px;flex-wrap:wrap;margin:14px 0}
+#legend label{font-size:.88rem;font-weight:590}
+input[type=checkbox]{vertical-align:middle;margin:0 4px 2px 0}
+svg{display:block;width:100%;overflow:visible}
+#curve{touch-action:pan-y;position:relative}#readout{font-size:.9rem;min-height:26px;font-variant-numeric:tabular-nums;display:flex;gap:4px 19px;flex-wrap:wrap}
+#force{margin-bottom:12px}#route{font-weight:560;margin:8px 0 16px}
+pre,code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font-family:"SFMono-Regular",Consolas,monospace;font-size:.88rem}
+pre{background:#f3f6f4;padding:14px 16px;line-height:1.75;border-radius:5px}
+#math{border-left:3px solid var(--teal);font-size:.94rem}
+.columns{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;margin-top:16px}
+p:last-child{margin-bottom:0}.block{font-size:.92rem;overflow-wrap:anywhere;margin:13px 0;padding:0 0 0 12px;border-left:3px solid var(--hair)}
+.callout{background:#e9f2ee;border-left:3px solid var(--teal);padding:12px 15px;margin:14px 0}
+#note{font-size:.9rem}.pieces{font-size:.94rem;line-height:1.6;margin:14px 0}#source{max-height:26rem;overflow:auto}
+footer{padding:20px 0 30px;font-size:.85rem;color:var(--soft);overflow-wrap:anywhere}
+@media(max-width:760px){header{padding:24px 0}nav{gap:11px}h1{margin-top:14px}.panel{padding:12px}.stat{padding:10px}.stat b{font-size:1.39rem}.stat p,.stat small{font-size:.78rem}.strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.columns{grid-template-columns:minmax(0,1fr)}.ctrl{flex:1 1 140px}select{font-size:.89rem}section{padding:24px 0}main{width:94%}#math{font-size:.82rem}th,td{padding:9px 8px}}
+</style>
+</head>
+<body>
+<header><div>
+<div class="k">Autoformalism &nbsp; / &nbsp; Training study &nbsp; / &nbsp; 26 Dec 2026</div>
+<h1>When the measured state drives memory</h1>
+<p id="headline"></p>
+<nav><a href="#comparison">Compare the policies</a><a href="#trajectories">Inspect an event</a><a href="#model">Read the equations</a><a href="#effort">Check the budget</a></nav>
+</div></header>
+<main>
+<section id="comparison">
+<div class="k">01 &nbsp; Nine systems</div>
+<div class="row"><h2>Which revisions transferred?</h2><label class="ctrl">Score across systems<select id="summary"><option value="omitted">Omitted events</option><option value="A">Fit even → forecast odd</option><option value="B">Fit odd → forecast even</option><option value="full">Full training reconstruction</option></select></label></div>
+<p class="muted" id="context"></p>
+<div id="metrics" class="strip"></div>
+<div id="comparisonText" class="callout"></div>
+<p id="leverage"></p>
+<p class="muted">Lower NMSE is better. The three matched policies share the initial model and fitting limits. The repaired original is shown for context. Choose a system to inspect its curves.</p>
+<div class="scroller"><table id="board"></table></div>
+<p id="sensitivity" class="muted"></p>
+</section>
+<section id="trajectories">
+<div class="k">02 &nbsp; Event explorer</div>
+<h2 id="title">Observed and simulated trajectories</h2>
+<div class="line"><small>Compare hybrid and coupled on omitted rows</small><button id="improve">Largest gain</button><button id="regress">Largest loss</button></div>
+<div class="line" id="chooser">
+<label class="ctrl">System<select id="case"></select></label>
+<label class="ctrl">Training row<select id="event"></select></label>
+<label class="ctrl">Displayed outcome<select id="target"></select></label>
+<label class="ctrl">Fit used for curves<select id="mode"><option value="omitted">Other half only</option><option value="full">All 16 events</option></select></label>
+<div class="line"><button id="prev" aria-label="Previous event">←</button><button id="next" aria-label="Next event">→</button></div>
+</div>
+<div class="panel">
+<div class="row"><h3 id="plotTitle"></h3><small id="fitTag"></small></div>
+<div id="legend"></div>
+<div id="curve"></div><div id="readout" aria-live="polite"></div>
+<div id="force"></div>
+<div id="route"></div>
+<div class="scroller"><table id="rowScores"></table></div>
+<p class="muted">Move over the graph to compare at the same time. Equal curves overlap. Hide an arm to see another underneath. Each supplied signal in the lower plot is scaled to its own range.</p>
+</div>
+<details><summary>All event errors for this system</summary><div class="scroller"><table id="eventTable"></table></div></details>
+<details><summary>Changes in the observed response and in the full fits</summary>
+<p class="muted">These checks use the fits to all 16 events, regardless of the curve selector. Differences subtract the second event from the first. An asterisk in the event table marks a numerical forecast without a qualified ODE.</p>
+<div id="behavior"></div></details>
+</section>
+<section id="model">
+<div class="k">03 &nbsp; Model and mechanism audit</div>
+<h2 id="equationHeading"></h2>
+<div id="switch" class="line"></div>
+<p id="which" class="muted" style="margin-top:12px"></p>
+<p id="slotEffect" class="callout"></p>
+<div class="columns">
+<div class="panel"><h3>Selected equations</h3><div id="mathArea"></div><div id="fitInfo" class="muted"></div></div>
+<div class="panel"><h3>What did the checks establish?</h3><div id="evidence"></div></div>
+</div>
+<details open><summary>Qwen’s proposals and the fitting decisions</summary><div id="answers"></div></details>
+<details><summary>All twenty fitting slots in the selected arm</summary><div id="options"></div></details>
+<details><summary>Original equations after the earlier revision, fitted to all 16 events</summary><pre id="earlier"></pre></details>
+<details><summary>Public task supplied to Qwen</summary><pre id="source"></pre></details>
+</section>
+<section id="effort">
+<div class="k">04 &nbsp; Comparison design</div>
+<h2>What each policy could spend</h2>
+<div class="scroller"><table id="costs"></table></div>
+<div id="note"></div>
+</section>
+</main>
+<footer id="footer"></footer>
+<script type="application/json" id="data">{{DATA}}</script>
+<script>{{JS}}</script>
+</body>
+</html>

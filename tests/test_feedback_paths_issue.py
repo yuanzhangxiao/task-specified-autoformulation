@@ -7,9 +7,12 @@ import pytest
 
 from autoformalism.research.integrated_forecast import inputs
 from scripts.feedback_paths import fit, graph, integrate, issue
+from scripts.feedback_paths.public import Brief
 from scripts.formal_evaluation import identity as ids
 from tests.test_feedback_paths_campaign import brief
 from tests.test_feedback_paths_fit import oscillator
+from tests.test_rivals_grammar import problem
+from tests.test_rivals_routes import data
 
 
 def example():
@@ -32,6 +35,56 @@ def example():
         "predicted": {"position": [0.0] * len(request["time"])},
     }
     return b, info, trial, request, backup
+
+
+def test_target_input_and_supplied_intermediate_can_all_drive_a_hidden_state():
+    """The simulation consumes initial targets and the allowed supplied streams."""
+    b = Brief(
+        "Two meters and a known load drive a shared feedback loop.",
+        problem(
+            ["command"],
+            ["meter", "second"],
+            [{"source": "command", "target": "meter", "kind": "delayed_path"}],
+            ["known_load"],
+        ),
+    )
+    model = graph.Model(
+        ("zero",),
+        (
+            graph.Flow(("+z1",), "level", ("u1",)),
+            graph.Flow(("+z1",), "level", ("u2",)),
+            graph.Flow(("-z1",), "level", ("y1",)),
+            graph.Flow(("-z1",), "level", ("z1",)),
+            graph.Flow(("+y1",), "level", ("z1",)),
+            graph.Flow(("+y1",), "level", ("y2",)),
+            graph.Flow(("-y2",), "level", ("y1",)),
+        ),
+    )
+    record = {
+        "option": {"model": asdict(model)},
+        "result": {"theta": [0.02] * 7, "issues": []},
+    }
+    train, *_, omitted = data(b.task)
+    info = integrate.Data.prepare(b, [train]).info
+
+    def predict():
+        values, checks = issue.simulate(b, info, record, inputs(omitted))
+        assert not checks["issues"]
+        return values["meter"]
+
+    expected = predict()
+    for v in omitted["targets"].values():
+        v[1:] = [1000.0] * (len(v) - 1)
+    assert predict() == expected
+    for role, key in (
+        ("targets", "second"),
+        ("inputs", "command"),
+        ("auxiliaries", "known_load"),
+    ):
+        v = omitted[role][key]
+        v[0] += 1.0
+        assert not np.allclose(predict(), expected)
+        v[0] -= 1.0
 
 
 def test_full_path_replay_and_immutable_schedules():
