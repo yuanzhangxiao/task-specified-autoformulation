@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; object-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Joint construction • Nine systems • Development validation</title>
+<style>
+:root{--bg:#f7f8f4;--ink:#172e37;--soft:#455d64;--line:#d6dfda;--teal:#006e62;--sub:#e6f2ee;--amber:#915113;--blue:#2e5395}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1228px;margin:auto;padding:34px 42px 70px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;border-bottom:1px solid #92aaa7;padding-bottom:17px}
+nav,.links,.choices{display:flex;gap:12px;align-items:center;flex-wrap:wrap}nav a,.links a{font-size:.87rem}a{color:#155c66;text-decoration-thickness:1px;text-underline-offset:3px}
+p{margin:7px 0 14px;max-width:86ch}h1,h2{font-family:Georgia,serif;font-weight:500;letter-spacing:-.032em;line-height:1.1;margin:15px 0}h1{font-size:clamp(37px,5vw,63px);max-width:960px}h2{font-size:clamp(28px,3.1vw,39px)}h3{font-size:19px;line-height:1.3;margin:13px 0 8px}section{margin:40px 0;scroll-margin:18px}.kicker{font-weight:700;letter-spacing:.12em;color:var(--teal);font-size:.76rem;text-transform:uppercase}
+.intro{font-size:1.18rem;max-width:880px;color:var(--soft)}.small,small{font-size:.88rem;color:var(--soft);line-height:1.5}.note{margin:16px 0;padding:16px 22px;background:#fff4df;color:#784109;border-left:4px solid #c87829}.good{color:var(--teal)}.bad{color:#a7442e}
+.cards{display:grid;gap:12px;grid-template-columns:repeat(4,1fr);margin:25px 0 14px}.card,.box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;min-width:0}.card{padding:18px 20px 20px}.card:first-child{background:#0f464b;color:#fff;border-color:#0f464b}.card:first-child small{color:#c7e5df}.value{font:500 2.2rem/1.3 Georgia,serif;margin:4px 0 6px;letter-spacing:-.035em}.card strong{display:block;font-size:.92rem}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}.scroll{overflow:auto;border:1px solid var(--line);background:white;border-radius:10px;margin:14px 0;max-width:100%}
+table{border-collapse:collapse;width:100%;font-size:.9rem;line-height:1.35;text-align:right;white-space:nowrap}td,th{padding:11px 13px;border-bottom:1px solid #e4ebe8}th{font-size:13px;color:#415965;background:#f0f4f2;font-weight:600}
+th:first-child,td:first-child{text-align:left}tr:last-child td{border:0}tr.accent{background:var(--sub);color:#06584d;font-weight:650}tr:hover td{background:#eff6f4}.pill{font-size:.8rem;display:inline-block;padding:3px 8px;border-radius:5px;font-weight:650;background:#f2f2f0;color:#40525e}.pill.ok{background:#dbf1e9;color:#075b48}.pill.warn{background:#fff1d7;color:#854908}.pill.fail{background:#f9e4dd;color:#972e24}
+.core{border-top:1px solid #adc1bd;padding-top:28px}.bar{height:8px;border-radius:2px;background:#bdced0}.track{width:116px;background:#eef2ee;border-radius:2px}.accent .bar{background:#007368}.selects{display:flex;gap:16px;flex-wrap:wrap;margin:17px 0;align-items:flex-start}
+label{font-weight:600;font-size:.84rem;color:#40595f;display:block}button,select{font:inherit;color:var(--ink);border:1px solid #a4baba;padding:8px 11px;border-radius:7px;background:#fff;cursor:pointer}select{display:block;font-size:15px;font-weight:500;min-width:170px;max-width:100%;margin-top:4px}button{font-size:14px}button:hover,select:hover{border-color:var(--teal)}button[aria-pressed=true]{background:var(--sub);color:#075947;border-color:var(--teal)}button.link{border:0;padding:0;background:none;font-weight:650;color:var(--blue);text-decoration:underline;text-underline-offset:3px}.grow{flex:1;min-width:0}.grow select{width:100%}
+legend{font-size:.95rem;font-weight:650}fieldset{border:1px solid var(--line);border-radius:8px;margin:18px 0 12px;padding:12px 16px}.choices label{padding:3px 0;cursor:pointer}.choices input{accent-color:var(--teal);vertical-align:middle}.swatch{display:inline-block;vertical-align:middle;width:20px;margin:0 4px 0 2px;border-top:3px solid}.chart{margin-top:18px}svg{width:100%;display:block;overflow:visible}svg text{font:13px -apple-system,BlinkMacSystemFont,sans-serif;fill:#445e65}
+caption{text-align:left;padding:8px}.fixed{font:14px/1.75 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f5f3;border-radius:8px;padding:14px 16px;margin:11px 0}
+#details .scroll{max-height:350px}.box h3:first-child{margin-top:0}.box p:last-child{margin-bottom:0}.report{line-height:1.45}.row{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:center}
+details{margin:15px 0}summary{font-weight:620;cursor:pointer;color:var(--teal)}code{overflow-wrap:anywhere}li+li{margin-top:6px}ul{margin:10px 0 14px;padding-left:23px}.statline{font-size:.91rem;color:var(--soft);margin:6px 0}.badge{padding:2px 8px;background:var(--sub);border-radius:5px;font-size:.84rem;font-weight:600;color:var(--teal)}
+footer{padding-top:19px;border-top:1px solid #adc1bd;font-size:.9rem}#plots{margin:10px 0 8px}
+@media(max-width:900px){main{padding:24px}.cards{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}.selects label.grow{min-width:240px}td,th{padding:10px}svg text{font-size:15px}}
+@media(max-width:520px){main{padding:17px 12px}body{font-size:15px}.box{padding:14px}.card{padding:12px}.value{font-size:1.78rem}.selects{display:grid;grid-template-columns:1fr}.cards{gap:8px}.intro{font-size:1.05rem}select{width:100%}section{margin:30px 0}svg text{font-size:17px}.choices{gap:8px}.track{width:65px}}
+@media print{body{background:white;font-size:10pt}main{max-width:100%;padding:0}nav,.links,.toggles{display:none}.box,.scroll,.cards,svg{break-inside:avoid}.scroll{overflow:visible}td,th{padding:5px;font-size:9pt}.two{display:block}.value{font-size:24px}.card:first-child{background:#eee;color:#123}.card:first-child small{color:#435}}
+</style></head>
+<body><main>
+<header><div class="kicker">Autoformalism &nbsp; / &nbsp; Development study &nbsp; / &nbsp; 26 Dec 2026</div>
+<nav><a href="#compare">Forecasts</a><a href="#viewer">Trajectories &amp; equations</a><a href="#construction">Search</a><a href="#earlier">Earlier audit</a><a href="#checks">Checks</a></nav></header>
+<noscript>Enable JavaScript to view this offline report. The CSV files contain the same event scores and decisions.</noscript>
+<section>
+<div class="kicker">9 systems &nbsp; · &nbsp; 16 training and 4 validation events each &nbsp; · &nbsp; Clean observations</div>
+<h1>Building the required mechanisms together improved forecasts</h1>
+<p class="intro">The previous search could choose a shortcut or a poor approximation of a delay. The revised search can put a delay and a depleting stock in the same equation system. This made the largest scientific difference in the epidemic example.</p>
+<div id="stats" class="cards"></div>
+<p class="small">All selection decisions used the 16 training events. Validation used the public development schedule in expansion v2.2. These systems informed the design. The private evaluation and test data remain sealed.</p>
+</section>
+<section id="compare" class="core">
+<div class="kicker">01 &nbsp; / &nbsp; Validation on the same 36 requests</div>
+<h2>What changed the error?</h2>
+<p>Compare the previous hybrid and joint construction at 20 fit attempts apiece. Each had ten graph structures with two starting points and could keep the same incumbent. Pooling the two searches doubles the fit budget. Extra fitting keeps the equations fixed and changes their coefficients.</p>
+<div id="methods"></div>
+<p class="small">Lower NMSE is better. The bar starts at zero. Each row includes every system. The automatic count requires all extracted checks to pass and a citation for every public requirement bullet. The earlier hybrid passed its extracted checklist on five systems. The missing oxygen requirement on respiration reduces that to four under the citation rule applied to every row here. The separate review is Orion’s AI reading of the equations against the scientific text. It cannot establish physical identity or uniqueness.</p>
+<div id="systems"></div>
+<p class="small">Select a system name to inspect the models. Each score averages four open-loop forecasts starting from the permitted measurements. A score close to zero can arise on these clean synthetic examples. There is no target reset after the initial sample.</p>
+<div class="two">
+<div class="box"><h3>Why keep both pools?</h3><p id="retention"></p></div>
+<div class="box"><h3>What did fitting add?</h3><p id="refits"></p></div>
+</div>
+<div class="box" id="paired">
+<h3>Where did the change in forecast accuracy come from?</h3>
+<p>Each row compares the same systems. The groups use automatic decisions made before validation. Positive contributions lower the overall mean. Negative contributions raise it.</p>
+<label>Comparison<select id="contrast"></select></label>
+<div id="contribution"></div>
+<p class="small">These groups describe the results after selection. Differences in failure rates can change who qualifies, so the primary forecast score still uses every system.</p>
+</div>
+</section>
+<section id="viewer" class="core">
+<div class="kicker">02 &nbsp; / &nbsp; Inspect the evidence</div>
+<h2>Trajectories and fitted equations</h2>
+<div class="selects">
+<label class="grow">System<select id="system"></select></label>
+<label class="grow">Validation event<select id="event"></select></label>
+<label class="grow">Equation to inspect<select id="method"></select></label></div>
+<div class="box">
+<div id="evidence"></div>
+<fieldset><legend>Show on the plot</legend><div class="choices" id="lines"></div></fieldset>
+<div id="plots"></div>
+<div class="row"><p class="small" id="chartnote"></p><button id="residual" aria-pressed="false">Show prediction errors</button></div>
+<div id="single"></div>
+</div>
+<div id="details" class="two" aria-live="polite"></div>
+<details><summary>Worked example • Why the epidemic model changed</summary>
+<p>The original hybrid admitted an immediate positive term in the measured rate. The old protected selector switched to a delayed model, but could not establish that the required stock controlled transmission. Further optimization of the old equations left the pool without a complete pass.</p>
+<p>The revised search can use the same rate to remove mass from one stock and add it to a second. Only the second stock feeds the measured output. Expressing both hidden stocks in the same fraction units as the measurement gives the following rounded equations for the refitted choice.</p>
+<div class="fixed">v = 0.45 u I S
+dS/dt = −v
+dE/dt = v − 0.47 E
+dI/dt = 0.47 E − 0.30 I
+S(0) ≈ 0.995, E(0) ≈ 0.002, I(0) measured</div>
+<p>Here <i>u</i> is the supplied contact signal. The hidden coordinates can be interpreted as susceptible and incubating fractions. Their common scale is a choice of units. Multiplying the two fitted coordinates by the training output scale gives S and E. No direct term in <i>u</i> enters the infectious rate, and the same flow depletes S and fills E. These equations give one compatible explanation.</p>
+</details>
+</section>
+<section id="construction" class="core">
+<div class="kicker">03 &nbsp; / &nbsp; Construction and fitting</div>
+<h2>Which graphs could satisfy the checklist?</h2>
+<p>The same program composes signed flows, transfers between stocks, self-feedback and delayed responses. It screens one-sided trajectories and order reversals before fitting. The graph test checks whether a path <em>could</em> exist. The fitted signs, actual activity and predicted behavior still need checking.</p>
+<div id="stages"></div>
+<h3>How many distinct graphs worked?</h3>
+<p>Each row below counts a graph once if either initialization worked. The first two tests happen before fitting and the last three after fitting. A model may satisfy the listed mechanisms and still be unable to reproduce the exact data.</p>
+<div id="unique"></div>
+<details><summary>Check graph availability by system</summary><div id="pergraph"></div></details>
+<div class="two"><div class="box" id="construct"></div><div class="box" id="mechanism"></div></div>
+<details open><summary>What happens when we remove part of the constructor?</summary>
+<p>We repeated only the graph nominations on training data. Each control keeps the formal task and the same observations. We check the resulting graphs against the original criteria. These controls measure candidate availability, without fitting new variants or measuring a forecast effect.</p><div id="ablations"></div>
+</details>
+<details><summary>Fitting attempts by system</summary><div id="breakdown"></div></details>
+</section>
+<section id="earlier" class="core">
+<div class="kicker">04 &nbsp; / &nbsp; Reconstructing the earlier comparison</div>
+<h2>Why 18 switches and 144 forecasts both appeared</h2>
+<p>The earlier experiment used three search methods on nine systems. It analyzed all 16 training events and two complementary eight-event fits. Each method, system and fit defined one candidate pool. Only the two half fits contribute to the earlier omitted-event error.</p>
+<div class="two"><div class="box" id="old"></div><div class="box" id="delta"></div></div>
+<div id="old_groups"></div>
+<div class="box"><h3>How to read the science checks</h3>
+<p><b>Conflict</b> means the fitted candidate contradicts a requirement as interpreted. An active shortcut violates a requirement that every route pass through a hidden state. This finding concerns that candidate and interpretation.</p>
+<p><b>Unresolved</b> means the available evidence cannot decide. For instance, the program can miss equivalent ways to represent one process appearing in two balance equations. A weak or mixed sign can also prevent a decision.</p>
+<p><b>Scientific abstention</b> leaves the numerical forecast visible. This makes failures measurable on every request. Invalid or unstable predictions cannot earn scientific credit. The current rule offers an alternative when a passing model lies outside the numerical tolerance.</p></div>
+</section>
+<section id="checks" class="core">
+<div class="kicker">05 &nbsp; / &nbsp; Scope and verification</div>
+<h2>What the comparison establishes</h2>
+<div id="verification"></div>
+<p>These are descriptive comparisons across nine familiar systems. All validation starts and command levels were in the respective training ranges. The procedure has a finite vocabulary and at most two new hidden states. It reuses public Qwen interpretations and graph proposals. The independent AI review used public prose and equations without selector labels or scores. It is conditional on the stated rubric.</p>
+<details><summary>Reproducibility commitments</summary><div id="pins" class="fixed"></div></details>
+</section>
+<footer>
+<div class="kicker">Tables for download</div>
+<div class="links"><a href="systems.csv">System results</a><a href="events.csv">Event results</a><a href="requirements.csv">Individual findings</a><a href="fitting.csv">All 360 attempts</a><a href="graphs.csv">Distinct graphs</a><a href="nominations.csv">Graph controls</a><a href="matched.csv">Paired comparisons</a><a href="previous.csv">Earlier decisions</a><a href="prior_hybrid.csv">Earlier hybrid forecasts by group</a></div>
+</footer>
+</main>
+<script type="application/json" id="raw">/*PAYLOAD*/</script>
+<script>/*REPORT_JS*/</script>
+</body></html>
