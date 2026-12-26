@@ -146,6 +146,9 @@ class Balance:
                 flows.append(f.lag(u.exchange_auxiliary, total))
             exchange = sum(flows) / len(flows) if flows else 0.0
             transport = f.lag(u.transport, total) if p["transport"] == "on" else 0.0
+            direct = (u.transport,) if p["transport"] == "on" else ()
+            for name in f.additional(p["binding"], direct, y, total, slow):
+                terms[name] = {y: f.lag(name, total)}
             start = f.starts[y] * np.exp(-total * f.time)
             for share in (0.25, 0.5, 0.75):
                 base = start + total * (share * transport + (1 - share) * exchange)

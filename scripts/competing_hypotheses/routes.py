@@ -85,6 +85,7 @@ class Removal:
                 if p["regulator/" + u] == "on"
             ),
         )
+        parents += f.additional("", parents, m.source, a, b)
         key = (parents, a, b)
         if key in self._cache:
             return self._cache[key]

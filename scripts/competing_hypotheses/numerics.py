@@ -63,6 +63,8 @@ class Fold:
     centers: dict[str, float]
     scales: dict[str, float]
     _memo: dict[tuple, np.ndarray] = field(default_factory=dict, repr=False)
+    extra: frozenset[tuple[str, str, str]] = frozenset()
+    _filtered: dict[str, tuple[str, float]] = field(default_factory=dict, repr=False)
 
     @property
     def shape(self):
@@ -73,9 +75,41 @@ class Fold:
             return np.ones(self.shape)
         return self.signals[s] - self.centers[s]
 
+    def additional(
+        self,
+        assignment: str,
+        drivers: tuple[str, ...],
+        target: str,
+        a: float,
+        b: float,
+    ) -> tuple[str, ...]:
+        """Offer a delayed copy only at explicitly nominated, active ports."""
+        if not self.extra:
+            return ()
+        unused = set(RATES) - {a, b}
+        if len(unused) != 1:
+            raise ValueError("Expected two distinct grid rates")
+        c = unused.pop()
+        names = []
+        for s in drivers:
+            if (assignment, s, target) in self.extra:
+                if s not in self.signals:
+                    raise ValueError("Only supplied signals can gain this filter")
+                name = f"@history/{s}/{target}/{c}"
+                if name in self.signals:
+                    raise ValueError("Filter name collision")
+                self._filtered[name] = (s, c)
+                names.append(name)
+        return tuple(names)
+
     def lag(self, s: str, a: float) -> np.ndarray:
         if (s, a) not in self._memo:
-            self._memo[s, a] = response(self.time, self.x(s), a)
+            if s in self._filtered:
+                # J_a(c J_c x) via partial fractions. Do not re-interpolate Z.
+                source, c = self._filtered[s]
+                self._memo[s, a] = c * self.twice(source, a, c)
+            else:
+                self._memo[s, a] = response(self.time, self.x(s), a)
         return self._memo[s, a]
 
     def twice(self, s: str, a: float, b: float) -> np.ndarray:
