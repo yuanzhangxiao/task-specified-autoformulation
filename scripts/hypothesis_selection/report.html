@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>What changes when mechanism checks guide selection?</title>
+<style>
+:root{--fg:#1b3241;--green:#006856;--dimg:#285747;--orange:#ad5017;--gray:#526578;--line:#c7d6d4;--muted:#f0f5f2;--bg:#faf9f5;--blue:#304fa0;--red:#9b3535;--orig:#b0521f;--new:#006e80}
+*{box-sizing:border-box}
+html{scroll-padding-top:1rem}
+body{margin:0;font:16px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--fg);background:var(--bg)}
+main,footer,.wrap{width:min(1150px,93%);margin:auto}
+header{background:#142f3d;color:#fff;padding:29px 0 24px;border-top:6px solid #7bc6b6}
+h1,h2{font:500 clamp(1.85rem,3.6vw,3.05rem)/1.12 Georgia,serif;letter-spacing:-.027em;margin:10px 0 14px}
+h2{font-size:clamp(1.6rem,3vw,2.3rem)}
+h3{margin:0 0 .65rem;font-size:1.05rem}
+p{margin:5px 0 .7rem}header p{max-width:900px;color:#dbeaf1}
+.k{font-size:.75rem;letter-spacing:.14em;font-weight:700;color:var(--green);text-transform:uppercase}
+header .k{color:#98e2d3}
+nav{display:flex;gap:9px 22px;flex-wrap:wrap;margin-top:18px}
+nav a{color:white;font-size:.91rem;text-underline-offset:4px}
+small,.note,footer{font-size:.88rem;color:var(--gray)}
+section{padding:28px 0 30px;border-bottom:1px solid var(--line)}
+section>p{max-width:990px}
+.box{background:#fff;border:1px solid var(--line);border-radius:9px;padding:16px;min-width:0}
+.box p:last-child{margin-bottom:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}
+.tools{display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin:1rem 0}
+.tools label{display:grid;gap:3px;min-width:0;max-width:100%;font-size:.85rem;color:var(--gray);font-weight:600}
+select,button{font:500 .94rem/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;border-radius:5px;background:#fff;color:var(--fg);padding:9px 10px;border:1px solid #9caeb5;max-width:100%;min-width:0;cursor:pointer}
+:focus-visible{outline:3px solid #477fc7;outline-offset:2px}
+button:hover,select:hover{background:#e3f0eb}
+button.link{border:0;text-align:left;color:var(--blue);padding:3px 0;background:transparent;text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.tbox{max-width:100%;overflow:auto;border:1px solid var(--line);background:white;border-radius:8px;margin:14px 0}
+table{border-collapse:collapse;width:100%;font-size:.91rem}
+th,td{vertical-align:middle;text-align:right;border-bottom:1px solid #dce5e6;padding:7px 12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{color:var(--gray);background:#eef3f2;font-size:.81rem}
+tr:last-child td{border-bottom:none}
+td:first-child,th:first-child{text-align:left}
+tr.mark td{background:#e6f4ef}
+tr.total td{font-weight:700;border-top:2px solid var(--line)}
+.chip{display:inline-block;font-size:.78rem;background:#e6ebf1;color:#34475b;border-radius:4px;font-weight:600;padding:2px 7px;margin:1px}
+.chip.green{color:#0f5b4b;background:#d3f0e2}
+.chip.amber{color:#803f00;background:#ffeed2}
+.chip.red{color:#882e28;background:#fbe4df}
+.gain{color:var(--green)}.loss{color:var(--red)}
+.big{font:500 1.85rem/1.2 Georgia,serif;letter-spacing:-.02em;margin:5px 0 7px}
+.fact{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px auto}
+.fact .box{border-top:3px solid var(--new);font-variant-numeric:tabular-nums}
+#takeaway,.call{border-left:4px solid var(--green);background:#e9f3ec;padding:12px 15px;margin:15px 0 9px;max-width:none}
+#takeaway:empty,.call:empty{display:none}
+#readings p{overflow-wrap:anywhere}
+blockquote{margin:0 0 .6rem;font:1.11rem/1.5 Georgia,serif;color:#324b58}
+details{background:#fff;border:1px solid var(--line);border-radius:7px;padding:10px 14px;margin:12px 0}
+details details{background:var(--muted)}
+summary{cursor:pointer;font-weight:600}
+details[open]>summary{margin-bottom:.75rem}
+pre,code{font: .87rem/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+pre{margin:10px 0;background:var(--muted);border-radius:5px;padding:12px;color:#183c4e}
+details>pre{max-height:420px;overflow-y:auto}
+.before,.after{border-top:4px solid var(--orig)}
+.after{border-color:var(--new)}
+.legend{display:flex;gap:20px;flex-wrap:wrap;margin:.6rem 0;font-size:.9rem;font-weight:600}
+.legend span:before{content:"";width:27px;border-top:3px solid;vertical-align:middle;display:inline-block;margin-right:7px}
+.legend .old:before{border-top-style:dashed}
+.old{color:var(--orig)}.new{color:var(--new)}
+.plot{display:block;width:100%;max-width:100%;height:auto;touch-action:pan-y}
+#curves .box{margin:12px 0}
+figcaption{font-size:.9rem;color:var(--gray)}
+figure{margin:0}
+#outcome{margin-top:14px}
+.claimbox{margin:12px 0;padding:15px;border:1px solid var(--line);background:white;border-radius:7px}
+.claimbox .grid{margin-bottom:0}
+.graph{font-size:.87rem;color:var(--gray);overflow-wrap:anywhere}
+#review:empty{display:none}
+.sequence{display:flex;align-items:center;gap:5px;padding:7px 0;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.sequence .mark{font-weight:700;font-size:.84rem;color:var(--gray)}
+.sequence .up{color:var(--green)}.sequence .down{color:var(--red)}
+.pathLabel{font-size:.86rem;min-width:66px;color:var(--gray)}
+.symbol{font:600 .88rem ui-monospace,monospace;color:#244669;background:#e7edf5;padding:.32rem .5rem;border-radius:5px}
+.symbol.hidden{color:#105c4d;background:#e0efe9;border-radius:20px}
+footer{padding:27px 0 50px;overflow-wrap:anywhere}
+@media(max-width:740px){.grid,.fact{grid-template-columns:minmax(0,1fr)}.fact{gap:7px}.fact .box{padding:10px 12px}.big{font-size:1.6rem}th,td{padding:8px}.tools label{flex-grow:1}.box{padding:12px}.legend{gap:8px 14px}header{padding-top:19px}section{padding:22px 0}.tbox table{font-size:.84rem}#readings .grid>div+div{border-top:1px solid var(--line);padding-top:9px}}
+@media print{body{background:white;color:black;font-size:10pt}.wrap,main,footer{width:100%}nav,button:not(.link){display:none}.tbox{overflow:visible}table,th,td{font-size:8pt;padding:4px}.box,.claimbox{break-inside:avoid}header{background:white;color:black}header p,header .k{color:black}section{padding:12px 0}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="k">Training only &nbsp; / &nbsp; Nine systems &nbsp; / &nbsp; 26 December 2026</div>
+<h1>What changes when mechanism checks guide selection?</h1>
+<p>We held the fitted equations fixed and changed how the algorithm chose among them. Each comparison uses the same starts, failures and 20 fitting slots per roster. All forecasts count, including numerical fallbacks.</p>
+<nav><a href="#results">Results</a><a href="#case">Requirement audit</a><a href="#curves">Trajectories</a><a href="#models">Equations</a><a href="#method">Design and limits</a></nav>
+</div></header>
+<main>
+<section id="results">
+<div class="k">01 &nbsp; Numerical comparison</div>
+<h2>How much does the choice matter?</h2>
+<p>Each arm generates a different set of equations. F uses input-driven hidden states. D also tries feedback and interactions between hidden states. H gives up to eight of D’s slots to Qwen. The same requirement readings apply to all three.</p>
+<div class="tools">
+<label>Candidate roster<select id="arm"><option value="F">F · Input-driven</option><option value="D">D · Coupled</option><option value="H" selected>H · Hybrid</option></select></label>
+<label>Compare original selection with<select id="rule"><option value="protected">Protected · New reading</option><option value="earlier">Protected · Earlier reading</option><option value="near">New reading · Near ties only</option></select></label>
+<label>Evaluation<select id="cohort"><option value="omitted">Omitted training events</option><option value="full">Fit on all training events</option><option value="A">A · Fit even, forecast odd</option><option value="B">B · Fit odd, forecast even</option></select></label>
+</div>
+<div class="fact" id="stats"></div>
+<p id="takeaway"></p>
+<div id="overall"></div>
+<small>NMSE uses each target’s fitting variance. Lower is better. A and B are opposite splits. Each grade applies to a selected equation, before any forecast fallback. The table evaluates every selection against the same new checklist. A check can miss or misinterpret a requirement.</small>
+<details><summary>Compare all four selection rules across all three rosters</summary><div id="all"></div></details>
+<div id="review"></div>
+</section>
+<section id="case">
+<div class="k">02 &nbsp; Mechanism evidence</div>
+<h2 id="systemHeading">Inspect a system</h2>
+<div class="tools">
+<label>System<select id="system"></select></label>
+<label>Fitting assignment<select id="fold"><option value="full">Full · 16 fitting events</option><option value="A">A · Even fitting events</option><option value="B">B · Odd fitting events</option></select></label>
+<button id="swap">Go to first changed choice</button>
+</div>
+<p id="caseTop" class="note"></p>
+<div id="readingText"></div>
+<div id="caseStats" class="grid"></div>
+<div id="decision" class="call"></div>
+<p class="note">Each arrow shows the sampled sign of a direct rate effect. Green ovals denote hidden states. ± means the sign varied, and ? marks an inactive edge.</p>
+<div id="readings"></div>
+<details><summary>See both interpretations, votes and the public text</summary><div id="public"></div></details>
+</section>
+<section id="curves">
+<div class="k">03 &nbsp; Complete rollouts</div><h2>Measurements and predictions</h2>
+<div class="tools">
+<label>Event for this assignment<select id="event"></select></label>
+<button id="next">Next event</button>
+<button id="worst">Largest error change</button>
+<a href="#case">Change system or assignment</a>
+</div>
+<p id="outcome"></p>
+<div class="legend"><span>Observed</span><span class="old">Original</span><span class="new" id="legendNew">Protected</span></div>
+<div id="graphs"></div>
+<p class="note">A and B start from one measurement and never reset. The full fit reconstructs the same 16 events used for fitting. Moving to an event with a large difference is a display choice only. The lines can coincide.</p>
+</section>
+<section id="models">
+<div class="k">04 &nbsp; Model comparison</div><h2>Equations and retained hypotheses</h2>
+<div id="selectedModels" class="grid"></div>
+<details id="alternatives"><summary>Browse every fitted alternative on this roster</summary>
+<p class="note">The selector keeps one representative per signed graph and set of check outcomes. ★ marks representatives. ◆ marks fits on the error and evidence frontier. Neither mark guarantees a mechanism. Selecting a row changes only the equation inspection below.</p>
+<div class="tools"><label>Candidate<select id="slot"></select></label></div>
+<div id="alternative"></div>
+</details>
+</section>
+<section id="method">
+<div class="k">05 &nbsp; Reproducibility</div><h2>Where the evidence ends</h2>
+<p>Each selector sees the same eligible equations within its own roster. The original choice used a single band around the minimum fitting NMSE, of width max(0.0001, 5% of the minimum). It kept the incumbent if it was in that band, then preferred a simpler fit. Selection uses only fitting observations.</p>
+<p>The protected rule vetoes active forbidden bypasses, minimizes conflicts, then minimizes unresolved checks. The original parsimony rule breaks ties within that tier. When every candidate violates a veto, the original remains available only as a numerical forecast. Near ties restricts changes to the original error band.</p>
+<p>An upstream relay needs a path through an internal state before reaching the target. A hidden feedback loop from the target back to itself answers a different question. Exclusive mediation additionally requires that removing all hidden states cuts every live route from the source. Signs come from partial derivatives sampled on fitted trajectories. A named state or a path alone cannot establish its physical identity.</p>
+<p>Qwen reads both public checklists three times per task. Two votes on the same line are required. The old-reading control uses the earlier three public readings. Agreement can still miss scientific qualifications. The test for recovery measures the direction of change during isolated sustained inputs. It cannot establish the time scale of adaptation.</p>
+<p>Earlier results on these systems motivated this study. The repeated half splits test sensitivity to missing training interventions. They do not measure performance on a new system. No validation or test trajectories entered this study.</p>
+<p class="note" id="work"></p>
+<details><summary>Experiment identifiers</summary><pre id="seals"></pre></details>
+</section>
+</main>
+<footer>Automatic selection research · All curves and equations are embedded. This page runs offline.</footer>
+<script type="application/json" id="data">{{DATA}}</script>
+<script>{{JS}}</script>
+</body>
+</html>
