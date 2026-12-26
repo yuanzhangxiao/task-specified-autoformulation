@@ -67,6 +67,7 @@ def test_total_derivative_covers_static_starts_and_output(link, mode, power):
         dy = (fine.run(p + unit * 1.0e-6)[0] - fine.run(p - unit * 1.0e-6)[0]) / 2.0e-6
         np.testing.assert_allclose(jac @ unit, dy, atol=1e-7, rtol=1.0e-5)
     one = spec.check(p)
+    assert type(spec.equilibrium(one)) is bool
     np.testing.assert_allclose(spec.read(0, 0.1, 0.32, 0.1, one), 0.32)
     assert Link.restore(b, asdict(spec)) == spec
 

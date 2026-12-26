@@ -165,13 +165,13 @@ class Link:
     def rate(self, y, p):
         return p["rate"] - p["return"] * self.terms(y)[0] - p.get("third", 0.0) * y**3
 
-    def equilibrium(self, p):
+    def equilibrium(self, p) -> bool:
         """Finite interior attracting equilibrium, when certified by monotonicity."""
         if self.feedback == "quadratic" and p["rate"] <= 0:
             return False
         if self.link != "linear" and p["rate"] <= 0:
             return False
-        return self.link != "odds" or self.rate(self.maximum + p["margin"], p) < 0
+        return self.link != "odds" or bool(self.rate(self.maximum + p["margin"], p) < 0)
 
 
 class Solver:
