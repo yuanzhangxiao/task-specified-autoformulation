@@ -38,6 +38,7 @@ def test_same_truth_prior_and_prediction_aliases(direct, observe):
     )
     for mask in masks.values():
         temp = evaluation.restrict(e, mask, evaluation.weights(d, mask))
+        np.testing.assert_allclose(np.exp(temp.log_mass).sum(axis=1), 1.0)
         assert np.array_equal(temp.survives, e.survives[:, mask])
         assert sorted(i for s in temp.aliases for i in s) == list(range(mask.sum()))
     with pytest.raises(ValueError):

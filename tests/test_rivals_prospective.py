@@ -66,6 +66,8 @@ def test_conjunction_error_when_added_truth_exactly_matches_reference():
     a, b = testbed.experiment(d, testbed.compress(d), 0.05, 1024, [145]).values()
     assert a["by_truth"]["added"]["whole"]["wrong_support"] > 100
     assert b["by_truth"]["added"]["whole"]["wrong_support"] == 0
+    assert a["common_nonempty"] == b["common_nonempty"]
+    assert b["common_nonempty"] == a["n"] - a["metrics"]["entire"]["no_survivor"]
     assert b["by_truth"]["reference"]["whole"]["unresolved"] > 410
     assert b["any_error"] < 20
     assert a["metrics"]["entire"]["brier_sum"] > b["metrics"]["entire"]["brier_sum"]

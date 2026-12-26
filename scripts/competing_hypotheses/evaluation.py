@@ -50,12 +50,13 @@ def restrict(
     index = {int(x): i for i, x in enumerate(ids)}
     groups = [tuple(index[x] for x in g if x in index) for g in e.aliases]
     prior = np.log(p) - logsumexp(np.log(p))
+    relative = e.log_mass[:, mask] - e.log_prior[mask] + prior
     return replace(
         e,
         names=tuple(e.names[i] for i in ids),
         aliases=tuple(t for t in groups if t),
         log_prior=prior,
-        log_mass=e.log_mass[:, mask] - e.log_prior[mask] + prior,
+        log_mass=relative - logsumexp(relative, axis=1, keepdims=True),
         branch_df=tuple(e.branch_df[i] for i in ids),
         branch_p=e.branch_p[:, mask],
         survives=e.survives[:, mask],
@@ -65,6 +66,7 @@ def restrict(
 def _metric(a: questions.Answer, t: np.ndarray) -> tuple[dict, np.ndarray]:
     pos = a.status == Decision.SUPPORT.value
     neg = a.status == Decision.CHALLENGE.value
+    nonempty = a.status != Decision.EMPTY.value
     wrong = (pos & ~t) | (neg & t)
     p = a.conditional
     if p is None:
@@ -79,6 +81,8 @@ def _metric(a: questions.Answer, t: np.ndarray) -> tuple[dict, np.ndarray]:
         "mean_hi": float(a.upper.mean()),
         "brier": float(np.mean((p - t) ** 2)),
         "wrong_above_95": int(((p >= 0.95) & ~t).sum()),
+        "false_nonempty": int((nonempty & ~t).sum()),
+        "issued_wrong_above_95": int(((p >= 0.95) & ~t & nonempty).sum()),
         "wrong_below_05": int(((p <= 0.05) & t).sum()),
     }, wrong
 
@@ -98,6 +102,7 @@ def evaluate(c: Control, y: np.ndarray, truth: np.ndarray) -> dict:
     )
     target = {k: np.asarray(v)[truth] for k, v in c.labels.items()}
     target["entire"] = np.logical_and.reduce(list(target.values()))
+    shared = fit.survives[:, masks["deletion"]].any(axis=1)
     results = {}
     outcomes = {}
     loss = {}
@@ -119,6 +124,8 @@ def evaluate(c: Control, y: np.ndarray, truth: np.ndarray) -> dict:
         results[name] = {
             "n": len(y),
             "any_wrong": int(any_wrong.sum()),
+            "common_nonempty": int(shared.sum()),
+            "common_brier_sum": float(loss[name][shared].sum()),
             "answers": claims,
         }
     for name in ("deletion", "single"):

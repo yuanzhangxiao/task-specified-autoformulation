@@ -123,10 +123,13 @@ def make_metrics(values: questions.Answer, truth: np.ndarray) -> dict[str, np.nd
     p = values.conditional
     if p is None:
         raise ValueError("The test needs complete labels")
+    issued = ~np.isin(values.status, ("no_family_survives", "untested"))
     return {
         "true": truth,
         "brier_sum": (p - truth) ** 2,
         "wrong_above_95": (p >= 0.95) & ~truth,
+        "issued_wrong_above_95": (p >= 0.95) & ~truth & issued,
+        "issued_false": ~truth & issued,
         "wrong_below_05": (p <= 0.05) & truth,
         "support": values.status == "support",
         "challenge": values.status == "challenge",
@@ -161,6 +164,7 @@ def experiment(
     )
     shared = rng.chisquare(geom.shared, n) if geom.shared else np.zeros(n)
     fit = evidence(d, geom, prior, noise, obs, shared)
+    common = fit.survives[:, keep].any(axis=1)
     strata = {
         "reference": truth == 0,
         "existing": (truth != 0) & keep[truth],
@@ -192,6 +196,8 @@ def experiment(
         results[arm] = {
             "n": n,
             "any_error": int(any_error.sum()),
+            "common_nonempty": int(common.sum()),
+            "common_brier_sum": float(parts["entire"]["brier_sum"][common].sum()),
             "metrics": {k: totals(x, all_rows) for k, x in parts.items()},
             "by_truth": hierarchy,
         }
