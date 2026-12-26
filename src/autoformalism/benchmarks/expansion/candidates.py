@@ -12,10 +12,10 @@ import re
 
 import numpy as np
 
+from autoformalism.benchmarks.expansion.observe import SparseSplit, trajectories
 from autoformalism.benchmarks.expansion.systems import System
 from autoformalism.expressions import ValidationContext, compile_candidate
 from autoformalism.fitting import FitConfig, simulate_trajectory
-from autoformalism.fitting.public_fitting import unpack_split
 from autoformalism.schemas import CandidateModel
 from autoformalism.schemas.public_fitting import PublicSplit
 
@@ -24,20 +24,28 @@ REPLAY = FitConfig(
 )
 
 
+TIERS = ("hard", "easy", "swap")
+NAMINGS = ("named", "anonymous", "renamed")
+
+
 def tier_outputs(system: System, tier: str) -> tuple[str, ...]:
-    if tier not in ("hard", "easy"):
-        raise ValueError("tier must be hard or easy")
-    return system.hard if tier == "hard" else system.easy
+    """Measured channels. Every tier starts with the same primary output."""
+    if tier not in TIERS:
+        raise ValueError(f"tier must be one of {TIERS}")
+    outputs = getattr(system, tier)
+    if not outputs:
+        raise ValueError(f"{system.key} has no {tier} tier")
+    return outputs
 
 
 def rendering(system: System, tier: str, naming: str) -> dict[str, str]:
-    """Public channel names; anonymous names follow declaration order."""
+    """Public channel names; neutral names follow declaration order."""
     targets = tier_outputs(system, tier)
     inputs = [q.key for q in system.inputs]
     if naming == "named":
         return {k: k for k in (*targets, *inputs)}
-    if naming != "anonymous":
-        raise ValueError("naming must be named or anonymous")
+    if naming not in NAMINGS:
+        raise ValueError(f"naming must be one of {NAMINGS}")
     names = {k: f"v{i + 1:02d}" for i, k in enumerate(targets)}
     names.update({k: f"u{i + 1:02d}" for i, k in enumerate(inputs)})
     return names
@@ -124,9 +132,13 @@ def candidate(
 
 
 def project_replay(
-    system: System, law: str, tier: str, naming: str, split: PublicSplit
+    system: System, law: str, tier: str, naming: str, split: PublicSplit | SparseSplit
 ) -> dict:
-    """Integrate the reference candidate on every exported row; compare targets."""
+    """Integrate the reference candidate on every row; compare every observed target.
+
+    A sparse split is integrated on its complete forcing clock and compared only
+    where a reading exists.
+    """
     names = rendering(system, tier, naming)
     bounds = {}
     for q in system.inputs:
@@ -137,17 +149,19 @@ def project_replay(
     model, context = candidate(system, law, tier, naming, bounds)
     compiled = compile_candidate(model, context)
     worst: dict[str, float] = dict.fromkeys(context.targets, 0.0)
-    failures = []
-    for row in unpack_split(split).trajectories:
+    failures, compared = [], 0
+    for row, observed in trajectories(split):
         result = simulate_trajectory(compiled, row, {}, {}, REPLAY)
         if not result.success:
             failures.append(row.trajectory_id)
             continue
         for name in context.targets:
-            diff = float(np.max(np.abs(result.predictions[name] - row.targets[name])))
-            worst[name] = max(worst[name], diff)
+            gap = np.abs(result.predictions[name] - row.targets[name])[observed]
+            worst[name] = max(worst[name], float(gap.max()))
+            compared += int(observed.sum())
     return {
         "max_abs_difference": worst,
         "failed_rows": failures,
         "rows": len(split.rows),
+        "readings_compared": compared,
     }

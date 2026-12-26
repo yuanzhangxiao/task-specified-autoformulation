@@ -1,11 +1,16 @@
-"""Training-only qualification, manifests and one verified public/private example.
+"""Qualify the design and write the review package (development only).
 
-Run from the repository root with ``PYTHONPATH=src:.``. Writes only into
-``--output``; it reads no official benchmark data, validation or test files of
-the frozen suite, and calls no fitted model.
+Run from the repository root with ``PYTHONPATH=src:.``. Writes only into a new
+``--output`` folder, reads no official benchmark data and fits no candidate model.
 
     python -m scripts.benchmark_expansion.qualify --output OUT \
-        --template QUALIFICATION.csv [--draft PATH/qualify_draft.py]
+        --template QUALIFICATION.csv [--draft qualify_draft.py] \
+        [--odebench strogatz_equations.py] [--workers 10]
+
+``training/`` is computed from the 16 training events only. ``QUALIFICATION.csv``,
+``design/`` and the example's ``custodian/`` folder use held-out schedules, laws or
+scoring keys and stay on the design side. ``example/learner/`` shows exactly what a
+learner receives; nothing else in the package may reach one.
 """
 
 from __future__ import annotations
@@ -14,34 +19,31 @@ import argparse
 import csv
 import importlib.util
 import json
-import shutil
+import re
 import tempfile
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
 
-from autoformalism.benchmarks.audited_release import read_seal
-from autoformalism.benchmarks.expansion import consequences
-from autoformalism.benchmarks.expansion.candidates import project_replay, tier_outputs
-from autoformalism.benchmarks.expansion.events import events
-from autoformalism.benchmarks.expansion.qualify import qualify
-from autoformalism.benchmarks.expansion.release import (
-    condition,
-    file_sha256,
-    public_split,
-    source_identity,
-    training_manifest,
-    write_example,
-)
+from autoformalism.benchmarks.audited_release import read_seal, seal
+from autoformalism.benchmarks.expansion import consequences, release, scoring, text
+from autoformalism.benchmarks.expansion.candidates import project_replay
+from autoformalism.benchmarks.expansion.diagnostics import design_report
+from autoformalism.benchmarks.expansion.events import training
+from autoformalism.benchmarks.expansion.grid import Condition, load
+from autoformalism.benchmarks.expansion.holdout import development
+from autoformalism.benchmarks.expansion.qualify import training_report
+from autoformalism.benchmarks.expansion.simple_controls import forecast
 from autoformalism.benchmarks.expansion.simulate import integrate
-from autoformalism.benchmarks.expansion.systems import LAWS, SYSTEMS
+from autoformalism.benchmarks.expansion.systems import LAWS, ODEBENCH, SYSTEMS
 from autoformalism.fitting.public_fitting import _write, content_sha256
-from autoformalism.schemas.public_fitting import PublicSplit
+from scripts.benchmark_expansion import package
 
-EXAMPLE = ("A1", "canonical", "named", "hard")
-DEVELOPMENT_NOISE_SEED = (
-    20261225  # development smoke only; evaluation seeds stay private
-)
+DEVELOPMENT_NOISE_SEED = 20261225  # smoke only; evaluation seeds stay private
+EXAMPLES = ("A1_canonical_named_hard", "A1_canonical_named_hard_s4")
+PAIRS = [(key, law) for key in SYSTEMS for law in LAWS]
 
 
 def _json(path: Path, value) -> None:
@@ -49,375 +51,516 @@ def _json(path: Path, value) -> None:
     _write(path, value)
 
 
-def independent_draft_check(path: Path) -> dict:
+def _csv(path: Path, rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+# -------------------------------------------------------------- independent sources
+def draft_check(path: Path) -> dict:
     """Compare training targets with the separately written draft audit (A1-A6)."""
     spec = importlib.util.spec_from_file_location("qualify_draft_review_copy", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     out = {}
-    for key in ("A1", "A2", "A3", "A4", "A5", "A6"):
+    for key in module.SPECS:
         system = SYSTEMS[key]
-        manifest = events(system)
-        run = integrate(system, "canonical", manifest)
-        train = [run.column(e.event_id) for e in manifest if e.split == "train"]
-        mine = run.outputs[system.hard[0]][train]
-        theirs = module.simulate(module.SPECS[key], "DOP853")
+        mine = integrate(system, "canonical", training(system)).outputs[system.hard[0]]
+        gap = np.abs(mine - module.simulate(module.SPECS[key], "DOP853")).max()
         out[key] = {
-            "max_abs_difference": float(np.abs(mine - theirs).max()),
-            "max_over_training_sd": float(np.abs(mine - theirs).max() / mine.std()),
-            "events": len(train),
+            "events": len(mine),
+            "max_over_training_sd": float(gap / mine.std()),
         }
     return out
 
 
-def example(root: Path) -> dict:
-    """Write the sealed example, then verify it from disk with the project reader."""
-    from scripts.benchmark_observations import Draw, training_condition
+def provenance_check(path: Path) -> dict:
+    """Every quoted ODEBench entry must equal the pinned source, word for word."""
+    if release.file_sha256(path) != ODEBENCH["file_sha256"]:
+        raise ValueError("this is not the pinned ODEBench file")
+    source, out = path.read_text(), {}
+    for key, system in SYSTEMS.items():
+        entry = system.provenance["odebench_entry"]
+        if entry is None:
+            out[key] = "not an ODEBench entry"
+            continue
+        block = source[source.index(f"'id': {entry},") :]
+        eq = re.search(r"'eq': '([^']*)'", block)[1]
+        labels = re.search(r"'var_description': '([^']*)'", block)[1]
+        constants = json.loads(re.search(r"'consts': (\[.*?\]\])", block)[1])[0]
+        p = system.provenance
+        same = (p["original"], p["original_labels"], p["original_constants"])
+        if same != (eq, labels, constants):
+            raise ValueError(f"{key}: provenance differs from entry {entry}")
+        out[key] = f"entry {entry} quoted verbatim"
+    return out
 
-    system = SYSTEMS[EXAMPLE[0]]
-    law, naming, tier = EXAMPLE[1:]
-    manifest = events(system)
-    run = integrate(system, law, manifest)
-    clean = public_split(system, run, manifest, "train", tier, naming)
-    _, observation = training_condition(
-        clean, Draw(condition(system, law, naming, tier), 0, 0, 0)
-    )
-    receipt = write_example(root, system, observation, law, naming, tier)
-    again = write_example(
-        root, system, observation, law, naming, tier
-    )  # resume must be identical
-    if again != receipt:
-        raise RuntimeError("example resume changed")
 
-    # Reader round trip from the files on disk.
-    checks = {}
-    for name in ("train", "val"):
-        split = PublicSplit.model_validate(read_seal(root / "public" / f"{name}.json"))
-        if split.fingerprint != content_sha256(
-            read_seal(root / "public" / f"{name}.json")["rows"]
-        ):
-            raise RuntimeError("fingerprint differs from rows")
-        checks[name] = project_replay(system, law, tier, naming, split)
-    key = read_seal(root / "private" / "key.json")
-    test = read_seal(root / "private" / "test.json")
-    ids = [e.event_id for e in manifest if e.split == "test"]
-    stored = np.array([r["targets"][system.hard[0]] for r in test["rows"]])
-    fresh = np.array([key["trajectories"][i]["outputs"][system.hard[0]] for i in ids])
-    public_text = "".join(
-        (root / "public" / n).read_text()
-        for n in ("specification.json", "task.json", "proposer_prompt.txt")
-    )
-    hidden = [q.key for q in system.states if q.key not in tier_outputs(system, tier)]
-    hidden_arrays = [
-        np.asarray(key["trajectories"][e.event_id]["states"][h])
-        for e in manifest
-        for h in hidden
-    ]
-    rows_ok, arrays_ok = True, True
-    for name in ("train", "val"):
-        for r in read_seal(root / "public" / f"{name}.json")["rows"]:
-            rows_ok &= (
-                set(r["targets"]) == set(tier_outputs(system, tier))
-                and not r["auxiliaries"]
-            )
-            rows_ok &= set(r["external_inputs"]) == {q.key for q in system.inputs}
-            for values in (*r["targets"].values(), *r["external_inputs"].values()):
-                arrays_ok &= not any(
-                    np.array_equal(np.asarray(values), h) for h in hidden_arrays
-                )
-    public_checks = {
-        "rows_carry_only_declared_channels": bool(rows_ok),
-        "no_hidden_trajectory_in_public_arrays": bool(arrays_ok),
-        "law_constants_absent_from_public_text": not any(
-            c in public_text for c in ("0.15", "tanh", "0.64")
-        ),
-        "withheld_sentence_absent_from_prompt": consequences.DEFINITIONS[system.key][
-            "sentence"
-        ]
-        not in public_text,
-        "test_targets_absent_from_public_folder": not any(
-            (root / "public" / n).exists() for n in ("test.json", "key.json")
-        ),
+# --------------------------------------------------------------------- workers
+def _training(pair):
+    return pair, training_report(SYSTEMS[pair[0]], pair[1])
+
+
+def _design(pair):
+    system = SYSTEMS[pair[0]]
+    return pair, design_report(system, pair[1], development(system))
+
+
+def check_condition(c: Condition, run, scratch: Path) -> dict:
+    """Build one planned learner packet and check it as a reader would."""
+    system = SYSTEMS[c.system]
+    clean = package.clean_training(system, run, c.tier)
+    packet = package.learner_packet(c, run, DEVELOPMENT_NOISE_SEED)
+    again = package.learner_packet(c, run, DEVELOPMENT_NOISE_SEED)
+    folder = release.write_learner(scratch / "learner", packet)
+    data = release.training_data(release.read_learner(folder))
+    leaks = release.leaks(system, packet, c.naming)
+    row = {
+        "condition": c.name,
+        "stage": c.stage,
+        "system": c.system,
+        "law": c.law,
+        "naming": c.naming,
+        "tier": c.tier,
+        "noise_percent": c.percent,
+        "replicate": c.replicate if c.percent else "",
+        "target_stride": c.stride,
+        "packet": packet.packet_id,
+        "events": len(data.rows),
+        "clock_samples": len(data.rows[0].time),
+        "readings_per_target": len(next(iter(data.rows[0].targets.values()))),
+        "reproducible": packet == again,
+        "design_words_in_packet": ";".join(leaks) or "none",
+        "replay_max_sd": "",
+        "noise_realized_over_declared": "",
+        "starts_inputs_clock_exact": "",
     }
-    return {
-        "condition": condition(system, law, naming, tier),
-        "receipt": receipt,
-        "resume_identical": True,
-        "project_replay_from_disk": checks,
-        "private_test_matches_key": float(np.abs(stored - fresh).max()),
-        "public_files": sorted(p.name for p in (root / "public").iterdir()),
-        "private_files": sorted(p.name for p in (root / "private").iterdir()),
-        "public_checks": public_checks,
-    }
-
-
-def noise_smoke(example_root: Path, scratch: Path) -> dict:
-    """5% condition via the shared generator: SD, exact starts, resume, refusal."""
-    from scripts.benchmark_observations import Draw, generate
-
-    source = example_root / "public" / "train.json"
-    draw = Draw(
-        condition(SYSTEMS[EXAMPLE[0]], *EXAMPLE[1:]), DEVELOPMENT_NOISE_SEED, 0, 5
-    )
-    out = scratch / "noise_5pct_r0"
-    first = generate(source, out, draw)
-    second = generate(source, out, draw)
-    clean = PublicSplit.model_validate(read_seal(source))
-    noisy = PublicSplit.model_validate(read_seal(out / "public" / "train.json"))
-    law = read_seal(out / "public" / "observation.json")
-    name = next(iter(clean.rows[0].targets))
-    residual = np.concatenate(
-        [
-            np.asarray(n.targets[name][1:]) - np.asarray(c.targets[name][1:])
-            for n, c in zip(noisy.rows, clean.rows, strict=True)
-        ]
-    )
-    exact_starts = all(
-        n.targets[name][0] == c.targets[name][0]
-        for n, c in zip(noisy.rows, clean.rows, strict=True)
-    )
-    exact_inputs = all(
-        n.external_inputs == c.external_inputs and n.time == c.time
-        for n, c in zip(noisy.rows, clean.rows, strict=True)
-    )
+    good = packet == again and not leaks
+    if c.percent:
+        measured, law = package.measured_training(c, clean, DEVELOPMENT_NOISE_SEED)
+        found = package.acquisition_check(clean, measured, law)
+        ratios = found["realized_over_declared_sd"]
+        row["noise_realized_over_declared"] = ";".join(f"{v:.4f}" for v in ratios)
+        row["starts_inputs_clock_exact"] = found["starts_inputs_clock_exact"]
+        good &= found["starts_inputs_clock_exact"]
+        good &= all(0.95 < v < 1.05 for v in ratios)
+    else:
+        replay = project_replay(system, c.law, c.tier, c.naming, data)
+        names = package.rendering(system, c.tier, c.naming)
+        worst = max(
+            replay["max_abs_difference"][names[k]] / run.outputs[k].std()
+            for k in package.tier_outputs(system, c.tier)
+        )
+        row["replay_max_sd"] = f"{worst:.3g}"
+        good &= not replay["failed_rows"] and worst < 1e-5
+    view = package.intake_view(folder, scratch / "intake")
     try:
-        generate(source, out, Draw(draw.system, draw.seed, 0, 10))
-        refused = False
-    except ValueError:
-        refused = True
-    return {
-        "declared_sd": law["target_sd"][name],
-        "realized_sd": float(residual.std()),
-        "realized_over_declared": float(residual.std() / law["target_sd"][name]),
-        "exact_starts": exact_starts,
-        "exact_inputs_and_clock": exact_inputs,
-        "resume_identical": first == second,
-        "changed_plan_refused": refused,
-        "seed_note": "development smoke seed; evaluation draws use private seeds",
+        found = package.frozen_intake(view, packet.task)
+        row["frozen_intake"] = found["interface"]
+        row["search_assumptions"] = "; ".join(found["assumptions"]) or "none"
+        good &= c.stride == 1
+    except ValueError:  # the frozen reader has no mask and must not guess
+        row["frozen_intake"] = "refused: needs a mask-aware reader"
+        row["search_assumptions"] = "not reached"
+        good &= c.stride > 1
+    row["status"] = "pass" if good else "FAIL"
+    return row
+
+
+def _conditions(key: str) -> list[dict]:
+    rows, runs = [], {}
+    system = SYSTEMS[key]
+    with tempfile.TemporaryDirectory() as tmp:
+        for c in load():
+            if c.system != key:
+                continue
+            if c.law not in runs:
+                runs[c.law] = integrate(system, c.law, training(system))
+            rows.append(check_condition(c, runs[c.law], Path(tmp)))
+    return rows
+
+
+# --------------------------------------------------------------------- the example
+def example(root: Path) -> dict:
+    """Two learner packets and one custodian folder, verified from disk."""
+    grid = {c.name: c for c in load()}
+    system, rows = SYSTEMS["A1"], development(SYSTEMS["A1"])
+    train = integrate(system, "canonical", training(system))
+    held = integrate(system, "canonical", rows)
+    out, folders = {}, {}
+    for name in EXAMPLES:
+        packet = package.learner_packet(grid[name], train, DEVELOPMENT_NOISE_SEED)
+        folder = release.write_learner(root / "learner", packet)
+        folders[name] = folder
+        data = release.training_data(release.read_learner(folder))
+        replay = project_replay(system, "canonical", "hard", "named", data)
+        out[name] = {
+            "folder": folder.name,
+            "files": sorted(p.name for p in folder.iterdir()),
+            "replay_from_disk": replay,
+        }
+    custodian = root / "custodian" / EXAMPLES[0]
+    key = release.custodian_key(system, "canonical", "named", "hard", train, held, rows)
+    seal(custodian / "key.json", key)
+    checks = {}
+    for phase in package.FUTURE:
+        ask, answers = package.future_requests(
+            system, held, rows, phase, "hard", "named", folders[EXAMPLES[0]].name
+        )
+        seal(custodian / "requests" / f"{phase}.json", ask)
+        seal(custodian / "answers" / f"{phase}.json", answers)
+        ask, answers = (
+            read_seal(custodian / kind / f"{phase}.json")
+            for kind in ("requests", "answers")
+        )
+        fields = {k for r in ask["batch"] for k in r["schedule"]}
+        words = {e.event_id for e in rows} | {"canonical", phase}
+        checks[phase] = {
+            "events": len(ask["batch"]),
+            "schedule_fields": sorted(fields),
+            "design_words": sorted(w for w in words if w in json.dumps(ask)),
+        }
+    out["requests"] = checks
+    out["scoring"] = scoring_probes(system, train, held, rows, ask, answers)
+    receipt = {
+        p.relative_to(root).as_posix(): release.file_sha256(p)
+        for p in sorted(root.rglob("*.json")) + sorted(root.rglob("*.txt"))
     }
+    seal(custodian / "receipt.json", receipt)
+    return out
 
 
-def _fmt(v: float) -> str:
+def scoring_probes(system, train, held, rows, ask, answers) -> dict:
+    """Score a perfect, an empty, a failed and a model-free forecast end to end."""
+    lookup = {e.event_id: e for e in rows}
+    perfect = {a["slot"]: {"predicted": a["targets"]} for a in answers["answers"]}
+    failed = {slot: {"failed": "solver"} for slot in perfect}
+    submissions = {"perfect": perfect, "empty": {}, "all_failed": failed}
+    out = {}
+    for name, submitted in submissions.items():
+        curves = package.by_event(system, "hard", "named", ask, answers, submitted)
+        out[name] = _tally(system, train, held, rows, lookup, lambda c, f=curves: f)
+    out["simple_control"] = _tally(
+        system,
+        train,
+        held,
+        rows,
+        lookup,
+        lambda c: forecast(system, c, lookup[c.event], train, training(system)),
+    )
+    return out
+
+
+def _tally(system, train, held, rows, lookup, submitted) -> dict:
+    records = []
+    for claim in consequences.claims(system):
+        sd = float(train.outputs[claim.output].std())
+        ref = consequences.reference(system, claim, held, rows, sd)
+        simple = forecast(system, claim, lookup[claim.event], train, training(system))[
+            claim.event
+        ]["targets"][claim.output]
+        records += scoring.score(claim, ref, submitted(claim), simple, system.scale)
+    return scoring.tally(records)
+
+
+def optional_presentations(scratch: Path) -> dict:
+    """Presentations off the grid: a fixed-count sensor swap and pure renaming."""
+    options = [("A8", "named", "swap"), *((k, "renamed", "hard") for k in SYSTEMS)]
+    out = {}
+    for key, naming, tier in options:
+        system = SYSTEMS[key]
+        run = integrate(system, "canonical", training(system))
+        c = Condition(
+            f"{key}_canonical_{naming}_{tier}",
+            0,
+            key,
+            "canonical",
+            naming,
+            tier,
+            0,
+            0,
+            1,
+            False,
+        )
+        out[c.name] = check_condition(c, run, scratch / c.name)["status"]
+    return out
+
+
+def full_intake(scratch: Path) -> tuple[dict, dict]:
+    """Prepare the whole clean roster with the unmodified frozen command."""
+    from scripts.formal_tasks import prepare
+
+    clean, runs = [c for c in load() if c.clean], {}
+    for c in clean:
+        system = SYSTEMS[c.system]
+        if (c.system, c.law) not in runs:
+            runs[c.system, c.law] = integrate(system, c.law, training(system))
+        packet = package.learner_packet(c, runs[c.system, c.law], 0)
+        folder = release.write_learner(scratch / "learner", packet)
+        package.intake_view(folder, scratch / "public")
+    catalog = text.catalog([(SYSTEMS[c.system], c.naming, c.tier) for c in clean])
+    (scratch / "catalog.json").write_text(json.dumps(catalog))
+    record = prepare.prepare(
+        scratch / "prepared", scratch / "public", scratch / "catalog.json"
+    )
+    kept = {k: record[k] for k in ("documents", "semantics", "events", "curves")}
+    return {"presentations": len(record["tasks"]), **kept}, catalog
+
+
+# ---------------------------------------------------------------------- the sheets
+def _num(v: float) -> str:
     return f"{v:.3g}"
 
 
-def row(template: dict, q: dict, draft: dict | None) -> dict:
-    """Fill one qualification row; keep the draft columns as supplied."""
-    s = SYSTEMS[q["system"]]
-    op, rng, obs = q["operating_point"], q["input_range"], q["observed_only_control"]
-    names = ", ".join(s.hard)
-    hidden = ", ".join(k.key for k in s.states if k.key not in s.hard)
-    rt = q.get("export_roundtrip", {})
-    w = q["withheld_consequence"]
-    if op.get("kind") == "transient":
-        stab = "transient experiment (common seed)"
+def _observed(o: dict) -> str:
+    power = ", ".join(f"{k} {v:.3f}" for k, v in o["power"].items() if k[0] in "51")
+    if "minimum_gap" in o:
+        size = f"minimum gap {o['minimum_gap']:.4g} at t={o['time_of_minimum']:.3g}"
+    elif "peak_time" in o:
+        size = f"rise {o['rise']:.4g}, fall {o['fall']:.4g}, peak {o['peak_time']:.4g}"
     else:
-        stab = (
-            f"{op['kind']} at nominal, max Re {op['max_real']:+.3f}; over input range "
-            "max "
-            f"Re {rng['max_real_eigenvalue']:+.3f}, root failures "
-            f"{rng['root_failures']}"
-        )
-    prior = (
-        "requalified from frozen manifest "
-        f"({q['events']['train']}/{q['events']['validation']}/{q['events']['test']} "
-        f"+ {q['events']['control']} private control); "
-        f"{q['domain_valid_events']}/{q['domain_total_events']} "
-        f"events finite and in domain; {stab}"
-    )
-    if draft and q["law"] == "canonical":
-        prior += (
-            "; independent draft implementation agrees to "
-            f"{draft['max_over_training_sd']:.1e} "
-            "SD"
-        )
-    changes = "; ".join(s.provenance["changes"])
-    perm = (
-        f"targets {names} (full clock, exact starts); inputs "
-        f"{', '.join(i.key for i in s.inputs)} "
-        f"(knots); hidden {hidden}; auxiliaries none"
-    )
-    init = "common hidden preparation " + ", ".join(
-        f"{k}={v:.6g}" for k, v in q["preparation"].items()
-    )
-    if q["shift_unit"]:
-        init += "; observed start shifts in units " + ", ".join(
-            f"{k}={v:.4g}" for k, v in q["shift_unit"].items()
-        )
-    solver = f"DOP853 vs LSODA {_fmt(q['solver_agreement']['max_over_training_sd'])} SD"
-    if rt:
-        parts = [f"{k} {_fmt(v['max_over_training_sd'])} SD" for k, v in rt.items()]
-        solver += (
-            "; project reader+simulator replay of exported train split: "
-            + ", ".join(parts)
-        )
-    if obs["check"].startswith("order"):
-        oc = (
-            f"order reversal: min gap {obs['minimum_gap']:.4g} at "
-            f"t={obs['time_of_minimum']:.3g} "
-            f"(start gap {obs['initial_gap']:.4g}); power at 5% "
-            f"{obs['power']['5%_stride1']:.3f}, "
-            f"10% {obs['power']['10%_stride1']:.3f}, 5% stride 4 "
-            f"{obs['power']['5%_stride4']:.3f}"
-        )
-        if not obs["reversed"]:
-            oc = "NO reversal beyond numerical precision; " + oc
-    elif obs["check"].startswith("monotonicity"):
-        oc = (
-            f"monotonicity under constant contact: rise {obs['rise']:.4g}, fall "
-            f"{obs['fall']:.4g}, "
-            f"peak day {obs['peak_time']:.0f}; power at 5% "
-            f"{obs['power']['5%_stride1']:.3f}, "
-            f"10% stride 4 {obs['power']['10%_stride4']:.3f}"
-        )
+        size = f"later difference {np.round(o['difference_later_sd'], 3).tolist()} SD"
+    return f"{o['check']}: {size}. Excludes: {o['class_excluded']}. Power: {power}"
+
+
+def _claim_status(claims: list[dict]) -> str:
+    """Counts of reference statuses only; no held-out value leaves design/."""
+    parts = []
+    for c in claims:
+        scores = c["scores_of_simple_control"]
+        found = Counter(s["reference_status"] for s in scores)
+        text_ = ", ".join(f"{v} {k}" for k, v in found.items())
+        parts.append(f"{c['claim']}: {text_}")
+    return " | ".join(parts)
+
+
+def sheet_row(template: dict, t: dict, d: dict, draft: dict, conditions) -> dict:
+    """One qualification row. The supplied draft columns are kept as they are."""
+    s = SYSTEMS[t["system"]]
+    op, rng = t["operating_point"], t["input_range"]
+    if op["kind"] == "transient":
+        stable = "transient experiment (common seed)"
     else:
-        oc = f"not applicable: {obs['reason']}"
-    sd = q["training_sd"]
-    fom = (
-        "clean; target noise 1/5/10% of clean training SD (5% SD: "
-        + ", ".join(f"{k} {_fmt(q['noise_sd']['5%'][k])}" for k in s.hard)
-        + (
-            "); strides 2 and 4 keep start and end (301/151 samples); mask "
-            "representation "
-            "pending"
+        stable = (
+            f"{op['kind']} at nominal, max Re {op['max_real']:+.3f}; over the input "
+            f"range max Re {rng['max_real_eigenvalue']:+.3f}, "
+            f"{rng['root_failures']} root failures"
         )
-    )
-    ref = w["reference"]
-    if w.get("reference_in_training_sd") is not None:
-        wc = (
-            f"{w['sentence']} [{w['event']} vs {w['control']}: {ref['value']:.4g} = "
-            f"{w['reference_in_training_sd']:+.3f} "
-            f"SD{'; WEAK' if w['weak_design'] else ''}]"
+    prior = f"{t['events_in_domain']}/16 training events in domain; {stable}"
+    if draft and t["law"] == "canonical" and t["system"] in draft:
+        gap = draft[t["system"]]["max_over_training_sd"]
+        prior += f"; independent draft agrees within {gap:.1e} SD"
+    p = s.provenance
+    source = f"{p['source']}. " + "; ".join((*p["corrections"], *p["changes"]))
+    start = ", ".join(f"{k}={v:.6g}" for k, v in t["preparation"].items())
+    if t["shift_unit"]:
+        start += "; start shifts in units of " + ", ".join(
+            f"{k}={v:.4g}" for k, v in t["shift_unit"].items()
         )
-    else:
-        wc = (
-            f"{w['sentence']} [{w['event']} vs {w['control']}: peak delay "
-            f"{ref['value']:.0f} "
-            f"{ref['unit']}, rise after release {ref['rise_after_release']:.3g}]"
-        )
-    status = "development: qualified training-only; not released"
-    if q["law"] == "changed":
-        ce = q["changed_effect"]
+    mine = [c for c in conditions if (c["system"], c["law"]) == (s.key, t["law"])]
+    clean = [c for c in mine if not c["noise_percent"] and c["target_stride"] == 1]
+    worst = max(float(c["replay_max_sd"]) for c in clean)
+    status = "development; training qualified; not released"
+    if "changed_effect" in t:
+        e = t["changed_effect"]
         status += (
-            f"; changed law moves {ce['events_above_0.1_sd']}/16 training events by "
-            ">0.1 "
-            f"SD (median {ce['median']:.3f} SD)"
+            f". Law change {e['strength']}: {e['events_peak_above_0.1']}/16 events "
+            f"exceed 0.1 SD at some time, {e['events_rms_above_0.1']}/16 in RMS "
+            f"(medians {e['median_peak_sd']:.3f} and {e['median_rms_sd']:.3f} SD)"
         )
-    note = q["assessment"]["note"]
-    eligibility = q["assessment"]["status"] + (f"; {note}" if note else "")
-    filled = dict(template)
-    filled.update(
-        {
-            "prior_design_check": prior,
-            "source_and_changes": f"{s.provenance['source']}. {changes}",
-            "public_permissions": perm,
-            "initialization": init,
-            "solver_export_roundtrip": solver,
-            "observed_only_control": oc,
-            "forecast_observation_manifest": fom,
-            "withheld_consequence": wc,
-            "held_input_assessment_eligibility": eligibility,
-            "paired_design_and_power": q["assessment"]["paired_design_and_power"],
-            "release_status": status,
-        }
-    )
-    extra = {
-        "qualified_training_sd": "; ".join(f"{k} {sd[k]:.6g}" for k in s.hard),
-        "qualified_gap_min": f"{obs['minimum_gap']:.6g}"
-        if "minimum_gap" in obs
-        else "",
-        "observed_only_power_p5": f"{obs['power']['5%_stride1']:.4f}"
-        if "power" in obs
-        else "",
-        "observed_only_power_p5_stride4": f"{obs['power']['5%_stride4']:.4f}"
-        if "power" in obs
-        else "",
-        "solver_max_over_sd": _fmt(q["solver_agreement"]["max_over_training_sd"]),
-        "roundtrip_max_over_sd": _fmt(
-            max(v["max_over_training_sd"] for v in rt.values())
-        )
-        if rt
-        else "",
-        "changed_vs_canonical_median_sd": f"{q['changed_effect']['median']:.3f}"
-        if q["law"] == "changed"
-        else "",
-        "weak_events": ";".join(q["excitation"]["weak"]) or "none",
-        "withheld_reference_sd": f"{w['reference_in_training_sd']:+.3f}"
-        if w.get("reference_in_training_sd") is not None
-        else "",
+    weakest = t["excitation"]["smallest_peak_sd"]
+    contrasts = Counter(e["contrast"] for e in t["excitation"]["events"])
+    note = t["assessment"]["note"]
+    linear = d["linear_model"]
+    filled = template | {
+        "prior_design_check": prior,
+        "source_and_changes": source,
+        "public_permissions": (
+            f"learner gets prompt, task, observation law and training data; targets "
+            f"{', '.join(s.hard)}; inputs {', '.join(q.key for q in s.inputs)}"
+        ),
+        "initialization": f"common hidden preparation: {start}",
+        "solver_export_roundtrip": (
+            f"DOP853 vs LSODA {_num(t['solver_agreement_max_sd'])} SD; project replay "
+            f"of {len(clean)} grid presentations {_num(worst)} SD"
+        ),
+        "observed_only_control": _observed(t["observed_only_control"]),
+        "forecast_observation_manifest": (
+            f"{len(mine)} grid conditions, "
+            f"{sum(c['status'] == 'pass' for c in mine)} pass; 5% noise SD "
+            + ", ".join(f"{k} {_num(t['noise_sd']['5%'][k])}" for k in s.hard)
+        ),
+        "withheld_consequence": _claim_status(d["claims"]),
+        "held_input_assessment_eligibility": t["assessment"]["status"]
+        + (f"; {note}" if note else ""),
+        "paired_design_and_power": t["assessment"]["paired_design_and_power"],
+        "release_status": status,
     }
-    return {**filled, **extra}
+    rk4 = t["fixed_step_rk4_max_error_sd"]
+    return filled | {
+        "qualified_training_sd": "; ".join(
+            f"{k} {t['training_sd'][k]:.9g}" for k in s.hard
+        ),
+        "smallest_training_contrast_sd": _num(weakest),
+        "training_contrasts": ", ".join(f"{v} {k}" for k, v in contrasts.items()),
+        "rk4_one_step_per_sample_error_sd": _num(rk4["1_steps_per_sample"]),
+        "coarse_forcing_stride4_error_sd": _num(
+            t["coarse_forcing_adapter"]["stride_4_max_error_sd"]
+        ),
+        "linear_model_heldout_test_nmse": "; ".join(
+            f"{k} {_num(v['test_nmse'])}" for k, v in linear.items()
+        ),
+        "equation_family": s.family,
+        "simple_control_outcomes": ", ".join(
+            f"{v} {k}"
+            for k, v in Counter(
+                s_["outcome"]
+                for c in d["claims"]
+                for s_ in c["scores_of_simple_control"]
+            ).items()
+        ),
+        "clause_statements_needing_separate_evidence": "; ".join(
+            f"{p_['statement']} [{p_['kind']}]"
+            for p_ in t["clause_audit"]["needs_separate_evidence"]
+        ),
+    }
+
+
+def withheld_rows(designs: dict) -> list[dict]:
+    """One line per scored component, with the simple control beside the truth."""
+    rows = []
+    for (key, law), d in designs.items():
+        for c in d["claims"]:
+            for s in c["scores_of_simple_control"]:
+                unit = c["training_sd"] if s["unit"] == "output" else 1.0
+
+                def shown(v, unit=unit):
+                    return "" if v is None else f"{v / unit:.6g}"
+
+                rows.append(
+                    {
+                        "system": key,
+                        "law": law,
+                        "claim": c["claim"],
+                        "withheld": c["withheld"],
+                        "sentence": c["sentence"],
+                        "event": c["event"],
+                        "control": c["control"],
+                        "component": s["component"],
+                        "rule": s["rule"],
+                        "unit": {
+                            "output": "training SD",
+                            "time": SYSTEMS[key].time_unit,
+                        }.get(s["unit"], s["unit"]),
+                        "reference": shown(s["reference"]),
+                        "reference_status": s["reference_status"],
+                        "simple_control": shown(s["forecast"]),
+                        "simple_control_outcome": s["outcome"],
+                    }
+                )
+    return rows
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument(
-        "--template",
-        required=True,
-        type=Path,
-        help="QUALIFICATION.csv from the review packet",
-    )
-    parser.add_argument(
-        "--draft",
-        type=Path,
-        help="review copy of qualify_draft.py for the independent check",
-    )
+    parser.add_argument("--template", required=True, type=Path)
+    parser.add_argument("--draft", type=Path)
+    parser.add_argument("--odebench", type=Path)
+    parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     out: Path = args.output
     if out.exists() and any(out.iterdir()):
         raise SystemExit(f"use a new output folder: {out}")
     out.mkdir(parents=True, exist_ok=True)
 
-    draft = independent_draft_check(args.draft) if args.draft else {}
-    _json(out / "independent_draft_check.json", draft)
+    verification = {
+        "generator": release.generator_record(),
+        "independent_draft": draft_check(args.draft) if args.draft else "not run",
+        "provenance": provenance_check(args.odebench) if args.odebench else "not run",
+    }
+    with ProcessPoolExecutor(args.workers) as pool:
+        trainings = dict(pool.map(_training, PAIRS))
+        print("training reports", len(trainings), flush=True)
+        designs = dict(pool.map(_design, PAIRS))
+        print("design reports", len(designs), flush=True)
+        conditions = [r for part in pool.map(_conditions, SYSTEMS) for r in part]
+        print("grid conditions", len(conditions), flush=True)
 
-    results = {}
-    for key, system in SYSTEMS.items():
-        for law in LAWS:
-            results[f"{key}_{law}"] = qualify(system, law)
-            print(f"qualified {key} {law}", flush=True)
+    order = {c.name: i for i, c in enumerate(load())}
+    conditions.sort(key=lambda r: order[r["condition"]])
+    if [r["condition"] for r in conditions] != list(order):
+        raise RuntimeError("the condition table does not cover the grid")
+    _csv(out / "training" / "CONDITIONS.csv", conditions)
     _json(
-        out / "qualification.json",
-        {"source_sha256": source_identity(), "results": results},
+        out / "training" / "report.json",
+        {f"{k}_{law}": v for (k, law), v in trainings.items()},
     )
-
+    _json(
+        out / "design" / "diagnostics.json",
+        {f"{k}_{law}": v for (k, law), v in designs.items()},
+    )
+    _csv(out / "design" / "WITHHELD.csv", withheld_rows(designs))
     for system in SYSTEMS.values():
-        m = training_manifest(system)
-        _json(out / "manifests" / f"{m['condition']}.json", m)
-
-    ex = example(out / "example" / condition(SYSTEMS[EXAMPLE[0]], *EXAMPLE[1:]))
-    with tempfile.TemporaryDirectory() as tmp:
-        ex["noise_smoke_5pct"] = noise_smoke(
-            out / "example" / condition(SYSTEMS[EXAMPLE[0]], *EXAMPLE[1:]), Path(tmp)
-        )
-    _json(out / "example_verification.json", ex)
+        m = release.training_manifest(system)
+        _json(out / "design" / "manifests" / f"{m['condition']}.json", m)
 
     with args.template.open(newline="") as stream:
         template = list(csv.DictReader(stream))
-    rows = []
-    for t in template:
-        q = results[f"{t['system']}_{t['law']}"]
-        rows.append(row(t, q, draft.get(t["system"])))
-    with (out / "QUALIFICATION.csv").open("w", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0].keys()))
-        writer.writeheader()
-        writer.writerows(rows)
-    shutil.copy(args.template, out / "QUALIFICATION_template.csv")
+    draft = verification["independent_draft"] if args.draft else {}
+    _csv(
+        out / "QUALIFICATION.csv",
+        [
+            sheet_row(
+                t,
+                trainings[t["system"], t["law"]],
+                designs[t["system"], t["law"]],
+                draft,
+                conditions,
+            )
+            for t in template
+        ],
+    )
+    verification["example"] = example(out / "example")
+    with tempfile.TemporaryDirectory() as tmp:
+        verification["optional_presentations"] = optional_presentations(Path(tmp))
+        roster, catalog = full_intake(Path(tmp) / "roster")
+    verification["frozen_intake_of_clean_roster"] = roster
+    _json(out / "design" / "formal_catalog.json", catalog)
+    records = [
+        s
+        for d in designs.values()
+        for c in d["claims"]
+        for s in c["scores_of_simple_control"]
+    ]
+    verification["simple_control"] = {
+        name: scoring.tally(
+            r
+            for r in records
+            if r["withheld"] == withheld
+            and (r["component"] == scoring.RESPONSE) == response
+        )
+        for name, withheld, response in (
+            ("withheld_features", True, False),
+            ("withheld_responses", True, True),
+            ("stated_features", False, False),
+            ("stated_responses", False, True),
+        )
+    }
+    verification["conditions"] = dict(Counter(r["status"] for r in conditions))
+    _json(out / "verification.json", verification)
     _json(
         out / "files.json",
         {
-            p.relative_to(out).as_posix(): file_sha256(p)
+            p.relative_to(out).as_posix(): release.file_sha256(p)
             for p in sorted(out.rglob("*"))
             if p.is_file()
         },
     )
-    print(
-        json.dumps(
-            {"rows": len(rows), "example": ex["condition"], "output": str(out)},
-            indent=2,
-        )
-    )
+    print(json.dumps(verification["conditions"]), content_sha256(conditions)[:12])
 
 
 if __name__ == "__main__":

@@ -1,239 +1,55 @@
-"""Public/private packaging, prompts, formal readings and manifests (development).
+"""Learner packets and custodian files (development; nothing here is published).
 
-Development only: nothing here publishes a release. Public files contain only
-declared channels, knots, starts and the task text. Private files hold the law,
-hidden trajectories, held-out events, matched controls and the withheld
-consequence, and must stay with the scoring side.
+A learner packet holds four files and nothing else: the prompt, the reviewed formal
+task, the observation law and the training data. Event identities are opaque and
+the packet is named by the digest of its own content, so neither can reveal the
+system, the law, a held-out split or a sibling noise draw.
+
+Everything else stays with the custodian: the design manifest, the law, hidden
+states, validation and test targets, the matched controls and the scoring key.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
+import re
+from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
 
 import numpy as np
 
-from autoformalism.benchmarks.audited_release import seal
-from autoformalism.benchmarks.expansion import consequences
+from autoformalism.benchmarks.audited_release import read_seal, seal
+from autoformalism.benchmarks.expansion import consequences, scoring, simple_controls
 from autoformalism.benchmarks.expansion.candidates import rendering, tier_outputs
-from autoformalism.benchmarks.expansion.events import KNOTS, Event, events
+from autoformalism.benchmarks.expansion.events import (
+    KNOTS,
+    Event,
+    comparison,
+    training,
+)
+from autoformalism.benchmarks.expansion.observe import STRIDES, SparseSplit, mask
 from autoformalism.benchmarks.expansion.simulate import (
     REFERENCE,
     Run,
-    initial_states,
+    initial_state,
     integrate,
 )
-from autoformalism.benchmarks.expansion.systems import System
-from autoformalism.fitting.public_fitting import _lock, content_sha256
-from autoformalism.research.formal_task import Task
+from autoformalism.benchmarks.expansion.systems import LAWS, System
+from autoformalism.benchmarks.expansion.text import (
+    clause_audit,
+    formal_reading,
+    preparation_text,
+    prompt,
+)
+from autoformalism.fitting.public_fitting import content_sha256
 from autoformalism.schemas.public_fitting import PublicSplit
 
-PROTOCOL = "phase-c-expansion-dev-1"
-INPUT_CONTRACT = "continuous-rates-1"
+PROTOCOL = "phase-c-expansion-dev-2"
 PACKAGE = Path(__file__).resolve().parent
-
-INPUT_SENTENCE = (
-    "All external inputs are continuous piecewise-linear functions through the "
-    "supplied "
-    "time/value knots. Every input corner is included; the table defines the full "
-    "schedule "
-    "between samples. Use these supplied inputs in continuous-time equations; do not "
-    "apply "
-    "state jumps or reinterpret rate samples as event amounts."
-)
-AVAILABILITY = (
-    "All listed inputs and supplied auxiliary trajectories are available over each "
-    "observation horizon. No unlisted observed trajectory may be assumed available.\n\n"
-    "Supplied auxiliaries may be used directly in target equations and need not be "
-    "modeled "
-    "dynamically unless the candidate elects to treat them as modeled states.\n\n"
-    "The candidate is not required to use every auxiliary, but it must identify the "
-    "channels "
-    "it uses and explain their roles. Latent states may be introduced subject to "
-    "Section "
-    "C."
-)
-SECTIONS_C_TO_F = "\n".join(
-    [
-        "C. Modeling requirements",
-        "",
-        (
-            "1. Propose an explicit continuous-time model that generates every "
-            "target channel."
-        ),
-        (
-            "2. Include a finite-dimensional causal representation of every "
-            "task-required mechanism."
-        ),
-        "3. Use globally shared equations and parameters across trajectories.",
-        (
-            "4. Latent states may be introduced when scientifically useful, but "
-            "every modeled state must have an explicit governing equation and a "
-            "causal initialization from available information."
-        ),
-        (
-            "5. Required mechanisms may not be represented as free time series, "
-            "per-time fitted values, unconstrained residuals, lookup tables, or "
-            "functions of future observations."
-        ),
-        (
-            "6. Every right-hand side and generated process must have an explicit "
-            "analytic form. Arbitrary neural-network vector fields are not allowed."
-        ),
-        (
-            "7. Explain how selected inputs, auxiliaries, states, and generated "
-            "processes contribute to each target equation."
-        ),
-        (
-            "8. Keep the model parsimonious and task-sufficient rather than "
-            "reconstructing mechanisms unrelated to the stated objective."
-        ),
-        "",
-        "D. Constraints and plausibility requirements",
-        "",
-        (
-            "Causality: every generated mechanism must depend only on present and "
-            "past inputs, available channels, and modeled states."
-        ),
-        (
-            "Intervention consistency: the same mechanism and parameters should "
-            "apply across input timings, magnitudes, and trajectories."
-        ),
-        (
-            "Dynamic plausibility: delayed or persistent mechanisms should have "
-            "explicit initialization and timescales, and transient contributions "
-            "should return toward baseline when appropriate."
-        ),
-        (
-            "State constraints: quantities declared as nonnegative should remain "
-            "nonnegative; signed deviations and net rates must be identified."
-        ),
-        (
-            "Balance consistency: source, sink, and exchange terms must have "
-            "coherent signs, scaling, and interpretations."
-        ),
-        (
-            "Well-posedness: the equations should generate unique, finite "
-            "trajectories under the supplied and unseen admissible conditions."
-        ),
-        "",
-        "E. Intended use",
-        "",
-        (
-            "The model will be used to explain the stated mechanisms and to predict "
-            "complete responses under new input schedules and initial conditions. "
-            "Favor a model whose states and terms retain a stable scientific "
-            "interpretation across these conditions, not merely a local curve fit."
-        ),
-        "",
-        "F. Required response",
-        "",
-        "Return, in order:",
-        (
-            "1. A state and process list with observed/latent status, units or "
-            "relative scaling, and functional roles."
-        ),
-        (
-            "2. One explicit governing equation for every modeled state and an "
-            "analytic definition for every generated process."
-        ),
-        "3. The governing or observation equation for every target channel.",
-        (
-            "4. A description of each task-required mechanism, including its inputs, "
-            "states or processes, and connection to the targets."
-        ),
-        "5. The exact external-input encoding and use of supplied auxiliaries.",
-        "6. Observation mappings from modeled quantities to measured targets.",
-        "7. Initial conditions, parameter restrictions, and state constraints.",
-        (
-            "8. Concise checks for causality, intervention consistency, dynamic "
-            "plausibility, constraints, balance consistency, and well-posedness."
-        ),
-    ]
-)
-
-# Formal readings by internal key; renamed per presentation. "feedback" is the
-# frozen persistent_nonlinear_feedback route (one driver, one target).
-FORMAL = {
-    "A1": {
-        "hard": [("delayed_path", "F6P_supply", "ADP")],
-        "easy": [("delayed_path", "F6P_supply", "ADP")],
-    },
-    "A2": {
-        "hard": [("feedback", "feed_rate", "iodide")],
-        "easy": [
-            ("path", "feed_rate", "iodide"),
-            ("path", "chlorine_dioxide", "iodide"),
-            ("path", "iodide", "chlorine_dioxide"),
-        ],
-    },
-    "A3": {
-        "hard": [("feedback", "bias_current", "voltage")],
-        "easy": [
-            ("path", "bias_current", "voltage"),
-            ("path", "phase", "voltage"),
-            ("path", "voltage", "phase"),
-        ],
-    },
-    "A4": {
-        "hard": [("feedback", "nutrient_supply", "nutrient")],
-        "easy": [
-            ("path", "nutrient_supply", "nutrient"),
-            ("path", "oxygen", "nutrient"),
-            ("path", "nutrient", "oxygen"),
-        ],
-    },
-    "A5": {
-        "hard": [("delayed_path", "Y_supply", "X")],
-        "easy": [("delayed_path", "Y_supply", "X")],
-    },
-    "A6": {
-        "hard": [("delayed_path", "pump_rate", "photon_number")],
-        "easy": [("delayed_path", "pump_rate", "photon_number")],
-    },
-    "A7": {
-        "hard": [
-            ("memory", "left_stimulus", "left_percept"),
-            ("memory", "right_stimulus", "right_percept"),
-            ("path", "right_percept", "left_percept"),
-            ("path", "left_percept", "right_percept"),
-        ],
-        "easy": [
-            ("memory", "left_stimulus", "left_percept"),
-            ("memory", "right_stimulus", "right_percept"),
-            ("path", "right_percept", "left_percept"),
-            ("path", "left_percept", "right_percept"),
-            ("path", "left_adaptation", "left_percept"),
-            ("path", "right_adaptation", "right_percept"),
-        ],
-    },
-    "A8": {
-        "hard": [("delayed_path", "contact_level", "infectious_fraction")],
-        "easy": [("delayed_path", "contact_level", "infectious_fraction")],
-    },
-    "chemotaxis": {
-        "hard": [("memory", "attractant", "kinase_activity")],
-        "easy": [
-            ("memory", "attractant", "kinase_activity"),
-            ("path", "methylation_level", "kinase_activity"),
-        ],
-    },
-}
-NOT_CERTIFIED = {
-    "A1": [
-        "conversion role of the internal pool (a path does not certify a particular "
-        "flux)"
-    ],
-    "A2": ["inhibitory sign and the responsiveness of the internal quantity to iodide"],
-    "A3": ["restoring sign and periodic dependence on the accumulated phase"],
-    "A4": ["depletion of the internal quantity by the same consumption"],
-    "A5": ["conversion role of the internal pool"],
-    "A6": ["amplification of the photon number by the internal population"],
-    "A7": ["weakening sign of adaptation", "inhibitory sign of the cross-coupling"],
-    "A8": ["decline of transmission as an internal source is depleted"],
-    "chemotaxis": ["return of activity toward its pre-stimulus level"],
-}
+LEARNER_FILES = ("observation.json", "proposer_prompt.txt", "task.json", "train.json")
+SPLIT_NAMES = {"train": "train", "validation": "val"}  # nothing else is a public split
 
 
 def file_sha256(path: Path) -> str:
@@ -242,312 +58,266 @@ def file_sha256(path: Path) -> str:
 
 
 def source_identity() -> dict[str, str]:
-    """Digest of every generator source file, recorded in private keys and manifests."""
+    """Digest of every generator source file, recorded in private records."""
     return {p.name: file_sha256(p) for p in sorted(PACKAGE.glob("*.py"))}
 
 
 def condition(system: System, law: str, naming: str, tier: str) -> str:
+    """Design-side name of a presentation. Never written into a learner packet."""
     return f"{system.key}_{law}_{naming}_{tier}"
 
 
-def benchmark_id(system: System, law: str, naming: str, tier: str) -> str:
-    return f"phase_c_expansion_{system.key.lower()}_{law}_{naming}_{tier}_v1"
+# ------------------------------------------------------------- internal identities
+def design_split(
+    system: System, run: Run, rows: list[Event], split: str, tier: str
+) -> PublicSplit:
+    """Clean data under design identities and internal channel names.
 
-
-def preparation_text(system: System, tier: str, naming: str = "named") -> str:
-    """Shared-preparation contract; anonymous renderings never name the domain."""
-    single = len(tier_outputs(system, tier)) == 1
-    start = (
-        "The measured initial output may vary and must initialize the output."
-        if single
-        else (
-            "The measured initial value of each target may vary and must "
-            "initialize that target."
-        )
-    )
-    if naming == "anonymous":
-        first = (
-            "Before every run, the system is returned to the same reproducible "
-            "internal "
-            "preparation."
-        )
-    elif system.key == "A8":
-        first = (
-            "Every run starts from the same reproducible initial state of the "
-            "population."
-        )
-    elif system.key == "chemotaxis":
-        first = (
-            "Before every run, the cells are adapted to zero attractant by the same "
-            "reproducible "
-            "protocol."
-        )
-    else:
-        first = (
-            "Before every run, the system is returned to the same reproducible "
-            "internal "
-            "preparation."
-        )
-    return (
-        f"{first} Unobserved initial quantities are shared across runs; their values "
-        "and "
-        "the "
-        f"internal dimension are not supplied. {start} There is no unrecorded "
-        "prehistory "
-        "or "
-        "trajectory-specific hidden preparation."
+    Only training and validation can become a public split object. Test, challenge
+    and control events are refused by name.
+    """
+    if split not in SPLIT_NAMES:
+        raise ValueError(f"{split!r} events cannot be packaged as a public split")
+    chosen = [e for e in rows if e.split == split]
+    if not chosen:
+        raise ValueError(f"no {split} events supplied")
+    data = event_rows(system, run, chosen, tier)
+    return PublicSplit(
+        name=SPLIT_NAMES[split], fingerprint=content_sha256(data), rows=data
     )
 
 
-def prompt(system: System, naming: str, tier: str) -> str:
-    """Six-section task text; the changed law shares its presentation's wording."""
-    names = rendering(system, tier, naming)
-    targets = tier_outputs(system, tier)
-    if naming == "named":
-        intro = (
-            "You are constructing a reduced mechanistic model of "
-            f"{system.named_context} "
-            "from its "
-            "commanded inputs and measured outputs."
-        )
-        clauses = system.clause_named
-        target_lines = [
-            f"- {names[k]}(t): {system.quantity(k).description} "
-            f"[{system.quantity(k).unit}]"
-            for k in targets
-        ]
-        input_lines = [
-            f"- {names[q.key]}(t): {q.description} [{q.unit}]" for q in system.inputs
-        ]
-        clock_line = f"Time is measured in {system.time_unit}."
-    else:
-        intro = (
-            "You are constructing a reduced mechanistic model of an unfamiliar system "
-            "from its "
-            "command signals and measured telemetry."
-        )
-        clauses = system.clause_anonymous
-        label = ["primary output", "second output", "third output", "fourth output"]
-        target_lines = [f"- {names[k]}(t): {label[i]}" for i, k in enumerate(targets)]
-        input_lines = [
-            f"- {names[q.key]}(t): externally imposed command" for q in system.inputs
-        ]
-        clock_line = "Time is in arbitrary units."
-    plural = "mechanisms" if len(clauses) > 1 else "mechanism"
-    subject = "these mechanisms are" if len(clauses) > 1 else "this mechanism is"
-    a = "\n".join(
-        [
-            "A. Task specification",
-            "",
-            intro,
-            (
-                "The primary objective is to recover the following task-required "
-                f"{plural}:"
-            ),
-            *[f"- {c}." for c in clauses],
-            "",
-            (
-                "The dimensionality and internal representation of "
-                f"{subject} not specified and must be inferred."
-            ),
-            "",
-            "The model should be task-sufficient and parsimonious rather than "
-            "attempting "
-            "to "
-            "reconstruct the complete underlying system or introducing mechanisms not "
-            "needed for "
-            "the stated objective.",
-        ]
-    )
-    b = "\n".join(
-        [
-            "B. Available data",
-            "",
-            "For each trajectory, the following dynamic channels are provided.",
-            "",
-            "Target channels:",
-            *target_lines,
-            "",
-            "Supplied auxiliaries:",
-            "- none",
-            "",
-            "Declared external inputs:",
-            *input_lines,
-            INPUT_SENTENCE,
-            "",
-            AVAILABILITY,
-            "",
-            clock_line,
-            "",
-            "Preparation and initialization:",
-            preparation_text(system, tier, naming),
-        ]
-    )
-    return f"{a}\n\n{b}\n\n{SECTIONS_C_TO_F}\n"
-
-
-def formal_reading(system: System, naming: str, tier: str) -> dict:
-    """Structured task for the frozen interface; validated against its schema."""
-    names = rendering(system, tier, naming)
-    mechanisms = []
-    feedback = False
-    for kind, source, target in FORMAL[system.key][tier]:
-        if kind == "feedback":
-            feedback = True
-            mechanisms.append(
-                {
-                    "kind": "persistent_nonlinear_feedback",
-                    "source": names[source],
-                    "target": names[target],
-                }
-            )
-        else:
-            mechanisms.append(
-                {
-                    "kind": kind,
-                    "source": names.get(source, source),
-                    "target": names[target],
-                }
-            )
-    channels = []
-    for k in tier_outputs(system, tier):
-        q = system.quantity(k)
-        domain = q.domain if naming == "named" and not feedback else "unspecified"
-        channels.append(
-            {
-                "name": names[k],
-                "role": "targets",
-                "unit": q.unit if naming == "named" else "",
-                "domain": domain,
-            }
-        )
-    for q in system.inputs:
-        channels.append(
-            {
-                "name": names[q.key],
-                "role": "external_inputs",
-                "unit": q.unit if naming == "named" else "",
-                "use": "required",
-            }
-        )
-    task = {
-        "channels": channels,
-        "initialization": "common_hidden_preparation",
-        "mechanisms": mechanisms,
-        "interpolation": "piecewise_linear",
-        "target_access": "initial_only",
-        "supplied_histories": "inputs_and_auxiliaries",
-        "parameters": "shared",
-        "observation_error": "unspecified",
-    }
-    Task.model_validate(task)  # raises if the frozen schema cannot express it
-    return task
-
-
-def public_rows(
-    system: System, run: Run, chosen: list[Event], tier: str, naming: str
-) -> list[dict]:
-    names = rendering(system, tier, naming)
-    rows = []
+def event_rows(system: System, run: Run, chosen: list[Event], tier: str) -> list[dict]:
+    """Clean rows of any events, for the custodian's own files."""
+    out = []
     for e in chosen:
         j = run.column(e.event_id)
-        rows.append(
+        out.append(
             {
                 "trajectory_id": e.event_id,
                 "time": run.time.tolist(),
                 "targets": {
-                    names[k]: run.outputs[k][j].tolist()
-                    for k in tier_outputs(system, tier)
+                    k: run.outputs[k][j].tolist() for k in tier_outputs(system, tier)
                 },
                 "auxiliaries": {},
                 "external_inputs": {
-                    names[q.key]: run.inputs[i, j].tolist()
+                    q.key: run.inputs[i, j].tolist()
                     for i, q in enumerate(system.inputs)
                 },
                 "fixed_covariates": {},
             }
         )
-    return rows
+    return out
 
 
-def public_split(
-    system: System, run: Run, manifest: list[Event], split: str, tier: str, naming: str
-) -> PublicSplit:
-    chosen = [e for e in manifest if e.split == split]
-    rows = public_rows(system, run, chosen, tier, naming)
-    return PublicSplit.model_validate(
-        {
-            "name": "train" if split == "train" else "val",
-            "fingerprint": content_sha256(rows),
-            "rows": rows,
-        }
+def opaque_ids(system: System) -> dict[str, str]:
+    """Training identities shared by every presentation of a system.
+
+    The order follows a digest, so neither a name nor a position describes an event.
+    """
+    names = [e.event_id for e in training(system)]
+    order = sorted(names, key=lambda n: hashlib.sha256(n.encode()).hexdigest())
+    return {name: f"train_{i + 1:02d}" for i, name in enumerate(order)}
+
+
+# ---------------------------------------------------------------- learner packets
+@dataclass(frozen=True)
+class Packet:
+    """Everything a learner may see for one condition."""
+
+    prompt: str
+    task: dict
+    observation: dict
+    train: dict
+
+    @property
+    def packet_id(self) -> str:
+        """Digest of the packet's own content; it reveals nothing beyond that."""
+        content = [self.prompt, self.task, self.observation, self.train]
+        return "packet_" + content_sha256(content)[:16]
+
+
+def present(
+    system: System,
+    naming: str,
+    tier: str,
+    measured: PublicSplit | SparseSplit,
+    observation: dict,
+) -> Packet:
+    """Rename a measured training split after any noise and thinning were applied."""
+    if measured.name != "train":
+        raise ValueError("a learner packet carries training data only")
+    names, ids = rendering(system, tier, naming), opaque_ids(system)
+    rows = []
+    for row in measured.model_dump(mode="json")["rows"]:
+        row["trajectory_id"] = ids[row["trajectory_id"]]
+        for role in ("targets", "external_inputs"):
+            row[role] = {names[k]: v for k, v in row[role].items()}
+        rows.append(row)
+    rows.sort(key=lambda r: r["trajectory_id"])
+    train = measured.model_dump(mode="json") | {
+        "rows": rows,
+        "fingerprint": content_sha256(rows),
+    }
+    law = json.loads(json.dumps(observation))
+    law["target_sd"] = {names[k]: v for k, v in observation["target_sd"].items()}
+    law["constant_targets"] = [names[k] for k in observation["constant_targets"]]
+    return Packet(
+        prompt(system, naming, tier),
+        formal_reading(system, naming, tier),
+        law,
+        type(measured).model_validate(train).model_dump(mode="json"),
     )
 
 
-def training_sd(system: System, run: Run, manifest: list[Event]) -> dict[str, float]:
+def write_learner(root: Path, packet: Packet) -> Path:
+    """Write one packet into its own folder; a changed resume is refused."""
+    folder = root / packet.packet_id
+    seal(folder / "task.json", packet.task)
+    seal(folder / "observation.json", packet.observation)
+    seal(folder / "train.json", packet.train)
+    path = folder / "proposer_prompt.txt"
+    if path.exists() and path.read_text() != packet.prompt:
+        raise ValueError(f"published prompt differs: {path}")
+    path.write_text(packet.prompt)
+    read_learner(folder)
+    return folder
+
+
+def read_learner(folder: Path) -> Packet:
+    """Read a packet back and refuse extra files, links or a changed identity."""
+    if folder.is_symlink() or any(p.is_symlink() for p in folder.iterdir()):
+        raise ValueError("a learner packet cannot contain links")
+    if tuple(sorted(p.name for p in folder.iterdir())) != LEARNER_FILES:
+        raise ValueError("a learner packet has exactly four files")
+    packet = Packet(
+        (folder / "proposer_prompt.txt").read_text(),
+        read_seal(folder / "task.json"),
+        read_seal(folder / "observation.json"),
+        read_seal(folder / "train.json"),
+    )
+    if folder.name != packet.packet_id:
+        raise ValueError("folder name differs from its content")
+    return packet
+
+
+def training_data(packet: Packet) -> PublicSplit | SparseSplit:
+    """Validated training data of a packet in either representation."""
+    kind = SparseSplit if "representation" in packet.train else PublicSplit
+    split = kind.model_validate(packet.train)
+    if split.fingerprint != content_sha256(packet.train["rows"]):
+        raise ValueError("fingerprint differs from the rows")
+    return split
+
+
+def leaks(system: System, packet: Packet, naming: str) -> list[str]:
+    """Design words found anywhere in a packet. An empty list is required.
+
+    Named tasks may use the scientific words of their own prompt; no packet may name
+    the design key, the law, the tier, a design event or a withheld sentence.
+    """
+    text = json.dumps([packet.prompt, packet.task, packet.observation, packet.train])
+    words = [system.key, *LAWS, "hard", "easy", "swap", "validation", "test"]
+    words += ["challenge", "control", "holdout", "seed", "replicate", "tanh"]
+    if naming != "named":
+        words += [q.key for q in (*system.states, *system.inputs) if len(q.key) > 1]
+        words += [q.key for q in system.extra_outputs()]
+        words += [system.title, system.field_name, system.named_context]
+    found = [
+        w
+        for w in words
+        if w and re.search(rf"(?<![A-Za-z0-9]){re.escape(w)}(?![A-Za-z0-9])", text)
+    ]
+    found += [e.event_id for e in training(system) if f'"{e.event_id}"' in text]
+    return found + [
+        c.key for c in consequences.claims(system) if c.withheld and c.sentence in text
+    ]
+
+
+# ----------------------------------------------------------------- custodian side
+def training_sd(system: System, run: Run) -> dict[str, float]:
     """Population SD over all clean training samples including starts."""
-    train = [run.column(e.event_id) for e in manifest if e.split == "train"]
-    return {k: float(run.outputs[k][train].std()) for k in system.easy}
+    ids = [e.event_id for e in training(system)]
+    if list(run.event_ids) != ids:
+        raise ValueError("training scales need exactly the training run")
+    return {k: float(run.outputs[k].std()) for k in system.measurable}
 
 
-def specification(system: System, law: str, naming: str, tier: str) -> dict:
-    names = rendering(system, tier, naming)
-    return {
-        "benchmark_id": benchmark_id(system, law, naming, tier),
-        "protocol": PROTOCOL,
-        "input_contract": INPUT_CONTRACT,
-        "interpolation": "piecewise_linear_through_knots",
-        "targets": [names[k] for k in tier_outputs(system, tier)],
-        "external_inputs": [names[q.key] for q in system.inputs],
-        "auxiliaries": [],
-        "fixed_covariates": [],
-        "units": {names[k]: system.quantity(k).unit for k in names}
-        if naming == "named"
-        else {},
-        "time_unit": system.time_unit if naming == "named" else "arbitrary",
-        "clock": {
-            "knots": KNOTS,
-            "end": float(system.scale * 60 if system.key != "chemotaxis" else 600.0),
-        },
-        "preparation_contract": preparation_text(system, tier, naming),
-        "public_prompt": prompt(system, naming, tier),
-        "noise_sd_fraction": 0,
-        "initial_observation_noise": 0,
-        "test_released": False,
-        "release_status": "development example; not released",
-    }
+def claim_records(
+    system: System, law: str, train: Run, held: Run, rows: list[Event]
+) -> list[dict]:
+    """Withheld consequences with reference readings and the simple control's score."""
+    lookup = {e.event_id: e for e in rows}
+    out = []
+    for claim in consequences.claims(system):
+        sd = float(train.outputs[claim.output].std())
+        ref = consequences.reference(system, claim, held, rows, sd)
+        control = simple_controls.forecast(
+            system, claim, lookup[claim.event], train, training(system)
+        )
+        simple = control[claim.event]["targets"][claim.output]
+        out.append(
+            consequences.as_json(claim)
+            | {
+                "law": law,
+                "training_sd": sd,
+                "comparison": comparison(
+                    system, lookup[claim.event], lookup[claim.control]
+                ),
+                "scores_of_simple_control": scoring.score(
+                    claim, ref, control, simple, system.scale
+                ),
+            }
+        )
+    return out
 
 
-def private_key(
-    system: System, law: str, naming: str, tier: str, run: Run, manifest: list[Event]
+def custodian_key(
+    system: System,
+    law: str,
+    naming: str,
+    tier: str,
+    train: Run,
+    held: Run,
+    rows: list[Event],
 ) -> dict:
     """Everything the scorer needs and the learner must never see."""
-    names = rendering(system, tier, naming)
-    x0 = initial_states(system, law, manifest)
-    trajectories = {}
-    for j, e in enumerate(manifest):
-        trajectories[e.event_id] = {
-            "inputs": {
-                q.key: run.inputs[i, j].tolist() for i, q in enumerate(system.inputs)
-            },
-            "states": {
-                q.key: run.states[i, j].tolist() for i, q in enumerate(system.states)
-            },
-            "outputs": {k: run.outputs[k][j].tolist() for k in system.easy},
-        }
+    events = {**{e.event_id: e for e in training(system)}}
+    events |= {e.event_id: e for e in rows}
+    record = {}
+    for run in (train, held):
+        for name in run.event_ids:
+            j, e = run.column(name), events[name]
+            record[name] = {
+                "design": e.as_json(),
+                "initial_state": dict(
+                    zip(
+                        [q.key for q in system.states],
+                        initial_state(system, law, e).tolist(),
+                        strict=True,
+                    )
+                ),
+                "inputs": {
+                    q.key: run.inputs[i, j].tolist()
+                    for i, q in enumerate(system.inputs)
+                },
+                "states": {
+                    q.key: run.states[i, j].tolist()
+                    for i, q in enumerate(system.states)
+                },
+                "outputs": {k: run.outputs[k][j].tolist() for k in system.measurable},
+            }
+    text = list(system.canonical_text)
+    if law == "changed":
+        text.append("changed: " + system.changed_text)
     return {
         "protocol": PROTOCOL,
-        "benchmark_id": benchmark_id(system, law, naming, tier),
-        "system": system.key,
+        "condition": condition(system, law, naming, tier),
         "title": system.title,
-        "law": law,
-        "naming": naming,
-        "tier": tier,
-        "law_text": list(system.canonical_text)
-        if law == "canonical"
-        else [*system.canonical_text, "changed: " + system.changed_text],
+        "law_text": text,
         "provenance": system.provenance,
-        "rendering": names,
+        "rendering": rendering(system, tier, naming),
+        "training_ids": opaque_ids(system),
         "hidden_quantities": [
             q.key for q in system.states if q.key not in tier_outputs(system, tier)
         ],
@@ -556,160 +326,104 @@ def private_key(
             for q, v in zip(system.states, system.preparation(law), strict=True)
         },
         "shift_unit": system.shift_unit(),
-        "time": run.time.tolist(),
-        "events": [
-            {
-                **e.as_json(),
-                "initial_state": {
-                    q.key: float(x0[i, j]) for i, q in enumerate(system.states)
-                },
-            }
-            for j, e in enumerate(manifest)
-        ],
-        "trajectories": trajectories,
-        "training_sd": training_sd(system, run, manifest),
-        "withheld_consequence": consequences.evaluate(system, run, manifest),
-        "generator": {
-            "source_sha256": source_identity(),
-            "numpy": np.__version__,
-            "scipy": metadata.version("scipy"),
-            "reference_solver": REFERENCE,
-            "restart_at_every_knot": True,
-        },
+        "time": train.time.tolist(),
+        "events": record,
+        "training_sd": training_sd(system, train),
+        "claims": claim_records(system, law, train, held, rows),
+        "scoring_rule": scoring.RULE,
+        "generator": generator_record(),
+    }
+
+
+def generator_record() -> dict:
+    return {
+        "source_sha256": source_identity(),
+        "numpy": np.__version__,
+        "scipy": metadata.version("scipy"),
+        "reference_solver": REFERENCE,
+        "restart_at_every_knot": True,
+        "events_integrated_separately": True,
     }
 
 
 def training_manifest(
     system: System, law: str = "canonical", naming: str = "named", tier: str = "hard"
 ) -> dict:
-    """Public design of the 16 training events plus commitments to the clean payload."""
-    manifest = events(system)
-    run = integrate(system, law, manifest)
-    names = rendering(system, tier, naming)
-    split = public_split(system, run, manifest, "train", tier, naming)
+    """Design record of the 16 training events. It needs no future schedule."""
+    rows = training(system)
+    run = integrate(system, law, rows)
+    lookup = {e.event_id: e for e in rows}
+    names, ids = rendering(system, tier, naming), opaque_ids(system)
+    outputs, sd = tier_outputs(system, tier), training_sd(system, run)
+    clean = design_split(system, run, rows, "train", tier)
     text = prompt(system, naming, tier)
-    sd = training_sd(system, run, manifest)
-    reading = formal_reading(system, naming, tier)
     return {
+        "access": "design side only; never supply this file to a learner",
+        "protocol": PROTOCOL,
         "condition": condition(system, law, naming, tier),
-        "benchmark_id": benchmark_id(system, law, naming, tier),
         "system": system.key,
         "title": system.title,
         "field": system.field_name,
+        "equation_family": system.family,
         "law": law,
         "naming": naming,
         "tier": tier,
+        "provenance": system.provenance,
         "channels": {
             "targets": [
                 {
                     "name": names[k],
                     "unit": system.quantity(k).unit,
+                    "domain": system.quantity(k).domain,
                     "description": system.quantity(k).description,
+                    "scored_as": "common output" if k in system.hard else "extra",
                 }
-                for k in tier_outputs(system, tier)
+                for k in outputs
             ],
             "external_inputs": [
                 {"name": names[q.key], "unit": q.unit, "description": q.description}
                 for q in system.inputs
             ],
             "auxiliaries": [],
-            "hidden": [
-                q.key for q in system.states if q.key not in tier_outputs(system, tier)
-            ],
+            "hidden": [q.key for q in system.states if q.key not in outputs],
         },
         "permissions": {
-            "targets": (
-                "measured on the full forcing clock; training samples and every start "
-                "are released"
-            ),
-            "external_inputs": (
-                "knots released for the whole horizon of every event; piecewise-linear "
-                "between knots"
-            ),
-            "hidden": "never released; shared preparation across events",
+            "learner": list(LEARNER_FILES),
+            "targets": "training readings and every training start",
+            "external_inputs": "all knots of the training events",
+            "future": "starts and commanded inputs only, after the method is frozen",
+            "hidden": "never; one shared preparation across events",
         },
         "initialization": "common_hidden_preparation",
         "preparation_contract": preparation_text(system, tier, naming),
         "clock": {"knots": KNOTS, "end": float(run.time[-1]), "unit": system.time_unit},
         "training_events": [
-            {
-                **e.as_json(),
+            e.as_json()
+            | {
+                "public_id": ids[e.event_id],
+                "comparison": comparison(system, e, lookup[e.control])
+                if e.control
+                else None,
                 "observed_start": {
-                    names[k]: float(run.outputs[k][run.column(e.event_id)][0])
-                    for k in tier_outputs(system, tier)
+                    k: float(run.output(k, e.event_id)[0]) for k in outputs
                 },
             }
-            for e in manifest
-            if e.split == "train"
+            for e in rows
         ],
-        "formal_reading": reading,
-        "not_certified_by_predicates": NOT_CERTIFIED[system.key],
+        "formal_reading": formal_reading(system, naming, tier),
+        "clause_audit": clause_audit(system),
         "observation_law": {
             "clean": {"percent": 0, "post_start_errors": "none"},
             "noise_percent_levels": [1, 5, 10],
-            "target_sd_clean_training": {
-                names[k]: sd[k] for k in tier_outputs(system, tier)
-            },
-            "masks": {
-                "stride_2": len(range(0, KNOTS, 2)),
-                "stride_4": len(range(0, KNOTS, 4)),
-                "start_and_end_kept": True,
+            "target_sd_clean_training": {k: sd[k] for k in outputs},
+            "sparse": {
+                f"stride_{s}": int(mask(KNOTS, s).sum()) for s in STRIDES if s > 1
             },
         },
         "commitments": {
-            "train_payload_sha256": content_sha256(split.model_dump(mode="json")),
-            "train_fingerprint": split.fingerprint,
+            "clean_training_sha256": content_sha256(clean.model_dump(mode="json")),
             "prompt_sha256": hashlib.sha256(text.encode()).hexdigest(),
-            "generator_source_sha256": source_identity(),
+            "generator": generator_record(),
         },
         "public_prompt": text,
     }
-
-
-def write_example(
-    root: Path,
-    system: System,
-    observation: dict,
-    law: str = "canonical",
-    naming: str = "named",
-    tier: str = "hard",
-) -> dict:
-    """Write one sealed public/private presentation; a changed resume is refused.
-
-    ``observation`` is the clean observation law from the shared measurement code.
-    """
-    manifest = events(system)
-    run = integrate(system, law, manifest)
-    public, private = root / "public", root / "private"
-    train = public_split(system, run, manifest, "train", tier, naming)
-    val = public_split(system, run, manifest, "validation", tier, naming)
-    test_rows = public_rows(
-        system, run, [e for e in manifest if e.split == "test"], tier, naming
-    )
-    if observation.get("percent") != 0:
-        raise ValueError("the example is the clean condition")
-    with _lock(root):
-        seal(public / "specification.json", specification(system, law, naming, tier))
-        seal(public / "train.json", train.model_dump(mode="json"))
-        seal(public / "val.json", val.model_dump(mode="json"))
-        seal(public / "task.json", formal_reading(system, naming, tier))
-        seal(public / "observation.json", observation)
-        text = prompt(system, naming, tier)
-        path = public / "proposer_prompt.txt"
-        if path.exists() and path.read_text() != text:
-            raise ValueError(f"published prompt differs: {path}")
-        path.write_text(text)
-        seal(
-            private / "key.json", private_key(system, law, naming, tier, run, manifest)
-        )
-        seal(private / "test.json", {"name": "test", "rows": test_rows})
-        receipt = {
-            "public": {p.name: file_sha256(p) for p in sorted(public.iterdir())},
-            "private": {
-                p.name: file_sha256(p)
-                for p in sorted(private.iterdir())
-                if p.name != "receipt.json"
-            },
-        }
-        seal(private / "receipt.json", receipt)
-    return receipt

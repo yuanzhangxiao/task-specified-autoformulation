@@ -1,12 +1,14 @@
 """System-specific science for the benchmark expansion (development, not released).
 
-Each system keeps its laws, operating point, channels, changed law and public
-clause here. All arrays are vectorized over events: states have shape
-``(n_states, n_events)`` and inputs ``(n_inputs, n_events)``.
+Each system keeps its laws, operating point, channels, changed law, public clause
+and formal requirement here. All arrays are vectorized over events: states have
+shape ``(n_states, n_events)`` and inputs ``(n_inputs, n_events)``.
 
 Two transcriptions of every law exist on purpose: the NumPy right-hand side used
 by the reference integrator and the expression strings used by the project's
-candidate simulator in the export round trip.
+candidate simulator in the export round trip. The provenance record holds a third
+form, the source expression with its documented changes, which a test compares
+with the implemented canonical law.
 """
 
 from __future__ import annotations
@@ -28,6 +30,56 @@ ODEBENCH = {
     "licence": "MIT (LICENSE.txt, Copyright (c) 2023 Stephane d'Ascoli)",
 }
 STROGATZ = "S. H. Strogatz, Nonlinear Dynamics and Chaos, 2nd ed. (2015)"
+DOMAIN_WORDS = {
+    "positive": "always positive",
+    "nonnegative": "never negative",
+    "unspecified": "either sign",
+}
+
+
+def adapted(
+    source: str,
+    original: str,
+    constants: tuple[float, ...],
+    form: str,
+    values: dict[str, float],
+    *,
+    entry: int | None = None,
+    labels: str = "",
+    corrections: tuple[str, ...] = (),
+    changes: tuple[str, ...] = (),
+    references: tuple[str, ...] = (),
+) -> dict:
+    """Provenance: the quoted source, its corrections, and the adapted canonical law.
+
+    ``original`` quotes ODEBench verbatim when ``entry`` is given. ``form`` uses the
+    same notation with states ``x_i`` in declaration order, commanded inputs ``u_i``
+    and the constants in ``values``.
+    """
+    return {
+        "source": source,
+        "odebench_entry": entry,
+        "original": original,
+        "original_constants": list(constants),
+        "original_labels": labels,
+        "corrections": list(corrections),
+        "adapted": form,
+        "adapted_constants": dict(values),
+        "changes": list(changes),
+        "references": list(references),
+    }
+
+
+@dataclass(frozen=True)
+class ClausePart:
+    """One statement in the public clause and the evidence that could settle it."""
+
+    statement: str
+    kind: (
+        str  # intermediate | influence | sign | no_bypass | identity | balance | return
+    )
+    implied_by_graph: bool
+    evidence: str
 
 
 @dataclass(frozen=True)
@@ -74,8 +126,12 @@ class System:
         default_factory=dict
     )  # used where the nominal level is zero
     equilibrium_preparation: bool = True
+    family: str = ""  # shared equation structure, for grouped summaries
+    swap: tuple[str, ...] = ()  # same primary output, a different second sensor
     clause_named: tuple[str, ...] = ()
     clause_anonymous: tuple[str, ...] = ()
+    clause_parts: tuple[ClausePart, ...] = ()
+    requirements: tuple[tuple[str, str, str], ...] = ()  # same in every presentation
     named_context: str = ""
     provenance: dict = field(default_factory=dict)
     canonical_text: tuple[str, ...] = ()
@@ -88,7 +144,7 @@ class System:
     def output_values(self, x: np.ndarray, u: np.ndarray) -> dict[str, np.ndarray]:
         """Measurable quantities; by default each output is a state coordinate."""
         index = self.state_index
-        return {k: x[index[k]] for k in self.easy}
+        return {k: x[index[k]] for k in self.measurable}
 
     def equilibrium(self, u: np.ndarray, law: str) -> np.ndarray | None:
         """Exact or root-found equilibrium at constant input; None if not defined."""
@@ -105,7 +161,7 @@ class System:
         raise NotImplementedError
 
     def output_expressions(self) -> dict[str, str]:
-        return {k: k for k in self.easy}
+        return {k: k for k in self.measurable}
 
     def valid(self, x: np.ndarray) -> np.ndarray:
         """Domain check per event over all knots; subclasses add physical bounds.
@@ -121,6 +177,11 @@ class System:
         return _per_event(ok)
 
     # ----- helpers ----------------------------------------------------------
+    @property
+    def measurable(self) -> tuple[str, ...]:
+        """Outputs measured in at least one tier."""
+        return tuple(dict.fromkeys((*self.easy, *self.swap)))
+
     @property
     def state_index(self) -> dict[str, int]:
         return {q.key: i for i, q in enumerate(self.states)}
@@ -168,6 +229,38 @@ def _root(f, lo: float, hi: float) -> float:
     return brentq(f, lo, hi, xtol=1e-15, rtol=4 * np.finfo(float).eps, maxiter=500)
 
 
+def _intermediate(source: str, target: str) -> ClausePart:
+    return ClausePart(
+        f"a distinct dynamic quantity lies on a path from {source} to {target}",
+        "intermediate",
+        True,
+        "graph: delayed_path",
+    )
+
+
+def _no_bypass(source: str, target: str) -> ClausePart:
+    return ClausePart(
+        f"{source} has no direct effect on {target} beside that quantity",
+        "no_bypass",
+        False,
+        "inspect the model for a direct dependence, or block the intermediate",
+    )
+
+
+def _pool_parts(source: str, target: str, pool: str) -> tuple[ClausePart, ...]:
+    """The two input-fed pool systems make the same three statements."""
+    return (
+        _intermediate(source, target),
+        ClausePart(
+            f"the internal quantity is the {pool} pool",
+            "identity",
+            False,
+            f"measured {pool} (easy tier); a path does not name the state",
+        ),
+        _no_bypass(source, target),
+    )
+
+
 # --------------------------------------------------------------------------- A1
 @dataclass
 class Glycolysis(System):
@@ -197,34 +290,48 @@ class Glycolysis(System):
         self.named_context = "a continuously fed glycolysis reaction in a yeast extract"
         self.clause_named = (
             "a causal pathway through which the F6P supply contributes to ADP through "
-            "an "
-            "internal F6P pool that evolves over time",
+            "an internal F6P pool that evolves over time",
         )
         self.clause_anonymous = (
             "a causal pathway through which input u01 contributes to v01 through an "
             "internal pool that evolves over time",
         )
-        self.provenance = {
-            "source": f"ODEBench entry 39 ({STROGATZ}, p. 207)",
-            "original": (
-                "-x_0 + c_0*x_1 + x_0^2*x_1 | c_1 - c_0*x_1 - x_0^2*x_1; c = (2.4, "
-                "0.07)"
+        self.family = "input-fed pool with autocatalytic transfer"
+        self.requirements = (("delayed_path", "F6P_supply", "ADP"),)
+        self.clause_parts = _pool_parts("F6P_supply", "ADP", "F6P")
+        self.provenance = adapted(
+            f"ODEBench entry 39 ({STROGATZ}, p. 207)",
+            "- x_0 + c_0 * x_1 + x_0^2 * x_1 | c_1 - c_0 * x_0 - x_0^2 * x_1",
+            (2.4, 0.07),
+            "- x_0 + c_0 * x_1 + x_0^2 * x_1 | u_0 - c_0 * x_1 - x_0^2 * x_1",
+            {"c_0": self.a},
+            entry=39,
+            labels="x_0: concentration of ADP, x_1: concentration of F6P",
+            corrections=(
+                "state index in the second equation: ODEBench writes c_0 * x_0 where "
+                "the two-variable Sel'kov model has c_0 * x_1. The model's form is "
+                "used, so one conversion flux (c_0 + x_0^2) * x_1 leaves F6P and "
+                "enters ADP",
             ),
-            "changes": [
+            changes=(
                 "kinetic constant c_0: 2.4 -> 0.15 (at 2.4 the ADP^2 term is "
-                "negligible "
-                "and the dynamics are essentially linear)",
+                "negligible and the dynamics are essentially linear)",
                 "supply c_1 becomes the commanded input; nominal 0.07 -> 0.7",
                 "time scale 2 per template unit (horizon 120)",
-            ],
-        }
+            ),
+            references=(
+                "E. E. Sel'kov, Eur. J. Biochem. 4 (1968)",
+                "T. Das and M. Acharyya, arXiv:2005.09190 (two-variable form, x = ADP, "
+                "y = F6P)",
+            ),
+        )
         self.canonical_text = (
             "dADP/dt = -ADP + (a + ADP^2) F6P",
             "dF6P/dt = b(t) - (a + ADP^2) F6P,  a = 0.15",
         )
         self.changed_text = (
-            "conversion flux (a + ADP^2) F6P multiplied in both balances by "
-            "1 + 0.35 tanh^3((F6P - F6P*)/(0.2 F6P*)), F6P* = 0.7/0.64"
+            "conversion flux (a + ADP^2) F6P multiplied in both balances by 1 + 0.35 "
+            "tanh^3((F6P - F6P*)/(0.2 F6P*)), F6P* = 0.7/0.64"
         )
 
     @cached_property
@@ -272,7 +379,7 @@ class Cima(System):
     def __post_init__(self):
         self.key, self.title, self.field_name = (
             "A2",
-            "chlorine dioxide-iodine reaction",
+            "chlorine dioxide-iodine-malonic acid reaction",
             "chemistry",
         )
         self.states = (
@@ -280,51 +387,82 @@ class Cima(System):
                 "iodide", "dimensionless", "iodide (I-) concentration", "positive"
             ),
             Quantity(
-                "chlorine_dioxide",
+                "chlorite",
                 "dimensionless",
-                "chlorine dioxide (ClO2) concentration",
+                "chlorite ion (ClO2-) concentration",
                 "positive",
             ),
         )
         self.inputs = (
             Quantity("feed_rate", "dimensionless rate", "commanded reactant feed rate"),
         )
-        self.hard, self.easy = ("iodide",), ("iodide", "chlorine_dioxide")
+        self.hard, self.easy = ("iodide",), ("iodide", "chlorite")
         self.nominal, self.delta, self.scale = (5.0,), (1.5,), 1.0
         self.shift_keys = ("iodide",)
         self.named_context = (
             "a continuously fed chlorine dioxide-iodine-malonic acid reaction"
         )
         self.clause_named = (
-            "an inhibitory pathway through which the chlorine dioxide level, which "
-            "itself "
-            "responds to iodide, removes iodide",
+            "an inhibitory pathway through which an internal chlorite level, which "
+            "evolves over time in response to iodide, removes iodide",
         )
         self.clause_anonymous = (
-            "an inhibitory pathway through which an internal quantity that itself "
-            "responds "
-            "to v01 removes v01",
+            "an inhibitory pathway through which an internal quantity, which evolves "
+            "over time in response to v01, removes v01",
         )
-        self.provenance = {
-            "source": f"ODEBench entry 42 ({STROGATZ}, p. 260)",
-            "original": (
-                "c_0 - x_0 - c_1*x_0*x_1/(1+x_0^2) | c_2*x_0*(1 - x_1/(1+x_0^2)); c = "
-                "(8.9, 4.0, 1.4)"
+        self.family = "rational consumption term shared by two balances"
+        self.requirements = (("delayed_path", "feed_rate", "iodide"),)
+        self.clause_parts = (
+            _intermediate("feed_rate", "iodide"),
+            ClausePart(
+                "the internal quantity is chlorite and responds to iodide rather than "
+                "directly to the feed",
+                "identity",
+                False,
+                "measured chlorite (easy tier) or a dependence check on the model",
             ),
-            "changes": [
+            ClausePart(
+                "the internal quantity removes iodide (inhibitory sign)",
+                "sign",
+                False,
+                "sign of the model's response to a raised internal quantity",
+            ),
+        )
+        self.provenance = adapted(
+            f"ODEBench entry 42 ({STROGATZ}, p. 260)",
+            "c_0 - x_0 - c_1 * x_0 * x_1 / (1 + x_0^2) | c_2 * x_0 * (1 - x_1 / (1 + "
+            "x_0^2))",
+            (8.9, 4.0, 1.4),
+            "u_0 - x_0 - c_1 * x_0 * x_1 / (1 + x_0^2) | c_2 * x_0 * (1 - x_1 / (1 + "
+            "x_0^2))",
+            {"c_1": 4.0, "c_2": 1.4},
+            entry=42,
+            labels=(
+                "x_0: dimensionless I- concentration, x_1: dimensionless ClO2 "
+                "concentration"
+            ),
+            corrections=(
+                "name of the second state: ODEBench labels it ClO2. In the "
+                "Lengyel-Epstein model it is chlorite, ClO2-; chlorine dioxide is a "
+                "reagent held constant. The equations are unchanged",
+            ),
+            changes=(
                 "feed c_0 becomes the commanded input; nominal 8.9 -> 5 (8.9 lies "
-                "beyond "
-                "the "
-                "Hopf bifurcation at about 7.7 for c_2 = 1.4)",
-            ],
-        }
+                "beyond the Hopf bifurcation at about 7.7 for c_2 = 1.4)",
+            ),
+            references=(
+                "I. Lengyel and I. R. Epstein, Science 251 (1991) 650-652",
+                "E. J. Crampin and P. K. Maini, Methods Appl. Anal. 8 (2001) 415-428, "
+                "p. 419 (u iodide, v chlorite)",
+            ),
+        )
         self.canonical_text = (
             "dI/dt = f(t) - I - 4 I C/(1 + I^2)",
             "dC/dt = 1.4 (I - I C/(1 + I^2))",
         )
         self.changed_text = (
-            "reaction flux I C/(1 + I^2) multiplied in both balances by "
-            "1 + 0.35 tanh^3((C - 2)/0.4)"
+            "reaction flux I C/(1 + I^2) multiplied in both balances by 1 + 0.35 "
+            "tanh^3((C - 2)/0.4)"
         )
 
     def flux(self, x, law):
@@ -345,12 +483,12 @@ class Cima(System):
         return np.array([i, c])
 
     def expressions(self, law):
-        r = "iodide*chlorine_dioxide/(1 + iodide**2)"
+        r = "iodide*chlorite/(1 + iodide**2)"
         if law == "changed":
-            r = f"{r}*{modulator_text('chlorine_dioxide', 2.0, 0.4)}"
+            r = f"{r}*{modulator_text('chlorite', 2.0, 0.4)}"
         return {
             "iodide": f"feed_rate - iodide - 4*{r}",
-            "chlorine_dioxide": f"1.4*(iodide - {r})",
+            "chlorite": f"1.4*(iodide - {r})",
         }
 
 
@@ -370,11 +508,13 @@ class Josephson(System):
             Quantity(
                 "phase", "rad", "superconducting phase difference across the junction"
             ),
-            Quantity("voltage", "normalized voltage", "junction voltage"),
+            Quantity("voltage", "dimensionless", "normalized junction voltage"),
         )
         self.inputs = (
             Quantity(
-                "bias_current", "normalized current (I/I_c)", "commanded bias current"
+                "bias_current",
+                "dimensionless",
+                "commanded bias current (I/I_0, I_0 a fixed reference current)",
             ),
         )
         self.hard, self.easy = ("voltage",), ("voltage", "phase")
@@ -383,34 +523,57 @@ class Josephson(System):
         self.shift_absolute = {"voltage": 1.0}
         self.named_context = "a resistively and capacitively shunted Josephson junction"
         self.clause_named = (
-            "a restoring (supercurrent) pathway through which the junction's "
-            "accumulated "
-            "phase opposes the bias current's effect on the voltage",
+            "a restoring (supercurrent) pathway through which the junction phase, "
+            "which accumulates over time, opposes the bias current's effect on the "
+            "voltage",
         )
         self.clause_anonymous = (
-            "a restoring pathway through which an accumulated internal quantity "
-            "opposes "
-            "the effect of input u01 on v01",
+            "a restoring pathway through which an internal quantity, which accumulates "
+            "over time, opposes the effect of input u01 on v01",
         )
-        self.provenance = {
-            "source": f"ODEBench entry 43 ({STROGATZ}, p. 269)",
-            "original": "x_1 | c_0 - sin(x_0) - c_1*x_1; c = (1.67, 0.64)",
-            "changes": [
+        self.family = "driven damped second-order phase dynamics"
+        self.requirements = (("delayed_path", "bias_current", "voltage"),)
+        self.clause_parts = (
+            _intermediate("bias_current", "voltage"),
+            ClausePart(
+                "the internal quantity accumulates the voltage",
+                "identity",
+                False,
+                "measured phase (easy tier) or a dependence check on the model",
+            ),
+            ClausePart(
+                "the internal quantity opposes the drive (restoring sign)",
+                "sign",
+                False,
+                "sign of the model's restoring term near rest",
+            ),
+        )
+        self.provenance = adapted(
+            f"ODEBench entry 43 ({STROGATZ}, p. 269)",
+            "x_1 | c_0 - sin(x_0) - c_1 * x_1",
+            (1.67, 0.64),
+            "x_1 | u_0 - sin(x_0) - c_1 * x_1",
+            {"c_1": self.damping},
+            entry=43,
+            labels="x_0: angle, x_1: angular velocity",
+            changes=(
                 "drive c_0 becomes the commanded input; nominal 1.67 -> 0.3 (above 1 "
-                "there "
-                "is "
-                "no equilibrium and the phase runs away)",
+                "there is no equilibrium and the phase runs away)",
                 "renamed from pendulum to junction variables; the voltage is measured",
-            ],
-        }
+                "currents are divided by one reference current I_0 in both laws, the "
+                "amplitude of the first harmonic. It equals the critical current only "
+                "in the canonical law",
+            ),
+        )
         self.canonical_text = (
             "dphi/dt = v",
             "dv/dt = I(t) - sin(phi) - 0.64 v",
         )
         self.changed_text = (
-            "skewed current-phase relation sin(phi) + 0.3 sin(2 phi) (periodic in phi; "
-            "the "
-            "hidden equilibrium phase moves, the observed voltage start does not)"
+            "skewed current-phase relation sin(phi) + 0.3 sin(2 phi) in units of the "
+            "same reference current I_0 (periodic in phi; largest supercurrent 1.136 "
+            "I_0; the hidden equilibrium phase moves, the observed voltage start does "
+            "not)"
         )
 
     def supercurrent(self, phi, law):
@@ -476,35 +639,54 @@ class Respiration(System):
         self.shift_keys = ("nutrient",)
         self.named_context = "a bacterial culture with nutrient and oxygen supply"
         self.clause_named = (
-            "a respiration pathway through which nutrient consumption depends on the "
-            "oxygen "
-            "level, which that consumption depletes",
+            "a respiration pathway through which nutrient consumption depends on an "
+            "oxygen level that evolves over time and is depleted by that consumption",
         )
         self.clause_anonymous = (
             "a consumption pathway through which the removal of v01 depends on an "
-            "internal "
-            "quantity that this removal depletes",
+            "internal quantity that evolves over time and is depleted by that removal",
         )
-        self.provenance = {
-            "source": f"ODEBench entry 48 ({STROGATZ}, p. 293)",
-            "original": (
-                "c_0 - x_0 - x_0*x_1/(1+c_1*x_0^2) | c_2 - x_0*x_1/(1+c_1*x_0^2); c = "
-                "(18.3, 0.48, 11.23)"
+        self.family = "rational consumption term shared by two balances"
+        self.requirements = (("delayed_path", "nutrient_supply", "nutrient"),)
+        self.clause_parts = (
+            _intermediate("nutrient_supply", "nutrient"),
+            ClausePart(
+                "the internal quantity is oxygen and nutrient consumption increases "
+                "with it",
+                "sign",
+                False,
+                "measured oxygen (easy tier) or the sign of the model's consumption",
             ),
-            "changes": [
+            ClausePart(
+                "the same consumption depletes the internal quantity",
+                "balance",
+                False,
+                "one shared flux on both of the model's balances",
+            ),
+        )
+        self.provenance = adapted(
+            f"ODEBench entry 48 ({STROGATZ}, p. 293)",
+            "c_0 - x_0 - x_0 * x_1 / (1 + c_1 * x_0^2) | c_2 - x_0 * x_1 / (1 + c_1 * "
+            "x_0^2)",
+            (18.3, 0.48, 11.23),
+            "u_0 - x_0 - x_0 * x_1 / (1 + c_1 * x_0^2) | c_2 - x_0 * x_1 / (1 + c_1 * "
+            "x_0^2)",
+            {"c_1": 0.48, "c_2": 11.23},
+            entry=48,
+            labels="x_0: concentration of nutrients, x_1: concentration of oxygen",
+            changes=(
                 "supply c_0 becomes the commanded input; nominal 18.3 -> 30 (18.3 "
-                "oscillates; "
-                "the Hopf bifurcation lies between 18.3 and 22.9)",
+                "oscillates; the Hopf bifurcation lies between 18.3 and 22.9)",
                 "time scale 2 per template unit (horizon 120)",
-            ],
-        }
+            ),
+        )
         self.canonical_text = (
             "dN/dt = s(t) - N - N O/(1 + 0.48 N^2)",
             "dO/dt = 11.23 - N O/(1 + 0.48 N^2)",
         )
         self.changed_text = (
-            "respiration flux N O/(1 + 0.48 N^2) multiplied in both balances by "
-            "1 + 0.35 tanh^3((O - O*)/(0.2 O*)), O* the nominal equilibrium oxygen"
+            "respiration flux N O/(1 + 0.48 N^2) multiplied in both balances by 1 + "
+            "0.35 tanh^3((O - O*)/(0.2 O*)), O* the nominal equilibrium oxygen"
         )
 
     @cached_property
@@ -550,11 +732,11 @@ class Respiration(System):
 
 # --------------------------------------------------------------------------- A5
 @dataclass
-class Schnackenberg(System):
+class Schnakenberg(System):
     def __post_init__(self):
         self.key, self.title, self.field_name = (
             "A5",
-            "Schnackenberg reaction",
+            "Schnakenberg reaction",
             "chemistry",
         )
         self.states = (
@@ -570,22 +752,33 @@ class Schnackenberg(System):
         self.named_context = "an open trimolecular reaction with a constant source of X"
         self.clause_named = (
             "a causal pathway through which the supply of Y contributes to X through "
-            "an "
-            "internal Y pool that evolves over time",
+            "an internal Y pool that evolves over time",
         )
         self.clause_anonymous = (
             "a causal pathway through which input u01 contributes to v01 through an "
             "internal pool that evolves over time",
         )
-        self.provenance = {
-            "source": f"ODEBench entry 50 ({STROGATZ}, p. 296)",
-            "original": "c_0 - x_0 + x_0^2*x_1 | c_1 - x_0^2*x_1; c = (0.24, 1.43)",
-            "changes": ["supply c_1 becomes the commanded input; constants unchanged"],
-        }
+        self.family = "input-fed pool with autocatalytic transfer"
+        self.requirements = (("delayed_path", "Y_supply", "X"),)
+        self.clause_parts = _pool_parts("Y_supply", "X", "Y")
+        self.provenance = adapted(
+            f"ODEBench entry 50 ({STROGATZ}, p. 296)",
+            "c_0 - x_0 + x_0^2 * x_1 | c_1 - x_0^2 * x_1",
+            (0.24, 1.43),
+            "c_0 - x_0 + x_0^2 * x_1 | u_0 - x_0^2 * x_1",
+            {"c_0": 0.24},
+            entry=50,
+            labels="x_0: concentration of X, x_1: concentration of Y",
+            changes=("supply c_1 becomes the commanded input; constants unchanged",),
+            references=(
+                "J. Schnakenberg, J. Theor. Biol. 81 (1979) 389-400 (spelled "
+                "Schnackenberg in ODEBench)",
+            ),
+        )
         self.canonical_text = ("dX/dt = 0.24 - X + X^2 Y", "dY/dt = b(t) - X^2 Y")
         self.changed_text = (
-            "conversion X^2 Y multiplied in both balances by "
-            "1 + 0.35 tanh^3((Y - Y*)/(0.2 Y*)), Y* = 1.43/1.67^2"
+            "conversion X^2 Y multiplied in both balances by 1 + 0.35 tanh^3((Y - "
+            "Y*)/(0.2 Y*)), Y* = 1.43/1.67^2"
         )
 
     @cached_property
@@ -650,41 +843,52 @@ class Laser(System):
         self.shift_keys = ("photon_number",)
         self.named_context = "a pumped laser operated above threshold"
         self.clause_named = (
-            "a gain pathway through which pumping raises the excited-atom population "
-            "that "
-            "amplifies the photon number",
+            "a gain pathway through which pumping raises an excited-atom population, "
+            "which evolves over time and amplifies the photon number",
         )
         self.clause_anonymous = (
-            "a gain pathway through which input u01 raises an internal quantity that "
-            "amplifies v01",
+            "a gain pathway through which input u01 raises an internal quantity, which "
+            "evolves over time and amplifies v01",
         )
-        self.provenance = {
-            "source": (
-                f"{STROGATZ}, Section 3.3 (p. 55), unreduced form of ODEBench entry 12"
+        self.family = "pumped population with multiplicative gain"
+        self.requirements = (("delayed_path", "pump_rate", "photon_number"),)
+        self.clause_parts = (
+            _intermediate("pump_rate", "photon_number"),
+            ClausePart(
+                "pumping raises the internal population, which amplifies the photon "
+                "number (both signs)",
+                "sign",
+                False,
+                "measured inversion (easy tier) or the signs of the model's gain terms",
             ),
-            "original": (
-                "ODEBench 12 is the one-state reduction c_0*x_0 - c_1*x_0^2; c = (1.8, "
-                "0.1107)"
+            _no_bypass("pump_rate", "photon_number"),
+        )
+        self.provenance = adapted(
+            "two-state laser model of Milonni and Eberly (1988), as presented by "
+            f"{STROGATZ}, Exercise 3.3.1",
+            "G * x_0 * x_1 - k * x_0 | p - G * x_0 * x_1 - f * x_1",
+            (),
+            "c_0 * x_0 * x_1 - c_1 * x_0 | u_0 - c_0 * x_0 * x_1 - c_2 * x_1",
+            {"c_0": self.gain, "c_1": self.loss, "c_2": self.decay},
+            labels="x_0: number of laser photons, x_1: number of excited atoms",
+            corrections=(
+                "earlier drafts called this the unreduced form of ODEBench entry 12. "
+                "Entry 12 is a different one-state model (Haken), which assumes N = N0 "
+                "- alpha * n",
             ),
-            "changes": [
-                (
-                    "synthetic two-state reconstruction: dn/dt = G n N - k n, dN/dt = "
-                    "p - G n N - f N"
-                ),
-                "chosen parameters G = 1, k = 1, f = 0.2 (threshold pump 0.2); "
-                "ODEBench "
-                "gives only "
-                "the reduced constants",
+            changes=(
+                "synthetic parameter values G = 1, k = 1, f = 0.2 (threshold pump "
+                "0.2); no source gives them",
                 "pump p is the commanded input; nominal 1.0, above threshold",
-            ],
-        }
+            ),
+        )
         self.canonical_text = (
             "dn/dt = G n N - k n",
             "dN/dt = p(t) - G n N - f N,  G = k = 1, f = 0.2",
         )
         self.changed_text = (
-            "gain flux G n N multiplied in both balances by "
-            "1 + 0.35 tanh^3((N - 1)/0.2)"
+            "gain flux G n N multiplied in both balances by 1 + 0.35 tanh^3((N - "
+            "1)/0.2)"
         )
 
     def flux(self, x, law):
@@ -728,38 +932,38 @@ class Rivalry(System):
         self.states = (
             Quantity(
                 "left_percept",
-                "activity (0-1)",
-                "perceptual dominance of the left-eye stimulus",
+                "dimensionless",
+                "perceptual dominance of the left-eye stimulus (activity level)",
                 "positive",
             ),
             Quantity(
                 "left_adaptation",
-                "activity (0-1)",
-                "adaptation of the left-eye percept",
+                "dimensionless",
+                "adaptation of the left-eye percept (activity level)",
                 "positive",
             ),
             Quantity(
                 "right_percept",
-                "activity (0-1)",
-                "perceptual dominance of the right-eye stimulus",
+                "dimensionless",
+                "perceptual dominance of the right-eye stimulus (activity level)",
                 "positive",
             ),
             Quantity(
                 "right_adaptation",
-                "activity (0-1)",
-                "adaptation of the right-eye percept",
+                "dimensionless",
+                "adaptation of the right-eye percept (activity level)",
                 "positive",
             ),
         )
         self.inputs = (
             Quantity(
                 "left_stimulus",
-                "stimulus strength",
+                "dimensionless",
                 "commanded left-eye stimulus strength",
             ),
             Quantity(
                 "right_stimulus",
-                "stimulus strength",
+                "dimensionless",
                 "commanded right-eye stimulus strength",
             ),
         )
@@ -777,43 +981,78 @@ class Rivalry(System):
         )
         self.clause_named = (
             "an adaptation mechanism through which sustained perception of one "
-            "stimulus "
-            "weakens that perception",
+            "stimulus weakens that perception",
             "mutual inhibition between the two percepts",
         )
         self.clause_anonymous = (
             "an adaptation mechanism through which a sustained level of v01 weakens "
-            "v01, "
-            "and "
-            "likewise for v02",
+            "v01, and likewise for v02",
             "mutual inhibition between v01 and v02",
         )
-        self.provenance = {
-            "source": f"ODEBench entry 62 ({STROGATZ}, p. 295)",
-            "original": (
-                "-x_0 + 1/(1+exp(c_0*x_2 + c_1*x_1 - c_2)) | c_3*(x_0 - x_1) | ...; c "
-                "= (0.89, 0.4, 1.4, 1.0)"
+        self.family = "two units with cross-inhibition and adaptation"
+        self.requirements = (
+            ("memory", "left_stimulus", "left_percept"),
+            ("memory", "right_stimulus", "right_percept"),
+            ("path", "right_percept", "left_percept"),
+            ("path", "left_percept", "right_percept"),
+        )
+        self.clause_parts = (
+            ClausePart(
+                "each percept keeps a history of its own stimulus",
+                "influence",
+                True,
+                "graph: the state that carries it may be the percept itself",
             ),
-            "changes": [
-                (
-                    "stimulus c_2 split into commanded left and right stimuli, nominal "
-                    "1.4 each"
-                ),
-                (
-                    "adaptation influence c_1: 0.4 -> 3 and adaptation rate c_3: "
-                    "1.0 -> 0.1 (at the published values adaptation is as fast as "
-                    "perception and too weak to see)"
-                ),
-            ],
-        }
+            ClausePart(
+                "a distinct adaptation state builds up with sustained perception",
+                "identity",
+                False,
+                "the other percept can also carry this history; needs the measured "
+                "adaptation states (easy tier) or a dependence check on the model",
+            ),
+            ClausePart(
+                "adaptation weakens the percept that caused it",
+                "sign",
+                False,
+                "decline of a percept while its own stimulus is held",
+            ),
+            ClausePart("each percept influences the other", "influence", True, "graph"),
+            ClausePart(
+                "that influence is inhibitory",
+                "sign",
+                False,
+                "response of one percept to the other eye's stimulus alone",
+            ),
+        )
+        self.provenance = adapted(
+            f"ODEBench entry 62 ({STROGATZ}, p. 295)",
+            "- x_0 + 1 / (1 + exp(c_0 * x_2 + c_1 * x_1 - c_2)) | c_3 * (x_0 - x_1) | "
+            "- x_2 + 1 / (1 + exp(c_0 * x_0 + c_1 * x_3 - c_2)) | c_3 * (x_2 - x_3)",
+            (0.89, 0.4, 1.4, 1.0),
+            "- x_0 + 1 / (1 + exp(c_0 * x_2 + c_1 * x_1 - u_0)) | c_3 * (x_0 - x_1) | "
+            "- x_2 + 1 / (1 + exp(c_0 * x_0 + c_1 * x_3 - u_1)) | c_3 * (x_2 - x_3)",
+            {"c_0": self.antagonism, "c_1": self.adaptation, "c_3": self.rate},
+            entry=62,
+            labels=(
+                "x_0: perception of left eye stimulus, x_1: adaptation of left eye "
+                "stimulus, x_2: perception of right eye stimulus, x_3: adaptation of "
+                "right eye stimulus"
+            ),
+            changes=(
+                "stimulus c_2 split into commanded left and right stimuli, nominal 1.4 "
+                "each",
+                "adaptation influence c_1: 0.4 -> 3 and adaptation rate c_3: 1.0 -> "
+                "0.1 (at the published values adaptation is as fast as perception and "
+                "too weak to see)",
+            ),
+        )
         self.canonical_text = (
             "dE_L/dt = -E_L + 1/(1 + exp(0.89 E_R + 3 A_L - s_L(t)))",
             "dA_L/dt = 0.1 (E_L - A_L);  same for the right eye",
         )
         self.changed_text = (
             "adaptation rate multiplied by 1 + 0.35 tanh^3((E - E*)/(0.2 E*)) for each "
-            "eye, "
-            "E* the symmetric nominal equilibrium"
+            "eye, E* the symmetric nominal equilibrium"
         )
 
     @staticmethod
@@ -905,33 +1144,33 @@ class Seir(System):
         self.states = (
             Quantity(
                 "susceptible_fraction",
-                "fraction of population",
-                "susceptible fraction",
+                "fraction",
+                "susceptible fraction of the population",
                 "nonnegative",
             ),
             Quantity(
                 "exposed_fraction",
-                "fraction of population",
-                "exposed (infected, not yet infectious) fraction",
+                "fraction",
+                "exposed (infected, not yet infectious) fraction of the population",
                 "nonnegative",
             ),
             Quantity(
                 "infectious_fraction",
-                "fraction of population",
-                "infectious fraction",
+                "fraction",
+                "infectious fraction of the population",
                 "nonnegative",
             ),
             Quantity(
                 "recovered_fraction",
-                "fraction of population",
-                "recovered fraction",
+                "fraction",
+                "recovered fraction of the population",
                 "nonnegative",
             ),
         )
         self.inputs = (
             Quantity(
                 "contact_level",
-                "relative contact rate",
+                "dimensionless",
                 "commanded contact level (1 = baseline)",
             ),
         )
@@ -939,6 +1178,7 @@ class Seir(System):
             ("infectious_fraction",),
             ("infectious_fraction", "exposed_fraction"),
         )
+        self.swap = ("infectious_fraction", "susceptible_fraction")
         self.nominal, self.delta, self.scale = (1.0,), (0.5,), 2.5
         self.time_unit = "days"
         self.shift_keys = ()
@@ -948,41 +1188,57 @@ class Seir(System):
         )
         self.clause_named = (
             "a latency mechanism through which transmission, scaled by the contact "
-            "level, "
-            "enters the infectious population only after an incubation stage, with "
-            "transmission declining as susceptibles are depleted",
+            "level, enters the infectious population only after an incubation stage, "
+            "with transmission declining as susceptibles are depleted",
         )
         self.clause_anonymous = (
             "a latency mechanism through which a flow scaled by input u01 enters v01 "
-            "only "
-            "after an internal intermediate stage, with that flow declining as an "
-            "internal "
-            "source is depleted",
+            "only after an internal intermediate stage, with that flow declining as an "
+            "internal source is depleted",
         )
-        self.provenance = {
-            "source": (
-                "ODEBench entry 63 (SEIR model; ODEBench cites "
-                "de.wikipedia.org/wiki/SEIR-Modell)"
+        self.family = "compartmental epidemic with conservation"
+        self.requirements = (("delayed_path", "contact_level", "infectious_fraction"),)
+        self.clause_parts = (
+            _intermediate("contact_level", "infectious_fraction"),
+            ClausePart(
+                "new infections reach the infectious fraction only through the "
+                "incubation stage",
+                "no_bypass",
+                False,
+                "inspect the model for a direct transmission term, or block the "
+                "intermediate",
             ),
-            "original": (
-                "-c_1*x_0*x_2 | c_1*x_0*x_2 - c_0*x_1 | c_0*x_1 - c_2*x_2 | c_2*x_2; c "
-                "= (0.47, 0.28, 0.3)"
+            ClausePart(
+                "transmission declines as susceptibles are depleted",
+                "balance",
+                False,
+                "measured susceptible fraction (sensor swap) or the model's own "
+                "transmission term",
             ),
-            "changes": [
-                (
-                    "transmission c_1: 0.28 -> 0.45 (0.28 gives R0 = 0.93, so the "
-                    "epidemic only decays; 0.45 gives R0 = 1.5 and keeps the "
-                    "transient active across the horizon)"
-                ),
+        )
+        self.provenance = adapted(
+            "ODEBench entry 63 (SEIR model; ODEBench cites "
+            "de.wikipedia.org/wiki/SEIR-Modell)",
+            "- c_1 * x_0 * x_2 | c_1 * x_0 * x_2 - c_0 * x_1 | c_0 * x_1 - c_2 * x_2 | "
+            "c_2 * x_2",
+            (0.47, 0.28, 0.3),
+            "- u_0 * c_1 * x_0 * x_2 | u_0 * c_1 * x_0 * x_2 - c_0 * x_1 | c_0 * x_1 - "
+            "c_2 * x_2 | c_2 * x_2",
+            {"c_0": self.incubation, "c_1": self.transmission, "c_2": self.recovery},
+            entry=63,
+            labels="x_0: susceptible, x_1: exposed, x_2: infected, x_3: recovered",
+            changes=(
+                "transmission c_1: 0.28 -> 0.45 (0.28 gives R0 = 0.93, so the epidemic "
+                "only decays; 0.45 gives R0 = 1.5 and keeps the transient active "
+                "across the horizon)",
                 "commanded contact level multiplies transmission; nominal 1",
-                (
-                    "fixed normalized seed (0.995, 0.002, 0.002, 0.001) in every "
-                    "event; "
-                    "no start shifts"
-                ),
+                "fixed normalized seed (0.995, 0.002, 0.002, 0.001) in every event; no "
+                "start shifts",
                 "time unit day, 2.5 days per template unit (horizon 150 days)",
-            ],
-        }
+                "the recovered fraction does not feed back into the measured output, "
+                "so four written states do not imply four recoverable coordinates",
+            ),
+        )
         self.canonical_text = (
             "dS/dt = -k(t) b S I,  dE/dt = k(t) b S I - s E",
             "dI/dt = s E - g I,  dR/dt = g I;  b = 0.45, s = 0.47, g = 0.3",
@@ -1046,8 +1302,8 @@ class Chemotaxis(System):
         self.states = (
             Quantity(
                 "methylation_level",
-                "methyl groups per receptor",
-                "mean receptor methylation level",
+                "per receptor",
+                "mean receptor methylation level (methyl groups)",
                 "nonnegative",
             ),
         )
@@ -1068,54 +1324,62 @@ class Chemotaxis(System):
         self.clause_named = (
             "an adaptation mechanism through which a sustained change in attractant "
             "concentration is gradually compensated by an internal state that evolves "
-            "over "
-            "time, so that activity returns toward its pre-stimulus level",
+            "over time, so that activity returns toward its pre-stimulus level",
         )
         self.clause_anonymous = (
             "an adaptation mechanism through which a sustained change in input u01 is "
             "gradually compensated by an internal state that evolves over time, so "
-            "that "
-            "v01 "
-            "returns toward its pre-stimulus level",
+            "that v01 returns toward its pre-stimulus level",
         )
-        self.provenance = {
-            "source": (
-                "Tu, Shimizu & Berg, PNAS 105:14855 (2008) activity model; Shimizu, Tu "
-                "& Berg, "
-                "Mol. Syst. Biol. 6:382 (2010) methylation kinetics at 22 C"
+        self.family = "receptor adaptation with an algebraic output"
+        self.requirements = (("delayed_path", "attractant", "kinase_activity"),)
+        self.clause_parts = (
+            _intermediate("attractant", "kinase_activity"),
+            ClausePart(
+                "the internal state compensates the stimulus (opposing sign)",
+                "sign",
+                False,
+                "measured methylation (easy tier) or the sign of the model's slow "
+                "response",
             ),
-            "original": (
-                "a = 1/(1+exp(F)), F = N[alpha(m0 - m) + ln((1+L/K_I)/(1+L/K_A))]; "
-                "Michaelis-Menten "
-                "methylation"
+            ClausePart(
+                "activity returns toward its pre-stimulus level",
+                "return",
+                False,
+                "the recovered fraction after a held-out step, scored separately",
             ),
-            "changes": [
-                (
-                    "N = 6, alpha = 2, m0 = 1 (2008 convention), K_I = 18.2 uM, K_A = "
-                    "K_I/0.0062"
-                ),
+        )
+        self.provenance = adapted(
+            "Tu, Shimizu and Berg, PNAS 105:14855 (2008) activity model; Shimizu, Tu "
+            "and Berg, Mol. Syst. Biol. 6:382 (2010) methylation kinetics at 22 C",
+            "a = 1/(1+exp(F)), F = N[alpha(m0 - m) + ln((1+L/K_I)/(1+L/K_A))]; dm/dt = "
+            "V_R (1-a)/(1-a+K_R) - V_B a/(a+K_B)",
+            (),
+            "",
+            {},
+            changes=(
+                "N = 6, alpha = 2, m0 = 1 (2008 convention), K_I = 18.2 uM, K_A = "
+                "K_I/0.0062",
                 "V_R = 0.010, V_B = 0.013 s^-1, K_R = 0.32, K_B = 0.30; the 2010 "
-                "piecewise "
-                "V_B "
-                "enhancement above a = 0.74 is omitted",
+                "piecewise V_B enhancement above a = 0.74 is omitted",
                 "every event starts adapted to zero attractant",
-            ],
-        }
+            ),
+        )
         self.canonical_text = (
             "a = 1/(1 + exp(6 [2 (1 - m) + ln((1 + L/18.2)/(1 + L/2935.48))]))",
             "dm/dt = 0.010 (1 - a)/(1 - a + 0.32) - 0.013 a/(a + 0.30)",
         )
         self.changed_text = (
-            "imprecise adaptation: demethylation rate V_B multiplied by "
-            "1 + 0.35 tanh^3((m - m*)/0.5), m* the adapted level at zero attractant"
+            "imprecise adaptation: demethylation rate V_B multiplied by 1 + 0.35 "
+            "tanh^3((m - m*)/0.5), m* the adapted level at zero attractant"
         )
 
     def extra_outputs(self):
         return (
             Quantity(
                 "kinase_activity",
-                "fraction of active receptor complexes",
-                "CheA kinase activity (FRET readout)",
+                "fraction",
+                "CheA kinase activity (FRET readout, active receptor complexes)",
                 "positive",
             ),
         )
@@ -1181,7 +1445,7 @@ SYSTEMS: dict[str, System] = {
         Cima(),
         Josephson(),
         Respiration(),
-        Schnackenberg(),
+        Schnakenberg(),
         Laser(),
         Rivalry(),
         Seir(),
