@@ -85,8 +85,9 @@ class Fold:
 
     def scale(self, s: str) -> float:
         if (s, "sd") not in self._memo:
-            self._memo[s, "sd"] = np.array(self.signals[s][self.fit].std())
-        return float(self._memo[s, "sd"]) or 1.0
+            x = self.signals[s][self.fit]
+            self._memo[s, "sd"] = np.array(x.std() if np.ptp(x) else 1.0)
+        return float(self._memo[s, "sd"])
 
 
 def split(task: Task, rows: list[dict], parity: int) -> Fold:
@@ -133,7 +134,8 @@ def split(task: Task, rows: list[dict], parity: int) -> Fold:
     ):
         raise ValueError("Non-finite public values")
     scales = {
-        s: float(y.std()) or max(1.0, float(abs(y).max())) for s, y in observed.items()
+        s: float(y.std()) if np.ptp(y) else max(1.0, float(abs(y).max()))
+        for s, y in observed.items()
     }
     return Fold(
         task,
@@ -144,7 +146,10 @@ def split(task: Task, rows: list[dict], parity: int) -> Fold:
         observed,
         starts,
         signals,
-        {k: float(x[mask].mean()) for k, x in signals.items()},
+        {
+            k: float(x[mask].mean()) if np.ptp(x[mask]) else float(x[mask][0, 0])
+            for k, x in signals.items()
+        },
         scales,
     )
 

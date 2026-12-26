@@ -287,27 +287,30 @@ def _storage(
     def build(p):
         sink = m.target
         states = {sink}
-        e = {(m.local.area, sink)}
+        e = set()
         initial = {(sink, sink)}
         ok = p["outlet"] == "threshold"
         if ok:
             e.add((m.local.threshold, sink))
         if p["inlet"] == "on":
-            e.add((m.local.inflow, sink))
+            e.update(((m.local.inflow, sink), (m.local.area, sink)))
         if m.upstream:
             source = m.upstream
             states.add("@upper")
             initial.add((source.initial, "@upper"))
             if p["second"] == "on":
-                e.add((source.inflow, "@upper"))
-            e.add((source.area, "@upper"))
+                e.update(((source.inflow, "@upper"), (source.area, "@upper")))
             if p["upper"] == "threshold":
                 e.add((source.threshold, "@upper"))
             if p["transfer"] != "off":
-                e.add(("@upper", sink))
+                e.update((("@upper", sink), (source.area, sink), (m.local.area, sink)))
             ok = ok and p["upper"] == "threshold" and p["transfer"] == "equal"
         for x in banned:
-            if p["extra/" + x] == "on":
+            if p["extra/" + x] != "on":
+                continue
+            if x in task.names("external_inputs"):
+                e.update(((x, sink), (m.local.area, sink)))
+            elif p["outlet"] != "blocked":
                 e.add((x, sink))
         return Graph(frozenset(states), frozenset(e), frozenset(initial)), {key: ok}
 
