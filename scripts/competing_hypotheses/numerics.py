@@ -6,7 +6,7 @@ Only initial readings and the designated fitting responses enter a Fold.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -17,6 +17,7 @@ from autoformalism.research.formal_task import Task
 
 RATES = (2.0, 8.0, 32.0)
 Signals = dict[str, np.ndarray]
+Projection = Callable[[np.ndarray, np.ndarray, np.ndarray, int], np.ndarray]
 
 
 def response(t: np.ndarray, x: np.ndarray, a: float) -> np.ndarray:
@@ -65,6 +66,7 @@ class Fold:
     _memo: dict[tuple, np.ndarray] = field(default_factory=dict, repr=False)
     extra: frozenset[tuple[str, str, str]] = frozenset()
     _filtered: dict[str, tuple[str, float]] = field(default_factory=dict, repr=False)
+    project: Projection | None = field(default=None, repr=False)
 
     @property
     def shape(self):
@@ -251,6 +253,17 @@ def linear(
     scale = np.linalg.norm(x, axis=0)
     scale[scale == 0] = 1
     gain, _, rank, _ = np.linalg.lstsq(x / scale, y, rcond=1e-10)
+    if f.project is not None:
+        # Only fitting responses enter this correction. Exact starts are fixed.
+        limits = []
+        for s in base:
+            domain = f.task.domains[s]
+            if domain == "unspecified":
+                limits.append(np.full(nfit, -np.inf))
+            else:
+                floor = 1e-9 if domain == "positive" else 0.0
+                limits.append(floor - col(base, s))
+        gain = f.project(x / scale, gain, np.concatenate(limits), int(rank))
     coeffs = dict(zip(terms, map(float, gain / scale), strict=True))
     values = {s: v.copy() for s, v in base.items()}
     for name, effects in terms.items():
