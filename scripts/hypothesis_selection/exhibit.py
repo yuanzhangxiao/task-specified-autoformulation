@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+from itertools import combinations
 from pathlib import Path
 
 from scripts.efficient_assessment import transfer
@@ -43,6 +44,50 @@ def _candidates(study, key, brief, choice, proposals, parent_proof):
     }
 
 
+def matched_pairs(rows: list[dict]) -> list[dict]:
+    """Find single changes for visual comparison without consulting outcomes."""
+    out = []
+    for i, j in combinations(range(len(rows)), 2):
+        a, b = rows[i], rows[j]
+        if a["time"] != b["time"] or a["covariates"] != b["covariates"]:
+            continue
+        starts = [k for k in a["targets"] if a["targets"][k][0] != b["targets"][k][0]]
+        drives = [
+            k
+            for part in ("inputs", "auxiliaries")
+            for k in a[part]
+            if a[part][k] != b[part][k]
+        ]
+        if len(starts) + len(drives) != 1:
+            continue
+        control = i
+        if starts:
+            name = starts[0]
+            if a["targets"][name][0] > b["targets"][name][0]:
+                control = j
+            kind = "initial value"
+        else:
+            name = drives[0]
+            fixed = [
+                len(set((r["inputs"] | r["auxiliaries"])[name])) == 1 for r in (a, b)
+            ]
+            if fixed == [False, True]:
+                control = j
+            kind = "signal versus constant" if any(fixed) else "signal"
+        out.append(
+            {"base": control, "compare": i + j - control, "name": name, "kind": kind}
+        )
+    return sorted(
+        out,
+        key=lambda p: (
+            p["kind"] != "initial value",
+            p["kind"] == "signal",
+            p["base"],
+            p["compare"],
+        ),
+    )
+
+
 def _join(events: list[dict], forecast: dict, scores: dict, fold: str):
     """Store one display curve per unique simultaneous fit and event."""
     for i, v, s in zip(
@@ -55,9 +100,8 @@ def _join(events: list[dict], forecast: dict, scores: dict, fold: str):
         for p in v["arms"].values():
             slot = p["selected"]
             if slot not in curves:
-                curves[slot] = {
-                    k: exhibit.samples(arr) for k, arr in p["predicted"].items()
-                }
+                # Preserve precision for small differences between paired responses.
+                curves[slot] = p["predicted"]
         events[i][phase] = {
             "fit": fold,
             "scores": s["scores"],
@@ -92,12 +136,9 @@ def assemble(study: trials.Study, out: Path, pin: str) -> dict:
             raise ValueError("Public description changed")
         events = [
             {
-                "time": exhibit.samples(row["time"]),
-                "inputs": {
-                    k: exhibit.samples(v)
-                    for k, v in (row["inputs"] | row["auxiliaries"]).items()
-                },
-                "observed": {k: exhibit.samples(v) for k, v in row["targets"].items()},
+                "time": row["time"],
+                "inputs": row["inputs"] | row["auxiliaries"],
+                "observed": row["targets"],
                 "id": row["trajectory_id"],
             }
             for row in rows
@@ -105,6 +146,7 @@ def assemble(study: trials.Study, out: Path, pin: str) -> dict:
         display = {
             "title": titles[name],
             "events": events,
+            "pairs": matched_pairs(rows),
             "keys": brief.keys,
             "text": brief.text,
             "targets": brief.task.names("targets"),
@@ -299,6 +341,71 @@ def evidence_rows(data):
                         }
 
 
+def _assessed(record: dict, labels: set[str]) -> dict:
+    """A case represents the text only when the same primary represents every part."""
+    grades = record["unit_verdicts"]
+    ids.exact(grades, labels)
+    if not labels or any(not name.strip() for name in labels):
+        raise ValueError("Missing public obligation")
+    if any(v not in ("R", "U", "C", "A") for v in grades.values()):
+        raise ValueError("Invalid scientific grade")
+    if "A" in grades.values() and set(grades.values()) != {"A"}:
+        raise ValueError("Cannot mix assessed and unassessed obligations")
+    whole = next(v for v in ("A", "C", "U", "R") if v in grades.values())
+    if record["whole"] != whole or not isinstance(record["note"], str):
+        raise ValueError("Inconsistent review")
+    return {"bullets": grades, "overall": whole, "note": record["note"]}
+
+
+def attach_review(data: dict, review: dict, chain: dict) -> None:
+    """Check an independently sealed ledger against every already-scored decision."""
+    results = data["results"]
+    if chain[ids.DIGEST] != review["metadata"]["chain"] or any(
+        chain[k] != results["plan"][k] for k in ("selection", "issued")
+    ):
+        raise ValueError("Review refers to a different experiment")
+    ids.exact(review["systems"], set(results["systems"]))
+    panel = {}
+    for name, summary in results["systems"].items():
+        part = review["systems"][name]
+        ids.exact(part, set(ARMS))
+        labels = set(part[ARMS[0]][RULES[0]]["full"]["unit_verdicts"])
+        panel[name] = {f: {} for f in ("A", "B", "full")}
+        for arm in ARMS:
+            ids.exact(part[arm], set(RULES))
+            for rule in RULES:
+                by_fold = part[arm][rule]
+                ids.exact(by_fold, set(panel[name]))
+                for fold, rec in by_fold.items():
+                    task = summary["code"] + "/" + fold
+                    policy = rule + "/" + arm
+                    scoring_row = summary[fold][policy]
+                    slot = scoring_row["selection"]
+                    receipt = chain["tasks"][task]
+                    if (
+                        (name, arm, rule, fold, task, slot)
+                        != tuple(
+                            rec[k]
+                            for k in (
+                                "system",
+                                "arm",
+                                "selector",
+                                "fold",
+                                "task",
+                                "slot",
+                            )
+                        )
+                        or receipt["choices"][policy] != slot
+                        or rec["fallback_rows"] != receipt["fallbacks"][policy]
+                        or len(rec["fallback_rows"]) != scoring_row["fallbacks"]
+                    ):
+                        raise ValueError("Mismatched independent judgment")
+                    status = _assessed(rec, labels)
+                    if panel[name][fold].setdefault(slot, status) != status:
+                        raise ValueError("Different verdicts for the same fit")
+    data["independent"] = {"systems": panel, ids.DIGEST: review[ids.DIGEST]}
+
+
 def render(data: dict):
     root = Path(__file__).parent
     page = (root / "report.html").read_text()
@@ -308,8 +415,15 @@ def render(data: dict):
     return page.replace("{{JS}}", js).replace("{{DATA}}", exhibit.encode(data))
 
 
-def write(study: trials.Study, out: Path, pin: str) -> str:
+def write(
+    study: trials.Study, out: Path, pin: str, review: list[str] | None = None
+) -> str:
     data = assemble(study, out, pin)
+    if review is not None:
+        directory, expected = review
+        record = ids.read(Path(directory) / "judgments.json", expected)
+        chain = ids.read(Path(directory) / "chain.json", record["metadata"]["chain"])
+        attach_review(data, record, chain)
     for name, rows in (
         ("systems", tables.systems),
         ("events", tables.events),
@@ -328,5 +442,11 @@ if __name__ == "__main__":
     cli = trials.cli()
     cli.add_argument("out", type=Path)
     cli.add_argument("pin")
+    cli.add_argument(
+        "--review",
+        nargs=2,
+        metavar=("DIRECTORY", "SHA256"),
+        help="Join verified judgments.json and chain.json after scoring",
+    )
     a = cli.parse_args()
-    print(write(trials.Study(a.pilot, a.replay, a.folder), a.out, a.pin))
+    print(write(trials.Study(a.pilot, a.replay, a.folder), a.out, a.pin, a.review))

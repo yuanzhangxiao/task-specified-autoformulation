@@ -8,7 +8,7 @@ const names = Object.keys(systems);
 const formats = {protected:"Protected", earlier:"Earlier reading", near:"Near ties", original:"Original"};
 const armNames = {F:"Input-driven", D:"Coupled", H:"Hybrid"};
 const words = {
-    supported:"All checks supported", no_claims:"No claims", conflicting:"Conflict", unresolved:"Unresolved",
+    supported:"Checks passed", no_claims:"No claims", conflicting:"Conflict", unresolved:"Unresolved",
     bypass:"Forbidden bypass", no_model:"No model", conflict:"Conflict", consistent:"Supported"
 };
 const titles = {
@@ -77,14 +77,80 @@ function focusCase(s, fold) {
     updateAll();
     el("case").scrollIntoView();
 }
+const interpretation={R:"Represented",U:"Unresolved",C:"Contradicted",A:"Unassessed"};
+function grade(k){
+    return node("span",interpretation[k],"chip "+({R:"green",U:"amber",C:"red",A:""}[k]));
+}
+function separate(s,f,rule) {
+    const id=chosenSystem(s,f,rule).key;
+    return {id,...data.independent.systems[s][f][id]};
+}
+function titleCase(key){
+    return key.charAt(0).toUpperCase()+key.slice(1).replaceAll("_"," ");
+}
+function independent(){
+    if(!data.independent)return;
+    el("reviewLink").hidden=false;
+    const rules=["original",value("rule")], assignments=folds(value("cohort"));
+    const records=names.flatMap(s=>assignments.map(f=>({s,f,pair:rules.map(r=>separate(s,f,r))})));
+    const tally=(field,g)=>records.map(({pair})=>pair.map(x=>field==="system"?Number(x.overall===g):
+        Object.values(x.bullets).filter(v=>v===g).length))
+        .reduce(([a,b],[c,d])=>[a+c,b+d],[0,0]);
+    const counts=(type,g)=>tally(type,g).join(" → ");
+    const total=records.reduce((sum,{pair})=>sum+Object.keys(pair[0].bullets).length,0);
+    const jump=node("a","Inspect the independent review");
+    jump.href="#review";
+    fill("expert",node("strong","Independent assessment. "),
+        "Fits representing all stated mechanisms   "+counts("system","R")+" out of "+records.length+
+        ". Automatic checks can omit or add requirements. ",jump);
+    const choices=records.flatMap(({s,f,pair:[a,b]})=>{
+        return Object.keys(a.bullets).map(label=>{
+            const link=node("button",s+" · "+systems[s].title+" · "+f,"link");
+            link.onclick=()=>focusCase(s,f);
+            return [[link,titleCase(label),grade(a.bullets[label]),grade(b.bullets[label]),
+                a.id===b.id?a.id:a.id+" → "+b.id],s===value("system")&&f===value("fold")?"mark":""];
+        });
+    });
+    const facts=node("div","","fact");
+    for(const g of ["R","C","U"]){
+        facts.append(card(interpretation[g]+" · fits",counts("system",g)+" of "+records.length,
+            "Individual requirements   "+counts("obligation",g)+" of "+total));
+    }
+    const denom=assignments.length===2?"Each system contributes two separate fits, one for each training half. ":
+       "Each system contributes one "+stage(assignments[0])+". ";
+    fill("review",node("div","Independent reading  /  "+armNames[value("arm")],"k"),
+        node("h2","Which mechanisms are represented?"),
+        node("p",denom+"Orion, a separate AI agent, assessed the selected equations against the public wording independently of the automatic checklist. This review had no role in selection. Click a row to see the reason for its assessment."),
+        facts,
+        table(["System · fit","Public requirement","Original",formats[rules[1]],"Fitted slot"],choices),
+        node("p","A fit counts as represented when all requirements are represented in that same equation system. A contradiction on any one takes precedence over unresolved evidence. A numerical fallback earns no mechanism credit. The actual physical origin can remain unknown.","note"));
+}
+function separateCase(){
+    if(!data.independent)return;
+    const s=value("system"), f=value("fold"), a=separate(s,f,"original"), b=separate(s,f,value("rule"));
+    const box=node("div","","box");
+    box.append(node("div","Independent review  ·  Orion  /  "+stage(f),"k"));
+    for(const [key,v] of Object.entries(a.bullets)){
+        const line=node("div","","sequence");
+        line.append(node("span",titleCase(key)),grade(v)," → ",grade(b.bullets[key]));
+        box.append(line);
+    }
+    for(const [i,rec] of (a.id===b.id?[a]:[a,b]).entries()){
+        const line=node("p");
+        line.append(node("strong",(a.id===b.id?"Both":i?formats[value("rule")]:"Original")+" · "+rec.id+"   "),rec.note);
+        box.append(line);
+    }
+    fill("caseAssess",box);
+}
 function overview(){
+    independent();
     const cohort=value("cohort"), prefix=value("arm"), active=ruleKey(), before=baseKey();
     const summary=results.summary[cohort], p=summary[active], old=summary[before];
     const d=results.comparisons[cohort][active+" - "+before], both=folds(cohort);
     const count = v => v.checks_complete+" / "+v.selections;
     fill("stats",
         card("Mean NMSE · "+prefix+" · "+cohort, num(old.mean)+" → "+num(p.mean), d.lower+" lower, "+d.tied+" tied, "+d.higher+" higher across systems"),
-        card("All new checks supported",count(old)+" → "+count(p), "Selected equations with no flagged gap in the reading"),
+        card("Passed automatic checks",count(old)+" → "+count(p), "Equations passing all extracted requirements"),
         card("Selections changed",p.changed+" / "+p.selections,p.outside_band+" outside the original training error band"));
     const moved = names.filter(s=>both.some(f=>chosenSystem(s,f).changed));
     el("takeaway").textContent=(moved.length?"Selection changed for "+moved.map(s=>systems[s].title).join(", ")+". ":"The chosen equations were unchanged. ")+
@@ -113,7 +179,7 @@ function overview(){
         return [items,s===value("system")?"mark":""];
     });
     lines.push([["Mean / support",num(old.mean),num(p.mean),change(d.delta),count(old),count(p)],"total"]);
-    fill("overall",table(["System","Original",formats[value("rule")],"Change","Original checks","Selected checks"],lines));
+    fill("overall",table(["System","Original",formats[value("rule")],"Change","Original · automatic","Selected · automatic"],lines));
     const all=[];
     for(const k of Object.keys(armNames))for(const rule of ["original","earlier","protected","near"]){
         const label=rule+"/"+k, r=summary[label];
@@ -200,8 +266,14 @@ function reading(){
         Object.entries(task.keys).map(([a,b])=>a+" = "+b).join("    ·    ");
     const context=node("div","","box");
     const quotes=[...new Set([...claims.map(v=>v.quote),...Object.values(task.reading.uncovered)])];
-    if(!quotes.length) context.append(node("p","No public statement reached agreement. See the public text below."));
-    for(const q of quotes)context.append(node("blockquote",q));
+    const firstList=task.text.split(/\n\s*\n/).find(para=>/^\s*[-*]\s+/m.test(para));
+    const bullets=firstList? firstList.split("\n").filter(q=>/^\s*[-*]\s+/.test(q)).map(q=>q.trim()):[];
+    if(bullets.length)context.append(node("div","First list in the public text","k"));
+    for(const q of bullets)context.append(node("blockquote",q));
+    const extra=quotes.filter(s=>!bullets.includes(s));
+    if(extra.length)context.append(node("div",bullets.length?"Other lines cited or flagged by Qwen":"Lines cited or flagged by Qwen","k"));
+    for(const q of extra)context.append(node("blockquote",q));
+    if(!quotes.length)context.append(node("p","No public statement reached agreement. See the detailed readings below."));
     context.append(node("small","Supplied formal checks   "+task.formal.map(([a,b,c])=>a+" → "+b+" ("+c+")").join(", ")));
     fill("readingText",context);
     fill("caseStats",decisionCard("Original",left),decisionCard(formats[value("rule")],right));
@@ -214,6 +286,7 @@ function reading(){
     if(right.blocked.length) text+=" The selector blocked "+right.blocked.length+(right.blocked.length===1?" fit":" fits")+" with active bypasses.";
     if(value("rule")==="earlier")text+=" The earlier reading was used to select. Below, both are assessed on the new reading.";
     el("decision").textContent=text;
+    separateCase();
     const sections=claims.map((v,i)=>{
         const box=node("div","","claimbox");
         box.append(node("h3",listing(v)),node("small",v.citation+" · "+v.seeds.length+" of 3 votes · "+v.quote));
@@ -330,6 +403,52 @@ function plot(){
     for(const [k,v] of Object.entries(event.inputs))u.append(graph(k,event.time,[v],["#6345a1"],w-44));
     fill("graphs",...charts,details("Show supplied signals",u));
 }
+function drawPair(){
+    if(!el("matched").open||el("pair").value==="")return;
+    const sys=current(), choice=sys.pairs[Number(value("pair"))];
+    const lo=sys.events[choice.base], hi=sys.events[choice.compare], phase=plotted();
+    const initial=choice.kind==="initial value", t=lo.time, k=choice.name;
+    const offset=initial?hi.observed[k][0]-lo.observed[k][0]:null;
+    const delta=(a,b)=>a.map((v,i)=>v-b[i]);
+    const keys=[baseKey(),ruleKey()];
+    const fallback=[hi,lo].some(v=>keys.some(p=>v[phase].scores[p].fallback));
+    const message=hi.id+" − "+lo.id+" · "+k+(initial?
+        " starts at "+num(hi.observed[k][0])+" versus "+num(lo.observed[k][0])+".":" is the only supplied signal that changes.");
+    fill("pairCaption",message);
+    if(fallback)el("pairCaption").append(node("strong"," A numerical fallback contributed. These differences cannot be attributed to the two selected equations.","loss"));
+    const w=el("pairPlots").clientWidth-36, plots=[];
+    if(!initial)plots.push(graph("Change in "+k,t,[delta(hi.inputs[k],lo.inputs[k])],["#6345a1"],w));
+    const order=initial?[...sys.targets.filter(y=>y!==k),k]:sys.targets;
+    for(const target of order){
+        const series=[delta(hi.observed[target],lo.observed[target])];
+        for(const arm of keys){
+            const ys=v=>v[phase].curves[v[phase].selection[arm]][target];
+            series.push(delta(ys(hi),ys(lo)));
+        }
+        const fig=graph("Change in "+target,t,series,["#1b3241","#b0521f","#007f92"],w);
+        if(initial&&target!==k){
+            const effects=series.map(d=>num((d[1]-d[0])/((t[1]-t[0])*offset)));
+            fig.append(node("p","First interval slope difference per unit change in the starting value of "+k+
+                "   ·   Observed "+effects[0]+"   ·   Original "+effects[1]+"   ·   "+formats[value("rule")]+" "+effects[2]+".","note"));
+        }
+        plots.push(fig);
+    }
+    fill("pairPlots",...plots);
+}
+function matching(){
+    const task=current(), keep=value("pair");
+    el("pair").replaceChildren();
+    for(const [i,c] of task.pairs.entries()){
+        const a=task.events[c.base], b=task.events[c.compare];
+        if([a,b].every(v=>v[plotted()].fit===value("fold"))){
+            opt("pair",i,b.id+" − "+a.id+" · "+c.name+" · "+c.kind);
+        }
+    }
+    if([...el("pair").options].some(v=>v.value===keep))el("pair").value=keep;
+    el("matched").hidden=!el("pair").options.length;
+    fill("pairPlots");
+    drawPair();
+}
 function worst(){
     let best=-1,id=0;
     for(const option of el("event").options) {
@@ -367,7 +486,7 @@ function updateCase(){
     const unit=current(), fit=subset(), b=choices(value("rule")), a=choices("original");
     el("event").replaceChildren();
     unit.events.forEach((v,i)=>{if(v[plotted()].fit===value("fold"))opt("event",i,v.id);});
-    plot();
+    plot();matching();
     fill("selectedModels",equation(a.key,"Original selection","before"),equation(b.key,formats[value("rule")]+" selection","after"));
     el("slot").replaceChildren();
     const records=fit.sets[value("arm")], choicesHere=[...fit.order[value("arm")]];
@@ -383,6 +502,8 @@ function updateCase(){
 function updateAll(){overview();updateCase();}
 el("slot").onchange=alternative;
 el("event").onchange=plot;
+el("matched").ontoggle=drawPair;
+el("pair").onchange=drawPair;
 el("next").onclick=()=>{const v=el("event");v.selectedIndex=(v.selectedIndex+1)%v.options.length;plot();};
 el("worst").onclick=worst;
 el("swap").onclick=()=>{
@@ -393,14 +514,15 @@ el("rule").onchange=updateAll;
 el("cohort").onchange=()=>{
     el("fold").value=folds(value("cohort"))[0];updateAll();
 };
-el("fold").onchange=updateCase;
+el("fold").onchange=updateAll;
 el("system").onchange=updateAll;
 for(const s of names)opt("system",s,s+" · "+systems[s].title);
 el("system").value=primaryCase();
 el("work").textContent="The new reading used "+data.calls+" shared calls, "+data.tokens.toLocaleString("en-US")+" reported tokens and "+
     Math.round(data.seconds)+" provider seconds. "+data.behavior_replays+" additional fitting-data simulations checked the direction of recovery. No parameters were refitted.";
 el("seals").textContent=["Training fits",data.fits,"Selections",results.plan.selection,"Forecasts",results.plan.issued,"Scores",data.score_digest].join("\n");
+if(data.independent)el("seals").textContent+="\nIndependent review table\n"+data.independent.artifact_sha256;
 updateAll();
 let frame=0;
-window.addEventListener("resize",()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(plot);});
+window.addEventListener("resize",()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{plot();drawPair();});});
 })();

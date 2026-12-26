@@ -74,6 +74,21 @@ figure{margin:0}
 .claimbox .grid{margin-bottom:0}
 .graph{font-size:.87rem;color:var(--gray);overflow-wrap:anywhere}
 #review:empty{display:none}
+#review{margin-top:28px;scroll-margin:16px}
+#review td:nth-child(2){text-align:left;max-width:28em;white-space:normal;min-width:150px}
+#review th:nth-child(2){text-align:left}
+#review .fact{margin:12px 0}
+#review .fact .box{border-top-color:#616296}
+#caseAssess:empty{display:none}
+#caseAssess{overflow-wrap:anywhere}
+#expert{border-left:4px solid #616296;background:#eeeff7;padding:12px 15px;margin:8px 0 15px;max-width:none}
+#expert:empty{display:none}
+#matched .box{margin-bottom:11px}
+#matched summary{line-height:1.35}
+#caseAssess strong{margin-right:.45rem}
+#pairCaption{max-width:960px}
+#readingText blockquote{white-space:pre-line}
+#public pre{max-height:400px;overflow:auto}
 .sequence{display:flex;align-items:center;gap:5px;padding:7px 0;flex-wrap:wrap;font-variant-numeric:tabular-nums}
 .sequence .mark{font-weight:700;font-size:.84rem;color:var(--gray)}
 .sequence .up{color:var(--green)}.sequence .down{color:var(--red)}
@@ -90,13 +105,13 @@ footer{padding:27px 0 50px;overflow-wrap:anywhere}
 <div class="k">Training only &nbsp; / &nbsp; Nine systems &nbsp; / &nbsp; 26 December 2026</div>
 <h1>What changes when mechanism checks guide selection?</h1>
 <p>We held the fitted equations fixed and changed how the algorithm chose among them. Each comparison uses the same starts, failures and 20 fitting slots per roster. All forecasts count, including numerical fallbacks.</p>
-<nav><a href="#results">Results</a><a href="#case">Requirement audit</a><a href="#curves">Trajectories</a><a href="#models">Equations</a><a href="#method">Design and limits</a></nav>
+<nav><a href="#results">Results</a><a id="reviewLink" href="#review" hidden>Independent reading</a><a href="#case">Requirement audit</a><a href="#curves">Trajectories</a><a href="#models">Equations</a><a href="#method">Design and limits</a></nav>
 </div></header>
 <main>
 <section id="results">
 <div class="k">01 &nbsp; Numerical comparison</div>
 <h2>How much does the choice matter?</h2>
-<p>Each arm generates a different set of equations. F uses input-driven hidden states. D also tries feedback and interactions between hidden states. H gives up to eight of D’s slots to Qwen. The same requirement readings apply to all three.</p>
+<p>F is a deterministic search with input-driven hidden states. D also lets measured outputs drive hidden states and lets hidden states interact. H gives up to eight of D’s slots to Qwen. The same readings of the requirements apply to all three.</p>
 <div class="tools">
 <label>Candidate roster<select id="arm"><option value="F">F · Input-driven</option><option value="D">D · Coupled</option><option value="H" selected>H · Hybrid</option></select></label>
 <label>Compare original selection with<select id="rule"><option value="protected">Protected · New reading</option><option value="earlier">Protected · Earlier reading</option><option value="near">New reading · Near ties only</option></select></label>
@@ -104,8 +119,9 @@ footer{padding:27px 0 50px;overflow-wrap:anywhere}
 </div>
 <div class="fact" id="stats"></div>
 <p id="takeaway"></p>
+<p id="expert"></p>
 <div id="overall"></div>
-<small>NMSE uses each target’s fitting variance. Lower is better. A and B are opposite splits. Each grade applies to a selected equation, before any forecast fallback. The table evaluates every selection against the same new checklist. A check can miss or misinterpret a requirement.</small>
+<small>Lower NMSE is better. A and B each fit eight training events and predict the other eight. Every grade here applies the new automatic checks to the selected equation, before any fallback. Click a system to see its public wording, equations and curves.</small>
 <details><summary>Compare all four selection rules across all three rosters</summary><div id="all"></div></details>
 <div id="review"></div>
 </section>
@@ -121,7 +137,8 @@ footer{padding:27px 0 50px;overflow-wrap:anywhere}
 <div id="readingText"></div>
 <div id="caseStats" class="grid"></div>
 <div id="decision" class="call"></div>
-<p class="note">Each arrow shows the sampled sign of a direct rate effect. Green ovals denote hidden states. ± means the sign varied, and ? marks an inactive edge.</p>
+<div id="caseAssess"></div>
+<p class="note">The checks below use Qwen’s interpretation. Each arrow shows the sampled sign of a direct rate effect. Green ovals denote hidden states. ± means the sign varied, and ? marks an inactive edge.</p>
 <div id="readings"></div>
 <details><summary>See both interpretations, votes and the public text</summary><div id="public"></div></details>
 </section>
@@ -136,6 +153,12 @@ footer{padding:27px 0 50px;overflow-wrap:anywhere}
 <p id="outcome"></p>
 <div class="legend"><span>Observed</span><span class="old">Original</span><span class="new" id="legendNew">Protected</span></div>
 <div id="graphs"></div>
+<details id="matched">
+<summary>Compare two events that differ in one input or initial value</summary>
+<p class="note">A difference between two trajectories can expose an effect that is hard to see on either curve alone. We compare two requests to the same model on the same time grid. All other supplied quantities and measured starts must match exactly. These comparisons are for inspection after scoring.</p>
+<div class="tools"><label>Difference to display<select id="pair"></select></label></div>
+<p id="pairCaption"></p><div id="pairPlots"></div>
+</details>
 <p class="note">A and B start from one measurement and never reset. The full fit reconstructs the same 16 events used for fitting. Moving to an event with a large difference is a display choice only. The lines can coincide.</p>
 </section>
 <section id="models">
@@ -153,7 +176,7 @@ footer{padding:27px 0 50px;overflow-wrap:anywhere}
 <p>The protected rule vetoes active forbidden bypasses, minimizes conflicts, then minimizes unresolved checks. The original parsimony rule breaks ties within that tier. When every candidate violates a veto, the original remains available only as a numerical forecast. Near ties restricts changes to the original error band.</p>
 <p>An upstream relay needs a path through an internal state before reaching the target. A hidden feedback loop from the target back to itself answers a different question. Exclusive mediation additionally requires that removing all hidden states cuts every live route from the source. Signs come from partial derivatives sampled on fitted trajectories. A named state or a path alone cannot establish its physical identity.</p>
 <p>Qwen reads both public checklists three times per task. Two votes on the same line are required. The old-reading control uses the earlier three public readings. Agreement can still miss scientific qualifications. The test for recovery measures the direction of change during isolated sustained inputs. It cannot establish the time scale of adaptation.</p>
-<p>Earlier results on these systems motivated this study. The repeated half splits test sensitivity to missing training interventions. They do not measure performance on a new system. No validation or test trajectories entered this study.</p>
+<p>For each event, NMSE averages squared errors after the measured start, normalized by each target’s variance in the fitting set. We average equally across targets, then events, then systems. Earlier results on these systems motivated this study. The repeated half splits test sensitivity to missing training interventions. Transfer to new systems remains open. We used no validation or test trajectories.</p>
 <p class="note" id="work"></p>
 <details><summary>Experiment identifiers</summary><pre id="seals"></pre></details>
 </section>
