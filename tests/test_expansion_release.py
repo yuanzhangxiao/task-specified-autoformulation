@@ -8,7 +8,14 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from autoformalism.benchmarks.expansion import grid, holdout, release, text
+from autoformalism.benchmarks.expansion import (
+    clauses,
+    grid,
+    holdout,
+    release,
+    submission,
+    text,
+)
 from autoformalism.benchmarks.expansion.candidates import project_replay
 from autoformalism.benchmarks.expansion.events import training
 from autoformalism.benchmarks.expansion.observe import SparseSplit, mask, thin
@@ -22,6 +29,17 @@ from tests.expansion_runs import held, trained
 
 CONDITIONS = {c.name: c for c in grid.load()}
 SEED = 7
+PRIMARY = {  # identities of the reviewed training packets; they must never change
+    "A1": "packet_09d57d907654fd25",
+    "A2": "packet_31ec9c70a470fbc6",
+    "A3": "packet_3d0f4fff8d020c13",
+    "A4": "packet_52ca5ef9cff2925b",
+    "A5": "packet_d200b3ce2d2ad37d",
+    "A6": "packet_2c4d5b6176f14e5a",
+    "A7": "packet_b62d3bcfbe95dd98",
+    "A8": "packet_35e85d8b00fdc981",
+    "chemotaxis": "packet_e250166ddc5498e6",
+}
 
 
 def _packet(name, key="A1", law="canonical"):
@@ -54,6 +72,13 @@ def test_training_can_be_rebuilt_without_any_future_schedule(monkeypatch):
     fresh = integrate(SYSTEMS["A1"], "canonical", training(SYSTEMS["A1"]))
     condition = CONDITIONS["A1_canonical_named_hard"]
     assert package.learner_packet(condition, fresh, SEED) == _packet(condition.name)
+
+
+@pytest.mark.parametrize("key", SYSTEMS)
+def test_the_primary_training_packets_keep_their_identity(key):
+    """The digest covers prompt, task, observation law and every training number."""
+    packet = _packet(f"{key}_canonical_named_hard", key)
+    assert packet.packet_id == PRIMARY[key]
 
 
 # -------------------------------------------------------------------- learner packets
@@ -161,17 +186,18 @@ def test_every_prompt_states_its_constraints_and_hides_names_when_asked(key):
 
 
 def test_open_statements_are_listed_next_to_the_graph_reading():
-    for system in SYSTEMS.values():
-        audit = text.clause_audit(system)
-        assert audit["implied_by_graph"] and audit["needs_separate_evidence"]
-    kinds = {
-        k: {p["kind"] for p in text.clause_audit(s)["needs_separate_evidence"]}
-        for k, s in SYSTEMS.items()
-    }
-    assert "sign" in kinds["A2"] and "no_bypass" in kinds["A1"]
-    assert "return" in kinds["chemotaxis"]
-    assert text.clause_audit(SYSTEMS["A2"])["extra_search_assumptions"] == []
-    assert text.clause_audit(SYSTEMS["A7"])["extra_search_assumptions"]
+    kinds = {}
+    for key, system in SYSTEMS.items():
+        records = clauses.audit(system)["clauses"]
+        assert [r["text"] for r in records] == list(system.clause_named)
+        assert all(r["formal_predicate"] and r["must_stay_unresolved"] for r in records)
+        kinds[key] = {
+            x["kind"] for r in records for x in r["conditions_stated_by_the_text"]
+        }
+    assert {"response", "sign"} <= kinds["A2"] and "exclusive" in kinds["A8"]
+    assert "exclusive" not in kinds["A1"] and "return" in kinds["chemotaxis"]
+    assert clauses.audit(SYSTEMS["A2"])["extra_search_assumptions"] == []
+    assert clauses.audit(SYSTEMS["A7"])["extra_search_assumptions"]
 
 
 # ----------------------------------------------------------------- noise and thinning
@@ -279,19 +305,29 @@ def test_blind_requests_hold_starts_and_inputs_only():
         }
         assert set(r["schedule"]["initial"]) == {"v01", "v02"}
     assert not any(e.event_id in json.dumps(ask) for e in rows)
-    truth = {a["slot"]: {"predicted": a["targets"]} for a in answers["answers"]}
-    curves = package.by_event(system, "hard", "anonymous", ask, answers, truth)
+    clocks = {r["slot"]: r["schedule"]["time"] for r in ask["batch"]}
+    truth = {
+        a["slot"]: {"time": clocks[a["slot"]], "targets": a["targets"]}
+        for a in answers["answers"]
+    }
+    task = text.formal_reading(system, "anonymous", "hard")
+    contract = submission.Contract.from_request(ask, task)
+
+    def scored(submitted):
+        checked = submission.check(contract, submitted)
+        return package.by_event(system, "hard", "anonymous", answers, checked)
+
+    curves = scored(truth).events
     expected = held("A7").output("left_percept", "test_antiphase_sine")
     assert np.array_equal(
-        curves["test_antiphase_sine"]["targets"]["left_percept"], expected
+        curves["test_antiphase_sine"].targets["left_percept"], expected
     )
-    slot = answers["answers"][0]["slot"]
-    lost = package.by_event(
-        system, "hard", "anonymous", ask, answers, {slot: {"failed": "solver"}}
-    )
-    assert lost == {answers["answers"][0]["event"]: {"failed": "solver"}}
-    with pytest.raises(ValueError, match="never requested"):
-        package.by_event(system, "hard", "anonymous", ask, answers, {"other": {}})
+    assert all(f.valid for f in curves.values())
+    slot, event = (answers["answers"][0][k] for k in ("slot", "event"))
+    lost = scored({slot: {"failed": "solver"}})
+    assert lost.events[event].status == "failed" and len(lost.events) == len(clocks)
+    assert lost.coverage()["missing"] == len(clocks) - 1
+    assert scored({"other": {}}).problems
 
 
 # --------------------------------------------------------------------------- the grid

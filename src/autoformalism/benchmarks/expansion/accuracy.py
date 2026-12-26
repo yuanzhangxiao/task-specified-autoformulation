@@ -1,0 +1,298 @@
+"""Forecast error with its coverage, split by starting conditions.
+
+The error of one output is its mean squared error over all samples after time zero,
+divided by the population variance of that output over the clean fitting events with
+their starts. Outputs, events and systems then get equal weight, one level at a time.
+Noise, thinning, renaming and extra sensors never change the scale, because it always
+comes from the clean version of the fitting events.
+
+A mean over an incomplete roster is withheld, and the counts say why: missing, failed
+or invalid events, or an output without variance in the fitting events. An error beyond
+the floating-point range is infinite, the worst possible score, and never drops out. A
+raw error keeps the numbers of complete curves that break their start or value
+constraint. It is a diagnostic, never a substitute for the score.
+
+A new start or command level outside the fitting range asks for extrapolation, so
+those events are reported apart. The two flags are independent.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from math import fsum, isfinite
+
+import numpy as np
+
+from autoformalism.benchmarks.expansion.submission import STATUS, Forecast, Submission
+
+STRATA = {
+    "all": lambda r: True,
+    "start_inside": lambda r: not r["start_outside"],
+    "start_outside": lambda r: r["start_outside"],
+    "command_outside": lambda r: r["command_outside"],
+    "both_inside": lambda r: not (r["start_outside"] or r["command_outside"]),
+}
+
+
+@dataclass(frozen=True)
+class Reach:
+    """Starts and command levels that a set of fitting events covers."""
+
+    starts: Mapping[str, tuple[float, float]]
+    commands: Mapping[str, tuple[float, float]]
+
+    @classmethod
+    def from_rows(cls, rows: Sequence[Mapping]) -> Reach:
+        """Read public training rows, thinned or not: starts and inputs are complete."""
+
+        def limits(values):
+            return float(np.min(values)), float(np.max(values))
+
+        return cls(
+            {k: limits([r["targets"][k][0] for r in rows]) for k in rows[0]["targets"]},
+            {
+                k: limits([r["external_inputs"][k] for r in rows])
+                for k in rows[0]["external_inputs"]
+            },
+        )
+
+    def outside(self, schedule: Mapping) -> dict[str, list[str]]:
+        """Channels whose start or command leaves the range of the fitting events."""
+
+        def leaves(values, limits):
+            return min(values) < limits[0] or max(values) > limits[1]
+
+        return {
+            "start": [
+                k for k, v in schedule["initial"].items() if leaves([v], self.starts[k])
+            ],
+            "command": [
+                k for k, v in schedule["inputs"].items() if leaves(v, self.commands[k])
+            ],
+        }
+
+
+@dataclass(frozen=True)
+class Fitting:
+    """Error scales and covered ranges of one set of clean fitting events."""
+
+    scales: Mapping[str, float]
+    reach: Reach
+
+    @classmethod
+    def from_rows(cls, rows: Iterable[Mapping]) -> Fitting:
+        """Read public training rows. Thinned rows have no complete scale."""
+        rows = list(rows)
+        if not rows or any("observed" in r for r in rows):
+            raise ValueError("use the clean fitting events on their full clock")
+        scales = {}
+        for k in rows[0]["targets"]:
+            values = np.concatenate([np.asarray(r["targets"][k], float) for r in rows])
+            varies = np.ptp(values) > 1e-12 * np.abs(values).max()  # beyond rounding
+            scales[k] = float(values.std()) if varies else 0.0
+        return cls(scales, Reach.from_rows(rows))
+
+
+# --------------------------------------------------------------------- one event
+def errors(truth: Mapping, forecast: Forecast, scales: Mapping) -> dict:
+    """Normalized error per output of a complete curve.
+
+    None means that there is no complete curve or no scale. An error too large for a
+    floating-point number is infinite.
+    """
+    out = {}
+    for k, y in truth.items():
+        if k not in forecast.targets or not scales[k] > 0:
+            out[k] = None
+            continue
+        with np.errstate(over="ignore"):
+            gap = (forecast.targets[k][1:] - np.asarray(y, float)[1:]) / scales[k]
+            out[k] = float(np.mean(gap**2))
+    return out
+
+
+def _mean(values: Iterable[float | None]) -> float | None:
+    """Mean of a complete list; one missing value or an empty list withholds it."""
+    values = list(values)
+    if not values or None in values:
+        return None
+    with np.errstate(over="ignore"):
+        return float(np.mean(values))
+
+
+def event_record(
+    truth: Mapping,
+    forecast: Forecast,
+    schedule: Mapping,
+    fitting: Fitting,
+    primary: Sequence[str],
+) -> dict:
+    """Score one requested event.
+
+    ``primary`` names the outputs that every sensor tier shares. Only they enter the
+    event's error, so a tier with more sensors keeps the same outcome and scale.
+    """
+    found = errors(truth, forecast, fitting.scales)
+    outside = fitting.reach.outside(schedule)
+    raw = _mean(found[k] for k in primary)
+    return {
+        "status": forecast.status,
+        "reason": forecast.reason,
+        "fallback": forecast.fallback,
+        "nmse": raw if forecast.valid else None,
+        "raw_nmse": raw,
+        "per_output": {k: found[k] for k in primary},
+        "extra_outputs": {k: v for k, v in found.items() if k not in primary},
+        "start_outside": bool(outside["start"]),
+        "command_outside": bool(outside["command"]),
+        "outside": outside,
+    }
+
+
+def system_records(
+    system: str,
+    answers: Iterable[Mapping],
+    request: Mapping,
+    submission: Submission,
+    fitting: Fitting,
+    primary: Sequence[str],
+) -> list[dict]:
+    """One record per requested event of a system, in the order of the request."""
+    truth = {a["slot"]: a for a in answers}
+    schedules = {r["slot"]: r["schedule"] for r in request["batch"]}
+    if not truth.keys() == schedules.keys() == submission.events.keys():
+        raise ValueError("answers, request and submission name different events")
+    return [
+        {"system": system, "slot": k, "event": truth[k]["event"]}
+        | event_record(truth[k]["targets"], submission.events[k], s, fitting, primary)
+        for k, s in schedules.items()
+    ]
+
+
+# ------------------------------------------------------------------------- means
+def summarize(records: Iterable[Mapping]) -> dict:
+    """Coverage and error of one system for all events and for every stratum.
+
+    ``undefined`` counts valid events without an error, because an output does not
+    vary in the fitting events.
+    """
+    records, out = list(records), {}
+    for name, keep in STRATA.items():
+        rows = [r for r in records if keep(r)]
+        out[name] = {
+            "requested": len(rows),
+            **{s: sum(r["status"] == s for r in rows) for s in STATUS},
+            "undefined": sum(
+                r["status"] == "valid" and r["nmse"] is None for r in rows
+            ),
+            "fallback": sum(r["fallback"] for r in rows),
+            "nmse": _mean(r["nmse"] for r in rows),
+            "raw_nmse": _mean(r["raw_nmse"] for r in rows),
+        }
+    return out
+
+
+def suite(records: Iterable[Mapping], families: Mapping[str, str]) -> dict:
+    """Equal weight per system, then per equation family, for every stratum.
+
+    A system without events in a stratum does not enter it. A system with an
+    incomplete stratum withholds the mean of all.
+    """
+    grouped: dict[str, list] = {}
+    for r in records:
+        grouped.setdefault(r["system"], []).append(r)
+    systems = {k: summarize(rows) for k, rows in grouped.items()}
+    overall = {}
+    for name in STRATA:
+        rows = {k: v[name] for k, v in systems.items() if v[name]["requested"]}
+        counts = ("requested", *STATUS, "undefined", "fallback")
+        means = {}
+        for key in ("nmse", "raw_nmse"):
+            means[key] = _mean(v[key] for v in rows.values())
+            groups: dict[str, list] = {}
+            for k, v in rows.items():
+                groups.setdefault(families[k], []).append(v[key])
+            means[f"{key}_by_family"] = _mean(_mean(g) for g in groups.values())
+        overall[name] = {
+            "systems": len(rows),
+            "complete_systems": sorted(
+                k for k, v in rows.items() if v["nmse"] is not None
+            ),
+            **{c: sum(v[c] for v in rows.values()) for c in counts},
+            **means,
+        }
+    return {"systems": systems, "suite": overall}
+
+
+def _total(rows: Iterable[Mapping]) -> float | None:
+    """Exact sum of the gains, or None if it is not a finite number."""
+    try:
+        total = fsum(r["gain"] for r in rows)
+    except (OverflowError, ValueError):  # beyond the range, or infinities that cancel
+        return None
+    return total if isfinite(total) else None
+
+
+def _equal(rows: list[Mapping], key: str) -> float | None:
+    """Mean over systems of the mean over their events."""
+    grouped: dict[str, list] = {}
+    for r in rows:
+        grouped.setdefault(r["system"], []).append(r[key])
+    return _mean(_mean(v) for v in grouped.values())
+
+
+def paired(first: Iterable[Mapping], second: Iterable[Mapping], top: int = 3) -> dict:
+    """Compare two methods on the events that both forecast validly.
+
+    ``gain`` is the error of the second method minus that of the first, and
+    ``total_gain`` its sum over all pairs: positive if the first method is better. A
+    share is a part of that signed sum. A few extrapolations can carry most of it, so
+    the largest contributions are always listed. The plain means weight every pair
+    equally; the means by system weight systems equally, as the suite does, but still
+    cover the common events only. With an infinite error the total has no shares.
+    """
+    other = {(r["system"], r["event"]): r for r in second}
+    rows, asked = [], 0
+    for r in first:
+        a, b = r["nmse"], other[r["system"], r["event"]]["nmse"]
+        asked += 1
+        if a is not None and b is not None:
+            gain = 0.0 if a == b else b - a  # two infinite errors tie
+            rows.append(r | {"other": b, "gain": gain})
+    if asked != len(other):
+        raise ValueError("the two methods answered different requests")
+    total = _total(rows)
+
+    def share(chosen):
+        return _total(chosen) / total if total else None
+
+    def describe(chosen):
+        return {
+            "pairs": len(chosen),
+            "first_mean": _mean(r["nmse"] for r in chosen),
+            "second_mean": _mean(r["other"] for r in chosen),
+            "first_mean_by_system": _equal(chosen, "nmse"),
+            "second_mean_by_system": _equal(chosen, "other"),
+            "first_better": sum(r["gain"] > 0 for r in chosen),
+            "ties": sum(r["gain"] == 0 for r in chosen),
+            "share_of_total_gain": share(chosen),
+        }
+
+    largest = sorted(rows, key=lambda r: -abs(r["gain"]))[:top]
+    return {
+        "requested": asked,
+        "total_gain": total,
+        "strata": {k: describe([r for r in rows if f(r)]) for k, f in STRATA.items()},
+        "largest": [
+            {
+                "system": r["system"],
+                "event": r["event"],
+                "gain": r["gain"],
+                "share_of_total_gain": share([r]),
+                "start_outside": r["start_outside"],
+                "command_outside": r["command_outside"],
+            }
+            for r in largest
+        ],
+    }

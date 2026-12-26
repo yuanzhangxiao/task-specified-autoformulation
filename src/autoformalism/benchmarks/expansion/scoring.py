@@ -3,11 +3,11 @@
 The definitions in :mod:`consequences` say what each design claims. This module
 measures any claim the same way on a reference or on a forecast.
 
-A forecast enters only as finite arrays on the exact clock of the event and of its
-matched control. Anything else is an invalid forecast: it can never fall back to
-the reference, and it stays in the denominator as a failure. Three facts are kept
-apart for every component: whether the reference can support the question, whether
-the forecast was usable, and how the two compare.
+A forecast enters only through :mod:`submission`, which checks the event and its
+matched control in full before any feature is measured. If either is not valid, every
+component of the claim is a failure and stays in the denominator, whatever its shape
+looks like. Three facts are kept apart for every component: whether the reference can
+support the question, whether the forecast was valid, and how the two compare.
 """
 
 from __future__ import annotations
@@ -19,28 +19,40 @@ import numpy as np
 
 from autoformalism.benchmarks.expansion.events import Event, segments
 from autoformalism.benchmarks.expansion.holdout import REST
+from autoformalism.benchmarks.expansion.submission import Submission
 from autoformalism.benchmarks.expansion.systems import System
 
 NEGLIGIBLE_SD = 0.05  # one measurement SD at the 5% noise level
 TIE_SD = 0.01  # values this close to an extreme count as tied with it
 RATIO = (0.5, 2.0)
+SHARE_GAP = 0.5  # largest gap between two returned shares that still agree
+LEAST_GAIN = 0.9  # an error above this part of the yardstick is no improvement
 RECOVERY_BAND_SD = 0.05
 RECOVERY_DWELL_KNOTS = 100  # 10 template units
 SCORED = ("match", "sign_only", "miss", "failure")
 REFERENCE_STATUS = ("informative", "weak", "censored", "absent", "dependent")
 
 RULE = (
+    "A claim is scored only if the event and its control are valid in every channel: "
+    "clock, numbers, declared start and value constraint. Otherwise it is a failure. "
     f"Outputs are judged in their own units, scaled by the clean training SD. A size "
     f"below {NEGLIGIBLE_SD} SD is negligible. A reference is informative only if it is "
     "complete and not negligible; weak, censored and absent references are listed and "
-    "not scored. For an informative reference: an invalid forecast is a failure; an "
-    "absent, negligible or opposite-signed feature is a miss; a feature cut off by the "
-    f"window is sign only; otherwise the ratio must lie in [{RATIO[0]}, {RATIO[1]}] "
-    "for a match and is sign only outside it. Every component is scored on its own. "
-    "The response component compares RMS errors with a control that only scales, "
-    f"shifts or extrapolates training curves: at most {RATIO[0]} of its error is a "
-    "match, any other improvement is sign only, and no improvement is a miss. It is "
-    f"weak where that control is already within {NEGLIGIBLE_SD} SD of the truth."
+    "not scored. For an informative reference: an absent, negligible or oppositely "
+    "signed feature is a miss; a feature cut off by the window is sign only; otherwise "
+    f"the ratio must lie in [{RATIO[0]}, {RATIO[1]}] for a match and is sign only "
+    f"outside it. A returned share must also lie within {SHARE_GAP} of the true share; "
+    "ending as far beyond the old level as the output was displaced is a miss. Values "
+    f"within {TIE_SD} SD of an extreme tie with it, and its time is the middle of the "
+    "tied stretch; an extreme reached at separate times has a size but no time. "
+    f"Recovery is the last entry into the band of {RECOVERY_BAND_SD} SD after the "
+    "extreme: any later excursion postpones it, and at least "
+    f"{RECOVERY_DWELL_KNOTS} knots must remain. Every component is scored on its own. "
+    "The response component compares RMS errors with the better of two forecasts that "
+    "need no model: training curves scaled, shifted or extrapolated, and no response "
+    f"at all. At most {RATIO[0]} of that error is a match, at most {LEAST_GAIN} of it "
+    "is sign only, and anything else is a miss. The component is weak where the error "
+    f"is below {NEGLIGIBLE_SD} SD."
 )
 RESPONSE = "response_vs_simple_control"
 
@@ -55,7 +67,7 @@ class Component:
 
     key: str
     measure: str
-    rule: str = "factor"  # factor | sign | holds
+    rule: str = "factor"  # factor | share | sign | holds
     unit: str = "output"  # output | time | fraction
     negligible: float = NEGLIGIBLE_SD
     options: Mapping = field(default_factory=dict)
@@ -113,36 +125,46 @@ class Trace:
 
 
 # ------------------------------------------------------------------ measurements
-def _block(mask: np.ndarray, k: int) -> tuple[int, int]:
-    """Contiguous run of True values around index k, as inclusive bounds."""
-    a = b = k
-    while a > 0 and mask[a - 1]:
-        a -= 1
-    while b < len(mask) - 1 and mask[b + 1]:
-        b += 1
-    return a, b
+def _last_block(mask: np.ndarray) -> tuple[int, int]:
+    """Last contiguous run of True values, as inclusive bounds."""
+    b = int(np.flatnonzero(mask)[-1])
+    gaps = np.flatnonzero(~mask[:b])
+    return int(gaps[-1]) + 1 if len(gaps) else 0, b
 
 
-def lowest(y: np.ndarray, start: int, stop: int, sd: float) -> tuple[int, Reading]:
-    """Lowest value in [start, stop), with explicit boundary and tie handling."""
+Block = tuple[int, int]  # first and last knot of one tied stretch
+
+
+def lowest(y: np.ndarray, start: int, stop: int, sd: float) -> tuple[Block, Reading]:
+    """Lowest value in [start, stop) and the stretch of knots that reach it.
+
+    All values within the tie tolerance count as reaching the extreme. If they lie at
+    separate times, the last stretch is returned and decides whether the window cuts
+    the extreme off. The position of the numerical minimum is never used, since
+    rounding could move it along a flat stretch or to another excursion.
+    """
     part = y[start:stop]
     if len(part) < 3:
-        return start, Reading(None, "absent", "window too short")
-    k = int(np.argmin(part))
-    near = part <= part[k] + TIE_SD * sd
-    a, b = _block(near, k)
-    value = float(part[k])
+        return (start, start), Reading(None, "absent", "window too short")
+    value = float(part.min())
+    near = part <= value + TIE_SD * sd
+    a, b = _last_block(near)
+    block = (start + a, start + b)
     if a == 0:
-        return start + k, Reading(value, "absent", "no new extreme after the start")
+        return block, Reading(value, "absent", "no new extreme after the start")
     if b == len(part) - 1:
-        return start + k, Reading(value, "censored", "extreme at the end of the window")
+        return block, Reading(value, "censored", "extreme at the end of the window")
     detail = "tied at separate times" if near.sum() > b - a + 1 else ""
-    return start + k, Reading(value, "complete", detail)
+    return block, Reading(value, "complete", detail)
 
 
-def highest(y: np.ndarray, start: int, stop: int, sd: float) -> tuple[int, Reading]:
-    k, r = lowest(-y, start, stop, sd)
-    return k, Reading(None if r.value is None else -r.value, r.status, r.detail)
+def highest(y: np.ndarray, start: int, stop: int, sd: float) -> tuple[Block, Reading]:
+    block, r = lowest(-y, start, stop, sd)
+    return block, Reading(None if r.value is None else -r.value, r.status, r.detail)
+
+
+def _middle(time: np.ndarray, block: Block) -> float:
+    return float(time[block[0]] + time[block[1]]) / 2
 
 
 def _response(t: Trace, baseline: str) -> np.ndarray:
@@ -155,13 +177,12 @@ def _response(t: Trace, baseline: str) -> np.ndarray:
     raise ValueError(f"unknown baseline {baseline}")
 
 
-def _aftereffect(t: Trace, o: Mapping) -> tuple[np.ndarray, int, int, int, Reading]:
+def _aftereffect(t: Trace, o: Mapping) -> tuple[np.ndarray, int, int, Block, Reading]:
     """Extreme of the response in the quiet interval after the input has returned."""
     y = _response(t, o.get("baseline", "pre_pulse"))
     start, stop = t.quiet(o.get("segment", -1))
     find = highest if o.get("direction", "below") == "above" else lowest
-    k, r = find(y, start, stop, t.sd)
-    return y, start, stop, k, r
+    return y, start, stop, *find(y, start, stop, t.sd)
 
 
 def aftereffect_size(t: Trace, o: Mapping) -> Reading:
@@ -170,34 +191,37 @@ def aftereffect_size(t: Trace, o: Mapping) -> Reading:
 
 
 def aftereffect_time(t: Trace, o: Mapping) -> Reading:
-    """Time from the return of the input to that extreme."""
-    _, start, _, k, r = _aftereffect(t, o)
+    """Time from the return of the input to the middle of that extreme."""
+    _, start, _, block, r = _aftereffect(t, o)
     if r.value is None:
         return r
-    value = float(t.time[k] - t.time[start])
+    value = _middle(t.time, block) - float(t.time[start])
     if r.status == "complete" and r.detail:
         return Reading(value, "absent", r.detail)
     return Reading(value, r.status, r.detail)
 
 
 def recovery_time(t: Trace, o: Mapping) -> Reading:
-    """Time until the output stays inside the band for the dwell time afterwards."""
-    y, start, stop, k, r = _aftereffect(t, o)
+    """Time of the last entry into the band after the extreme.
+
+    Recovery is anchored at the end of the quiet interval, not at an excursion: from
+    this knot on the output never leaves the band again, and at least the dwell time
+    is left to see that. A second excursion therefore postpones recovery whether or
+    not it is exactly as deep as the first.
+    """
+    y, start, stop, (k, _), r = _aftereffect(t, o)
     if r.value is None:
         return r
     band = o.get("band_sd", RECOVERY_BAND_SD) * t.sd
     dwell = o.get("dwell_knots", RECOVERY_DWELL_KNOTS)
-    inside = np.abs(y[:stop]) <= band
-    outside = np.flatnonzero(~inside[k:])
-    for j in (k, *(k + outside + 1)):
-        if j + dwell < stop and inside[j : j + dwell + 1].all():
-            return Reading(float(t.time[j] - t.time[start]))
-    if inside[-1]:
-        last = k + (int(outside[-1]) + 1 if len(outside) else 0)
-        return Reading(
-            float(t.time[last] - t.time[start]), "censored", "horizon ends too early"
-        )
-    return Reading(None, "absent", "does not stay inside the band")
+    outside = np.flatnonzero(np.abs(y[k:stop]) > band)
+    j = k + (int(outside[-1]) + 1 if len(outside) else 0)
+    if j >= stop:
+        return Reading(None, "absent", "outside the band at the end")
+    value = float(t.time[j] - t.time[start])
+    if j + dwell >= stop:
+        return Reading(value, "censored", "horizon ends too early")
+    return Reading(value)
 
 
 def peak_delay(t: Trace, o: Mapping) -> Reading:
@@ -211,7 +235,8 @@ def peak_delay(t: Trace, o: Mapping) -> Reading:
             return Reading(None, "absent", f"{name} peak {r.detail}")
     if control.status == "censored":
         return Reading(None, "absent", "control peak at the end of the horizon")
-    return Reading(float(t.time[a] - t.time[b]), event.status, event.detail)
+    delay = _middle(t.time, a) - _middle(t.time, b)
+    return Reading(delay, event.status, event.detail)
 
 
 def rise_after_release(t: Trace, o: Mapping) -> Reading:
@@ -219,7 +244,7 @@ def rise_after_release(t: Trace, o: Mapping) -> Reading:
     start, stop = t.quiet()
     part = t.event[start:stop]
     k = int(np.argmax(part))
-    late = _block(part >= part[k] - TIE_SD * t.sd, k)[1] == len(part) - 1
+    late = bool(part[-1] >= part[k] - TIE_SD * t.sd)
     status = "censored" if late and k > 0 else "complete"
     return Reading(float(part[k] - part[0]), status)
 
@@ -257,12 +282,25 @@ def unsteadiness(t: Trace, o: Mapping) -> Reading:
     return Reading(value, "complete", detail)
 
 
+def _crest(y: np.ndarray, start: int, stop: int, sd: float) -> float | None:
+    """Highest value of [start, stop) if the output clearly rises to it.
+
+    An output that only falls has its highest value at the start of the window; that
+    is no peak.
+    """
+    k = start + int(np.argmax(y[start:stop]))
+    rose = k > start and y[k] - y[max(start - 1, 0)] >= NEGLIGIBLE_SD * sd
+    return float(y[k]) if rose else None
+
+
 def second_peak_change(t: Trace, o: Mapping) -> Reading:
-    """Largest response during the second pulse minus that during the first."""
+    """Peak during the second pulse minus the peak during the first."""
     if len(t.segments) != 2:
         return Reading(None, "absent", "needs two pulses")
     y = t.event - t.before
-    first, second = (float(y[a : b + 1].max()) for a, b in t.segments)
+    first, second = (_crest(y, a, b + 1, t.sd) for a, b in t.segments)
+    if first is None or second is None:
+        return Reading(None, "absent", "no peak during a pulse")
     return Reading(second - first)
 
 
@@ -278,8 +316,10 @@ def returned_fraction(t: Trace, o: Mapping) -> Reading:
 def decline_under_hold(t: Trace, o: Mapping) -> Reading:
     """Fall from the early maximum to the late mean while the input is held."""
     y = t.event - t.before
-    late = float(y[-o["tail_knots"] :].mean())
-    return Reading(float(y[t.onset : t.onset + o["knots"]].max()) - late)
+    crest = _crest(y, t.onset, t.onset + o["knots"], t.sd)
+    if crest is None:
+        return Reading(None, "absent", "no rise to decline from")
+    return Reading(crest - float(y[-o["tail_knots"] :].mean()))
 
 
 MEASURES = {
@@ -315,50 +355,26 @@ def reference_trace(
     )
 
 
-def _submitted(record, output: str, clock: np.ndarray) -> tuple[np.ndarray | None, str]:
-    """A finite array on the exact clock, or the reason why there is none."""
-    if record is None:
-        return None, "missing"
-    if not isinstance(record, Mapping):
-        return None, "malformed"
-    if "failed" in record:
-        return None, "reported failure"
-    if not {"time", "targets"} <= record.keys():
-        return None, "malformed"
-    if not isinstance(record["targets"], Mapping) or output not in record["targets"]:
-        return None, "missing output"
-    try:
-        raw = [np.asarray(v) for v in (record["time"], record["targets"][output])]
-    except (TypeError, ValueError):
-        return None, "not numeric"
-    if any(v.dtype.kind not in "iuf" for v in raw):  # no strings, nulls or booleans
-        return None, "not numeric"
-    time, values = (v.astype(float) for v in raw)
-    if time.shape != clock.shape or not np.array_equal(time, clock):
-        return None, "wrong clock"
-    if values.shape != clock.shape:
-        return None, "wrong length"
-    if not np.all(np.isfinite(values)):
-        return None, "not finite"
-    return values, ""
-
-
 def forecast_trace(
-    claim: Claim, reference: Trace, forecast: Mapping | None
+    claim: Claim, reference: Trace, submission: Submission
 ) -> tuple[Trace | None, str]:
-    """Check a submitted forecast. No reference output is ever copied into it."""
-    if not isinstance(forecast, Mapping):
-        return None, "event missing; control missing"
-    arrays, problems = [], []
-    for name, event_id in (("event", claim.event), ("control", claim.control)):
-        values, problem = _submitted(
-            forecast.get(event_id), claim.output, reference.time
-        )
-        arrays.append(values)
-        if problem:
-            problems.append(f"{name} {problem}")
+    """Trace of a checked forecast. No reference output is ever copied into it.
+
+    Both runs must be valid in every requested channel, not only in the claim's own.
+    """
+    if not isinstance(submission, Submission):
+        raise TypeError("check the submission before scoring it")
+    pair = [submission.events[i] for i in (claim.event, claim.control)]
+    problems = [
+        f"{name}: {f.reason}"
+        for name, f in zip(("event", "control"), pair, strict=True)
+        if not f.valid
+    ]
     if problems:
         return None, "; ".join(problems)
+    if any(not np.array_equal(f.time, reference.time) for f in pair):
+        raise ValueError("the submission was checked against another clock")
+    arrays = [f.targets[claim.output] for f in pair]
     return Trace(reference.time, *arrays, reference.segments, reference.sd), ""
 
 
@@ -372,12 +388,23 @@ def threshold(component: Component, trace: Trace, scale: float) -> float:
     return component.negligible
 
 
+def _missing(component: Component, reading: Reading) -> bool:
+    """Is there nothing to judge?
+
+    A sign needs a value only: an output that is already below its baseline when the
+    input returns satisfies "is below its baseline", although no new extreme follows.
+    """
+    if reading.value is None or not np.isfinite(reading.value):
+        return True
+    return reading.status == "absent" and component.rule != "sign"
+
+
 def reference_status(component: Component, reading: Reading, limit: float) -> str:
     """Can the reference support this question at all?"""
     if component.rule == "holds":
         held = reading.value is not None and reading.value <= 1.0
         return "informative" if held else "absent"
-    if reading.status == "absent" or reading.value is None:
+    if _missing(component, reading):
         return "absent"
     if abs(reading.value) < limit:
         return "weak"
@@ -386,30 +413,44 @@ def reference_status(component: Component, reading: Reading, limit: float) -> st
     return "informative"
 
 
+def size_outcome(value: float, reference: float, limit: float, share: bool) -> str:
+    """Compare two sizes, or two returned shares, of which the second is not weak.
+
+    A share of one is a full return and a share of two ends as far beyond the old
+    level as the output was displaced. A factor of two alone would accept that.
+    """
+    if abs(value) < limit or np.sign(value) != np.sign(reference):
+        return "miss"
+    if share and value > 2 - limit:
+        return "miss"
+    close = RATIO[0] <= value / reference <= RATIO[1]
+    if share:
+        close = close and abs(value - reference) <= SHARE_GAP
+    return "match" if close else "sign_only"
+
+
 def outcome(
     component: Component, reference: Reading, forecast: Reading, limit: float
 ) -> str:
     """Compare two readings for an informative reference. The order of tests matters."""
-    p = forecast.value
-    if p is None or not np.isfinite(p) or forecast.status == "absent":
+    if _missing(component, forecast):
         return "miss"
+    p = forecast.value
     if component.rule == "holds":
         return "match" if p <= 1.0 else "miss"
-    if abs(p) < limit or np.sign(p) != np.sign(reference.value):
-        return "miss"
+    found = size_outcome(p, reference.value, limit, component.rule == "share")
     if component.rule == "sign":
-        return "match"
-    if forecast.status == "censored":
+        return "miss" if found == "miss" else "match"
+    if forecast.status == "censored" and found == "match":
         return "sign_only"
-    low, high = RATIO
-    return "match" if low <= p / reference.value <= high else "sign_only"
+    return found
 
 
-def response_outcome(error: float, control: float) -> str:
-    """A clear, a partial or no improvement over the simple control's error."""
-    if error >= control:
+def response_outcome(error: float, yardstick: float) -> str:
+    """A clear, a partial or no improvement over a forecast that needs no model."""
+    if error > LEAST_GAIN * yardstick:
         return "miss"
-    return "match" if error <= RATIO[0] * control else "sign_only"
+    return "match" if error <= RATIO[0] * yardstick else "sign_only"
 
 
 def response_error(reference: Trace, values: np.ndarray) -> float:
@@ -429,7 +470,9 @@ def describe(
 ) -> list[dict]:
     """What the reference supports, one record per component. No forecast enters.
 
-    ``simple`` is the simple control's output for the claim's event.
+    ``simple`` is the simple control's output for the claim's event. Where a constant
+    output comes closer to the truth, that is the yardstick instead, so that staying
+    still never earns credit.
     """
     common = {"claim": claim.key, "withheld": claim.withheld}
     rows: dict[str, dict] = {}
@@ -448,14 +491,20 @@ def describe(
             "reference_detail": r.detail,
             "reference_status": status,
         }
-    error, limit = response_error(reference, simple), NEGLIGIBLE_SD * reference.sd
+    limit = NEGLIGIBLE_SD * reference.sd
+    error, still = (
+        response_error(reference, y) for y in (simple, np.zeros(len(reference.time)))
+    )
+    detail = "RMS error of the simple control"
+    if still < error:
+        error, detail = still, "RMS error of a constant output"
     rows[RESPONSE] = common | {
         "component": RESPONSE,
         "rule": "smaller_error",
         "unit": "output",
         "negligible": limit,
         "reference": error,
-        "reference_detail": "RMS error of the simple control",
+        "reference_detail": detail,
         "reference_status": "informative" if error >= limit else "weak",
     }
     return list(rows.values())
@@ -464,15 +513,14 @@ def describe(
 def score(
     claim: Claim,
     reference: Trace,
-    forecast: Mapping | None,
+    submission: Submission,
     simple: np.ndarray,
     scale: float,
 ) -> list[dict]:
-    """Add the forecast's reading and outcome to every reference record.
-
-    A missing forecast, including ``None`` from a method that crashed, is invalid.
-    """
-    trace, problem = forecast_trace(claim, reference, forecast)
+    """Add the forecast's reading and outcome to every reference record."""
+    trace, problem = forecast_trace(claim, reference, submission)
+    pair = [submission.events[i] for i in (claim.event, claim.control)]
+    level = None if trace is None else (trace.before - reference.before) / reference.sd
     lookup = {c.key: c for c in claim.components}
     rows: dict[str, dict] = {}
     for row in describe(claim, reference, simple, scale):
@@ -497,6 +545,8 @@ def score(
             "forecast": p.value if p else None,
             "forecast_status": p.status if p else "invalid",
             "forecast_detail": p.detail if p else problem,
+            "forecast_level_error_sd": level,  # features use the run's own level
+            "forecast_from_fallback": any(f.fallback for f in pair),
             "outcome": result,
         }
     return list(rows.values())
@@ -514,6 +564,7 @@ def tally(records: Iterable[Mapping]) -> dict:
     counts["invalid_forecasts"] = sum(
         r["forecast_status"] == "invalid" for r in records
     )
+    counts["from_fallback"] = sum(r["forecast_from_fallback"] for r in records)
     if (
         sum(counts[k] for k in SCORED) != counts["informative"]
         or sum(counts[k] for k in REFERENCE_STATUS) != counts["planned"]

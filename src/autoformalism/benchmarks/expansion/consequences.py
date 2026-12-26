@@ -10,6 +10,8 @@ Definitions, reference values and outcomes belong to the scoring side only.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from autoformalism.benchmarks.expansion.events import KNOTS, Event
 from autoformalism.benchmarks.expansion.scoring import (
     Claim,
@@ -18,6 +20,7 @@ from autoformalism.benchmarks.expansion.scoring import (
     reference_trace,
 )
 from autoformalism.benchmarks.expansion.simulate import Run
+from autoformalism.benchmarks.expansion.submission import Contract
 from autoformalism.benchmarks.expansion.systems import System
 
 TIME = 0.2  # template time units: two knots
@@ -263,7 +266,7 @@ def _chemotaxis_claims() -> tuple[Claim, ...]:
                 Component(
                     "returned_fraction",
                     "returned_fraction",
-                    "factor",
+                    "share",
                     "fraction",
                     0.1,
                     whole | {"tail_knots": 50},
@@ -293,6 +296,18 @@ def reference(
     """Clean trace of one claim from a simulated held-out run."""
     values = {i: run.output(claim.output, i) for i in (claim.event, claim.control)}
     return reference_trace(system, claim, rows, values, run.time, sd)
+
+
+def contract(
+    system: System, run: Run, events: Iterable[str], outputs: Iterable[str]
+) -> Contract:
+    """What a forecast of these runs has to contain, under design identities."""
+    events, outputs = list(events), list(outputs)
+    return Contract(
+        dict.fromkeys(events, run.time),
+        {e: {k: float(run.output(k, e)[0]) for k in outputs} for e in events},
+        {k: system.quantity(k).domain for k in outputs},
+    )
 
 
 def as_json(claim: Claim) -> dict:

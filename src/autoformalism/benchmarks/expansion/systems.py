@@ -71,18 +71,6 @@ def adapted(
 
 
 @dataclass(frozen=True)
-class ClausePart:
-    """One statement in the public clause and the evidence that could settle it."""
-
-    statement: str
-    kind: (
-        str  # intermediate | influence | sign | no_bypass | identity | balance | return
-    )
-    implied_by_graph: bool
-    evidence: str
-
-
-@dataclass(frozen=True)
 class Quantity:
     """One state, output or input with a stable identity across renderings."""
 
@@ -130,7 +118,6 @@ class System:
     swap: tuple[str, ...] = ()  # same primary output, a different second sensor
     clause_named: tuple[str, ...] = ()
     clause_anonymous: tuple[str, ...] = ()
-    clause_parts: tuple[ClausePart, ...] = ()
     requirements: tuple[tuple[str, str, str], ...] = ()  # same in every presentation
     named_context: str = ""
     provenance: dict = field(default_factory=dict)
@@ -229,38 +216,6 @@ def _root(f, lo: float, hi: float) -> float:
     return brentq(f, lo, hi, xtol=1e-15, rtol=4 * np.finfo(float).eps, maxiter=500)
 
 
-def _intermediate(source: str, target: str) -> ClausePart:
-    return ClausePart(
-        f"a distinct dynamic quantity lies on a path from {source} to {target}",
-        "intermediate",
-        True,
-        "graph: delayed_path",
-    )
-
-
-def _no_bypass(source: str, target: str) -> ClausePart:
-    return ClausePart(
-        f"{source} has no direct effect on {target} beside that quantity",
-        "no_bypass",
-        False,
-        "inspect the model for a direct dependence, or block the intermediate",
-    )
-
-
-def _pool_parts(source: str, target: str, pool: str) -> tuple[ClausePart, ...]:
-    """The two input-fed pool systems make the same three statements."""
-    return (
-        _intermediate(source, target),
-        ClausePart(
-            f"the internal quantity is the {pool} pool",
-            "identity",
-            False,
-            f"measured {pool} (easy tier); a path does not name the state",
-        ),
-        _no_bypass(source, target),
-    )
-
-
 # --------------------------------------------------------------------------- A1
 @dataclass
 class Glycolysis(System):
@@ -298,7 +253,6 @@ class Glycolysis(System):
         )
         self.family = "input-fed pool with autocatalytic transfer"
         self.requirements = (("delayed_path", "F6P_supply", "ADP"),)
-        self.clause_parts = _pool_parts("F6P_supply", "ADP", "F6P")
         self.provenance = adapted(
             f"ODEBench entry 39 ({STROGATZ}, p. 207)",
             "- x_0 + c_0 * x_1 + x_0^2 * x_1 | c_1 - c_0 * x_0 - x_0^2 * x_1",
@@ -412,22 +366,6 @@ class Cima(System):
         )
         self.family = "rational consumption term shared by two balances"
         self.requirements = (("delayed_path", "feed_rate", "iodide"),)
-        self.clause_parts = (
-            _intermediate("feed_rate", "iodide"),
-            ClausePart(
-                "the internal quantity is chlorite and responds to iodide rather than "
-                "directly to the feed",
-                "identity",
-                False,
-                "measured chlorite (easy tier) or a dependence check on the model",
-            ),
-            ClausePart(
-                "the internal quantity removes iodide (inhibitory sign)",
-                "sign",
-                False,
-                "sign of the model's response to a raised internal quantity",
-            ),
-        )
         self.provenance = adapted(
             f"ODEBench entry 42 ({STROGATZ}, p. 260)",
             "c_0 - x_0 - c_1 * x_0 * x_1 / (1 + x_0^2) | c_2 * x_0 * (1 - x_1 / (1 + "
@@ -533,21 +471,6 @@ class Josephson(System):
         )
         self.family = "driven damped second-order phase dynamics"
         self.requirements = (("delayed_path", "bias_current", "voltage"),)
-        self.clause_parts = (
-            _intermediate("bias_current", "voltage"),
-            ClausePart(
-                "the internal quantity accumulates the voltage",
-                "identity",
-                False,
-                "measured phase (easy tier) or a dependence check on the model",
-            ),
-            ClausePart(
-                "the internal quantity opposes the drive (restoring sign)",
-                "sign",
-                False,
-                "sign of the model's restoring term near rest",
-            ),
-        )
         self.provenance = adapted(
             f"ODEBench entry 43 ({STROGATZ}, p. 269)",
             "x_1 | c_0 - sin(x_0) - c_1 * x_1",
@@ -648,22 +571,6 @@ class Respiration(System):
         )
         self.family = "rational consumption term shared by two balances"
         self.requirements = (("delayed_path", "nutrient_supply", "nutrient"),)
-        self.clause_parts = (
-            _intermediate("nutrient_supply", "nutrient"),
-            ClausePart(
-                "the internal quantity is oxygen and nutrient consumption increases "
-                "with it",
-                "sign",
-                False,
-                "measured oxygen (easy tier) or the sign of the model's consumption",
-            ),
-            ClausePart(
-                "the same consumption depletes the internal quantity",
-                "balance",
-                False,
-                "one shared flux on both of the model's balances",
-            ),
-        )
         self.provenance = adapted(
             f"ODEBench entry 48 ({STROGATZ}, p. 293)",
             "c_0 - x_0 - x_0 * x_1 / (1 + c_1 * x_0^2) | c_2 - x_0 * x_1 / (1 + c_1 * "
@@ -760,7 +667,6 @@ class Schnakenberg(System):
         )
         self.family = "input-fed pool with autocatalytic transfer"
         self.requirements = (("delayed_path", "Y_supply", "X"),)
-        self.clause_parts = _pool_parts("Y_supply", "X", "Y")
         self.provenance = adapted(
             f"ODEBench entry 50 ({STROGATZ}, p. 296)",
             "c_0 - x_0 + x_0^2 * x_1 | c_1 - x_0^2 * x_1",
@@ -852,17 +758,6 @@ class Laser(System):
         )
         self.family = "pumped population with multiplicative gain"
         self.requirements = (("delayed_path", "pump_rate", "photon_number"),)
-        self.clause_parts = (
-            _intermediate("pump_rate", "photon_number"),
-            ClausePart(
-                "pumping raises the internal population, which amplifies the photon "
-                "number (both signs)",
-                "sign",
-                False,
-                "measured inversion (easy tier) or the signs of the model's gain terms",
-            ),
-            _no_bypass("pump_rate", "photon_number"),
-        )
         self.provenance = adapted(
             "two-state laser model of Milonni and Eberly (1988), as presented by "
             f"{STROGATZ}, Exercise 3.3.1",
@@ -995,34 +890,6 @@ class Rivalry(System):
             ("memory", "right_stimulus", "right_percept"),
             ("path", "right_percept", "left_percept"),
             ("path", "left_percept", "right_percept"),
-        )
-        self.clause_parts = (
-            ClausePart(
-                "each percept keeps a history of its own stimulus",
-                "influence",
-                True,
-                "graph: the state that carries it may be the percept itself",
-            ),
-            ClausePart(
-                "a distinct adaptation state builds up with sustained perception",
-                "identity",
-                False,
-                "the other percept can also carry this history; needs the measured "
-                "adaptation states (easy tier) or a dependence check on the model",
-            ),
-            ClausePart(
-                "adaptation weakens the percept that caused it",
-                "sign",
-                False,
-                "decline of a percept while its own stimulus is held",
-            ),
-            ClausePart("each percept influences the other", "influence", True, "graph"),
-            ClausePart(
-                "that influence is inhibitory",
-                "sign",
-                False,
-                "response of one percept to the other eye's stimulus alone",
-            ),
         )
         self.provenance = adapted(
             f"ODEBench entry 62 ({STROGATZ}, p. 295)",
@@ -1198,24 +1065,6 @@ class Seir(System):
         )
         self.family = "compartmental epidemic with conservation"
         self.requirements = (("delayed_path", "contact_level", "infectious_fraction"),)
-        self.clause_parts = (
-            _intermediate("contact_level", "infectious_fraction"),
-            ClausePart(
-                "new infections reach the infectious fraction only through the "
-                "incubation stage",
-                "no_bypass",
-                False,
-                "inspect the model for a direct transmission term, or block the "
-                "intermediate",
-            ),
-            ClausePart(
-                "transmission declines as susceptibles are depleted",
-                "balance",
-                False,
-                "measured susceptible fraction (sensor swap) or the model's own "
-                "transmission term",
-            ),
-        )
         self.provenance = adapted(
             "ODEBench entry 63 (SEIR model; ODEBench cites "
             "de.wikipedia.org/wiki/SEIR-Modell)",
@@ -1333,22 +1182,6 @@ class Chemotaxis(System):
         )
         self.family = "receptor adaptation with an algebraic output"
         self.requirements = (("delayed_path", "attractant", "kinase_activity"),)
-        self.clause_parts = (
-            _intermediate("attractant", "kinase_activity"),
-            ClausePart(
-                "the internal state compensates the stimulus (opposing sign)",
-                "sign",
-                False,
-                "measured methylation (easy tier) or the sign of the model's slow "
-                "response",
-            ),
-            ClausePart(
-                "activity returns toward its pre-stimulus level",
-                "return",
-                False,
-                "the recovered fraction after a held-out step, scored separately",
-            ),
-        )
         self.provenance = adapted(
             "Tu, Shimizu and Berg, PNAS 105:14855 (2008) activity model; Shimizu, Tu "
             "and Berg, Mol. Syst. Biol. 6:382 (2010) methylation kinetics at 22 C",

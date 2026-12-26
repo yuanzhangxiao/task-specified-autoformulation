@@ -1,6 +1,6 @@
 # Benchmark expansion: development generator
 
-25 December 2026, revision 2.1 · Development only. No frozen data, prompt, split,
+25 December 2026, revision 2.2 · Development only. No frozen data, prompt, split,
 catalog or evaluation result changes. Nothing here is a release.
 
 `src/autoformalism/benchmarks/expansion/` generates nine driven, partially
@@ -8,6 +8,10 @@ observed systems with a canonical and a changed law each. It qualifies all 136
 conditions of the frozen run grid and writes one complete example. Large runs and
 any release wait for review of the exported files, the observation permissions and
 the cost.
+
+Revision 2.2 changes how submissions are checked and scored, and records what each
+clause can and cannot settle. **The systems and all 136 training packets are those of
+revision 2.1**, bit for bit; tests pin the identities of the nine primary packets.
 
 ## What the suite can support
 
@@ -54,11 +58,11 @@ with the pinned ODEBench file (commit `32dd990839ae`, MIT licence).
   every prompt. `anonymous` removes names and units. `renamed` removes names only
   and is off the grid. The easy tier adds the hidden quantity as a target. A8 also
   has a `swap` tier that measures the susceptible instead of the exposed fraction.
-- **Graph readings.** A2, A3 and A4 now use the delayed path that their text states,
-  not the feedback route, which also assumed nonlinearity and persistence.
-  `clause_audit` lists what a graph cannot certify (a sign, a missing bypass, the
-  identity of a hidden state, an actual return to baseline) and any extra search
-  assumption. Only A7 has one.
+- **Graph readings.** A2, A3 and A4 use the delayed path that their text states, not
+  the feedback route, which also assumed nonlinearity and persistence. A graph cannot
+  certify a sign, a missing bypass, the identity of a hidden state or an actual return
+  to baseline; `clauses.py` lists these per clause (see below). Only A7 needs an extra
+  search assumption.
 
 ## What a learner receives
 
@@ -79,27 +83,122 @@ The custodian keeps the design manifest, the law, hidden states, validation and 
 targets and the scoring key. Future requests hold starts, clocks and commanded inputs
 only, in the shared evaluation format.
 
+## Checking a submission
+
+`submission.py` judges every requested event before anything is scored. It needs only
+the request and the task, so a method can run the same check on its own file first.
+
+```json
+{"format": "expansion-forecast-1", "packet": "packet_…",
+ "events": {"<slot>": {"time": [0.0, …], "targets": {"ADP": [0.7, …]}},
+            "<slot>": {"failed": "why there is no forecast"}}}
+```
+
+- An event is valid if it holds exactly the declared channels, one number per clock
+  time, the clock of the request, the declared start, and values that respect the
+  declared constraint at every sampled time. Types are read before any conversion, so
+  a Boolean between numbers is refused.
+- Nothing is repaired or clipped. The start may differ by floating-point rounding
+  (1e-9 relative); the constraint is literal.
+- A missing, failed or invalid event stays on the roster as a failure. An event that
+  was never requested refuses the whole submission.
+- `"fallback": true` marks a forecast that did not come from the method's own model.
+  It is scored and counted apart.
+
+## Forecast error and coverage
+
+`accuracy.py` divides the mean squared error after time zero by the population variance
+of that output over the clean fitting events with their starts. Outputs, events and
+systems then get equal weight, one level at a time; a second mean weights equation
+families equally. Noise, thinning, names and extra sensors never change the scale, and
+extra sensors are reported apart.
+
+- **An incomplete mean is withheld**, and the counts say why. A complete curve that
+  breaks its start or constraint keeps a separate raw error, never a score. An error
+  beyond the floating-point range is infinite and never drops out.
+- **Events whose start lies outside the fitting range are reported apart**, next to the
+  pooled mean. A command outside the fitting range is a second, independent flag.
+- `paired` compares two methods on the events that both forecast validly, with equal
+  weight per event and per system, and lists the events that contribute most. A few
+  extrapolations can carry most of a mean.
+- A study holds one packet per system. Other conditions, such as a noise level, are
+  studies of their own.
+
+## What a clause states
+
+A directed route in a model is not the behaviour that the sentence describes.
+`clauses.py` keeps apart, for each of the ten sentences: the formal predicate, the
+further conditions that the text itself states, training contrasts that can contradict
+a model, and what must stay unresolved. A missing bypass, for example, is required only
+in A8, the only text that says "only".
+
+The contrasts compare two training runs and give direction, size and time. The most
+useful one compares two runs with equal inputs and different starts. In A1 to A6 their
+order reverses. A model whose hidden quantities ignore the output cannot reproduce
+that: they follow the same path in both runs, the output obeys one scalar equation, and
+two of its solutions cannot cross. Such a model can still pass the graph check.
+
+Saved fits from two separate development studies agree with this argument. They made
+24 selections for A1 to A6, 20 distinct models. All 13 selections without a link from
+the output to a hidden state miss the reversal, and all 11 with one reproduce it.
+
+## Internal halves
+
+`folds.py` audits any split of the 16 training events and offers one prespecified
+alternative to alternating halves. It was chosen from schedules and starts only. The
+undisturbed run is fitted in both halves and never scored; every other event is omitted
+once. The halves are not part of any packet.
+
+| System | Halves | Planned contrasts kept, of 15 | Returned pairs | Start levels fitted | Whole factorials | Scored events with a new start / a new command |
+|---|---|---|---|---|---|---|
+| A1–A6, each | alternating | 0 and 7 | 3 and 6 | 3 and 1 | none planned | 0 and 2 / 0 and 0 |
+| | grouped | 7 and 8 | 6 and 6 | 2 and 2 | none planned | 1 and 1 / 0 and 0 |
+| A7 | alternating | 6 and 0 | 1 and 0 | 2 and 2 | 0 and 0 of 2 | 1 and 1 / 1 and 0 |
+| | grouped | 7 and 8 | 2 and 2 | 2 and 2 | 1 and 1 of 2 | 1 and 1 / 2 and 1 |
+| A8 | alternating | 0 and 7 | 3 and 10 | 1 and 1 | none planned | 0 and 0 / 2 and 3 |
+| | grouped | 7 and 8 | 10 and 6 | 1 and 1 | none planned | 0 and 0 / 0 and 0 |
+| chemotaxis | alternating | 7 and 0 | 1 and 3 | 1 and 1 | none planned | 0 and 0 / 0 and 1 |
+| | grouped | 7 and 8 | 3 and 3 | 1 and 1 | none planned | 0 and 0 / 0 and 1 |
+
+*Values are for the first and the second fitting half. A returned pair differs in one
+input that agrees again at the end.* Each shifted start occurs once and is an extreme,
+so whenever it is omitted it lies outside the fitting range.
+
 ## Withheld consequences and their controls
 
 `consequences.py` holds the sentences; `scoring.py` holds one shared set of
 measurements and rules.
 
-- A forecast must be complete, finite and numeric on the exact clock of the event and
-  its control. Anything else is a failure and stays in the denominator.
+- A claim is scored only if its event and its control are both valid in every channel.
+  Otherwise all its components are failures, whatever the shape looks like.
 - Reference status (informative, weak, censored, absent, dependent), forecast status
   and outcome are separate fields.
-- Size, timing, recovery (inside ±0.05 SD for 10 template units), the contrast with
-  the control, peak delay, rise after release and settling are scored separately.
-  Sizes below 0.05 SD are negligible, and that test comes before the ratio test.
+- Size, timing, recovery, the contrast with the control, peak delay, rise after release
+  and settling are scored separately. Sizes below 0.05 SD are negligible, and that test
+  comes before the ratio test.
+- Values within 0.01 SD of an extreme are tied with it. Its time is the middle of the
+  tied stretch, so rounding cannot move it along a plateau. An extreme reached at
+  separate times has a size but no time.
+- **Recovery is the last entry into the band of ±0.05 SD**, with at least 10 template
+  units left to see it. It is anchored at the end of the quiet interval, not at an
+  excursion, so a second excursion postpones it whether or not it is exactly as deep.
+- A peak needs a visible rise; the first value of a falling output is none. A returned
+  share must lie within 0.5 of the true share, so an output that overshoots by most of
+  its response has not returned.
+- Features are read from the run's own level before the input changed. The error of
+  that level is reported beside them, and the forecast error always contains it.
 - Own-level readings and the contrast with the control are different components, so a
   drifting predicted control cannot create or hide an effect. A3 is judged on the
   absolute voltage.
 
 **A control without any model already passes most of these tests.** It scales, shifts
-or extrapolates training curves. It matches 156 of 176 informative withheld features.
-Features alone are therefore no evidence of discovery. The separate response component
-asks for at most half of that control's RMS error, and it is informative only where
-the control is more than 0.05 SD from the truth.
+or extrapolates training curves. It matches 154 of 176 informative withheld features.
+(Revision 2.1 counted 156: for one A4 event the control predicts a negative nutrient
+level, and the check now refuses that curve.) Features alone are therefore no evidence
+of discovery. The separate response component asks for at most half of the RMS error of
+the better of two forecasts that need no model: that control, and an output that does
+not respond at all. An improvement below 10% counts as none. The component is
+informative only where that error exceeds 0.05 SD.
 
 | System | Withheld responses that can separate a model from the control (canonical / changed) | Best linear model, held-out NMSE (canonical / changed) | Power of the observed-only check at 5% noise | Law change: events above 0.1 SD, peak / RMS |
 |---|---|---|---|---|
@@ -136,6 +235,8 @@ particular hidden state.
 | Separate draft implementation, A1–A6 canonical | within 4e-11 SD |
 | DOP853 against LSODA | within 9e-8 SD |
 | Development and 540 throwaway private panels | every event in its domain, no censored reference |
+| Revision 2.2 against 2.1 | 136 of 136 packet identities unchanged. No reference changes its status, among 288 on the development schedules and 6,300 on 540 new throwaway panels. Extreme times of informative references move by at most 10%, because they are now the middle of the tied stretch |
+| 864 forecast records of a separate development pilot | validity, start flags and errors agree with an independently written checker (errors within 1e-15 relative) |
 
 One fixed RK4 step per sample gives errors up to 2.2 SD on A4 even with the exact
 law, and four steps still 0.13 SD. Methods that integrate that way need smaller steps
@@ -145,11 +246,24 @@ there, or numerical error will look like a wrong model.
 
 ```bash
 export PYTHONPATH="$PWD/src:$PWD" OMP_NUM_THREADS=1
-python -m pytest -q tests/test_benchmark_expansion.py \
-  tests/test_expansion_scoring.py tests/test_expansion_release.py
+python -m pytest -q tests/test_benchmark_expansion.py tests/test_expansion_scoring.py \
+  tests/test_expansion_release.py tests/test_expansion_submission.py \
+  tests/test_expansion_accuracy.py tests/test_expansion_clauses.py \
+  tests/test_expansion_folds.py
+python -m scripts.benchmark_expansion.invented_example --output "$EXAMPLE_FOLDER"
+python -m scripts.benchmark_expansion.describe --output "$TABLES_FOLDER"
 python -m scripts.benchmark_expansion.qualify --output "$NEW_FOLDER" \
   --template "$PACKET/QUALIFICATION.csv" --draft "$PACKET/checks/qualify_draft.py" \
   --odebench "$PINNED_STROGATZ_EQUATIONS_PY" --workers 10
+```
+
+The invented example holds two made-up systems and four kinds of submission. It shows
+the file formats and the scoring without any benchmark content:
+
+```bash
+python -m scripts.benchmark_expansion.evaluate check --packet PACKET_FOLDER \
+  --request REQUEST.json --submission SUBMISSION.json
+python -m scripts.benchmark_expansion.evaluate score --study STUDY --output OUT
 ```
 
 Before a prospective comparison the custodian locks fresh schedules. The command
@@ -161,13 +275,25 @@ python -m scripts.benchmark_expansion.lock_schedules \
   --private "$HOME/custodian/expansion-1" --commitment expansion-1-commitment.json
 ```
 
+## Decisions for the primary comparison
+
+- A7 keeps its stimulus range as a two-input control that is effectively linear. A
+  wider range would be a separately registered extension.
+- Model selection uses training events only. Validation requests exist for historical
+  methods that need them; those runs form a separate, labelled track with locked
+  candidates and an equal, logged number of queries.
+- Someone who develops no method locks the private schedules once the protocol is fixed.
+- Before any larger run, an independently written state-space baseline has to qualify,
+  with its latent dimension chosen on training events.
+
 ## Open items
 
 - A mask-aware reader for the methods that run the 18 sparse conditions.
 - Held-input assessment panels with declared measurement scales and power. The
   forecast files must not be relabelled as held-input data.
-- An external review of the formal readings; the generated catalog is a draft.
+- An external review of the formal readings and of the clause records.
+- One command that builds the packets, requests, answers and consequence scores of a
+  locked schedule. `evaluate score` covers forecast error only.
 - A second type of law change, the scalar verification tasks, an ecology system, a
   coupled mechanical system and an independently measured series.
-- Provenance and redistribution review, the NMSE evaluator for these tasks, and
-  release packaging.
+- Provenance and redistribution review, and release packaging.

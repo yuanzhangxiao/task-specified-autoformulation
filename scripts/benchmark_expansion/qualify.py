@@ -28,7 +28,13 @@ from pathlib import Path
 import numpy as np
 
 from autoformalism.benchmarks.audited_release import read_seal, seal
-from autoformalism.benchmarks.expansion import consequences, release, scoring, text
+from autoformalism.benchmarks.expansion import (
+    consequences,
+    release,
+    scoring,
+    submission,
+    text,
+)
 from autoformalism.benchmarks.expansion.candidates import project_replay
 from autoformalism.benchmarks.expansion.diagnostics import design_report
 from autoformalism.benchmarks.expansion.events import training
@@ -234,23 +240,29 @@ def example(root: Path) -> dict:
 
 
 def scoring_probes(system, train, held, rows, ask, answers) -> dict:
-    """Score a perfect, an empty, a failed and a model-free forecast end to end."""
+    """Check and score a perfect, an empty, a failed and a model-free forecast."""
     lookup = {e.event_id: e for e in rows}
-    perfect = {a["slot"]: {"predicted": a["targets"]} for a in answers["answers"]}
+    clocks = {r["slot"]: r["schedule"]["time"] for r in ask["batch"]}
+    perfect = {
+        a["slot"]: {"time": clocks[a["slot"]], "targets": a["targets"]}
+        for a in answers["answers"]
+    }
     failed = {slot: {"failed": "solver"} for slot in perfect}
     submissions = {"perfect": perfect, "empty": {}, "all_failed": failed}
+    task = text.formal_reading(system, "named", "hard")
+    contract = submission.Contract.from_request(ask, task)
     out = {}
     for name, submitted in submissions.items():
-        curves = package.by_event(system, "hard", "named", ask, answers, submitted)
+        checked = submission.check(contract, submitted)
+        curves = package.by_event(system, "hard", "named", answers, checked)
         out[name] = _tally(system, train, held, rows, lookup, lambda c, f=curves: f)
-    out["simple_control"] = _tally(
-        system,
-        train,
-        held,
-        rows,
-        lookup,
-        lambda c: forecast(system, c, lookup[c.event], train, training(system)),
-    )
+
+    def model_free(claim):
+        raw = forecast(system, claim, lookup[claim.event], train, training(system))
+        needed = consequences.contract(system, held, raw, [claim.output])
+        return submission.check(needed, raw)
+
+    out["simple_control"] = _tally(system, train, held, rows, lookup, model_free)
     return out
 
 
@@ -423,8 +435,9 @@ def sheet_row(template: dict, t: dict, d: dict, draft: dict, conditions) -> dict
             ).items()
         ),
         "clause_statements_needing_separate_evidence": "; ".join(
-            f"{p_['statement']} [{p_['kind']}]"
-            for p_ in t["clause_audit"]["needs_separate_evidence"]
+            f"{x['says']} [{x['kind']}]"
+            for c in t["clause_audit"]["clauses"]
+            for x in c["conditions_stated_by_the_text"]
         ),
     }
 

@@ -18,6 +18,7 @@ from autoformalism.benchmarks.expansion.events import Event, training
 from autoformalism.benchmarks.expansion.grid import Condition
 from autoformalism.benchmarks.expansion.observe import SparseSplit, mask_law, thin
 from autoformalism.benchmarks.expansion.simulate import Run
+from autoformalism.benchmarks.expansion.submission import Submission
 from autoformalism.benchmarks.expansion.systems import SYSTEMS, System
 from autoformalism.schemas.public_fitting import PublicSplit
 from scripts.benchmark_observations import Draw, training_condition
@@ -121,36 +122,18 @@ def future_requests(
 
 
 def by_event(
-    system: System, tier: str, naming: str, request: dict, answers: dict, forecast: dict
-) -> dict:
-    """Return submitted curves to design identities for scoring.
+    system: System, tier: str, naming: str, answers: dict, submission: Submission
+) -> Submission:
+    """A checked submission under design identities, for scoring.
 
-    ``forecast`` maps a slot to ``{"predicted": {channel: values}}`` or to
-    ``{"failed": reason}``. Unknown slots are refused. A missing slot stays missing
-    and is later counted as a failure.
+    The check happens before, in public names, against the request itself. Every
+    requested event keeps its verdict, so a missing one is later counted as a failure.
     """
-    clocks = {r["slot"]: r["schedule"]["time"] for r in request["batch"]}
-    if set(forecast) - set(clocks):
-        raise ValueError("forecast for a slot that was never requested")
-    keys = {v: k for k, v in rendering(system, tier, naming).items()}
-    outputs = set(tier_outputs(system, tier))
-    out = {}
-    for answer in answers["answers"]:
-        record = forecast.get(answer["slot"])
-        if record is None:
-            continue
-        if "failed" in record:
-            out[answer["event"]] = {"failed": record["failed"]}
-            continue
-        out[answer["event"]] = {
-            "time": clocks[answer["slot"]],
-            "targets": {
-                keys[k]: v
-                for k, v in record.get("predicted", {}).items()
-                if keys.get(k) in outputs
-            },
-        }
-    return out
+    names = rendering(system, tier, naming)
+    channels = {names[k]: k for k in tier_outputs(system, tier)}
+    return submission.renamed(
+        {a["slot"]: a["event"] for a in answers["answers"]}, channels
+    )
 
 
 # ------------------------------------------------------------------------- checks

@@ -21,7 +21,13 @@ from pathlib import Path
 import numpy as np
 
 from autoformalism.benchmarks.audited_release import read_seal, seal
-from autoformalism.benchmarks.expansion import consequences, scoring, simple_controls
+from autoformalism.benchmarks.expansion import (
+    clauses,
+    consequences,
+    scoring,
+    simple_controls,
+    submission,
+)
 from autoformalism.benchmarks.expansion.candidates import rendering, tier_outputs
 from autoformalism.benchmarks.expansion.events import (
     KNOTS,
@@ -38,7 +44,6 @@ from autoformalism.benchmarks.expansion.simulate import (
 )
 from autoformalism.benchmarks.expansion.systems import LAWS, System
 from autoformalism.benchmarks.expansion.text import (
-    clause_audit,
     formal_reading,
     preparation_text,
     prompt,
@@ -256,6 +261,9 @@ def claim_records(
             system, claim, lookup[claim.event], train, training(system)
         )
         simple = control[claim.event]["targets"][claim.output]
+        checked = submission.check(
+            consequences.contract(system, held, control, [claim.output]), control
+        )
         out.append(
             consequences.as_json(claim)
             | {
@@ -264,8 +272,9 @@ def claim_records(
                 "comparison": comparison(
                     system, lookup[claim.event], lookup[claim.control]
                 ),
+                "simple_control_valid": all(f.valid for f in checked.events.values()),
                 "scores_of_simple_control": scoring.score(
-                    claim, ref, control, simple, system.scale
+                    claim, ref, checked, simple, system.scale
                 ),
             }
         )
@@ -411,7 +420,7 @@ def training_manifest(
             for e in rows
         ],
         "formal_reading": formal_reading(system, naming, tier),
-        "clause_audit": clause_audit(system),
+        "clause_audit": clauses.audit(system),
         "observation_law": {
             "clean": {"percent": 0, "post_start_errors": "none"},
             "noise_percent_levels": [1, 5, 10],

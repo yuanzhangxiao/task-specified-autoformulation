@@ -11,6 +11,7 @@ import numpy as np
 from scipy.special import ndtr, ndtri
 from scipy.stats import multivariate_normal
 
+from autoformalism.benchmarks.expansion import clauses
 from autoformalism.benchmarks.expansion.events import (
     KNOTS,
     Event,
@@ -28,7 +29,6 @@ from autoformalism.benchmarks.expansion.simulate import (
     solve,
 )
 from autoformalism.benchmarks.expansion.systems import System
-from autoformalism.benchmarks.expansion.text import clause_audit
 
 ALPHA = 0.025
 PERCENTS = (1, 5, 10)
@@ -425,7 +425,7 @@ def training_report(system: System, law: str) -> dict:
         },
         "excitation": excitation(system, run, rows, sd),
         "observed_only_control": observed_only(system, run, sd),
-        "clause_audit": clause_audit(system),
+        "clause_audit": clauses.audit(system),
         "assessment": assessment(system),
     }
     if law == "changed":

@@ -5,14 +5,13 @@ same value constraints and the same formal mechanism in every tier and rendering
 so a comparison across tiers changes only which channels are measured, and a
 comparison across renderings changes only names (``renamed``) or names and units
 (``anonymous``). The reading contains the strongest graph statement that the text
-supports. What a graph cannot certify is listed separately by ``clause_audit``.
+supports. What a graph cannot certify is listed in :mod:`clauses`.
 """
 
 from __future__ import annotations
 
 from autoformalism.benchmarks.expansion.candidates import rendering, tier_outputs
 from autoformalism.benchmarks.expansion.systems import DOMAIN_WORDS, System
-from autoformalism.research import formal_contract
 from autoformalism.research.formal_task import Task
 
 INPUT_SENTENCE = (
@@ -285,30 +284,6 @@ def formal_reading(system: System, naming: str, tier: str) -> dict:
     }
     Task.model_validate(task)  # raises if the frozen schema cannot express it
     return task
-
-
-def clause_audit(system: System) -> dict:
-    """What the reading implies, what it leaves open and what the search assumes.
-
-    A model can satisfy the graph and still contradict the open statements, so they
-    are reported next to graph satisfaction and never folded into it.
-    """
-    task = Task.model_validate(formal_reading(system, "named", "hard"))
-    contract = formal_contract.construction(task)
-    parts = [
-        {"statement": p.statement, "kind": p.kind, "evidence": p.evidence}
-        for p in system.clause_parts
-    ]
-    flags = [p.implied_by_graph for p in system.clause_parts]
-    return {
-        "mechanisms": [list(r) for r in system.requirements],
-        "implied_by_graph": [p for p, f in zip(parts, flags, strict=True) if f],
-        "needs_separate_evidence": [
-            p for p, f in zip(parts, flags, strict=True) if not f
-        ],
-        "extra_search_assumptions": list(dict.fromkeys(contract["assumptions"])),
-        "requirements_same_in_every_tier_and_rendering": True,
-    }
 
 
 def citations(text: str) -> dict:

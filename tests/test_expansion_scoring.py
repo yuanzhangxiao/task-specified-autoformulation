@@ -3,7 +3,12 @@
 import numpy as np
 import pytest
 
-from autoformalism.benchmarks.expansion import consequences, scoring, simple_controls
+from autoformalism.benchmarks.expansion import (
+    consequences,
+    scoring,
+    simple_controls,
+    submission,
+)
 from autoformalism.benchmarks.expansion.events import KNOTS, segments, training
 from autoformalism.benchmarks.expansion.holdout import development
 from autoformalism.benchmarks.expansion.scoring import (
@@ -45,12 +50,26 @@ def _reference(event=TRUTH, control=None, sd=1.0):
     return Trace(T, event, control, ((80, 120),), sd)
 
 
-def _submit(event, control=None, time=T):
+def _raw(event, control=None, time=T):
     control = np.ones(KNOTS) if control is None else control
     return {
         "event": {"time": time, "targets": {"y": event}},
         "control": {"time": time, "targets": {"y": control}},
     }
+
+
+def _contract(event=1.0, control=1.0, domain="unspecified", time=T):
+    starts = {"event": {"y": float(event)}, "control": {"y": float(control)}}
+    return submission.Contract(dict.fromkeys(starts, time), starts, {"y": domain})
+
+
+def _submit(event, control=None):
+    """Checked curves whose own starts are the declared ones: features alone count."""
+    raw = _raw(event, control)
+    starts = (raw[k]["targets"]["y"][0] for k in ("event", "control"))
+    checked = submission.check(_contract(*starts), raw)
+    assert all(f.valid for f in checked.events.values())
+    return checked
 
 
 def _outcomes(claim, reference, forecast, simple=None):
@@ -65,26 +84,30 @@ def _outcomes(claim, reference, forecast, simple=None):
     [
         {},
         None,
-        {"event": _submit(TRUTH)["event"]},
-        {"event": None, "control": _submit(TRUTH)["control"]},
-        _submit(np.full(KNOTS, np.inf)),
-        _submit(np.where(T == 7, np.nan, TRUTH)),
-        _submit(TRUTH, np.full(KNOTS, np.nan)),
-        _submit(TRUTH[:-1]),
-        _submit(TRUTH, time=T + 0.1),
-        _submit(TRUTH[::2], time=T[::2]),
-        {"event": {"failed": "solver"}, "control": _submit(TRUTH)["control"]},
+        {"event": _raw(TRUTH)["event"]},
+        {"event": None, "control": _raw(TRUTH)["control"]},
+        _raw(np.full(KNOTS, np.inf)),
+        _raw(np.where(T == 7, np.nan, TRUTH)),
+        _raw(TRUTH, np.full(KNOTS, np.nan)),
+        _raw(TRUTH[:-1]),
+        _raw(TRUTH, time=T + 0.1),
+        _raw(TRUTH[::2], time=T[::2]),
+        {"event": {"failed": "solver"}, "control": _raw(TRUTH)["control"]},
         {"event": {"time": T, "targets": {"x": TRUTH}}, "control": {}},
         {"event": {"time": T, "targets": {"y": "text"}}, "control": {}},
-        _submit([str(v) for v in TRUTH]),
-        _submit([None, *TRUTH[1:]]),
-        _submit([True] * KNOTS),
-        _submit([[1.0], [1.0, 2.0]]),
+        _raw([str(v) for v in TRUTH]),
+        _raw([None, *TRUTH[1:]]),
+        _raw([True] * KNOTS),
+        _raw([True, *TRUTH[1:].tolist()]),
+        _raw([[1.0], [1.0, 2.0]]),
         {"event": [1, 2], "control": 3},
+        _raw(TRUTH - 5),  # a perfect shape on an impossible curve
+        _raw(TRUTH, np.zeros(KNOTS)),  # only the control starts wrongly
     ],
 )
 def test_invalid_forecasts_are_failures_and_never_reuse_the_reference(forecast):
-    rows = score(AFTEREFFECT, _reference(), forecast, TRUTH + 0.2 * TAIL, 2.0)
+    checked = submission.check(_contract(domain="positive"), forecast)
+    rows = score(AFTEREFFECT, _reference(), checked, TRUTH + 0.2 * TAIL, 2.0)
     assert {r["outcome"] for r in rows} == {"failure"}
     assert all(r["forecast"] is None and r["forecast_detail"] for r in rows)
     counts = tally(rows)
@@ -254,9 +277,10 @@ def test_an_unsettled_level_with_the_right_mean_fails_the_settling_test():
 
 # ------------------------------------------------------------ denominators and designs
 def test_tally_keeps_the_design_denominator():
+    empty = submission.check(_contract(), {})
     good = score(AFTEREFFECT, _reference(), _submit(TRUTH), TRUTH + 0.2 * TAIL, 2.0)
-    bad = score(AFTEREFFECT, _reference(), {}, TRUTH + 0.2 * TAIL, 2.0)
-    weak = score(AFTEREFFECT, _reference(np.ones(KNOTS)), {}, np.ones(KNOTS), 2.0)
+    bad = score(AFTEREFFECT, _reference(), empty, TRUTH + 0.2 * TAIL, 2.0)
+    weak = score(AFTEREFFECT, _reference(np.ones(KNOTS)), empty, np.ones(KNOTS), 2.0)
     counts = tally([*good, *bad, *weak])
     assert counts["planned"] == 15 and counts["informative"] == 10
     assert counts["match"] == 5 and counts["failure"] == 5
@@ -277,10 +301,11 @@ def _score_design(key, law, submitted):
             system, claim, lookup[claim.event], trained(key, law), training(system)
         )
         simple = control[claim.event]["targets"][claim.output]
-        records += [
-            r | {"claim": claim.key}
-            for r in score(claim, ref, submitted(claim, control), simple, system.scale)
-        ]
+        needed = consequences.contract(
+            system, held(key, law), (claim.event, claim.control), [claim.output]
+        )
+        checked = submission.check(needed, submitted(claim, control))
+        records += score(claim, ref, checked, simple, system.scale)
     return records
 
 
@@ -317,7 +342,7 @@ def test_a_control_without_any_model_never_beats_itself():
 
 
 def test_the_response_needs_a_clear_improvement_over_the_simple_control():
-    simple = TRUTH + 0.4 * TAIL
+    simple = TRUTH + 0.2 * TAIL
     for factor, expected in (
         (0.0, "match"),
         (0.49, "match"),
@@ -325,7 +350,7 @@ def test_the_response_needs_a_clear_improvement_over_the_simple_control():
         (1, "miss"),
     ):
         found = _outcomes(
-            AFTEREFFECT, _reference(), _submit(TRUTH + factor * 0.4 * TAIL), simple
+            AFTEREFFECT, _reference(), _submit(TRUTH + factor * 0.2 * TAIL), simple
         )
         assert found[scoring.RESPONSE] == expected
     exact = TRUTH + 0.04 * TAIL  # the control is already as good as a measurement
@@ -369,6 +394,168 @@ def test_every_component_names_a_shared_measure_and_sentences_stay_private():
             assert all(c.measure in scoring.MEASURES for c in claim.components)
             for naming in ("named", "anonymous", "renamed"):
                 assert claim.sentence not in prompt(system, naming, "hard")
+
+
+def _line(*points):
+    """Piecewise-linear curve through (knot, value) corners."""
+    return np.interp(np.arange(KNOTS), *zip(*points, strict=True))
+
+
+def test_an_output_that_only_falls_has_no_peak():
+    """Its highest value lies at the start of the window and used to count."""
+    pulses = ((60, 100), (200, 240))
+    down = _line((0, 0), (60, 0), (100, -2), (200, 0.6), (240, -2), (300, 0))
+    trace = Trace(T, down, 0 * T, pulses, 1.0)
+    assert scoring.second_peak_change(trace, {}).status == "absent"
+    up = _line((0, 0), (60, 0), (100, 2), (200, 0), (240, 1.4), (300, 0))
+    trace = Trace(T, up, 0 * T, pulses, 1.0)
+    assert scoring.second_peak_change(trace, {}).value == pytest.approx(-0.6)
+    hold = {"knots": 100, "tail_knots": 50}
+    fall = _line((0, 0), (80, 0), (200, -1), (600, -1))
+    trace = Trace(T, fall, 0 * T, ((80, KNOTS),), 1.0)
+    assert scoring.decline_under_hold(trace, hold).status == "absent"
+
+
+def test_a_sign_claim_accepts_an_output_that_is_already_below():
+    claim = _claim(
+        Component("sign", "aftereffect_size", "sign", options=OWN | {"segment": 0})
+    )
+    dip = np.where(TAIL, 1 - 0.8 * np.exp(-((T - 27) ** 2) / 8), TRUTH)
+    reference = Trace(T, dip, np.ones(KNOTS), ((80, 120), (180, 220)), 1.0)
+    below = np.where(TAIL, 1 - np.exp(-(T - 24) / 8), TRUTH)
+    row = score(claim, reference, _submit(below), TRUTH, 2.0)[0]
+    assert (row["forecast_status"], row["outcome"]) == ("absent", "match")
+    above = np.where(TAIL, 1 + np.exp(-(T - 24) / 8), TRUTH)
+    assert score(claim, reference, _submit(above), TRUTH, 2.0)[0]["outcome"] == "miss"
+
+
+def test_a_share_must_lie_near_the_true_share():
+    """A factor of two alone would accept a return that overshoots to 190%."""
+    options = {"knots": KNOTS, "tail_knots": 50}
+    claim = _claim(
+        Component("back", "returned_fraction", "share", "fraction", 0.1, options)
+    )
+    drop = np.where(np.arange(KNOTS) >= 80, -np.exp(-np.maximum(T - 16, 0) / 5), 0.0)
+    reference = Trace(T, 1 + drop, np.ones(KNOTS), ((80, KNOTS),), 1.0)
+    rise = np.clip((T - 16) / 60, 0, 1)
+    cases = ((0.0, "match"), (0.4, "match"), (0.7, "sign_only"), (0.95, "miss"))
+    for extra, expected in cases:
+        forecast = _submit(1 + drop + extra * rise)
+        row = score(claim, reference, forecast, TRUTH, 2.0)[0]
+        assert row["reference"] == pytest.approx(1.0, abs=1e-3)
+        assert row["forecast"] == pytest.approx(1 + extra, abs=1e-3)
+        assert row["outcome"] == expected
+
+
+@pytest.mark.parametrize("law", LAWS)
+@pytest.mark.parametrize("key", SYSTEMS)
+def test_a_constant_output_never_earns_credit(key, law):
+    """Where scaling is worse than staying still, staying still is the yardstick."""
+
+    def still(claim, _):
+        run = held(key, law)
+        return {
+            i: {
+                "time": run.time,
+                "targets": {
+                    claim.output: np.full(KNOTS, run.output(claim.output, i)[0])
+                },
+            }
+            for i in (claim.event, claim.control)
+        }
+
+    rows = _score_design(key, law, still)
+    assert {r["outcome"] for r in rows} <= {"miss", "not_scored"}
+
+
+def test_a_copy_of_the_simple_control_is_no_improvement():
+    simple = TRUTH + 0.2 * TAIL
+    for factor in (1 - 1e-12, 0.95):
+        copied = _submit(TRUTH + factor * 0.2 * TAIL)
+        found = _outcomes(AFTEREFFECT, _reference(), copied, simple)
+        assert found[scoring.RESPONSE] == "miss"
+
+
+def test_the_error_of_the_resting_level_is_reported_beside_the_features():
+    """Features use the run's own level, so an offset must be visible elsewhere."""
+    offset = np.where(T > 0, TRUTH + 50, TRUTH)
+    rows = score(AFTEREFFECT, _reference(), _submit(offset), TRUTH + 0.2 * TAIL, 2.0)
+    assert rows[0]["outcome"] == "match"
+    assert rows[0]["forecast_level_error_sd"] == pytest.approx(50)
+
+
+# --------------------------------------------------------------- ties and recovery
+def test_the_time_of_a_flat_extreme_does_not_depend_on_rounding():
+    def dip(change):
+        corners = [(0, 1), (80, 1), (81, 2), (119, 2), (120, 1), (140, 0.6)]
+        y = _line(*corners, (260, 0.6), (280, 1))
+        y[260] -= change
+        return scoring.aftereffect_time(_reference(y), OWN).value
+
+    assert dip(0.0) == dip(1e-15) == pytest.approx(16, abs=0.2)  # the middle
+
+
+def _twice(change=0.0):
+    """Two separated excursions; the second is shallower by ``change``."""
+    dips = _bump(31, 3, -0.4) + _bump(70, 3, -0.4 + change)
+    return 1 + PULSE + dips * TAIL
+
+
+def test_separated_tied_extremes_have_a_size_but_no_time_and_postpone_recovery():
+    """Which of two equal excursions is found first must not matter."""
+    rows = score(AFTEREFFECT, _reference(), _submit(_twice()), TRUTH + 0.2 * TAIL, 2.0)
+    found = {r["component"]: r for r in rows}
+    assert found["size"]["outcome"] == "match"
+    assert found["time"]["forecast_detail"] == "tied at separate times"
+    assert found["time"]["outcome"] == "miss"
+    first, last = found["recovery"]["reference"], found["recovery"]["forecast"]
+    assert last - first == pytest.approx(70 - 31, abs=0.2)
+    assert found["recovery"]["outcome"] == "sign_only"
+
+
+@pytest.mark.parametrize("change", [-1e-9, 1e-9, 0.005, 0.02, 0.1])
+def test_recovery_does_not_jump_when_a_tie_is_broken(change):
+    """In the reviewed version a change of 1e-9 moved recovery between excursions."""
+    tied = scoring.recovery_time(_reference(_twice()), OWN)
+    broken = scoring.recovery_time(_reference(_twice(change)), OWN)
+    assert tied.status == broken.status == "complete"
+    assert broken.value == pytest.approx(tied.value, abs=0.5)
+
+
+@pytest.mark.parametrize("change", [-1e-9, 0.0, 1e-9])
+def test_an_extreme_reached_again_at_the_end_is_cut_off(change):
+    again = np.where(T > 100, 0.6 + change + (T[-1] - T) * 0.02, TRUTH)
+    assert scoring.aftereffect_size(_reference(again), OWN).status == "censored"
+
+
+def test_the_scorer_takes_checked_submissions_only():
+    with pytest.raises(TypeError, match="check the submission"):
+        score(AFTEREFFECT, _reference(), _raw(TRUTH), TRUTH, 2.0)
+    late = submission.check(_contract(time=T + 1), _raw(TRUTH, time=T + 1))
+    with pytest.raises(ValueError, match="another clock"):
+        score(AFTEREFFECT, _reference(), late, TRUTH, 2.0)
+
+
+def test_a_fallback_is_counted_beside_its_outcome():
+    raw = _raw(TRUTH)
+    raw["control"]["fallback"] = True
+    simple, replaced = TRUTH + 0.2 * TAIL, submission.check(_contract(), raw)
+    for checked, count in ((replaced, 5), (_submit(TRUTH), 0)):
+        counts = tally(score(AFTEREFFECT, _reference(), checked, simple, 2.0))
+        assert counts["from_fallback"] == count and counts["match"] == 5
+
+
+def test_the_simple_control_is_judged_by_the_same_rules():
+    """It predicts a negative nutrient level once; v2.1 still gave it two passes."""
+    rows = _score_design("A4", "canonical", lambda claim, control: control)
+    broken = {r["component"]: r for r in rows if r["claim"] == "longer_reduction"}
+    assert {r["outcome"] for r in broken.values()} == {"failure"}
+    detail = broken["aftereffect_size"]["forecast_detail"]
+    assert detail.startswith("event: nutrient is not positive at 14 samples")
+    yardstick = broken[scoring.RESPONSE]  # staying still comes closer than scaling
+    assert yardstick["reference_detail"] == "RMS error of a constant output"
+    sd = trained("A4").outputs["nutrient"].std()
+    assert yardstick["reference"] / sd == pytest.approx(0.929, abs=1e-3)
 
 
 def test_recovery_reports_a_horizon_that_ends_too_early():
