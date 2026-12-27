@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>What the fitted equations actually do · Autoformalism</title>
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:5.6rem}body{margin:0;color:#122e3e;background:#f7f8f5;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+main,nav>div{max-width:1160px;margin:auto;padding:0 32px}
+nav{position:sticky;top:0;z-index:4;background:#112f41;color:#fcfefe;font-size:14px;box-shadow:0 1px 8px #122e3e1c}
+nav>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:14px}nav b{letter-spacing:.055em;font-size:13px}
+nav span{display:flex;gap:17px}nav a{color:white;text-decoration:none}
+a{color:#006c64;text-decoration-thickness:1px;text-underline-offset:4px}a:hover{text-decoration:underline}
+header{padding:58px 0 28px}section{border-top:1px solid #c8d6da;padding:37px 0 42px}
+h1,h2,h3,h4,p{margin:0 0 14px}h1,h2{font-family:Georgia,serif;font-weight:normal;letter-spacing:-.03em;line-height:1.1}
+h1{font-size:clamp(38px,5.8vw,70px);max-width:975px}h2{font-size:clamp(30px,4.1vw,46px)}h3{font-size:21px;letter-spacing:-.025em}h4{font-size:16px}
+p,li{max-width:84ch}p.lead{max-width:78ch;color:#385364;font-size:19px;line-height:1.52}
+small,.small,figcaption{font-size:14px;color:#496373}strong{color:#102e41}
+.eyebrow,.key{font-weight:650;letter-spacing:.115em;text-transform:uppercase;font-size:12px;color:#01665e}
+.kpis,.two,.fields,.charts{display:grid;gap:17px}.kpis,.fields{grid-template-columns:repeat(4,minmax(0,1fr))}
+.kpis{padding:17px 0 12px}.kpis>div{border-top:2px solid #007265;padding:13px 0 0}
+.kpis b{font-weight:580;display:block;font-size:29px;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.kpis span{font-size:14px;display:block;color:#425f6b}
+.two,.charts{grid-template-columns:repeat(2,minmax(0,1fr))}.two,.fields{margin:20px 0}
+.card,details,.plot,figure{min-width:0;padding:19px 22px;background:white;border:1px solid #d6e1df;border-radius:8px}
+.note{border-left:4px solid #248072;background:#e6f0ec;padding:17px 20px;border-radius:3px;margin:17px 0;max-width:100%}
+.warn{background:#fff3dd;border-left-color:#ae520c}
+p:last-child,li:last-child,figure:last-child{margin-bottom:0}
+figure{margin:22px 0 16px;padding:0;overflow:hidden}figure img{display:block;width:100%;height:auto}
+figcaption{padding:13px 22px;border-top:1px solid #e4ece9}
+button,select{cursor:pointer;font:inherit;color:#133a4d;background:white;border:1px solid #a1b7c0;border-radius:5px;padding:9px 12px;max-width:100%}
+button{color:#005e58;font-weight:600;font-size:14px;white-space:normal}
+button:hover{background:#ecf8f6;border-color:#257e73}button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #e48b25;outline-offset:2px}
+button.jump{padding:0;text-align:left;border:none;background:none;font-size:inherit;text-decoration:underline;text-underline-offset:3px}
+select{width:100%;text-overflow:ellipsis;margin-top:5px;font-size:15px;font-weight:500}
+label{display:block;min-width:0;color:#3c5969;font-size:13px;font-weight:650}
+.scroll{overflow:auto;max-width:100%;margin:17px 0 13px;border:1px solid #d4dfdf;background:white;border-radius:7px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th{background:#e8f0ef;text-align:left;color:#264a53;font-weight:640}th,td{padding:11px 13px;vertical-align:top;border-bottom:1px solid #e1e7e7}tr:last-child td{border:0}td.num{text-align:right}
+details{margin:14px 0;padding:14px 19px}summary{cursor:pointer;font-weight:650}details[open]>summary{margin-bottom:15px}
+pre,.math{display:block;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f5f5;border-radius:6px;margin:10px 0;padding:15px 18px;font:14px/1.65 "SF Mono",Consolas,monospace}
+code{font-size:.92em;color:#153d4c;overflow-wrap:anywhere}
+ul{margin:8px 0 13px;padding-left:22px}
+blockquote{margin:8px 0;color:#133b46;font:19px/1.48 Georgia,serif}
+.flex{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{font-size:13px;color:#345b6b;background:#edf2f5;font-weight:560;border-radius:5px;padding:4px 7px;display:inline-block}
+.good{background:#e4f4ed;color:#085c4f}.caution{background:#fff1d5;color:#784200}.red{background:#ffede7;color:#8e331e}
+#examine{border:1px solid #c2d5d9;border-radius:8px;background:#eaf0f0;padding:15px 18px;margin:23px 0 15px}
+#examine .fields{margin:0 0 12px}#time{accent-color:#00675c;width:100%;margin:9px 0 0}#which{font-variant-numeric:tabular-nums}#caseLabel{margin-top:16px}
+.plot{padding:13px 15px}svg{width:100%;height:auto;display:block;touch-action:pan-y}
+.plot h4{margin:0 0 3px}.legend{font-size:13px;line-height:1.4;display:flex;flex-wrap:wrap;gap:5px 14px}
+.legend span{font-variant-numeric:tabular-nums}.legend i{display:inline-block;border-top:3px solid;vertical-align:middle;width:17px;margin-right:6px}
+#intro{padding-top:8px}#error:empty{display:none}#error{background:#fcd6ce;padding:15px}
+#systemTable td{max-width:380px}#systemTable tr.selected{background:#edfaf5}
+.subtle{border-bottom:1px solid #bacbce;padding-bottom:11px;margin-top:25px}
+footer{padding:18px 0 56px;color:#4b6873;font-size:14px}
+@media(max-width:790px){.two,.charts{grid-template-columns:1fr}.fields,.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}main,nav>div{padding-inline:18px}nav b{display:none}nav span{width:100%;gap:7px;justify-content:space-between;flex-wrap:wrap;font-size:13px}header{padding-top:36px}section{padding-block:28px}.card{padding:14px}.plot{padding:11px}.scroll table{min-width:655px}#examine{padding:12px}}
+@media(max-width:430px){.kpis{gap:13px}.kpis b{font-size:25px}#examine .fields{gap:11px 7px}select{padding-inline:5px}nav span{font-size:12px}main{padding-inline:14px}}
+@media print{nav,button,#time{display:none}body{background:white}details,figure,table,.plot{break-inside:avoid}.scroll{overflow:visible}th,td{font-size:10px;padding:5px}main{padding:0}.card,.plot{padding:10px}}
+</style></head>
+<body><nav><div><b>AUTOFORMALISM</b><span><a href="#examples">Examples</a><a href="#panel">Nine systems</a><a href="#explore">Explore</a><a href="#proof">Controls</a><a href="#scope">Limits</a></span></div></nav>
+<main>
+<header><p class="eyebrow">Phase C &nbsp; / &nbsp; Mechanism assessment &nbsp; / &nbsp; 27 December 2026</p>
+<h1>What do the fitted equations actually do?</h1>
+<p class="lead">A graph can contain a negative path even when other paths cancel or outweigh it. We tested the combined effect on a rate and the response of the observable itself. Those questions can have different answers.</p>
+<div id="intro" class="kpis"></div>
+<p id="error" role="alert"></p>
+<p class="small">Fixed equations, fitted coefficients and training inputs. No changes to scientific grades, selected models or forecasts. No validation or test outcomes were used in the effect calculations.</p></header>
+<section id="examples">
+<p class="eyebrow">01 &nbsp; / &nbsp; Reading a mechanism</p>
+<h2>Two ways a path can mislead</h2>
+<p>We increase one input slightly from the start of a training schedule. The increase stays in place on top of the original time series. The curves describe the model's sensitivity per unit increase. A negative value means a lower rate in the controlled experiment or a lower level in the freely evolving system.</p>
+<figure><img alt="Glycolysis has a positive rate response but a changing level response. Allowing phase motion reduces the voltage response of a junction." src="data:image/png;base64,@@COMPARISON@@">
+<figcaption>Panels A and B have different units. Each example shows the schedule with the largest smaller excursion on either side of zero. The 16 schedules remain available below.</figcaption></figure>
+<div id="stories" class="two"></div>
+<h3>Does sustained perception weaken itself?</h3>
+<p>Raising the left percept slightly and letting only the internal variables adjust produces a negative contribution to its rate in the selected model. In the alternative, the contribution is tiny but positive on all 16 schedules. The sign of a single coefficient would depend on how the internal variable is defined.</p>
+<figure><img alt="Selected binocular rivalry model shows negative self-effect on the left. A competing model has a much weaker positive effect." src="data:image/png;base64,@@RIVALRY@@">
+<figcaption>Each plotted line is a training schedule. The right panel enlarges the vertical scale by a factor of 100,000. The magnitudes differ substantially.</figcaption></figure>
+<button id="visual">Compare the two equations</button>
+</section>
+<section id="panel">
+<p class="eyebrow">02 &nbsp; / &nbsp; Fixed selections</p>
+<h2>What the nine systems teach us</h2>
+<p>Each row refers to the earlier full-search selection. Its automatic grade is unchanged. Orion reviewed anonymized equations and training curves separately. These are independent AI judgments, with no claim of expert biological or physical verification.</p>
+<div class="scroll" id="systemTable"></div>
+<p class="small">Click a system to see equations, additional fits, dynamics and the public requirement. The 24 models in this panel were deliberately chosen to contrast different explanations. The larger count of 873 includes every numerically eligible fit and the nine original parents, including poor fits. Only nine models were selected.</p>
+<div id="facts" class="note"></div>
+</section>
+<section id="explore">
+<p class="eyebrow">03 &nbsp; / &nbsp; 24 reviewed models</p>
+<h2>Inspect the equations and run the comparison</h2>
+<p>Choose a source and target. The observation panel compares the original fitted trajectory with the data. The other panels show hypothetical small changes to the fitted equations. Move the slider or click a plot to read the values at the same instant.</p>
+<div id="examine">
+<div class="fields">
+<label>System<select id="system"></select></label><label>Fitted model<select id="model"></select></label>
+<label>Source → target<select id="pair"></select></label><label>Training schedule<select id="event"></select></label>
+</div>
+<div class="flex"><label for="time">Time within the training schedule</label><b id="which"></b></div><input type="range" id="time" min="0" step="1" value="0"></div>
+<div id="claims" class="card"></div>
+<div id="caseLabel" class="flex"></div>
+<div class="charts" id="plots"></div>
+<div id="warnings"></div>
+<div class="two" id="explanations"></div>
+<div class="note" id="decisions"></div>
+<details open><summary>Fitted equations and preparation</summary><div id="equation"></div></details>
+<details open><summary>Analytic and numerical evidence for this pair</summary><div id="evidence"></div></details>
+<details><summary>What did the old checks ask? What else can we test?</summary><div id="proposals"></div></details>
+<details><summary>Independent review and numerical cross-checks</summary><div id="review"></div></details>
+</section>
+<section id="proof"><p class="eyebrow">04 &nbsp; / &nbsp; Independent mathematical controls</p>
+<h2>What can we prove?</h2>
+<p>For constant hidden dynamics, an input enters with column <i>b</i>, propagates through matrix <i>D</i> and returns with row <i>c</i>. The effect at lag <i>t</i> is <i>k(t) = c exp(Dt)b</i>. If the first <i>n</i> numbers <i>cb, cDb, …, cD<sup>n−1</sup>b</i> vanish for <i>n</i> hidden states, the effect vanishes identically. Otherwise its first nonzero number gives the sign at sufficiently short positive lags.</p>
+<div class="two"><div class="card"><h3>Two paths cancel</h3><div class="math">z₁′ = u − z₁<br>z₂′ = u − z₂<br>y′ = z₁ − z₂</div><p>The input reaches the output along two paths, yet their combined response is exactly zero for any input change.</p></div>
+<div class="card"><h3>A delayed contribution</h3><div class="math">z₁′ = u − z₁<br>z₂′ = z₁ − z₂<br>y′ = z₂</div><p>The immediate return is zero. The impulse response <i>t exp(−t)</i> is positive at every strictly positive lag.</p></div></div>
+<div id="controls"></div>
+<details><summary>Inspect the 48 problems and independent analytical answers</summary><label>Control<select id="example"></select></label><div id="exampleInfo"></div></details>
+</section>
+<section id="scope"><p class="eyebrow">05 &nbsp; / &nbsp; Limits</p>
+<h2>What the evidence supports</h2>
+<div id="checks"></div>
+<p>All effects concern a fitted mathematical model. The imposed change is hypothetical. The test does not establish the identity of a latent state, the uniqueness of an explanation or a causal effect in nature. A missing first-order response does not rule out a finite or quadratic effect.</p>
+<p>Requiring an incubation stage still rules out a direct bypass. Compensation by other routes cannot erase a prohibited connection. Similarly, an internal contribution opposing the external input need not restore a previous equilibrium.</p>
+<p class="small">Curves use the complete time grid and rounded display values. Summary ranges and counts are computed from the full-precision records. The evidence package contains the full curves, CSV tables, mathematical arguments and a Python verifier. No internet connection is required.</p>
+</section><footer>Autoformalism · Controlled effects on fixed training trajectories · Development evidence</footer>
+</main>
+<script id="dataset" type="application/json">@@DATA@@</script>
+<script>@@CODE@@</script>
+</body></html>

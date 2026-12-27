@@ -1,0 +1,86 @@
+% Optional, standalone appendix fragment for review. The manuscript is unchanged.
+% Requires amsmath, amsthm, algorithm, algorithmic and a proposition environment.
+\subsection{Testing a mechanism in a fitted model}
+\label{app:controlled-effects}
+
+A directed path allows an influence, but contributions along different paths can cancel.
+The sign of an edge incident to an unnamed latent state can also change when we replace that state by its negative.
+We therefore separate restrictions on wiring from restrictions on a response.
+For example, a requirement that an input act only through an intermediate state still prohibits an active bypass.
+A requirement that sustained perception weaken itself through adaptation instead motivates a test of the combined internal response.
+
+\paragraph{Controlled intervention.}
+Hold the fitted parameters and initial preparation fixed.
+Partition the differential states into measured coordinates $y$ and hidden coordinates $z$.
+Write $w=(y,u)$ for measured coordinates and supplied inputs.
+Along the model's own trajectory, let
+\[
+ \begin{aligned}
+  \dot y&=F(w,z), & A&=\partial_w F, & B&=\partial_z F,\\
+  \dot z&=G(w,z), & C&=\partial_w G, & D&=\partial_z G.
+ \end{aligned}
+\]
+Increase one coordinate of $w$ by a small constant after preparation, keeping the other coordinates of $w$ on their reference paths.
+The columns of $E$ describe the first variations of the hidden states for these interventions.
+The change in the measured rate per unit increase is
+\[
+ \dot E=DE+C,\quad E(0)=0,\qquad R=A+BE .
+\]
+The contribution $BE$ remains if the source returns to its reference value just at readout.
+For an algebraic observation $y=h(z,u)$, substitute the observation into the dynamics, take $w=u$ and use $h$ in place of $F$ in the partial derivatives.
+Then $R$ measures a level response.
+
+\begin{proposition}[Invariance of the internal effect]
+For a differentiable flow, the kernel
+$K(t,s)=B(t)\Phi_D(t,s)C(s)$ and its integral
+$B(t)E(t)=\int_0^t K(t,s)\,ds$ are invariant under smooth invertible changes of the hidden coordinates independent of $y,u$.
+Here $\Phi_D$ is the transition matrix of $\dot e=D(t)e$.
+\end{proposition}
+\begin{proof}
+Write $J(t)$ for the Jacobian of the change along the reference path.
+A hidden variation $e$ transforms to $Je$.
+Consequently the three kernel factors transform to $BJ^{-1}$, $J(t)\Phi_D(t,s)J(s)^{-1}$ and $JC$, evaluated at the appropriate endpoints.
+The Jacobians cancel.
+Variation of constants gives the integral.
+\end{proof}
+
+\begin{algorithm}[t]
+\caption{Assess an explicit effect in a fitted equation}
+\label{alg:controlled-effects}
+\begin{algorithmic}[1]
+\REQUIRE Fitted model, preparation and inputs, source, target, intervention, time interval and requested effect.
+\STATE Check structural requirements separately, including any forbidden bypasses.
+\STATE Simulate the reference path and differentiate its rate and observation laws.
+\IF{the relevant hidden dynamics and couplings are constant}
+  \STATE Test cancellation and initial sign with scalar moments. Attempt a sign proof for all positive lags.
+\ELSE
+  \STATE Bound derivative signs over an invariant region and check all possible signed walks.
+\ENDIF
+\STATE Integrate the variations at successive resolutions.
+\IF{the source is a supplied input}
+  \STATE Also free the measured states and compare the output response with and without hidden motion.
+\ENDIF
+\STATE Report the structural result, any proof, numerical evidence, magnitude and unresolved questions.
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{Cancellation and onset.}
+For constant $D\in\mathbb{R}^{n\times n}$, a fixed column $b$ of $C$ and a fixed row $c$ of $B$, set $m_j=cD^jb$.
+By Cayley--Hamilton, $c\exp(Dt)b$ vanishes identically if and only if $m_0,\ldots,m_{n-1}$ vanish.
+Otherwise the first nonzero $m_j$ gives the leading term $m_jt^{j+1}/(j+1)!$ of the sustained internal response.
+Computing these $n$ moments takes $O(n^3)$ dense arithmetic operations.
+The onset sign alone gives no all-time guarantee.
+
+\paragraph{Controlled evaluation.}
+On 48 constructed linear problems with the answers withheld until prediction, the moment test correctly identified cancellation and initial direction in all 48.
+The immediate product $cb$ alone missed 22 responses whose value at zero lag vanished.
+The scalar sign certificates resolved 43 of 48 all-lag questions with no wrong decisions.
+Agreement of signs over all directed walks resolved seven.
+Some problems are equivalent realizations, so these counts measure coverage on this panel.
+
+\paragraph{Limits.}
+The test concerns a fixed mathematical model.
+A positive internal contribution to a rate can coexist with a lower freely evolving output.
+In the selected glycolysis model the internal contribution was positive on all 16 training schedules, yet the freely evolving level response changed sign within eight.
+We retain a numerical observation as such when no proof is available.
+Neither a favorable response nor a small forecast error establishes the physical identity of a hidden state.

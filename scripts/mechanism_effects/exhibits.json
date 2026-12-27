@@ -1,0 +1,30 @@
+{
+  "names": {
+    "a921146798c9ecbe/full": "Glycolysis",
+    "b5f71cb3f3f075c8/full": "Iodide reaction",
+    "d2febf12a87cc174/full": "Josephson junction",
+    "ffabeca98807a726/full": "Respiration",
+    "3cb7e124ac41124f/full": "Trimolecular reaction",
+    "777d48e2f998367c/full": "Pumped laser",
+    "192d13be0f455c79/full": "Binocular rivalry",
+    "623db79e7414b49b/full": "Incubation",
+    "ff093eb7354ac126/full": "Chemotaxis"
+  },
+  "pairs": {
+    "controlled": [
+      "a921146798c9ecbe/full",
+      "u1",
+      "y1"
+    ],
+    "opposition": [
+      "d2febf12a87cc174/full",
+      "u1",
+      "y1"
+    ],
+    "self": [
+      "192d13be0f455c79/full",
+      "y1",
+      "y1"
+    ]
+  }
+}
