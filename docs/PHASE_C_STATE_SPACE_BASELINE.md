@@ -1,7 +1,9 @@
 # An independent state-space baseline
 
-26 December 2026 · Plan. The settings, the criteria and the code are fixed by the commit
-that adds this file, before the first fit on a benchmark packet.
+26 December 2026 · Plan and qualification. The settings, the criteria and the code were
+fixed and published in commit `5e80a518`, before the first fit on a benchmark packet.
+The results below were added afterwards. The plan is unchanged, apart from a fuller
+description of the invented development systems.
 
 **Question.** How well can a model without any mechanism forecast from the same packets?
 A discovered equation should be compared with a strong forecaster that has hidden
@@ -73,8 +75,12 @@ equal weight per event. The scale is the SD of that half's own fitting events.
 | Horizons and iteration limits, nonlinear | 1/4: 20, 1/2: 20, whole: 60 |
 
 The settings were fixed on five invented systems of the same size, 16 events of 601
-samples. They share no law, schedule file or parameter with the benchmark.
-`python -m scripts.state_space_baseline.development` repeats that check.
+samples, with the same kinds of command as the training events. Their laws and parameters
+are made up, and no benchmark packet was read. **Three of them imitate motifs that also
+occur in the benchmark:** an algebraic output that adapts, a transient that uses up a
+hidden source, and two outputs that compete. The design has therefore profited from
+knowing what kind of system to expect.
+`python -m scripts.state_space_baseline.development` repeats the check.
 
 | Invented system | Hidden states | State-space model: chosen size, error on omitted events (median event) | Linear model: chosen size, error |
 |---|---|---|---|
@@ -122,6 +128,59 @@ python -m scripts.state_space_baseline.run report --packets "$PACKETS" --output 
 
 The nine packets need 1,944 fits, about seven processor hours at the speed measured on
 the invented systems.
+
+## Result of the qualification
+
+The run used the code of `5e80a518`: 1,944 fits, 7.6 processor hours, 77 minutes with six
+workers. Every fit ended with a finite loss. Inside the fits 3,613 trial rollouts diverged
+and were rejected; they are part of the effort. No forecast used a fallback.
+
+| System | Latent size: all events / half A / half B | State-space model, omitted events | Linear model, omitted events | Persistence, omitted events | State-space model, replay | Linear model, replay |
+|---|---|---|---|---|---|---|
+| A1 | 1 / 1 / 2 | **0.00015** | 0.095 | 1.3 | 0.0000027 | 0.067 |
+| A2 | 3 / 2 / 2 | **0.000020** | 0.038 | 1.3 | 0.0000014 | 0.030 |
+| A3 | 1 / 2 / 3 | **0.00025** | 0.0038 | 7.9 | 0.00000059 | 0.0028 |
+| A4 | 1 / 1 / 1 | 0.27 | **0.24** | 1.2 | 0.014 | 0.20 |
+| A5 | 1 / 1 / 1 | **0.000013** | 0.0032 | 1.4 | 0.0000016 | 0.0026 |
+| A6 | 3 / 3 / 3 | **0.000017** | 0.0057 | 1.2 | 0.00000054 | 0.0049 |
+| A7 | 3 / 3 / 3 | **0.00018** | 0.00077 | 1.5 | 0.00000023 | 0.00024 |
+| A8 | 1 / 2 / 3 | **0.030** | withheld, 0 of 15 valid | 1.6 | 0.000039 | withheld, 2 of 16 valid |
+| chemotaxis | 2 / 2 / 2 | **0.14** | withheld, 10 of 15 valid | 1.2 | 0.000023 | withheld, 13 of 16 valid |
+
+*Mean normalized squared error. Omitted events: 8 and 7 per system from the two registered
+halves, pooled, each scored with the scale of the half that was fitted. Replay: all 16
+events with the model that was fitted on all of them. The linear model goes below zero on
+the withheld systems and then fails the submission check. These are training events. No
+validation, test or private event was opened.*
+
+| Criterion | Result |
+|---|---|
+| 1. Complete | holds in all nine systems |
+| 2. Accurate | holds; the largest effect of halving the step is 0.00097 SD |
+| 3. Valid | holds; 16 of 16 replays and 15 of 15 omitted events in every system |
+| 4. Fitted | holds in all nine systems |
+| 5. Repeatable | holds; in a second complete run all 1,944 fits are equal, and all choices and forecasts are identical byte for byte. The files of the fits also hold their measured times, which differ and which the criterion should have excluded |
+
+**The baseline qualifies on all nine systems.**
+
+What this means for a comparison:
+
+- **On six systems the omitted events are almost solved without any mechanism.** The error
+  is at most 0.00025 in A1 to A3 and A5 to A7, and at most 0.0018 for the runs with a new
+  start alone. A small forecast error on these events is therefore no evidence of
+  discovery, and differences between accurate methods there are differences between tiny
+  numbers.
+- **A4, A8 and chemotaxis leave room**, and the errors sit in a few events: the periodic
+  commands of A4, the held or early contact changes of A8, and the removal of the
+  attractant in chemotaxis.
+- **Behaviour is no evidence either.** On its replay of all 16 events this model agrees
+  with 23 of the 25 behaviour checks, and the linear model with 19. The two that it misses
+  read the first response to a contact change in A8, which is below 0.01 SD.
+- **In A4 the fitting is the likely limit rather than the model class.** The four final
+  fits end with losses from 0.015 to 0.10, so the starts do not reach the same optimum,
+  and the single step per interval used while fitting is wrong by up to 0.065 SD there. A
+  later protocol could refine that step and use more starts. It would need a new name,
+  since these data have now been seen.
 
 ## What it will not show
 

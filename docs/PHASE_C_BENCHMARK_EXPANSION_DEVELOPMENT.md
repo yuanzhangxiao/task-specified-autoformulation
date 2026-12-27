@@ -312,6 +312,14 @@ the two outputs for A7). A method has to do better before its accuracy says anyt
 about nonlinear structure. **A7 is effectively linear over its scheduled range.** Its
 changed law is localized: nine events exceed 0.1 SD at some time and none in RMS.
 
+**A stronger model without any mechanism forecasts most training events almost exactly.**
+An independent state-space model with hidden states, fitted on one half of the training
+events, has an error of at most 0.00025 on the other half in six of the nine systems. It
+also agrees with 23 of the 25 behaviour checks. Accuracy on such events and agreement in
+behaviour are therefore necessary and not evidence of discovery. The equations, the
+withheld consequences and events beyond the fitted range have to separate the methods.
+See `docs/PHASE_C_STATE_SPACE_BASELINE.md`.
+
 The observed-only checks are conditional. A1–A6 exclude a model whose only state is
 the output (order reversal). A8 excludes a time-invariant one (rise and fall). A7
 excludes two percepts with fixed inhibitory cross-effects, and chemotaxis excludes
@@ -330,7 +338,7 @@ particular hidden state.
 | DOP853 against LSODA | within 9e-8 SD |
 | Development and 540 throwaway private panels | every event in its domain, no censored reference |
 | Revision 2.2 against 2.1 | 136 of 136 packet identities unchanged. No reference changes its status, among 288 on the development schedules and 6,300 on 540 new throwaway panels. Extreme times of informative references move by at most 10%, because they are now the middle of the tied stretch |
-| Revision 2.3 against 2.2 | 136 of 136 packet identities, all 288 reference statuses and all outcomes of the simple control unchanged. Four references of stated behaviours move by less than 0.01%, because a return or decline now has to hold throughout the last readings |
+| Revision 2.3 against 2.2 | 136 of 136 packet identities, all 288 reference statuses and all outcomes of the simple control unchanged, and all 6,300 reference statuses on 540 new throwaway panels. The references of returns and declines move by about 0.01%, because these now have to hold throughout the last readings |
 | 864 forecast records of a separate development pilot | validity, start flags and errors agree with an independently written checker (errors within 1e-15 relative) |
 | Rehearsal of the custodian's workflow on a throwaway schedule, nine systems | the truth matches all informative components (116 in this draw) without error and a constant output none; a lost control fails its 19 components and no forecast event; a repeat leaves all 162 files unchanged |
 
@@ -396,9 +404,9 @@ and then once more.
 - Someone who develops no method locks the private schedules once the protocol is fixed.
 - The next internal comparison uses the registered grouped halves. The alternating halves
   stay as the record of earlier studies.
-- Before any larger run, an independently written state-space baseline has to qualify,
-  with its latent dimension chosen on training events. Its plan is
-  `docs/PHASE_C_STATE_SPACE_BASELINE.md`.
+- An independently written state-space baseline has qualified on the nine clean packets,
+  with its latent size chosen on training events (`docs/PHASE_C_STATE_SPACE_BASELINE.md`).
+  A comparison with it needs a common budget, agreed before it starts.
 
 ## Open items
 
