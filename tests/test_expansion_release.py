@@ -25,7 +25,7 @@ from autoformalism.benchmarks.expansion.systems import SYSTEMS
 from autoformalism.fitting.public_fitting import content_sha256
 from autoformalism.research.formal_task import Task
 from autoformalism.schemas.public_fitting import PublicSplit
-from scripts.benchmark_expansion import lock_schedules, package
+from scripts.benchmark_expansion import lock_schedules, package, provenance
 from tests.expansion_runs import held, trained
 
 CONDITIONS = {c.name: c for c in grid.load()}
@@ -196,15 +196,18 @@ def test_every_prompt_states_its_constraints_and_hides_names_when_asked(key):
 
 
 def test_open_statements_are_listed_next_to_the_graph_reading():
-    kinds = {}
+    kinds, more = {}, {}
     for key, system in SYSTEMS.items():
         records = clauses.audit(system)["clauses"]
         assert [r["text"] for r in records] == list(system.clause_named)
         assert all(r["formal_predicate"] and r["must_stay_unresolved"] for r in records)
-        kinds[key] = {
-            x["kind"] for r in records for x in r["conditions_stated_by_the_text"]
-        }
-    assert {"response", "sign"} <= kinds["A2"] and "exclusive" in kinds["A8"]
+        for found, name in (
+            (kinds, "conditions_stated_by_the_text"),
+            (more, "stronger_readings_without_obligation"),
+        ):
+            found[key] = {x["kind"] for r in records for x in r[name]}
+    assert {"response", "removal"} <= kinds["A2"] and "exclusive" in kinds["A8"]
+    assert "negative feedback" in more["A2"] and "negative feedback" not in kinds["A2"]
     assert "exclusive" not in kinds["A1"] and "return" in kinds["chemotaxis"]
     assert clauses.audit(SYSTEMS["A2"])["extra_search_assumptions"] == []
     assert clauses.audit(SYSTEMS["A7"])["extra_search_assumptions"]
@@ -444,6 +447,7 @@ def test_a_locked_schedule_is_bound_to_its_commitment(tmp_path):
 
 def test_locking_keeps_private_files_out_of_reach(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(lock_schedules, "SYSTEMS", {"A8": SYSTEMS["A8"]})
+    monkeypatch.setattr(provenance, "unfit", lambda state: "")  # a clean checkout
     monkeypatch.setattr(
         "sys.argv",
         ["x", "--private", f"{tmp_path}/p", "--commitment", f"{tmp_path}/c.json"],
@@ -455,7 +459,9 @@ def test_locking_keeps_private_files_out_of_reach(tmp_path, monkeypatch, capsys)
     assert stat.S_IMODE((tmp_path / "p").stat().st_mode) == 0o700
     rows = holdout.load(SYSTEMS["A8"], private, public["schedule_sha256"]["A8"])
     key = json.loads((tmp_path / "p" / "key.json").read_text())["key"]
-    said = capsys.readouterr().out + json.dumps(public)
+    printed = capsys.readouterr().out
+    assert str(public["source"]["commit"]) in printed  # to compare with the agreed one
+    said = printed + json.dumps(public)
     assert key not in said and not any(e.event_id in said for e in rows)
     before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
     lock_schedules.main()  # a repeat keeps the key and draws nothing new
@@ -486,9 +492,26 @@ def test_a_lock_that_was_interrupted_continues_with_its_key(tmp_path, monkeypatc
     assert (tmp_path / "p" / "key.json").read_text() == key
     assert (tmp_path / "p" / "schedules" / "A8.json").read_bytes() == first
     assert json.loads(places[1].read_text()) == public
-    monkeypatch.setattr(lock_schedules, "source_identity", lambda: {"x.py": "0"})
+    monkeypatch.setattr(provenance, "record", lambda: {"files": {"x.py": "0"}})
     with pytest.raises(ValueError, match="already holds something else"):
         lock_schedules.lock(*places, systems)  # the generator changed meanwhile
+    again = lock_schedules.lock(places[0], tmp_path / "c2.json", systems)
+    assert again["schedule_sha256"] == public["schedule_sha256"]  # the same test
+    assert again["source"] != public["source"]  # under a correction that is visible
+
+
+def test_nothing_is_locked_from_a_modified_checkout(tmp_path, monkeypatch):
+    places = ["--private", f"{tmp_path}/p", "--commitment", f"{tmp_path}/c.json"]
+    monkeypatch.setattr("sys.argv", ["x", *places])
+    for state, words in (
+        ({"commit": "a", "clean": False}, "differs from its commit"),
+        ({"commit": None, "clean": None}, "use a Git checkout"),
+    ):
+        now = provenance.record() | state
+        monkeypatch.setattr(provenance, "record", lambda now=now: now)
+        with pytest.raises(SystemExit, match=f"nothing was locked: .*{words}"):
+            lock_schedules.main()
+    assert not list(tmp_path.iterdir())
 
 
 def test_a_packet_that_was_interrupted_can_be_written_again(tmp_path, monkeypatch):

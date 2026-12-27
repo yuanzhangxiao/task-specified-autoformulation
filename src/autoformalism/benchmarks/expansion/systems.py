@@ -72,12 +72,18 @@ def adapted(
 
 @dataclass(frozen=True)
 class Quantity:
-    """One state, output or input with a stable identity across renderings."""
+    """One state, output or input with a stable identity across renderings.
+
+    ``domain`` is the constraint that every prompt states. ``most`` is the largest value
+    that the quantity can have by its meaning, itself included. No prompt states it, so
+    it never decides whether a forecast is valid (see :mod:`ranges`).
+    """
 
     key: str
     unit: str
     description: str
     domain: str = "unspecified"  # positive | nonnegative | unspecified
+    most: float | None = None
 
 
 def modulator(z, center: float, width: float):
@@ -1014,24 +1020,28 @@ class Seir(System):
                 "fraction",
                 "susceptible fraction of the population",
                 "nonnegative",
+                1.0,
             ),
             Quantity(
                 "exposed_fraction",
                 "fraction",
                 "exposed (infected, not yet infectious) fraction of the population",
                 "nonnegative",
+                1.0,
             ),
             Quantity(
                 "infectious_fraction",
                 "fraction",
                 "infectious fraction of the population",
                 "nonnegative",
+                1.0,
             ),
             Quantity(
                 "recovered_fraction",
                 "fraction",
                 "recovered fraction of the population",
                 "nonnegative",
+                1.0,
             ),
         )
         self.inputs = (
@@ -1154,6 +1164,7 @@ class Chemotaxis(System):
                 "per receptor",
                 "mean receptor methylation level (methyl groups)",
                 "nonnegative",
+                4.0,  # four methylation sites per receptor
             ),
         )
         self.inputs = (
@@ -1214,6 +1225,7 @@ class Chemotaxis(System):
                 "fraction",
                 "CheA kinase activity (FRET readout, active receptor complexes)",
                 "positive",
+                1.0,
             ),
         )
 

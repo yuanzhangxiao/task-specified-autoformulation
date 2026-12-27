@@ -1,4 +1,4 @@
-"""Write the clause table, its training contrasts and the audit of internal halves.
+"""Write the clause records, their contrasts, the output ranges and the split audit.
 
     python -m scripts.benchmark_expansion.describe --output NEW_FOLDER
 
@@ -17,7 +17,7 @@ from collections import Counter
 from functools import cache
 from pathlib import Path
 
-from autoformalism.benchmarks.expansion import clauses, folds, release
+from autoformalism.benchmarks.expansion import clauses, folds, ranges, release
 from autoformalism.benchmarks.expansion.accuracy import Fitting
 from autoformalism.benchmarks.expansion.events import training
 from autoformalism.benchmarks.expansion.grid import load
@@ -32,8 +32,8 @@ INTRODUCTION = """# What each clause states, and what training can show
 Development record for method and benchmark developers. Do not give it to a learner.
 
 The formal predicate is all that the frozen interface receives. It asks whether a route
-exists. For every further condition that a sentence states there are three separate
-findings. None replaces another, and there is no combined verdict.
+exists. Each sentence states more than that. For every condition there are three
+separate findings. None replaces another, and there is no combined verdict.
 
 - **Equations.** What to look for in a fitted model. A *route* runs between measured
   quantities, and its *product of effects* multiplies the partial derivatives along it,
@@ -52,15 +52,39 @@ findings. None replaces another, and there is no combined verdict.
   and contrasts share runs, so counts are not independent trials.
 - **Unresolved.** What neither can settle.
 
+## How to read the tables
+
+**Stated by the text** is an obligation. It is worded as weakly as the sentence allows.
+**Stronger readings** are what a careful reader might add, for example the sign of a
+loop, a missing leak or a proportional gain. The text does not ask for them. A model
+without them has not broken the sentence.
+
+**Old levels.** A contrast is a difference to the undisturbed run. In the data that run
+is constant wherever a sentence speaks of an old level. In a model it can drift. The
+difference can then return to zero although the output itself stays away from its old
+level. Those contrasts are therefore read a second time from the run's own level just
+before the change, and both labels are reported.
+
+**Early readings** (`holds_at_first` in A6, `stage` and `scaling` in A8) use the first
+one or two samples after a change. The true differences there are 0.0006 to 0.004 SD,
+about as small as the numerical error of 0.001 SD that a forecast may have. Such a
+reading gets a label only if the label is the same for every curve within the numerical
+error, and is *indeterminate* otherwise. A forecast that states no accuracy counts as
+accurate to 0.001 SD. The readings are for clean curves only: with 1% noise each sample
+already scatters by 0.01 SD.
+
 **Order of two runs (A1 to A6).** The runs have equal inputs and different measured
 starts. Their order cannot reverse in a model with these three properties: the output is
 itself the state of an ODE with unique solutions, started at its measured value; every
 hidden quantity starts from the shared preparation and does not respond to the output;
 and nothing else remembers the start. Both runs then obey the same scalar equation with
-the same forcing, and two of its solutions cannot cross. The reversal in the data
-contradicts every model of this class, whatever its equations. It says nothing about
-other classes, such as an output that is an algebraic readout. The converse fails:
-feedback can also keep the order, so a model that does not reverse may still have it.
+the same forcing, and two of its solutions cannot cross. The order also stays if hidden
+quantities do respond, as long as every effect of one state on another keeps its sign
+and every feedback loop is positive (a monotone system; Kamke's theorem, see H. L.
+Smith, *Monotone Dynamical Systems*, 1995). The reversal in the data contradicts every
+model of these two classes, whatever its equations. It says nothing about other classes,
+such as an output that is an algebraic readout. The converse fails: a negative loop can
+also keep the order, so a model that does not reverse may still have one.
 
 **Gradual response (A8).** The second reading over the first cannot decide whether
 transmission bypasses incubation. Examples for an input that ramps from 0 to 1 within
@@ -74,15 +98,25 @@ one interval and then stays:
 | z' = u, y' = z + 0.1 u | 6.1 | yes |
 | z' = u, y' = z | 7.0 | none |
 
+**Growing effect (A8).** The first effect of extra contact doubles from day 20 to day
+60. In a linear time-invariant system it would stay the same, so the response depends on
+the time of the change. That does not show that contacts multiply transmission. Take
+x' = -0.07 x and y' = 0.1 (u - 1) - (0.1 + x)(y - 0.1) with x(0) = 20 and y(0) = 0.1.
+Its input only adds to a rate. Between the same two onsets its first effect grows by
+107%, because the background slows the decay.
+
 """
-HEADER = (
-    "System",
-    "Clause, as in the prompt",
-    "Formal predicate",
-    "Stated by the text, and what to look for in the equations",
+STATED = (
+    "Stated by the text",
+    "The least that the equations need",
     "Behaviour in training, with its true value",
-    "Must stay unresolved",
 )
+STRONGER = (
+    "Stronger reading, not required",
+    "What it adds to the equations",
+    "Behaviour in training, with its true value",
+)
+SILENT = "No response can speak to it alone."
 RULES = {  # of a comparison on the grouped halves, fixed before any fit
     "fitting": "every method fits the same events of a half",
     "selection": (
@@ -125,7 +159,10 @@ def contrast_rows(system: System) -> list[dict]:
     for law in LAWS:
         run = _trained(system.key, law)
         found = clauses.readings(
-            system, lambda e, k, r=run: r.output(k, e), release.training_sd(system, run)
+            system,
+            lambda e, k, r=run: r.output(k, e),
+            release.training_sd(system, run),
+            accuracy=0.0,  # the reference solver is far more accurate than any reading
         )
         for c, reading in zip(clauses.CONTRASTS[system.key], found, strict=True):
             measure = clauses.MEASURES[c.measure]
@@ -150,6 +187,10 @@ def contrast_rows(system: System) -> list[dict]:
                     "limit": measure.limit,
                     "upper_limit": measure.upper if measure.rule == "between" else "",
                     "informative": clauses.informative(c, reading),
+                    "old_level": c.old_level,
+                    "own_level_value": reading["own_value"],
+                    "own_level_time": reading["own_time_since_change"],
+                    "finest_difference_sd": reading["finest_difference"],
                 }
             )
     return out
@@ -169,45 +210,58 @@ def shown(system: System, row: dict) -> str:
         text += f" after {since:g}{unit[:-1] if since == 1 else unit}"
     runs = " and ".join(f"`{row[k]}`" for k in ("event", "later_event") if row[k])
     runs += f" against `{row['control']}`"
-    return f"{row['shows'][0].upper()}{row['shows'][1:]} (**{text}**, {runs})."
+    again = " Also read from the run's own old level." if row["old_level"] else ""
+    said = f"{row['shows'][0].upper()}{row['shows'][1:]}"
+    return f"`{row['contrast']}`: {said} (**{text}**, {runs}).{again}"
 
 
-def clause_table(rows: list[dict]) -> str:
-    """One Markdown row per clause, in five columns beside the system's name."""
+def _condition_table(
+    system: System, header: tuple, group: tuple, known: dict, told: dict
+) -> list[str]:
+    """One row per condition. A contrast is described once and then only named."""
+    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+    for x in group:
+        found = [
+            f"`{k}`, as for *{told[k]}*."
+            if k in told
+            else shown(system, known[system.key, k])
+            for k in x.contrasts
+        ]
+        told |= {k: x.kind for k in x.contrasts if k not in told}
+        silent = "" if x.kind == "identity" else SILENT
+        equations = f"{x.equations[0].upper()}{x.equations[1:]}."
+        cells = (f"**{x.kind}.** {x.says}", equations, "<br>".join(found) or silent)
+        lines.append("| " + " | ".join(cells) + " |")
+    return [*lines, ""]
+
+
+def clause_sections(rows: list[dict]) -> str:
+    """One section per sentence: obligations, stronger readings and open points."""
     known = {(r["system"], r["contrast"]): r for r in rows if r["law"] == "canonical"}
-    lines = ["| " + " | ".join(HEADER) + " |", "|" + "---|" * len(HEADER)]
+    lines = []
     for system in SYSTEMS.values():
-        for c in clauses.CLAUSES[system.key]:
-            conditions = [
-                f"**{x.kind}:** {x.says} Look for: {x.equations}." for x in c.conditions
+        records = clauses.CLAUSES[system.key]
+        for i, c in enumerate(records, 1):
+            many = f", sentence {i} of {len(records)}" if len(records) > 1 else ""
+            formal = ", ".join(f"`{p}`" for p in clauses.predicate(system, c))
+            told: dict[str, str] = {}
+            lines += [
+                f"## {system.key} · {system.title}{many}",
+                "",
+                f"> {system.clause_named[c.sentence]}",
+                "",
+                f"Formal predicate: {formal}",
+                "",
+                *_condition_table(system, STATED, c.conditions, known, told),
+                *_condition_table(system, STRONGER, c.stronger, known, told),
             ]
-            seen, told = [], {}
-            for x in c.conditions:
-                found = [
-                    f"The same contrast as for *{told[k]}*."
-                    if k in told
-                    else shown(system, known[system.key, k])
-                    for k in x.contrasts
-                ]
-                told = dict.fromkeys(x.contrasts, x.kind) | told
-                none = "" if x.kind == "identity" else "no response can speak to it."
-                if found or none:
-                    seen.append(f"**{x.kind}:** " + (" ".join(found) or none))
             if c.beyond:
                 extra = [
                     shown(system, known[system.key, k]) for k in c.beyond_contrasts
                 ]
-                seen.append(f"*Not stated by the text:* {c.beyond} " + " ".join(extra))
-            cells = [
-                f"**{system.key}** {system.title}",
-                f"“{system.clause_named[c.sentence]}”",
-                "<br>".join(f"`{p}`" for p in clauses.predicate(system, c)),
-                "<br>".join(conditions),
-                "<br>".join(seen),
-                c.unresolved,
-            ]
-            lines.append("| " + " | ".join(cells) + " |")
-    return "\n".join(lines) + "\n"
+                lines += [f"**Not mentioned by the text.** {c.beyond}", "", *extra, ""]
+            lines += [f"**Stays open.** {c.unresolved}", ""]
+    return "\n".join(lines).rstrip() + "\n"
 
 
 # --------------------------------------------------------------------- fold audit
@@ -236,7 +290,7 @@ def half_rows(system: System) -> list[dict]:
             for item in folds.readable(system, fit):
                 c, value = item.contrast, {}
                 if c is not None:
-                    value = clauses.readings(system, held, scales, [c])[0]
+                    value = clauses.readings(system, held, scales, [c], 0.0)[0]
                 later = c.options.get("later") if c else None
                 out.append(
                     {
@@ -350,7 +404,8 @@ def main() -> None:
         raise SystemExit(f"use a new output folder: {out}")
     contrasts = [r for s in SYSTEMS.values() for r in contrast_rows(s)]
     _csv(out / "CONTRASTS.csv", contrasts)
-    (out / "CLAUSES.md").write_text(INTRODUCTION + clause_table(contrasts))
+    (out / "CLAUSES.md").write_text(INTRODUCTION + clause_sections(contrasts))
+    _csv(out / "RANGES.csv", [r for s in SYSTEMS.values() for r in ranges.declared(s)])
     _csv(out / "SPLITS.csv", [r for s in SYSTEMS.values() for r in split_rows(s)])
     by_half = [r for s in SYSTEMS.values() for r in half_rows(s)]
     _csv(out / "HALF_CONTRASTS.csv", by_half)

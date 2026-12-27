@@ -10,6 +10,10 @@ repository, and publishes only the commitment file. Nothing private is printed.
 A drawn panel is never replaced because its references look weak. The status of
 every reference is written to the private folder for the later report. The command can
 be repeated, also after an interruption: it keeps the first key and changes nothing.
+
+The commitment also names the commit, the files and the environment that drew the
+schedules. The study has to be built and scored with the same ones, so the command wants
+a clean checkout of the agreed commit.
 """
 
 from __future__ import annotations
@@ -23,11 +27,12 @@ from pathlib import Path
 
 from autoformalism.benchmarks.expansion import consequences, holdout, scoring
 from autoformalism.benchmarks.expansion.events import Event, training
-from autoformalism.benchmarks.expansion.release import publish, source_identity
+from autoformalism.benchmarks.expansion.release import publish
 from autoformalism.benchmarks.expansion.simple_controls import forecast
 from autoformalism.benchmarks.expansion.simulate import integrate
 from autoformalism.benchmarks.expansion.systems import LAWS, SYSTEMS, System
 from autoformalism.fitting.public_fitting import content_sha256
+from scripts.benchmark_expansion import provenance
 
 
 def in_repository(path: Path) -> bool:
@@ -112,7 +117,7 @@ def lock(
     public = {
         "protocol": holdout.PROTOCOL,
         "schedule_sha256": digests,
-        "generator_source_sha256": source_identity(),
+        "source": provenance.record(),
     }
     publish(commitment, json.dumps(public, indent=2, sort_keys=True) + "\n")
     return public
@@ -124,10 +129,13 @@ def main() -> None:
     parser.add_argument("--commitment", required=True, type=Path)
     args = parser.parse_args()
     try:
+        if why := provenance.unfit(provenance.record()):
+            raise ValueError(f"nothing was locked: {why}")
         public = lock(args.private.expanduser(), args.commitment.expanduser())
     except ValueError as error:
         raise SystemExit(str(error)) from None
     print(f"locked {len(public['schedule_sha256'])} schedules; {args.commitment}")
+    print(f"compare with the agreed commit: {public['source']['commit']}")
 
 
 if __name__ == "__main__":

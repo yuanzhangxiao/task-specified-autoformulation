@@ -7,9 +7,11 @@ They share no law, schedule or name with the benchmark, so anybody may use them 
 engineering checks. Three claims about their responses exercise the second kind of
 score: one withheld claim on a challenge and two stated ones on forecast events.
 
-The five methods show a complete submission, one with a reported failure, one whose
-curve has the right shape but is impossible, one that lacks a mandatory control, and a
-constant output.
+The registered methods show a complete submission, one with a reported failure, one
+whose curve has the right shape but is impossible, one that lacks a mandatory control, a
+constant output and an ``oracle`` that copies the truth. The front of the rod has an
+invented largest value of 1.65. The model exceeds it in one valid forecast, which is
+counted beside its score.
 """
 
 from __future__ import annotations
@@ -28,12 +30,20 @@ from autoformalism.benchmarks.expansion.scoring import Claim, Component, Trace
 from autoformalism.benchmarks.expansion.submission import FORMAT
 from autoformalism.fitting.public_fitting import content_sha256
 from scripts.benchmark_expansion import study
-from scripts.benchmark_expansion.evaluate import score
+from scripts.benchmark_expansion.evaluate import receive, score
 from scripts.formal_evaluation import requests
 
 TIME = np.arange(41) / 2.0
 Events = dict[str, tuple[np.ndarray, tuple[float, ...]]]  # name: command, starts
 ROLES = {"test": "forecast", "challenge": "challenge", "control": "control"}
+METHODS = (
+    "constant",
+    "impossible_curve",
+    "lost_control",
+    "model",
+    "model_with_failure",
+    "oracle",
+)
 
 
 def solve(rhs: Callable, command: np.ndarray, start: tuple, steps: int = 20) -> list:
@@ -116,6 +126,7 @@ SYSTEMS = {
     "rod": {
         "family": "invented chain",
         "outputs": {"front": "unspecified", "back": "unspecified"},
+        "upper_bounds": {"front": 1.65},
         "command": "heater",
         "truth": _rod(1.0),
         "model": _rod(0.9),
@@ -233,13 +244,18 @@ def claim_records(system: dict, future: dict, scales: dict) -> list[dict]:
 
 
 def predictions(system: dict, answers: list[dict]) -> dict[str, dict]:
-    """What the model and the constant forecast, as submitted events under slots."""
-    events, out = system["test"], {"model": {}, "constant": {}}
+    """What the model, the constant and the oracle forecast, as events under slots."""
+    events, out = system["test"], {"model": {}, "constant": {}, "oracle": {}}
     for a in answers:
         command, start = events[a["event"]]
         curves = solve(system["model"], command, start)
         flat = [[v] * len(TIME) for v in start]
-        for method, values in (("model", curves), ("constant", flat)):
+        truth = [a["targets"][k] for k in system["outputs"]]
+        for method, values in (
+            ("model", curves),
+            ("constant", flat),
+            ("oracle", truth),
+        ):
             targets = dict(zip(system["outputs"], values, strict=True))
             out[method][a["slot"]] = {"time": TIME.tolist(), "targets": targets}
     return out
@@ -271,6 +287,7 @@ def build(root: Path) -> str:
             request={"packet": folder.name, "batch": batch},
             answers={"packet": folder.name, "phase": "test", "answers": answers},
             claims=claim_records(system, lookup, scales),
+            upper_bounds=system.get("upper_bounds"),
         )
         methods = predictions(system, answers)
         slots = {a["event"]: a["slot"] for a in answers}
@@ -292,7 +309,7 @@ def build(root: Path) -> str:
             path.parent.mkdir(parents=True, exist_ok=True)
             document = {"format": FORMAT, "packet": folder.name, "events": events}
             path.write_text(json.dumps(document))
-    return study.register(root, design)
+    return study.register(root, design, METHODS)
 
 
 def main() -> None:
@@ -302,7 +319,8 @@ def main() -> None:
     if root.exists() and any(root.iterdir()):
         raise SystemExit(f"use a new output folder: {root}")
     digest = build(root)
-    for row in score(root, root / "results", digest):
+    receive(root, digest)
+    for row in score(root, root / "results", digest):  # not published, not formal
         print({k: v for k, v in row.items() if v is not None})
 
 

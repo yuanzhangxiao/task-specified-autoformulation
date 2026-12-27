@@ -458,7 +458,7 @@ def _own_study(tmp_path, answers_of):
         request=ask,
         answers=key,
     )
-    study.register(tmp_path, {folder.name: entry})
+    study.register(tmp_path, {folder.name: entry}, ["model"])
     return tmp_path
 
 
@@ -518,9 +518,10 @@ def test_a_name_that_occurs_twice_is_refused_in_every_custodian_file(built, tmp_
     name = next(k for k, v in design.items() if v["system"] == "tank")
     for path, words in (
         (root / "design.json", "unreadable design file"),
-        (root / "answers" / f"{name}.json", "unreadable answers file"),
-        (root / "requests" / f"{name}.json", "unreadable requests file"),
-        (root / "claims" / f"{name}.json", "unreadable claims file"),
+        (root / "protocol.json", "the protocol file is unreadable"),
+        (root / "answers" / f"{name}.json", "the answers file is unreadable"),
+        (root / "requests" / f"{name}.json", "the requests file is unreadable"),
+        (root / "claims" / f"{name}.json", "the claims file is unreadable"),
         (root / "packets" / name / "task.json", "unusable packet"),
     ):
         before = path.read_text()
@@ -555,7 +556,7 @@ def test_the_study_module_never_books_its_own_fault_as_a_failure(built, tmp_path
     broken = json.loads(path.read_text())
     broken["value"]["answers"][0]["targets"]["level"][3] = 9.0
     path.write_text(json.dumps(broken))
-    with pytest.raises(KeyFault, match="unreadable answers file"):
+    with pytest.raises(KeyFault, match="the answers file is unreadable"):
         study.load(root)
     path.unlink()
     with pytest.raises(KeyFault, match="does not hold exactly the listed packets"):

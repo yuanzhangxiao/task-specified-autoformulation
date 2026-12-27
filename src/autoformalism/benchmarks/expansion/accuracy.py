@@ -18,6 +18,10 @@ those events are reported apart. The two flags are independent.
 Only the forecast events enter the error. Challenges and mandatory controls carry the
 withheld consequences, so their coverage is counted apart and never hidden behind a
 complete forecast.
+
+A valid forecast can still leave the range that a quantity has by its meaning, such as a
+fraction above one (see :mod:`ranges`). Such events are counted beside the valid ones.
+The count changes no error and no validity.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ from math import fsum, isfinite
 
 import numpy as np
 
+from autoformalism.benchmarks.expansion import ranges
 from autoformalism.benchmarks.expansion.answer_key import ROLES, Key, KeyFault
 from autoformalism.benchmarks.expansion.submission import STATUS, Forecast, Submission
 
@@ -141,11 +146,14 @@ def event_record(
     schedule: Mapping,
     fitting: Fitting,
     primary: Sequence[str],
+    upper_bounds: Mapping[str, float] | None = None,
 ) -> dict:
     """Score one requested event.
 
     ``primary`` names the outputs that every sensor tier shares. Only they enter the
     event's error, so a tier with more sensors keeps the same outcome and scale.
+    ``upper_bounds`` adds a description only: which outputs exceed their largest
+    possible value, how often and how far.
     """
     found = errors(truth, forecast, fitting.scales)
     outside = fitting.reach.outside(schedule)
@@ -161,6 +169,7 @@ def event_record(
         "start_outside": bool(outside["start"]),
         "command_outside": bool(outside["command"]),
         "outside": outside,
+        "beyond_range": ranges.beyond(forecast.targets, upper_bounds or {}),
     }
 
 
@@ -170,6 +179,7 @@ def system_records(
     submission: Submission,
     fitting: Fitting,
     primary: Sequence[str],
+    upper_bounds: Mapping[str, float] | None = None,
 ) -> list[dict]:
     """One record per requested event of a system, in the order of the request."""
     if not isinstance(key, Key):
@@ -183,7 +193,9 @@ def system_records(
         raise KeyFault(f"{key.packet}: the error scales belong to other outputs")
     return [
         {"system": system, "slot": k, "event": a.event, "role": a.role}
-        | event_record(a.targets, submission.events[k], a.schedule, fitting, primary)
+        | event_record(
+            a.targets, submission.events[k], a.schedule, fitting, primary, upper_bounds
+        )
         for k, a in key.answers.items()
     ]
 
@@ -199,11 +211,17 @@ def coverage(key: Key, submission: Submission) -> dict[str, dict]:
 
 
 # ------------------------------------------------------------------------- means
+def beyond_range(record: Mapping) -> bool:
+    """Is this event valid although it exceeds the largest possible value?"""
+    return record["status"] == "valid" and bool(record.get("beyond_range"))
+
+
 def summarize(records: Iterable[Mapping]) -> dict:
     """Coverage and error of one system for all events and for every stratum.
 
     ``undefined`` counts valid events without an error, because an output does not
-    vary in the fitting events.
+    vary in the fitting events. ``valid_beyond_range`` counts valid events that exceed
+    the largest possible value of an output; they are part of ``valid``.
     """
     records, out = list(records), {}
     for name, keep in STRATA.items():
@@ -211,6 +229,7 @@ def summarize(records: Iterable[Mapping]) -> dict:
         out[name] = {
             "requested": len(rows),
             **{s: sum(r["status"] == s for r in rows) for s in STATUS},
+            "valid_beyond_range": sum(beyond_range(r) for r in rows),
             "undefined": sum(
                 r["status"] == "valid" and r["nmse"] is None for r in rows
             ),
@@ -234,7 +253,7 @@ def suite(records: Iterable[Mapping], families: Mapping[str, str]) -> dict:
     overall = {}
     for name in STRATA:
         rows = {k: v[name] for k, v in systems.items() if v[name]["requested"]}
-        counts = ("requested", *STATUS, "undefined", "fallback")
+        counts = ("requested", *STATUS, "valid_beyond_range", "undefined", "fallback")
         means = {}
         for key in ("nmse", "raw_nmse"):
             means[key] = _mean(v[key] for v in rows.values())

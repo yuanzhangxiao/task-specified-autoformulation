@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 
-from autoformalism.benchmarks.expansion.events import KNOTS, Event
+from autoformalism.benchmarks.expansion.events import Event
 from autoformalism.benchmarks.expansion.scoring import (
     Claim,
     Component,
@@ -223,7 +223,7 @@ def _epidemic_claims() -> tuple[Claim, ...]:
 
 
 def _chemotaxis_claims() -> tuple[Claim, ...]:
-    ramp, whole = RAMP_WINDOW, {"knots": KNOTS}
+    ramp, whole = RAMP_WINDOW, {"knots": None}  # to the end of the run
     return (
         Claim(
             "ramp_level",

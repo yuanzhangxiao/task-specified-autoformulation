@@ -153,6 +153,16 @@ class Submission:
             "fallback": sum(f.fallback for f in self.events.values()),
         }
 
+    def curve(self, event: str, channel: str) -> np.ndarray | None:
+        """The curve of a valid event, and None for any other event.
+
+        An invalid event can hold complete numbers, for example a curve that goes below
+        zero. They serve a raw error only. Whatever reads a shape or a behaviour has to
+        take its curves from here.
+        """
+        found = self.events[event]
+        return found.targets[channel] if found.valid else None
+
     def renamed(self, events: Mapping, channels: Mapping) -> Submission:
         """The same verdicts under other event and channel names."""
         if events.keys() != self.events.keys() or len(set(events.values())) != len(

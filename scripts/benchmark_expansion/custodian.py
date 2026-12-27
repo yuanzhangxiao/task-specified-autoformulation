@@ -3,22 +3,33 @@
 The custodian develops no method. Once the protocol is fixed:
 
 1. ``lock_schedules`` draws and locks fresh schedules and publishes their digests.
-2. ``custodian build`` writes the study and a handout, and prints one digest to publish.
+2. ``custodian build`` registers the complete list of methods, writes the study and a
+   handout, and prints one digest to publish.
 3. Every method gets the handout and nothing else. It returns one file per packet, which
    goes to ``STUDY/submissions/<method>/<packet>.json``.
-4. ``evaluate score`` scores both the forecast error and the consequences.
+4. ``evaluate receive`` seals what was handed in and prints a digest to publish.
+5. ``evaluate score`` scores both the forecast error and the consequences.
 
     python -m scripts.benchmark_expansion.custodian build \
         --private "$HOME/custodian/expansion-1" --commitment commitment.json \
-        --study "$HOME/custodian/study-1" --handout "$HOME/custodian/handout-1"
+        --study "$HOME/custodian/study-1" --handout "$HOME/custodian/handout-1" \
+        --methods METHOD METHOD METHOD
 
-``rehearse`` runs all four steps on a throwaway schedule with invented submissions, and
-then a second time to show that a repeat changes nothing. It opens no private schedule
-and fits no method:
+``rehearse`` runs all steps on a throwaway schedule with invented submissions, and then
+a second time to show that a repeat changes nothing. It opens no private schedule and
+fits no method:
 
     python -m scripts.benchmark_expansion.custodian rehearse --folder NEW_FOLDER
 
-Every step can be repeated after an interruption. Files that exist have to be identical.
+``develop`` builds the same kind of study for the public validation events. It needs no
+private schedule and gives a development result only:
+
+    python -m scripts.benchmark_expansion.custodian develop \
+        --study "$HOME/custodian/validation" --handout "$HOME/custodian/handout-v" \
+        --methods METHOD METHOD METHOD
+
+Every step can be repeated after an interruption. Files that exist have to be identical,
+and the code has to be the one that locked the schedules.
 """
 
 from __future__ import annotations
@@ -35,6 +46,7 @@ from autoformalism.benchmarks.expansion import (
     folds,
     grid,
     holdout,
+    ranges,
     release,
     simple_controls,
 )
@@ -44,10 +56,11 @@ from autoformalism.benchmarks.expansion.events import training
 from autoformalism.benchmarks.expansion.simulate import integrate
 from autoformalism.benchmarks.expansion.submission import FORMAT
 from autoformalism.benchmarks.expansion.systems import SYSTEMS, System
-from scripts.benchmark_expansion import evaluate, package, study
+from scripts.benchmark_expansion import evaluate, package, provenance, study
 from scripts.benchmark_expansion.lock_schedules import in_repository, lock
 
-PHASE = "test"
+PHASE = "test"  # of the private study, the only one with withheld consequences
+DEVELOPMENT = "validation"  # four public events per system
 NEAR_ZERO = 1e-20  # NMSE of the truth against itself
 
 
@@ -82,25 +95,37 @@ def _registered(system: str) -> str:
 
 
 def _enter(
-    c: grid.Condition, rows, locked: Mapping, salt: str, root: Path, handout: Path
+    c: grid.Condition,
+    rows,
+    phase: str,
+    root: Path,
+    handout: Path,
+    salt: str = "",
+    locked: Mapping | None = None,
 ):
-    """Write one packet with its request, answers and claims, and its public copy."""
+    """Write one packet with its request, answers and claims, and its public copy.
+
+    ``locked`` holds the statuses of the references of a private schedule. Without it
+    the study has no claims.
+    """
     system = SYSTEMS[c.system]
     train = integrate(system, c.law, training(system))
     held = integrate(system, c.law, rows)
     if not system.valid(held.states).all():
-        raise RuntimeError(f"{system.key}: a locked event leaves the domain")
+        raise RuntimeError(f"{system.key}: an event leaves the domain")
     public = package.learner_packet(c, train, 0)
     if public.packet_id != _registered(system.key):
         raise RuntimeError(f"{system.key}: this is not the published training packet")
     folder = release.write_learner(root / "packets", public)
     request, answers = package.future_requests(
-        system, held, rows, PHASE, c.tier, c.naming, folder.name, salt
+        system, held, rows, phase, c.tier, c.naming, folder.name, salt
     )
-    scales = Fitting.from_rows(public.train["rows"]).scales
-    claims = _claims(system, c, train, held, rows, scales)
-    if not _unchanged(claims, locked, c.law):
-        raise RuntimeError(f"{system.key}: a reference changed since it was locked")
+    claims: list[dict] = []
+    if locked is not None:
+        scales = Fitting.from_rows(public.train["rows"]).scales
+        claims = _claims(system, c, train, held, rows, scales)
+        if not _unchanged(claims, locked, c.law):
+            raise RuntimeError(f"{system.key}: a reference changed since it was locked")
     names = rendering(system, c.tier, c.naming)
     entry = study.enter(
         root,
@@ -108,11 +133,12 @@ def _enter(
         family=system.family,
         primary=[names[k] for k in system.hard],
         clean_packet=folder.name,
-        roles=package.roles(rows, PHASE),
+        roles=package.roles(rows, phase),
         request=request,
         answers=answers,
         claims=claims,
         time_scale=system.scale,
+        upper_bounds=ranges.upper_bounds(system, c.tier, c.naming),
     )
     release.write_learner(handout / "packets", public)
     seal(handout / "requests" / f"{folder.name}.json", request)
@@ -129,7 +155,7 @@ def _apart(**places: Path) -> None:
 
 def _handout_faults(handout: Path, names: Iterable[str]) -> list[str]:
     """Files in the handout that do not belong there, or that are missing."""
-    needed = {"study.json", *(f"requests/{n}.json" for n in names)}
+    needed = {"study.json", "protocol.json", *(f"requests/{n}.json" for n in names)}
     needed |= {f"packets/{n}/{f}" for n in names for f in release.LEARNER_FILES}
     found = {
         p.relative_to(handout).as_posix()
@@ -139,24 +165,44 @@ def _handout_faults(handout: Path, names: Iterable[str]) -> list[str]:
     return sorted(found ^ needed)
 
 
+def _own_folder(root: Path) -> None:
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    root.chmod(0o700)
+
+
+def _publish(root: Path, handout: Path, design: dict, methods: list[str]) -> str:
+    """Register the study, read it back as the scorer will, and finish the handout."""
+    digest = study.register(root, design, methods)
+    study.load(root, digest)
+    public = {"design_sha256": digest, "packets": sorted(design), "methods": methods}
+    release.publish(handout / "study.json", json.dumps(public, indent=1) + "\n")
+    seal(handout / "protocol.json", study.protocol(root))
+    if faults := _handout_faults(handout, design):
+        raise ValueError(f"the handout holds something else as well: {faults[0]}")
+    return digest
+
+
 def build(
     private: Path,
     commitment: Path,
     root: Path,
     handout: Path,
+    methods: Iterable[str],
     systems: Mapping[str, System] = SYSTEMS,
 ) -> str:
     """Build the study of the primary packets; return the digest to publish.
 
-    Only clean primary packets are built. Noisy or sparse conditions are studies of
-    their own and need a private noise seed.
+    ``methods`` is the complete list of methods. It is part of what the digest commits
+    to and cannot grow or shrink afterwards. Only clean primary packets are built. Noisy
+    or sparse conditions are studies of their own and need a private noise seed.
     """
+    methods = study.roster(methods)
     if in_repository(root) or in_repository(private):
         raise ValueError("keep the private folders outside every Git repository")
     _apart(private=private, study=root, handout=handout)
     public = json.loads(commitment.read_text())
-    if public["generator_source_sha256"] != release.source_identity():
-        raise ValueError("the generator changed since the schedules were locked")
+    if changed := provenance.differences(public.get("source")):
+        raise ValueError(f"the code changed since the lock: {changed[0]}")
     if public["schedule_sha256"].keys() != systems.keys():
         raise ValueError("the commitment covers other systems")
     folder, digests = private / "schedules", public["schedule_sha256"]
@@ -165,22 +211,42 @@ def build(
     }
     statuses = json.loads((private / "reference_statuses.json").read_text())
     salt = json.loads((private / "key.json").read_text())["key"]
-    root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    root.chmod(0o700)
+    _own_folder(root)
     design = {}
     for c in grid.load():
         if c.primary and c.system in systems:
-            name, entry = _enter(
-                c, schedules[c.system], statuses[c.system], salt, root, handout
-            )
+            rows, locked = schedules[c.system], statuses[c.system]
+            name, entry = _enter(c, rows, PHASE, root, handout, salt, locked)
             design[name] = entry
-    digest = study.register(root, design)
-    study.load(root, digest)  # the scorer will accept every file as it is on disk
-    text = json.dumps({"design_sha256": digest, "packets": sorted(design)}, indent=1)
-    release.publish(handout / "study.json", text + "\n")
-    if faults := _handout_faults(handout, design):
-        raise ValueError(f"the handout holds something else as well: {faults[0]}")
-    return digest
+    return _publish(root, handout, design, methods)
+
+
+def develop(
+    root: Path,
+    handout: Path,
+    methods: Iterable[str],
+    systems: Mapping[str, System] = SYSTEMS,
+) -> str:
+    """Build the study of the public validation events, four for every system.
+
+    The generator and the schedule are public, so anybody can compute the answers. The
+    result is a development result. Even that needs an order: every model is fixed
+    before the study is built, and every forecast is sealed before the first score. The
+    study has no withheld consequences, because their events belong to the test.
+    """
+    methods = study.roster(methods)
+    if in_repository(root):
+        raise ValueError("keep the study outside every Git repository")
+    _apart(study=root, handout=handout)
+    _own_folder(root)
+    design = {}
+    for c in grid.load():
+        if c.primary and c.system in systems:
+            schedule = holdout.development(SYSTEMS[c.system])
+            rows = [e for e in schedule if e.split == DEVELOPMENT]
+            name, entry = _enter(c, rows, DEVELOPMENT, root, handout)
+            design[name] = entry
+    return _publish(root, handout, design, methods)
 
 
 # -------------------------------------------------------------------------- rehearsal
@@ -190,12 +256,16 @@ def _write(root: Path, method: str, packet: str, events: Mapping) -> None:
     release.publish(path, json.dumps(document) + "\n")
 
 
+INVENTED = ("truth", "lost_control", "lost_challenge", "still", "silent")
+
+
 def invented_submissions(root: Path, handout: Path) -> tuple[str, str]:
-    """Four methods without any model. Returns the packet and the control that is lost.
+    """Methods without any model. Returns the packet and the challenge that is lost.
 
     ``truth`` copies the answers. ``lost_control`` leaves out the undisturbed control of
     the first packet and ``lost_challenge`` reports one of its challenges as failed.
-    ``still`` holds the declared starts and is made from the handout alone.
+    ``still`` holds the declared starts and is made from the handout alone. ``silent``
+    is registered and never hands in anything.
     """
     first = min(p.stem for p in (handout / "requests").glob("*.json"))
     for path in sorted((handout / "requests").glob("*.json")):
@@ -252,7 +322,7 @@ def _expect(output: Path, root: Path, first: str, lost: str) -> list[str]:
         )
         return row["requested"] - row["valid"]
 
-    truth, still = outcomes("truth"), outcomes("still")
+    truth, still, silent = (outcomes(m) for m in ("truth", "still", "silent"))
     scored = {k for k, r in truth.items() if r["reference_status"] == "informative"}
     if any(truth[k]["outcome"] != "match" for k in scored):
         raise RuntimeError("the truth does not match itself")
@@ -262,6 +332,12 @@ def _expect(output: Path, root: Path, first: str, lost: str) -> list[str]:
         raise RuntimeError("a constant output earned credit")
     lines.append(f"truth: no error, {len(scored)} of {len(scored)} components match")
     lines.append(f"still: 0 of {len(scored)} components match")
+    asked = sum(len(entry["roles"]) for entry in design.values())
+    if covered("silent", "all requests") != asked:
+        raise RuntimeError("a method that handed in nothing has other events")
+    if any(silent[k]["outcome"] != "failure" for k in scored):
+        raise RuntimeError("a method that handed in nothing did not fail")
+    lines.append(f"silent: stays in every table with {asked} of {asked} events missing")
     claims = {
         c["claim"]: (c["event"], c["control"])
         for c in read_seal(root / "claims" / f"{first}.json")["claims"]
@@ -298,9 +374,10 @@ def rehearse(folder: Path, systems: Mapping[str, System] = SYSTEMS) -> list[str]
     lock(private, commitment, systems)
     lines, before = [], {}
     for repeat in (False, True):
-        digest = build(private, commitment, root, handout, systems)
+        digest = build(private, commitment, root, handout, INVENTED, systems)
         first, lost = invented_submissions(root, handout)
-        evaluate.score(root, output, digest)
+        evaluate.receive(root, digest)
+        evaluate.score(root, output, digest)  # never published, so never formal
         lines = _expect(output, root, first, lost)
         after = _contents(folder)
         if repeat and after != before:
@@ -319,8 +396,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     one = commands.add_parser("build", help="build the study and its handout")
-    for name in ("private", "commitment", "study", "handout"):
+    for name in ("private", "commitment"):
         one.add_argument(f"--{name}", required=True, type=Path)
+    public = commands.add_parser("develop", help="the public validation events")
+    for command in (one, public):
+        for name in ("study", "handout"):
+            command.add_argument(f"--{name}", required=True, type=Path)
+        command.add_argument(
+            "--methods", required=True, nargs="+", help="the complete list"
+        )
     two = commands.add_parser("rehearse", help="run everything on a throwaway schedule")
     two.add_argument("--folder", required=True, type=Path)
     args = parser.parse_args()
@@ -328,11 +412,18 @@ def main() -> None:
         if args.command == "rehearse":
             print("\n".join(rehearse(args.folder.expanduser())))
             return
-        paths = (args.private, args.commitment, args.study, args.handout)
-        digest = build(*(p.expanduser() for p in paths))
+        if why := provenance.unfit(provenance.record()):
+            raise ValueError(f"nothing was built: {why}")
+        places = [args.study.expanduser(), args.handout.expanduser()]
+        if args.command == "develop":
+            digest = develop(*places, args.methods)
+        else:
+            private = (args.private.expanduser(), args.commitment.expanduser())
+            digest = build(*private, *places, args.methods)
     except ValueError as error:
         raise SystemExit(str(error)) from None
     print(f"publish this digest before any forecast: {digest}")
+    print(f"registered methods: {', '.join(study.roster(args.methods))}")
     print(f"give methods {args.handout} and nothing else")
 
 

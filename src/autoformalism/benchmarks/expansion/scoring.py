@@ -93,11 +93,26 @@ def _range(value: object) -> bool:
     return pair and all(_whole(v, 0) for v in value) and value[0] < value[1]
 
 
+LEAST_KNOTS = {  # fewer knots leave a statistic without a meaning
+    "window_mean": 1,
+    "unsteadiness": 3,  # a line and the scatter around it
+    "initial_drop": 2,  # a start and a later knot
+    "returned_fraction": 2,
+    "decline_under_hold": 2,
+}
+HELD = ("returned_fraction", "decline_under_hold")  # read at the end of a held input
+NEEDED = {  # options without a default
+    "initial_drop": {"knots"},
+    "window_mean": {"window_knots"},
+    "unsteadiness": {"window_knots", "drift_sd", "scatter_sd"},
+    "returned_fraction": {"knots", "tail_knots"},
+    "decline_under_hold": {"knots", "tail_knots"},
+}
 VALUES = {  # what each option may be
     "baseline": lambda v: v in ("pre_pulse", "zero", "control"),
     "direction": lambda v: v in ("below", "above"),
     "segment": lambda v: _whole(v, -1),
-    "knots": lambda v: _whole(v, 1),
+    "knots": lambda v: v is None or _whole(v, 1),  # None: to the end of the run
     "tail_knots": lambda v: _whole(v, 1),
     "dwell_knots": lambda v: _whole(v, 1),
     "window_knots": _range,
@@ -134,6 +149,8 @@ class Component:
                 raise ValueError(f"component {self.key}: unknown {name} {value!r}")
         if unknown := sorted(set(self.options) - OPTIONS[self.measure]):
             raise ValueError(f"component {self.key}: unknown option {unknown[0]!r}")
+        if missing := sorted(NEEDED.get(self.measure, set()) - set(self.options)):
+            raise ValueError(f"component {self.key}: {missing[0]} is not given")
         for name, value in self.options.items():
             if not VALUES[name](value):
                 raise ValueError(f"component {self.key}: {name} cannot be {value!r}")
@@ -330,9 +347,14 @@ def rise_after_release(t: Trace, o: Mapping) -> Reading:
     return Reading(float(part[k] - part[0]), status)
 
 
+def _search_end(t: Trace, o: Mapping) -> int:
+    """First knot after a search that starts at the onset. None means: all the rest."""
+    return len(t.time) if o["knots"] is None else t.onset + o["knots"]
+
+
 def initial_drop(t: Trace, o: Mapping) -> Reading:
     """Lowest value soon after the input changes, against the pre-stimulus level."""
-    stop = min(t.onset + o["knots"], len(t.time))
+    stop = _search_end(t, o)
     return lowest(t.event - t.before, max(t.onset - 1, 0), stop, t.sd)[1]
 
 
@@ -406,7 +428,7 @@ def returned_fraction(t: Trace, o: Mapping) -> Reading:
 def decline_under_hold(t: Trace, o: Mapping) -> Reading:
     """Fall from the early maximum to the highest late value of a held input."""
     y = t.event - t.before
-    crest = _crest(y, t.onset, t.onset + o["knots"], t.sd)
+    crest = _crest(y, t.onset, _search_end(t, o), t.sd)
     if crest is None:
         return Reading(None, "absent", "no rise to decline from")
     return Reading(crest - float(y[-o["tail_knots"] :].max()))
@@ -428,6 +450,45 @@ MEASURES = {
         decline_under_hold,
     )
 }
+
+
+def misfit(c: Component, t: Trace) -> str:
+    """Why this schedule cannot give the reading that a component names, or nothing.
+
+    Python shortens a slice that leaves its array without a word. A window beyond the
+    clock would then be read as another window, and its reference would still look
+    informative. Every window therefore has to lie inside the run, after the input has
+    changed, and to hold enough knots for its statistic.
+    """
+    end, o = len(t.time), c.options
+    if not t.segments:
+        return "the event and its control have the same inputs"
+    if not -len(t.segments) <= o.get("segment", -1) < len(t.segments):
+        return f"the schedule has no input change number {o['segment']}"
+    if "window_knots" in o:
+        a, b = o["window_knots"]
+        if b > end:
+            return f"its window ends at knot {b} of a run with {end} knots"
+        if a < t.onset:
+            return f"its window starts at knot {a}, before the input changes"
+        if b - a < LEAST_KNOTS[c.measure]:
+            return f"its window of {b - a} knots is too short"
+    if "knots" in o:
+        stop = _search_end(t, o)
+        if stop > end:
+            return f"its search ends at knot {stop} of a run with {end} knots"
+        if stop - t.onset < LEAST_KNOTS[c.measure]:
+            return "its search is too short"
+    if "tail_knots" in o:
+        first = end - o["tail_knots"]
+        least = _search_end(t, o) if c.measure == "decline_under_hold" else t.onset + 1
+        if first < least:
+            return f"its last {o['tail_knots']} knots start before knot {least}"
+    if c.measure in HELD and t.segments[-1][1] != end:
+        return "the input does not stay changed to the end of the run"
+    if c.measure == "rise_after_release" and t.segments[-1][1] >= end:
+        return "the input never returns"
+    return ""
 
 
 # ----------------------------------------------------------- reference and forecast
@@ -565,8 +626,12 @@ def describe(
 
     ``simple`` is the simple control's output for the claim's event. Where a constant
     output comes closer to the truth, that is the yardstick instead, so that staying
-    still never earns credit.
+    still never earns credit. A component that does not fit the schedule is refused
+    before anything is read, so it can never be locked.
     """
+    for c in claim.components:
+        if problem := misfit(c, reference):
+            raise ValueError(f"component {c.key}: {problem}")
     common = {"claim": claim.key, "withheld": claim.withheld}
     rows: dict[str, dict] = {}
     for c in claim.components:

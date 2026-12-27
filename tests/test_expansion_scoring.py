@@ -5,11 +5,17 @@ import pytest
 
 from autoformalism.benchmarks.expansion import (
     consequences,
+    holdout,
     scoring,
     simple_controls,
     submission,
 )
-from autoformalism.benchmarks.expansion.events import KNOTS, segments, training
+from autoformalism.benchmarks.expansion.events import (
+    KNOTS,
+    clock,
+    segments,
+    training,
+)
 from autoformalism.benchmarks.expansion.holdout import development
 from autoformalism.benchmarks.expansion.scoring import (
     Claim,
@@ -431,7 +437,7 @@ def test_a_sign_claim_accepts_an_output_that_is_already_below():
 
 def test_a_share_must_lie_near_the_true_share():
     """A factor of two alone would accept a return that overshoots to 190%."""
-    options = {"knots": KNOTS, "tail_knots": 50}
+    options = {"knots": None, "tail_knots": 50}
     claim = _claim(
         Component("back", "returned_fraction", "share", "fraction", 0.1, options)
     )
@@ -449,7 +455,7 @@ def test_a_share_must_lie_near_the_true_share():
 
 def test_an_output_that_keeps_swinging_has_neither_returned_nor_declined():
     """Its mean over the last readings is the old level, and used to count."""
-    options, after = {"knots": KNOTS, "tail_knots": 50}, np.arange(KNOTS) - 80
+    options, after = {"knots": None, "tail_knots": 50}, np.arange(KNOTS) - 80
     after = np.maximum(after, 0)
     pulse = np.minimum(after / 10, 1) * np.exp(-after / 25)  # up at once, then back
     wave = 0.9 * pulse.max() * np.sin(2 * np.pi * after / 25) * (after > 60)
@@ -472,6 +478,113 @@ def test_a_nearly_exact_size_matches_also_beside_the_limit():
     assert scoring.size_outcome(0.040, 0.0511, limit, False) == "miss"
     assert scoring.size_outcome(-0.0498, 0.0511, limit, False) == "miss"
     assert scoring.size_outcome(0.04, 0.08, limit, False) == "miss"
+
+
+# -------------------------------------------------------- windows that do not fit a run
+def _windowed(measure, segments=((10, 20),), size=41, **options):
+    """A component on a run of ``size`` knots with a visible response."""
+    t = np.arange(float(size))
+    y = np.where((t >= 10) & (t < 20), 1.0, 0.0)
+    trace = Trace(t, y, np.zeros(size), segments, 1.0)
+    return Component("c", measure, options=options), trace
+
+
+STEP = ((10, 41),)
+LIMITS = {"drift_sd": 0.1, "scatter_sd": 0.1}
+
+
+@pytest.mark.parametrize(
+    ("part", "words"),
+    [
+        (_windowed("window_mean", window_knots=(24, 55)), "ends at knot 55 of a run"),
+        (_windowed("window_mean", window_knots=(45, 52)), "ends at knot 52 of a run"),
+        (_windowed("window_mean", window_knots=(40, 42)), "ends at knot 42 of a run"),
+        (_windowed("window_mean", window_knots=(9, 15)), "before the input changes"),
+        (_windowed("unsteadiness", window_knots=(12, 14), **LIMITS), "2 knots is too"),
+        (_windowed("initial_drop", knots=32), "search ends at knot 42 of a run"),
+        (_windowed("initial_drop", knots=1), "its search is too short"),
+        (
+            _windowed("returned_fraction", STEP, knots=None, tail_knots=31),
+            "last 31 knots start before knot 11",
+        ),
+        (
+            _windowed("returned_fraction", STEP, knots=None, tail_knots=50),
+            "last 50 knots start before knot 11",
+        ),
+        (
+            _windowed("returned_fraction", knots=None, tail_knots=5),
+            "does not stay changed",
+        ),
+        (
+            _windowed("decline_under_hold", STEP, knots=20, tail_knots=12),
+            "last 12 knots start before knot 30",
+        ),
+        (
+            _windowed("decline_under_hold", STEP, knots=None, tail_knots=5),
+            "last 5 knots start before knot 41",
+        ),
+        (_windowed("aftereffect_size", segment=1), "no input change number 1"),
+        (_windowed("rise_after_release", STEP), "the input never returns"),
+        (_windowed("window_mean", (), window_knots=(24, 30)), "have the same inputs"),
+    ],
+)
+def test_a_window_that_leaves_its_run_is_refused_before_anything_is_read(part, words):
+    """Python would shorten the slice. The reference would still look informative."""
+    component, trace = part
+    assert words in scoring.misfit(component, trace)
+    claim = Claim("k", "It moves.", "test_a", "y", (component,))
+    with pytest.raises(ValueError, match=f"component c: .*{words}"):
+        scoring.describe(claim, trace, np.zeros(len(trace.time)), 1.0)
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        _windowed("window_mean", window_knots=(24, 41)),  # the end itself is allowed
+        _windowed("window_mean", window_knots=[10, 11]),
+        _windowed("unsteadiness", window_knots=(12, 15), **LIMITS),
+        _windowed("initial_drop", knots=31),
+        _windowed("initial_drop", knots=None),  # says itself: to the end
+        _windowed("returned_fraction", STEP, knots=None, tail_knots=30),
+        _windowed("decline_under_hold", STEP, knots=20, tail_knots=11),
+        _windowed("aftereffect_size", segment=0),
+        _windowed("aftereffect_size", segment=-1),
+        _windowed("rise_after_release"),
+        _windowed("peak_delay"),
+    ],
+)
+def test_a_window_that_just_fits_is_read_in_full(part):
+    component, trace = part
+    assert scoring.misfit(component, trace) == ""
+    claim = Claim("k", "It moves.", "test_a", "y", (component,))
+    assert scoring.describe(claim, trace, np.zeros(len(trace.time)), 1.0)
+
+
+@pytest.mark.parametrize("key", SYSTEMS)
+def test_every_component_fits_its_schedule(key):
+    """The public schedule and private ones, drawn with throwaway keys."""
+    system, t = SYSTEMS[key], clock(SYSTEMS[key])
+    schedules = [holdout.development(system)]
+    schedules += [holdout.draw(system, f"{i:032d}") for i in range(40)]
+    for rows in schedules:
+        lookup = {e.event_id: e for e in rows}
+        for claim in consequences.claims(system):
+            changed = segments(system, lookup[claim.event], lookup[claim.control])
+            trace = Trace(t, 0 * t, 0 * t, tuple(changed), 1.0)
+            assert [scoring.misfit(c, trace) for c in claim.components] == [""] * len(
+                claim.components
+            )
+
+
+def test_a_component_without_its_window_is_an_error():
+    for measure, words in (
+        ("window_mean", "window_knots is not given"),
+        ("initial_drop", "knots is not given"),
+        ("returned_fraction", "knots is not given"),
+        ("unsteadiness", "drift_sd is not given"),
+    ):
+        with pytest.raises(ValueError, match=words):
+            Component("c", measure)
 
 
 def test_unknown_words_in_a_claim_are_errors():

@@ -216,7 +216,7 @@ def _table(root):
 
 def test_the_invented_study_reports_each_kind_of_submission(example):
     rows = _table(example)
-    assert len(rows) == 5 * 3  # every method keeps a row for every system
+    assert len(rows) == 6 * 3  # every method keeps a row for every system
     whole = {m: r for (m, s), r in rows.items() if s == "all systems"}
     assert {m: (r["valid"], r["all_valid"]) for m, r in whole.items()} == {
         "model": ("8", "11"),
@@ -224,7 +224,9 @@ def test_the_invented_study_reports_each_kind_of_submission(example):
         "model_with_failure": ("7", "10"),
         "impossible_curve": ("7", "10"),
         "lost_control": ("8", "10"),  # complete forecasts, incomplete submission
+        "oracle": ("8", "11"),
     }
+    assert whole["oracle"]["nmse"] == "0.0"
     assert whole["model"]["nmse"] and whole["constant"]["nmse"]
     assert (
         whole["model_with_failure"]["nmse"] == whole["impossible_curve"]["nmse"] == ""
@@ -374,7 +376,7 @@ def test_real_packets_share_one_scale_across_noise_and_names(tmp_path):
         path.write_text(
             json.dumps({"format": FORMAT, "packet": folder, "events": events})
         )
-    study.register(tmp_path, design)
+    study.register(tmp_path, design, ["near_truth"])
     clean, noisy, _ = evaluate.score(tmp_path, tmp_path / "out")
     assert clean["valid"] == clean["requested"] == 6  # the six test events only
     assert clean["all_valid"] == clean["all_requests"] == 10
@@ -383,6 +385,7 @@ def test_real_packets_share_one_scale_across_noise_and_names(tmp_path):
     expected = fmean((0.01 / sd[k]) ** 2 for k in system.hard)
     assert clean["nmse"] == pytest.approx(expected)
     assert (clean["start_outside_events"], clean["command_outside_events"]) == (2, 2)
+    design = json.loads((tmp_path / "design.json").read_text())
     design[folders[1]]["clean_packet"] = folders[1]
     (tmp_path / "design.json").write_text(json.dumps(design))
     with pytest.raises(KeyFault, match="noisy or thinned"):

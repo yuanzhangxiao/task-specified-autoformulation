@@ -1,6 +1,8 @@
 """Clause records: what the text states, and three findings that are never merged."""
 
 from collections import Counter
+from dataclasses import replace
+from itertools import pairwise
 from types import SimpleNamespace
 
 import numpy as np
@@ -8,7 +10,9 @@ import pytest
 from scipy.integrate import solve_ivp
 
 from autoformalism.benchmarks.expansion import clauses, consequences, release
+from autoformalism.benchmarks.expansion import submission as submissions
 from autoformalism.benchmarks.expansion.events import event_knots, training
+from autoformalism.benchmarks.expansion.scoring import size_outcome
 from autoformalism.benchmarks.expansion.simulate import initial_state, solve
 from autoformalism.benchmarks.expansion.systems import LAWS, SYSTEMS, Rivalry
 from scripts.benchmark_expansion import describe
@@ -24,19 +28,21 @@ def _truth(key, law="canonical"):
         SYSTEMS[key],
         lambda event, output: run.output(output, event),
         release.training_sd(SYSTEMS[key], run),
+        accuracy=0.0,
     )
 
 
-def _replay(key, curves):
+def _replay(key, curves, accuracy=clauses.ACCURACY_SD):
     """Outcomes of any set of training curves, by contrast."""
     system = SYSTEMS[key]
     sd = release.training_sd(system, trained(key))
-    rows = clauses.compare(system, _truth(key), clauses.readings(system, curves, sd))
+    replay = clauses.readings(system, curves, sd, accuracy=accuracy)
+    rows = clauses.compare(system, _truth(key), replay)
     return {r["contrast"]: r for r in rows}
 
 
 def _labels(key, found):
-    """Behaviour of every stated condition, by its kind."""
+    """Behaviour of every condition, stated or stronger, by its kind."""
     rows = clauses.evidence(SYSTEMS[key], list(found.values()))
     return {(r["sentence"], r["kind"]): r["behaviour"] for r in rows}
 
@@ -50,14 +56,39 @@ def test_every_sentence_and_requirement_has_one_record(key):
     assert covered == list(range(len(system.requirements)))
     known = {c.key for c in clauses.CONTRASTS[key]}
     assert len(known) == len(clauses.CONTRASTS[key])
-    used = {k for c in records for x in c.conditions for k in x.contrasts}
+    listed = [x for c in records for x in (*c.conditions, *c.stronger)]
+    used = {k for x in listed for k in x.contrasts}
     used |= {k for c in records for k in c.beyond_contrasts}
     assert used == known
     for c in records:
-        assert c.unresolved and c.conditions
+        assert c.unresolved and c.conditions and c.stronger
         assert bool(c.beyond) == bool(c.beyond_contrasts)
-        silent = {x.kind for x in c.conditions if not x.contrasts}
-        assert silent <= {"identity", "exclusive"}  # no response speaks to these
+        kinds = [x.kind for x in (*c.conditions, *c.stronger)]
+        assert len(set(kinds)) == len(kinds)
+
+
+def test_a_stated_condition_asks_for_no_more_than_its_sentence():
+    """The reviewer's two cases: A2 fixes no direction, A3 excludes no leak."""
+
+    def words(key, standing):
+        (clause,) = clauses.CLAUSES[key]
+        return {x.kind: x.equations for x in getattr(clause, standing)}
+
+    assert set(words("A2", "conditions")) == {"response", "removal", "identity"}
+    assert not any(
+        "product of effects" in v for v in words("A2", "conditions").values()
+    )
+    assert "negative product" in words("A2", "stronger")["negative feedback"]
+    assert "a leak is not excluded" in words("A3", "conditions")["accumulation"]
+    assert not any("decay" in v for v in words("A3", "conditions").values())
+    assert "no decay term" in words("A3", "stronger")["pure integral"]
+    assert "voltage" in words("A3", "stronger")["negative feedback"]
+    assert "a saturating gain another" in words("A6", "conditions")["gain"]
+    assert "plain product" in words("A6", "stronger")["proportional gain"]
+    assert (
+        "directly or through a hidden"
+        in clauses.CLAUSES["A7"][1].conditions[0].equations
+    )
 
 
 def test_a_missing_bypass_is_required_only_where_the_text_says_only():
@@ -66,6 +97,7 @@ def test_a_missing_bypass_is_required_only_where_the_text_says_only():
         for c in clauses.CLAUSES[key]:
             stated = " only " in f" {system.clause_named[c.sentence]} "
             assert stated == any(x.kind == "exclusive" for x in c.conditions)
+            assert all(x.kind != "exclusive" for x in c.stronger)
 
 
 def test_the_table_uses_training_events_and_no_withheld_sentence(tmp_path):
@@ -75,8 +107,9 @@ def test_the_table_uses_training_events_and_no_withheld_sentence(tmp_path):
             events = {c.event, c.control, c.options.get("later", c.event)}
             assert {f"train_{e}" for e in events} <= names
     rows = [r for s in SYSTEMS.values() for r in describe.contrast_rows(s)]
-    text = describe.clause_table(rows)
-    assert len(text.splitlines()) == 2 + 10  # ten sentences in nine systems
+    text = describe.clause_sections(rows)
+    assert text.count("\n## ") + 1 == 10  # ten sentences in nine systems
+    assert text.count("Stronger reading, not required") == 10
     for system in SYSTEMS.values():
         assert all(sentence in text for sentence in system.clause_named)
         for claim in consequences.claims(system):
@@ -89,6 +122,9 @@ def test_the_table_uses_training_events_and_no_withheld_sentence(tmp_path):
 def test_the_true_system_agrees_with_itself(key, law):
     truth = _truth(key, law)
     rows = clauses.compare(SYSTEMS[key], truth, truth)
+    old = {c.key for c in clauses.CONTRASTS[key] if c.old_level}
+    assert {r["contrast"] for r in rows if clauses.own_level(r)} == old
+    assert all(clauses.own_level(r) in ("", clauses.behaviour(r)) for r in rows)
     weak = {r["contrast"] for r in rows if r["size"] == "not_scored"}
     expected = {("A7", "changed"): {"right_own"}}
     expected["chemotaxis", "changed"] = {"settling"}  # it adapts imprecisely
@@ -97,7 +133,8 @@ def test_the_true_system_agrees_with_itself(key, law):
     assert all(r["timing"] in ("match", None) for r in rows)
     for found in _labels(key, {r["contrast"]: r for r in rows}).values():
         for name, label in found.items():
-            assert label == ("not testable" if name in weak else "agrees")
+            contrast = name.removesuffix(clauses.OWN_LEVEL)
+            assert label == ("not testable" if contrast in weak else "agrees")
 
 
 @pytest.mark.parametrize("key", SYSTEMS)
@@ -199,8 +236,8 @@ def test_size_and_timing_are_judged_apart():
     assert (found["drop"]["size"], found["drop"]["timing"]) == ("match", "miss")
     assert found["return"]["size"] == "match"
     labels = _labels("chemotaxis", found)
-    assert labels[0, "sign"]["drop"] == "differs"
-    assert labels[0, "return"] == {"return": "agrees"}
+    assert labels[0, "compensation"]["drop"] == "differs"
+    assert labels[0, "return"] == {"return": "agrees", "return, own level": "agrees"}
 
 
 def test_an_overshoot_of_most_of_the_response_is_not_a_return():
@@ -278,7 +315,8 @@ def test_a_direct_contact_term_changes_the_response_but_not_the_verdict_on_it():
         (0, "scaling"): {"scaling": "fails"},
         (0, "delay"): {"stage": "fails"},
         (0, "exclusive"): {},
-        (0, "balance"): {"more": "agrees", "fewer": "agrees"},
+        (0, "depletion"): {"more": "agrees", "fewer": "agrees"},
+        (0, "mass action"): {},
     }
 
 
@@ -362,9 +400,10 @@ def test_returning_toward_a_level_is_not_settling_at_it():
     whole = _chemo(lambda t: -np.exp(-t / 50))
     assert clauses.returned(whole, down)[0] == pytest.approx(1.0, abs=1e-3)
     assert clauses.settled(whole, down)[0] == pytest.approx(150)
-    kinds = {x.kind: x.contrasts for x in clauses.CLAUSES["chemotaxis"][0].conditions}
-    assert kinds["return"] == ("return",)
-    assert clauses.CLAUSES["chemotaxis"][0].beyond_contrasts == ("settling",)
+    (clause,) = clauses.CLAUSES["chemotaxis"]
+    assert {x.kind: x.contrasts for x in clause.conditions}["return"] == ("return",)
+    stronger = {x.kind: x.contrasts for x in clause.stronger}
+    assert stronger["complete return"] == ("settling",)
 
 
 @pytest.mark.parametrize(
@@ -435,9 +474,9 @@ def test_conditions_without_any_evidence_are_counted():
     found = _replay("A2", lambda event, output: None)
     stated = clauses.evidence(system, list(found.values()))
     counts = clauses.tally(found.values(), stated)
-    assert counts["conditions_with_a_failed_check"] == 0
-    assert counts["conditions_without_evidence"] == counts["conditions_with_a_check"]
-    assert counts["conditions_with_a_check"] == 2
+    for name in ("conditions", "stronger_readings"):
+        assert counts[f"{name}_with_a_failed_check"] == 0
+        assert counts[f"{name}_without_evidence"] == counts[f"{name}_with_a_check"] == 1
     unread = clauses.evidence(system, [])  # what a half without the pair can say
     assert unread[0]["behaviour"] == {"order": "not read"}
 
@@ -454,13 +493,15 @@ def test_no_finding_is_derived_from_another():
 
     compared = list(_replay("A6", misses).values())
     judged = clauses.evidence(system, compared, {1: "present"})
-    gain = judged[1]
-    assert (gain["kind"], gain["equations"]) == ("gain", "present")
-    assert gain["behaviour"] == {"holds_at_first": "fails"} and gain["unresolved"]
-    assert judged[0]["equations"] == "not checked"
+    gain, plain = judged[1], judged[3]
+    assert (gain["kind"], gain["standing"]) == ("gain", "stated")
+    assert gain["equations"] == "present" and gain["behaviour"] == {}
+    assert (plain["kind"], plain["standing"]) == ("proportional gain", "stronger")
+    assert plain["behaviour"] == {"holds_at_first": "fails"} and plain["unresolved"]
+    assert judged[0]["equations"] == plain["equations"] == "not checked"
     words = " ".join(str(r) for r in judged)
     assert "contradicted" not in words and "verdict" not in words
-    with pytest.raises(ValueError, match="no stated condition"):
+    with pytest.raises(ValueError, match="refers to no condition"):
         clauses.evidence(system, compared, {9: "present"})
     with pytest.raises(ValueError, match="is one of"):
         clauses.evidence(system, compared, {1: "proved"})
@@ -481,7 +522,12 @@ def test_the_two_eyes_and_the_two_directions_stay_apart():
         return np.maximum.accumulate(y)  # this eye does not adapt
 
     labels = _labels("A7", _replay("A7", one_eye))
-    assert labels[0, "sign"] == {"left_adapts": "agrees", "right_adapts": "fails"}
+    assert labels[0, "sign"] == {
+        "left_adapts": "agrees",
+        "left_adapts, own level": "agrees",
+        "right_adapts": "fails",
+        "right_adapts, own level": "fails",
+    }
     assert labels[1, "sign"] == {"left_to_right": "agrees", "right_to_left": "agrees"}
 
 
@@ -498,10 +544,313 @@ def test_failed_checks_are_counted_once_per_contrast_and_apart_per_condition():
     assert counts["checks"]["fails"] == 1
     assert counts["conditions_with_a_failed_check"] == 2
     assert counts["conditions_with_a_check"] == 2
-    everything = Counter()
+    assert counts["stronger_readings_with_a_check"] == 0
+    everything, own = Counter(), Counter()
     for key in SYSTEMS:
         rows = clauses.compare(SYSTEMS[key], _truth(key), _truth(key))
         part = clauses.tally(rows, clauses.evidence(SYSTEMS[key], rows))
         everything += Counter(part["checks"])
-        everything["conditions"] += part["conditions_with_a_check"]
-    assert everything == {"agrees": 25, "conditions": 18}
+        own += Counter(part["own_level"])
+        everything["stated"] += part["conditions_with_a_check"]
+        everything["stronger"] += part["stronger_readings_with_a_check"]
+    assert everything == {"agrees": 25, "stated": 14, "stronger": 7}
+    assert own == {"agrees": 6}
+
+
+# ------------------------------------------------------ only checked replays count
+def _chemotaxis_replay(change):
+    """The true training curves of chemotaxis as a submission, after some change."""
+    system, run = SYSTEMS["chemotaxis"], trained("chemotaxis")
+    names, output = release.opaque_ids(system), "kinase_activity"
+    curves = {e: run.output(output, e).copy() for e in names}
+    change(curves)
+    starts = {names[e]: {output: run.output(output, e)[0]} for e in names}
+    contract = submissions.Contract(
+        dict.fromkeys(names.values(), run.time), starts, {output: "positive"}
+    )
+    events = {
+        names[e]: {"time": run.time, "targets": {output: y}} for e, y in curves.items()
+    }
+    return system, names, submissions.check(contract, events)
+
+
+def test_a_replay_that_breaks_its_constraint_earns_no_behaviour():
+    """Its numbers would agree with every contrast. It is still no evidence."""
+
+    def negative(curves):
+        curves["train_step_100"][300] = -0.22
+
+    system, names, found = _chemotaxis_replay(negative)
+    sd = release.training_sd(system, trained(system.key))
+    assert not found.events[names["train_step_100"]].valid
+    assert "kinase_activity" in found.events[names["train_step_100"]].targets
+    replay = clauses.replayed(system, found, names, sd, accuracy=0.0)
+    rows = {
+        r["contrast"]: r for r in clauses.compare(system, _truth(system.key), replay)
+    }
+    labels = {k: clauses.behaviour(r) for k, r in rows.items()}
+    assert labels == {
+        "drop": "unavailable",
+        "return": "unavailable",
+        "settling": "unavailable",
+        "rebound": "agrees",
+    }
+    assert clauses.own_level(rows["return"]) == "unavailable"
+    counts = clauses.tally(rows.values(), clauses.evidence(system, list(rows.values())))
+    assert counts["checks"]["fails"] == 0 and counts["checks"]["unavailable"] == 3
+    raw = {
+        names[e]: f.targets for e, f in zip(names, found.events.values(), strict=True)
+    }
+    with pytest.raises(TypeError, match="check the replay"):
+        clauses.replayed(system, raw, names, sd)
+
+
+# ------------------------------------------------------------- the run's own old level
+def test_a_drifting_control_cannot_make_an_output_return():
+    """The reviewer's scalar: y' = -(0.01 + 0.115 u)(y - 3) from 5, u raised at 50.
+
+    The difference to the drifting control is undone to 99%. The run itself falls for
+    ever and never comes back to its level before the change.
+    """
+    t, onset = np.arange(601.0), 50
+    held = np.maximum(np.maximum(t - onset, 0) - 0.5, 0)
+    control, event = (3 + 2 * np.exp(-0.01 * t - 0.115 * h) for h in (0 * t, held))
+    assert np.all(np.diff(event) <= 0)  # it falls until rounding stops it
+    pair = clauses.Pair(
+        event - control, t, onset + 1, len(t), 1.0, own=event - event[50]
+    )
+    down = {"direction": -1}
+    assert clauses.returned(pair, down)[0] > 0.99
+    assert clauses.settled(pair, down)[0] == pytest.approx(318)
+    old = replace(pair, difference=pair.own)
+    assert clauses.returned(old, down)[0] < 0.01
+    assert clauses.settled(old, down) == (None, None)
+
+
+def test_a_replay_with_a_drifting_control_agrees_only_in_the_difference():
+    run = trained("chemotaxis")
+    drift = 1.5 * np.clip((run.time - 60) / 400, 0, 1) * 0.1
+
+    def drifting(event, output):
+        return run.output(output, event) + drift
+
+    found = _replay("chemotaxis", drifting)
+    assert clauses.behaviour(found["return"]) == "agrees"
+    assert found["return"]["replay"] == pytest.approx(1.0, abs=1e-5)
+    assert found["return"]["own_replay"] > 1.2
+    assert clauses.behaviour(found["settling"]) == "agrees"
+    assert clauses.own_level(found["settling"]) == "fails"
+    labels = _labels("chemotaxis", found)
+    assert labels[0, "complete return"] == {
+        "settling": "agrees",
+        "settling, own level": "fails",
+    }
+    assert clauses.own_level(found["drop"]) == ""  # says nothing about an old level
+
+
+# ------------------------------------------------------------- early and tiny readings
+def _shrunk(factor):
+    """A8 with a response to contacts that is much smaller at first, then the same."""
+    run = trained("A8")
+    onsets = {"train_step_p1": 80, "train_late_increase": 240}
+
+    def curves(event, output):
+        y, rest = run.output(output, event), run.output(output, "train_zero")
+        if event not in onsets:
+            return y
+        size = np.ones(len(y))
+        size[: onsets[event] + 2] = factor
+        return rest + size * (y - rest)
+
+    return curves
+
+
+def test_a_ratio_of_two_unresolved_numbers_is_left_open():
+    """Two readings of 0.00001 and 0.00007 SD have the right ratio by any accident."""
+    tiny = _shrunk(0.02)
+    found = _replay("A8", tiny)
+    assert found["stage"]["replay"] == pytest.approx(6.6967, abs=1e-3)
+    assert clauses.behaviour(found["stage"]) == "indeterminate"
+    assert clauses.behaviour(found["scaling"]) == "indeterminate"
+    assert clauses.behaviour(found["more"]) == "agrees"  # far above any error
+    exact = _replay("A8", tiny, accuracy=1e-9)
+    assert clauses.behaviour(exact["stage"]) == "agrees"
+    counts = clauses.tally(
+        found.values(), clauses.evidence(SYSTEMS["A8"], found.values())
+    )
+    assert counts["checks"]["indeterminate"] == 2 and counts["checks"]["fails"] == 0
+    assert counts["conditions_without_evidence"] == 2
+
+
+def test_a_clear_early_failure_stays_a_failure():
+    """The saved full fit starts with -0.043 and -0.030 SD: the wrong sign, resolved."""
+    run, sd = trained("A8"), release.training_sd(SYSTEMS["A8"], trained("A8"))
+
+    def wrong(event, output):
+        y = run.output(output, event).copy()
+        onset = {"train_step_p1": 80, "train_late_increase": 240}.get(event)
+        if onset:
+            rest = run.output(output, "train_zero")[onset : onset + 2]
+            y[onset : onset + 2] = rest + np.array([-0.04326, -0.02998]) * sd[output]
+        return y
+
+    found = _replay("A8", wrong)
+    for k in ("stage", "scaling"):
+        assert found[k]["replay"] is None and clauses.behaviour(found[k]) == "fails"
+
+
+@pytest.mark.parametrize("name", ["early_ratio", "first_change", "effect_growth"])
+def test_a_label_of_an_early_reading_holds_for_every_error(name):
+    """Random pairs and random errors within the bound never change a given label."""
+    rng, seen = np.random.default_rng(11), Counter()
+    measure, t = clauses.MEASURES[name], np.arange(60.0)
+    truth = {"early_ratio": 6.7, "first_change": -0.0044, "effect_growth": 1.0}[name]
+    option = {"direction": 1}
+    row = {"value": truth, "time_since_change": None}
+
+    def label(pair):
+        value, _ = measure.read(pair, option)
+        spread = measure.spread(pair, option)
+        replay = {
+            "value": value,
+            "cut_off": False,
+            "time_since_change": None,
+            "lowest": spread[0] if spread else None,
+            "highest": spread[1] if spread else None,
+            "may_have_no_value": spread[2] if spread else True,
+        }
+        return clauses._judged(measure, row, replay, 1.0)[0]
+
+    def pair(first, second, tail, error):
+        y = np.zeros(60)
+        y[5], y[6], y[7:] = first, second, tail
+        if name == "first_change":
+            y[0], y[1], y[2:] = first, second, tail
+        return clauses.Pair(y, t, 5, 60, 0.5, error=error)
+
+    def draw():
+        size = 10 ** rng.uniform(-4, -1)
+        tail = rng.choice([0.049, 0.0505, 0.2])
+        if name == "first_change":  # a start of any size that hardly changes at first
+            return size, size * (1 + rng.choice([0.0, 0.015, 0.025, 0.1])), tail
+        second = size * 9 * rng.uniform(0.95, 1.05) * rng.choice([1, 0.5, -1])
+        return size * rng.choice([1, 1, 1, -1]), second, tail
+
+    for _ in range(3000):
+        error, one, two = 10 ** rng.uniform(-5, -1.5), draw(), draw()
+        base = pair(*one, error)
+        if name == "effect_growth":
+            base = replace(base, later=pair(*two, error))
+        found = label(base)
+        seen[found] += 1
+        if found == "undecided":
+            continue
+        for _ in range(4):
+            off = rng.uniform(-error, error, 60)
+            if name == "first_change":
+                off[0] = 0.0  # the start is given
+            moved = replace(base, difference=base.difference + off, error=0.0)
+            if base.later is not None:
+                other = base.later.difference + rng.uniform(-error, error, 60)
+                later = replace(base.later, difference=other, error=0.0)
+                moved = replace(moved, later=later)
+            assert (label(moved) == "match") == (found == "match")
+    assert seen["match"] > 50 and seen["undecided"] > 50 and seen["miss"] > 50
+
+
+def test_the_early_readings_say_how_small_they_are():
+    for key in SYSTEMS:
+        rows = _truth(key)
+        for c, r in zip(clauses.CONTRASTS[key], rows, strict=True):
+            early = c.measure in ("early_ratio", "first_change", "effect_growth")
+            assert (r["finest_difference"] is not None) == early
+            if early:  # below one sample of 1% noise, which scatters by 0.01 SD
+                assert r["finest_difference"] < 0.01
+                assert r["lowest"] == pytest.approx(r["value"]) == r["highest"]
+
+
+# ------------------------------------------------- what growth and order do not show
+def _driven(rhs, start, onset, height, horizon=150.0, h=0.25):
+    """A run whose input rises from 1 by ``height`` just before an onset."""
+    corners = [0.0, onset - h, onset, horizon]
+    t, x, out = np.arange(0, horizon + h / 2, h), np.array(start, float), [start]
+    for a, b in pairwise(corners):
+        inside = t[(t > a + 1e-9) & (t <= b + 1e-9)]
+
+        def u(s):
+            return 1 + height * min(max((s - onset + h) / h, 0.0), 1.0)
+
+        found = solve_ivp(
+            lambda s, y: rhs(y, u(s)), (a, b), x, t_eval=inside, rtol=1e-11, atol=1e-14
+        )
+        out += list(found.y.T)
+        x = found.y[:, -1]
+    return t, np.array(out)[:, -1]
+
+
+def _growth(rhs, start, sd):
+    pairs = []
+    for onset, height in ((20.0, 0.5), (60.0, 0.4)):  # as in A8
+        (t, event), (_, rest) = (_driven(rhs, start, onset, v) for v in (height, 0.0))
+        pairs.append(
+            clauses.Pair((event - rest) / sd, t, int(onset * 4), len(t), height)
+        )
+    pair = replace(pairs[0], later=pairs[1])
+    return clauses.effect_growth(pair, {"direction": 1})[0]
+
+
+def test_a_growing_effect_does_not_show_that_an_input_multiplies():
+    """The reviewer's case: the input adds to a rate, and its first effect doubles.
+
+    x' = -0.07 x and y' = 0.1 (u - 1) - (0.1 + x)(y - 0.1). The background slows the
+    decay of y. Without it the system is linear and time-invariant, and nothing grows.
+    """
+
+    def additive(y, u):
+        return [-0.07 * y[0], 0.1 * (u - 1) - (0.1 + y[0]) * (y[1] - 0.1)]
+
+    def invariant(y, u):
+        return [0.0, 0.1 * (u - 1) - 0.1 * (y[1] - 0.1)]
+
+    truth = _truth("A8")[1]["value"]
+    found = _growth(additive, [20.0, 0.1], 0.02)
+    assert found == pytest.approx(1.0724, abs=1e-3) and truth == pytest.approx(
+        1.0044, abs=1e-3
+    )
+    assert size_outcome(found, truth, 0.1, False) == "match"
+    assert _growth(invariant, [0.0, 0.1], 0.02) == pytest.approx(0.0, abs=1e-6)
+    shows = {c.key: c.shows for c in clauses.CONTRASTS["A8"]}["scaling"]
+    assert "zero" not in shows and "cannot show" in shows
+
+
+def test_positive_loops_keep_the_order_and_changing_signs_do_not():
+    """Kamke: a reversal also excludes monotone models with responding hidden states."""
+    rng, t = np.random.default_rng(4), np.linspace(0, 12, 241)
+
+    def gap(rhs, size):
+        runs = [
+            solve_ivp(
+                rhs, (0, 12), [y0, *[0.3] * size], t_eval=t, rtol=1e-9, atol=1e-12
+            )
+            for y0 in (1.0, 0.4)
+        ]
+        return (runs[0].y[0] - runs[1].y[0]) / 0.6
+
+    for _ in range(25):
+        n = int(rng.integers(2, 5))
+        sign = np.r_[1, rng.choice([-1, 1], n - 1)]  # flips some hidden states
+        a = rng.uniform(0, 1.5, (n, n)) * np.outer(sign, sign)
+        np.fill_diagonal(a, -rng.uniform(1.0, 4.0, n))
+
+        def positive(s, x, a=a):  # tanh keeps every sign and every loop
+            leak = np.diag(np.diag(a))
+            return (a - leak) @ np.tanh(x) + leak @ x + 0.5 * np.sin(s)
+
+        assert gap(positive, n - 1).min() > -1e-7
+
+    def turning(s, x):
+        """No negative product at any time, but both signs flip at s = 1."""
+        side = 1.0 if s < 1 else -1.0
+        return [-0.5 * x[0] + 3 * side * x[1], -0.1 * x[1] + 3 * side * x[0]]
+
+    assert gap(turning, 1).min() < -clauses.NEGLIGIBLE_SD

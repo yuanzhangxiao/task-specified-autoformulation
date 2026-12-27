@@ -1,6 +1,6 @@
 # Benchmark expansion: development generator
 
-26 December 2026, revision 2.3 · Development only. No frozen data, prompt, split,
+27 December 2026, revision 2.4 · Development only. No frozen data, prompt, split,
 catalog or evaluation result changes. Nothing here is a release.
 
 `src/autoformalism/benchmarks/expansion/` generates nine driven, partially
@@ -12,8 +12,11 @@ the cost.
 Revision 2.2 changed how submissions are checked and scored. Revision 2.3 checks the
 custodian's files as strictly, scores both kinds of result with one command, separates
 what a replay shows from what a model's equations contain, and registers the grouped
-halves. **The systems and all 136 training packets are those of revision 2.1**, bit for
-bit; tests pin the identities of the nine primary packets.
+halves. Revision 2.4 gives credit for behaviour to valid curves only, separates what a
+sentence states from stronger readings of it, refuses windows that leave their run, binds
+the list of methods and the code to a study, and declares the largest possible value of
+every fraction. **The systems and all 136 training packets are those of revision 2.1**,
+bit for bit; tests pin the identities of the nine primary packets.
 
 ## What the suite can support
 
@@ -106,6 +109,29 @@ the request and the task, so a method can run the same check on its own file fir
   was never requested refuses the whole submission.
 - `"fallback": true` marks a forecast that did not come from the method's own model.
   It is scored and counted apart.
+- **Only a valid curve can show a behaviour.** An invalid event may hold complete numbers
+  for a raw error. Everything that reads a shape takes its curves from
+  `Submission.curve`, which returns nothing for such an event.
+
+### Largest possible values
+
+The prompts and the frozen task schema state that an output is always positive, never
+negative or of either sign. They cannot say that a fraction ends at one. `ranges.py`
+declares these upper bounds for every tier and name: one for the fractions of A8 and for
+the kinase activity, four for the methylation level (four sites per receptor). Zero is
+excluded where the text says positive and allowed where it says never negative. An upper
+bound is allowed itself.
+
+- **A forecast beyond a bound stays valid**, because the learner was not told. In
+  anonymous packets not even the unit is shown. Such events are counted beside the valid
+  ones (`valid_beyond_range`) and change no error.
+- The bound belongs to the clean quantity. The truth has to respect it, or the study is
+  refused. **A noisy reading is never judged by it.** In 24 of the 81 noisy packets some
+  readings leave the range of their own quantity: 10,387 lie below the stated constraint
+  and 173 above one, of 865,440. Nothing is clipped.
+- "Qualified" in this document means: complies with the *stated* constraints.
+- To make the bound a rule, a later version has to say it in the prompt and in the task
+  schema. That changes the identity of the packets.
 
 ## Checking the answer key
 
@@ -128,14 +154,31 @@ Every error is measured against the key, so a faulty key still gives a plausible
   second truth for one schedule and a request on another clock are found this way.
 - Every claim names a known measurement, rule, unit and options. A misspelled word would
   otherwise be ignored and change an outcome. No claim or component occurs twice.
+- **Every window fits its run.** It lies inside the clock, starts after the input has
+  changed and holds enough knots for its statistic. A reading at the end of a held input
+  needs an input that stays changed to the end. A search over the rest of a run says so
+  itself. This is checked before any reference is read, also when schedules are locked.
+  Python shortens a slice that leaves its array, and the shortened window looked
+  informative.
 - A name that occurs twice in one JSON object makes a file ambiguous. It is refused, as it
   is for a method.
-- `design.json` binds all of it: roster, outputs, roles, clean packets and the digests of
-  requests, answers and claims. Its own digest covers the whole study and is published
-  before any forecast.
+- `design.json` binds all of it: packets, outputs, roles, clean packets, largest values
+  and the digests of requests, answers, claims and protocol. Its own digest covers the
+  whole study and is published before any forecast.
+- **`protocol.json` holds the complete list of methods and the code.** A method that hands
+  in nothing stays in every table with all events missing. A folder of a method that was
+  not registered stops the scoring. The code is recorded as the Git commit, the digests of
+  the 40 files that decide a schedule, a packet, a truth or a score, and the versions of
+  Python and the numerical packages. The same record is published with the locked
+  schedules and compared when a study is built and when it is scored.
 
 A fault stops the scoring with a diagnostic and leaves no partial result. It is never
 booked as a method's failure.
+
+A score counts as formal only if the custodian gives the digest that was published before
+the forecasts, says where and when, has sealed all hand-ins before the first score, and
+uses a clean checkout of the commit that built the study. The program compares digests.
+It cannot check a date, and the result says so.
 
 ## Forecast error and coverage
 
@@ -171,12 +214,18 @@ states, `clauses.py` keeps three findings apart. There is no combined verdict.
 | Finding | What it is | What it cannot say |
 |---|---|---|
 | Equations | What to look for in a fitted model, for example the sign of a route or a missing bypass. The check is made elsewhere: present, absent, unclear or not checked | Whether the fitted prediction is right |
-| Behaviour | 25 contrasts between two or three training runs, each with direction, size and time. A replay agrees, differs in size or time, fails, is cut off or is unavailable | Whether the mechanism is in the equations. A failed check refutes the fitted prediction only, and a missing replay is no evidence |
+| Behaviour | 25 contrasts between two or three training runs, each with direction, size and time. A replay agrees, differs in size or time, fails, is indeterminate, is cut off or is unavailable | Whether the mechanism is in the equations. A failed check refutes the fitted prediction only, and a missing or invalid replay is no evidence |
 | Unresolved | What neither can settle, such as the identity of a hidden quantity | |
 
-Counts are given once per contrast (25) and separately for the 18 stated conditions that
-have one, because conditions share contrasts and contrasts share runs. A label speaks
-about its one reading and not about the rest of the curve; the replay error covers that.
+**A stated condition is an obligation, a stronger reading is not.** Conditions are worded
+as weakly as the sentence allows. What a careful reader might add is listed apart. For
+A2 the text states that an internal level responds to iodide and removes it. That iodide
+*raises* this level, a negative feedback, is a stronger reading. For A3 the text states
+that something accumulates and opposes the current. A pure integral without a leak and a
+feedback from the measured voltage are stronger readings. A model without them has not
+broken the sentence. Counts are given once per contrast (25), and separately for the 14
+stated conditions and the 7 stronger readings that have a contrast, because conditions
+share contrasts and contrasts share runs.
 
 - **Signs are given for each route on its own.** Products of partial derivatives along
   routes with different numbers of links have different time units and are not added. For
@@ -189,18 +238,38 @@ about its one reading and not about the rest of the curve; the replay error cove
   open. The early response cannot replace this check. The second reading over the first is
   7 for one slow stage and 3 for a direct linear term, but 6.1 with a small bypass beside
   the stage, 6.0 for a direct fourth-power term and 3.4 for one fast stage alone.
+- **A growing effect is no proof of multiplication.** The first effect of extra contact
+  doubles between day 20 and day 60 in A8. A linear time-invariant system would show no
+  growth, so the response depends on the time of the change. An input that only adds to a
+  rate can do the same: with x' = −0.07 x and y' = 0.1 (u − 1) − (0.1 + x)(y − 0.1) the
+  first effect grows by 107% between the same two onsets, because the background slows the
+  decay.
+- **Early readings can be too small to judge.** Three contrasts read the first one or two
+  samples after a change, where the true differences are 0.0006 to 0.004 SD. A forecast is
+  asked to be accurate to 0.001 SD. Such a reading gets a label only if the label is the
+  same for every curve within the numerical error, and is *indeterminate* otherwise. The
+  true values themselves agree between three solvers to nine digits. These readings are
+  for clean curves: with 1% noise a single sample scatters by 0.01 SD.
 - **The two eyes and the two directions of A7 stay apart**, and each keeps its size.
 - **Returning toward a level is not settling at it.** The chemotaxis sentence states the
-  first. The second, within 0.05 SD, is a separate check beside the clause. It needs 100
-  further samples inside the band; an entry near the end of the run is cut off.
+  first. The second, within 0.05 SD, is a stronger reading. It needs 100 further samples
+  inside the band; an entry near the end of the run is cut off.
+- **A return is read twice.** A contrast is a difference to the undisturbed run, and a
+  predicted undisturbed run can drift. The difference then returns although the output
+  itself does not. The six contrasts about an old level are therefore also read from the
+  run's own level just before the change. In one saved fit of an earlier study the
+  difference returns fully (1.07) while the output overshoots its own old level by 72%,
+  because its undisturbed run drifts by 0.79 SD.
 
 The most useful contrast compares two runs with equal inputs and different starts. In A1
 to A6 their order reverses. A model cannot reproduce that if its output is itself the
 state of an ODE with unique solutions, started at the measured value, if every hidden
 quantity starts from the shared preparation and does not respond to the output, and if
 nothing else remembers the start. Both runs then obey the same scalar equation with the
-same forcing, and two of its solutions cannot cross. Outside this class the reversal
-excludes nothing. The converse fails as well: feedback can keep the order.
+same forcing, and two of its solutions cannot cross. The order also stays if hidden
+quantities do respond, as long as every effect of one state on another keeps its sign and
+every feedback loop is positive (a monotone system). Outside these two classes the
+reversal excludes nothing. The converse fails as well: a negative loop can keep the order.
 
 Saved fits from two separate development studies agree with this argument. They made
 24 selections for A1 to A6, 20 distinct models. All 13 selections without a link from
@@ -312,13 +381,14 @@ the two outputs for A7). A method has to do better before its accuracy says anyt
 about nonlinear structure. **A7 is effectively linear over its scheduled range.** Its
 changed law is localized: nine events exceed 0.1 SD at some time and none in RMS.
 
-**A stronger model without any mechanism forecasts most training events almost exactly.**
-An independent state-space model with hidden states, fitted on one half of the training
-events, has an error of at most 0.00025 on the other half in six of the nine systems. It
-also agrees with 23 of the 25 behaviour checks. Accuracy on such events and agreement in
-behaviour are therefore necessary and not evidence of discovery. The equations, the
-withheld consequences and events beyond the fitted range have to separate the methods.
-See `docs/PHASE_C_STATE_SPACE_BASELINE.md`.
+**A stronger model that was trained without the mechanism clauses forecasts most training
+events almost exactly.** An independent state-space model with hidden states, fitted on
+one half of the training events, has an error of at most 0.00025 on the other half in six
+of the nine systems. Its replay also agrees with 23 of the 25 behaviour checks. The model
+can represent feedback and memory, so this does not make mechanisms unnecessary. It shows
+that accuracy on such events and agreement in behaviour do not identify one. The
+equations, the withheld consequences and events beyond the fitted range have to separate
+the methods. See `docs/PHASE_C_STATE_SPACE_BASELINE.md`.
 
 The observed-only checks are conditional. A1–A6 exclude a model whose only state is
 the output (order reversal). A8 excludes a time-invariant one (rise and fall). A7
@@ -339,6 +409,7 @@ particular hidden state.
 | Development and 540 throwaway private panels | every event in its domain, no censored reference |
 | Revision 2.2 against 2.1 | 136 of 136 packet identities unchanged. No reference changes its status, among 288 on the development schedules and 6,300 on 540 new throwaway panels. Extreme times of informative references move by at most 10%, because they are now the middle of the tied stretch |
 | Revision 2.3 against 2.2 | 136 of 136 packet identities, all 288 reference statuses and all outcomes of the simple control unchanged, and all 6,300 reference statuses on 540 new throwaway panels. The references of returns and declines move by about 0.01%, because these now have to hold throughout the last readings |
+| Revision 2.4 against 2.3 | 136 of 136 packet identities, all 288 reference statuses, all outcomes of the simple control and all split counts unchanged, and all 6,300 reference statuses on 540 new throwaway panels |
 | 864 forecast records of a separate development pilot | validity, start flags and errors agree with an independently written checker (errors within 1e-15 relative) |
 | Rehearsal of the custodian's workflow on a throwaway schedule, nine systems | the truth matches all informative components (116 in this draw) without error and a constant output none; a lost control fails its 19 components and no forecast event; a repeat leaves all 162 files unchanged |
 
@@ -354,7 +425,7 @@ python -m pytest -q tests/test_benchmark_expansion.py tests/test_expansion_scori
   tests/test_expansion_release.py tests/test_expansion_submission.py \
   tests/test_expansion_answer_key.py tests/test_expansion_accuracy.py \
   tests/test_expansion_study.py tests/test_expansion_clauses.py \
-  tests/test_expansion_folds.py
+  tests/test_expansion_folds.py tests/test_expansion_provenance.py
 python -m scripts.benchmark_expansion.invented_example --output "$EXAMPLE_FOLDER"
 python -m scripts.benchmark_expansion.describe --output "$TABLES_FOLDER"
 python -m scripts.benchmark_expansion.qualify --output "$NEW_FOLDER" \
@@ -362,37 +433,43 @@ python -m scripts.benchmark_expansion.qualify --output "$NEW_FOLDER" \
   --odebench "$PINNED_STROGATZ_EQUATIONS_PY" --workers 10
 ```
 
-The invented example holds two made-up systems and five kinds of submission. It shows
-the file formats and both scores without any benchmark content. A method checks its own
-file with public information only:
+The invented example holds two made-up systems and six registered methods. It shows the
+file formats and both scores without any benchmark content. A method checks its own file
+with public information only:
 
 ```bash
 python -m scripts.benchmark_expansion.evaluate check --packet PACKET_FOLDER \
   --request REQUEST.json --submission SUBMISSION.json
 ```
 
-A prospective comparison has four steps. The custodian runs the first, second and fourth.
-The first draws schedules from a random private key and publishes only digests. The second
-builds the study, checks it as the scorer will and writes a handout with packets and
-requests. Private folders inside a Git repository are refused, and so is a handout that
-would hold the study or the key. The generator is public, so the private key also decides
-the order of the requests. All commands can be repeated after an interruption, and files
-that exist have to be identical. `docs/PHASE_C_CUSTODIAN.md` is a guide for the person.
+A prospective comparison has five steps. The custodian runs all of them except the
+forecasts. The first draws schedules from a random private key and publishes only digests
+and the identity of the code. The second registers all methods, builds the study, checks it
+as the scorer will and writes a handout with packets and requests. Private folders inside
+a Git repository are refused, and so is a handout that would hold the study or the key.
+The generator is public, so the private key also decides the order of the requests. After
+the last forecast all hand-ins are sealed, and only then scored. All commands can be
+repeated after an interruption, and files that exist have to be identical.
+`docs/PHASE_C_CUSTODIAN.md` is a guide for the person.
 
 ```bash
 C="$HOME/custodian/expansion-1"
 python -m scripts.benchmark_expansion.lock_schedules \
   --private "$C/private" --commitment "$C/commitment.json"
 python -m scripts.benchmark_expansion.custodian build --private "$C/private" \
-  --commitment "$C/commitment.json" --study "$C/study" --handout "$C/handout"
+  --commitment "$C/commitment.json" --study "$C/study" --handout "$C/handout" \
+  --methods pipeline state_space linear persistence
 # methods forecast from the handout; their files go to study/submissions/<method>/
+python -m scripts.benchmark_expansion.evaluate receive --study "$C/study" \
+  --design-sha256 "$PUBLISHED_DIGEST"
 python -m scripts.benchmark_expansion.evaluate score --study "$C/study" \
-  --output "$C/results" --design-sha256 "$PUBLISHED_DIGEST"
+  --output "$C/results" --design-sha256 "$PUBLISHED_DIGEST" --published "$WHERE_AND_WHEN"
 ```
 
 `python -m scripts.benchmark_expansion.custodian rehearse --folder NEW_FOLDER` runs all
-steps on a throwaway schedule with invented submissions, one of them without a control,
-and then once more.
+steps on a throwaway schedule with invented submissions, one of them without a control and
+one that never hands in anything, and then once more. `custodian develop` builds the same
+kind of study for the 36 public validation events, without withheld consequences.
 
 ## Decisions for the primary comparison
 
@@ -407,6 +484,10 @@ and then once more.
 - An independently written state-space baseline has qualified on the nine clean packets,
   with its latent size chosen on training events (`docs/PHASE_C_STATE_SPACE_BASELINE.md`).
   A comparison with it needs a common budget, agreed before it starts.
+- A development comparison on the 36 public validation events follows once every method,
+  model, rule, budget and failure policy is fixed
+  (`docs/PHASE_C_EXPANSION_VALIDATION_PLAN.md`). It is reported apart from the grouped
+  halves.
 
 ## Open items
 
