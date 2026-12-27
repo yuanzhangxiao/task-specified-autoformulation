@@ -17,6 +17,7 @@ from . import fit_panel, fixed, requirements, transfer, witness
 FITS = "2ddddbce839a73ff6e9f57a668417363121ea706d38e8726849a07ab02905d0f"
 CURVES = "080396220ab1d1fe10a48e48e76202c562bbc13a63314f59ce63a4ed57df357b"
 EXTERNAL = "df1e4f9c93f4b9809f65aa646e843dde6a4eba53f90bb29f21789ec237f0f283"
+VALIDITY = "a04a6d48e76396ca8c3dc721da00429f30898813c998113c31d9f2dd38d42bca"
 CATALOG = "4f70d97434890e65feb2ab07fd30dc6528ba602166ce2cb4e1d556799a4028bd"
 CONTROLS = "ead2135acf42fecdc47f406d1fe107490b5447cbeb2ecdaeddd80bd61055f109"
 PAIRS = "c588a102ab823de50b30690e102b2528aca6886fc71f660dddfe2a21794311b5"
@@ -128,11 +129,14 @@ def assemble(root: Path, base: Path) -> Records:
     cat = ids.read(root / "catalog.json", CATALOG)
     roster = read_seal(verified(root / "curves/roster.json", CURVES))
     ex = read_seal(verified(root / "external/index.json", EXTERNAL))
+    validity = read_seal(verified(root / "domain_check/index.json", VALIDITY))
     if (
         roster["plan"]["fixed"] != transfer.PRIMARY
         or roster["plan"]["design"] != fit_panel.DESIGN
         or cat["fixed"] != transfer.PRIMARY
         or ex["roster"] != CURVES
+        or validity["roster"] != CURVES
+        or validity["packets"].keys() != roster["packets"].keys()
         or set(roster["packets"])
         != {token for token, d in design.items() if d["primary"]}
         or panel.keys() != labels.keys()
@@ -141,6 +145,14 @@ def assemble(root: Path, base: Path) -> Records:
     columns, behavior = {}, {}
     for key, (token, digest) in ex["reports"].items():
         task = roster["packets"][token]
+        pin, valid = validity["packets"][token]
+        check = read_seal(verified(root / "domain_check" / (token + ".json"), pin))
+        if (
+            valid != len(task["fits"]) * len(task["events"])
+            or check["totals"] != {"valid": valid}
+            or check["roster"] != CURVES
+        ):
+            raise ValueError("Invalid behavior contrast input")
         result = read_seal(verified(root / "external" / (token + ".json"), digest))
         if (
             key != task["code"]
