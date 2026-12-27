@@ -81,9 +81,9 @@ reading gets a label only if the label is the same for every curve within the nu
 error, and is *indeterminate* otherwise. A forecast that states no accuracy counts as
 accurate to 0.001 SD. **Even the exact curves then leave `stage` and `scaling` open, so
 nobody can earn an agreement there**, and only a clear miss can be shown. An agreement
-needs curves that are accurate to 0.00007 SD for `stage` and to 0.0004 SD for `scaling`.
-The readings are for clean curves only: with 1% noise each sample already scatters by
-0.01 SD.
+needs curves that are accurate to 0.000067 SD for `stage` and to 0.00035 SD for
+`scaling`. The readings are for clean curves only: with 1% noise each sample already
+scatters by 0.01 SD.
 
 **Order of two runs (A1 to A6).** The runs have equal inputs and different measured
 starts. Their order cannot reverse in a model with these three properties: the output is

@@ -288,8 +288,8 @@ of the true one and below 0.05 SD.
   **Even the exact curves then leave the two early readings of A8 open.** A wrong curve
   must not do better, so nobody earns an agreement there: a response that is 20 times too
   large can have a clear ratio, and it may be the right one. Only a clear miss can be
-  shown. An agreement needs curves that are accurate to 0.00007 SD for the gradual start
-  and to 0.0004 SD for the growing effect. The true values themselves agree between three
+  shown. An agreement needs curves that are accurate to 0.000067 SD for the gradual start
+  and to 0.00035 SD for the growing effect. The true values themselves agree between three
   solvers to eight digits. These readings are for clean curves: with 1% noise a single
   sample scatters by 0.01 SD.
 - **The two eyes and the two directions of A7 stay apart**, and each keeps its size.
