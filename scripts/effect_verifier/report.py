@@ -147,9 +147,10 @@ def build(
     contrasts: str,
     neutral: str,
     extra: str | None = None,
+    axes: str | None = None,
 ):
     payload, data, second, names = report_data.gather(
-        folder, effects, score, contrasts, neutral, extra
+        folder, effects, score, contrasts, neutral, extra, axes
     )
     models, claims = tables(payload["systems"], data, second, names)
     if len(models) != payload["primary"]["stats"]["all"]["n"]:
@@ -171,4 +172,5 @@ if __name__ == "__main__":
     for k in ("score", "contrasts", "neutral"):
         cli.add_argument(k)
     cli.add_argument("--extra")
+    cli.add_argument("--axes")
     build(**vars(cli.parse_args()))

@@ -11,7 +11,7 @@ import numpy as np
 from scripts.formal_evaluation import identity as ids
 from scripts.mechanism_effects import report as original_report
 
-from . import language, metrics, study, supplement, sweep
+from . import axis_audit, language, metrics, study, supplement, sweep
 
 CURVES = "8d5b5e2e26ea43b7bff4188a0676a3fd1c5b30a1c96c5e44a9a5996c180ae959"
 MODELS = "b7f50f28648b0ea5d95df6ce3eb694cb5b734e6a0449fe615ca4652110fd02e7"
@@ -205,6 +205,33 @@ def view(s):
     }
 
 
+def sensitivity(folder: Path, pin: str, assessment: str, manifest: str, data: dict):
+    """Authenticate the post-decision sign audit without feeding it into selection."""
+    root = folder / "axes"
+    ref = ids.read(root / "manifest.json", pin)
+    tag = ref["method"]
+    run = ids.read(root / "method.json", tag)
+    if (
+        run["assessment"] != assessment
+        or run["probes"] != manifest
+        or ids.content_hash(axis_audit.method(assessment, manifest)) != tag
+    ):
+        raise ValueError("Unmatched orientation analysis")
+    results = {}
+    for k, g in ref["runs"].items():
+        results[k] = {}
+        for s, token in g.items():
+            ticket = {"method": tag, "key": k, "slot": s}
+            path = root / "runs" / (ids.content_hash(ticket) + ".json")
+            r = ids.read(path, token)
+            if ticket != r["ticket"]:
+                raise ValueError("Switched fit in sign diagnostic")
+            results[k][s] = r["computed"]
+    if axis_audit.summarize(data, results) != ref["summary"]:
+        raise ValueError("Axis totals changed")
+    return ref["summary"], results
+
+
 def gather(
     folder: Path,
     effects: Path,
@@ -212,6 +239,7 @@ def gather(
     contrasts: str,
     neutral: str,
     extra: str | None,
+    axes: str | None = None,
 ):
     s = ids.read(folder / "score.json", score)
     q = ids.read(folder / "sweep" / "score.json", contrasts)
@@ -242,9 +270,23 @@ def gather(
         second,
         answers,
     )
+    sign = None
+    if axes:
+        sign, rows = sensitivity(folder, axes, s["assessment"], q["manifest"], data)
+        for k, system in zip(names, sheet, strict=True):
+            for slot, reviewed in system["models"].items():
+                answers = rows[k][slot].get("responses", {})
+                reviewed["sensitive"] = [
+                    c["kind"]
+                    for c in reviewed["original"]["checks"]
+                    if answers.get(
+                        "/".join(c[x] for x in ("source", "target", "kind")), {}
+                    ).get("sensitive")
+                ]
     return (
         {
             "systems": sheet,
+            "orientation": sign,
             "primary": view(s),
             "secondary": view(extra_score) if extra_score else None,
             "sweep": q["counts"],
@@ -253,6 +295,7 @@ def gather(
             "seals": {
                 "primary": score,
                 "questions": contrasts,
+                "orientation": axes,
                 "replay": neutral,
                 "secondary": extra,
             },

@@ -185,8 +185,9 @@ function chooseFit(retain){
     m.verdict==="conflict"?"At least one binding check found a specific conflict.":
       !m.original.covered?"The scientific reading was incomplete. A pass on the checks below cannot fill the gap.":"At least one binding check lacked a sufficient witness.";
   const o=m.original.optional;
+  const note=m.sensitive?.length ? '<div class="note"><strong>Coordinate-sensitive sign</strong> Changing the orientation of a signed hidden axis can change this finding without changing the forecast. See the <a href="#reflection">reflection control</a>. No grade was changed.</div>':"";
   content("outcome",'<div class="inline line"><h3>'+escapeText(el("fit").value)+' · '+(m.winner?'selected fit':'alternative')+'</h3>'+pill(m.verdict)+'<b>Training NMSE '+fmt(m.loss)+'</b></div>'+
-    '<p class="caption">'+reason+'</p>'+tested(m.original)+
+    '<p class="caption">'+reason+'</p>'+tested(m.original)+note+
     '<p class="minor">Optional findings kept outside selection &nbsp; '+(o.length?o.map(a=>title(a.kind)+" "+pill(a.status)).join(" "):"none")+
     '. Earlier process verdict &nbsp; '+pill(m.earlier)+'. Same reading without interventions &nbsp; '+pill(m.routes)+'. Proof required for effects &nbsp; '+pill(m.proof)+'.</p>');
   const eq=[...e.equations,"",...e.starts].join("\n");
@@ -292,6 +293,26 @@ function method(){
 }
 
 
+function coordinateControl(){
+  const audit=DATA.orientation;
+  if(!audit)return;
+  const c=audit.counts;
+  const examples=systems.flatMap((s,i)=>Object.entries(s.models).filter(([,m])=>m.sensitive.length)
+    .map(([k])=>slug(i,k,"",0,s.name+" · "+k)));
+  const rows=[
+    ["Explicit differential fits",c.binding,c.binding_sensitive],
+    ["Of these, eligible for reselection",c.in_pool,c.in_pool_sensitive],
+    ["Of these, in the near-minimum band",c.in_band,c.in_band_sensitive],
+    ["Of these, selected",c.selected,c.selected_sensitive]
+  ];
+  content("reflection",'<h3 class="line">Can a change of coordinates flip the answer?</h3>'+
+    '<p>Replace a signed hidden variable z by −z throughout the same equations and initial conditions. The last arrow into the measured variable changes sign. In a complete feedback loop the two sign changes cancel. A physically specified amount can fix the orientation. We left all declared nonnegative stocks alone.</p>'+
+    '<p>Only one primary requirement asked about the sign of the returning leg alone. Across its fits, the following counts show when the answer depends on the orientation of an explicit signed coordinate.</p>'+
+    table(["Scope of this requirement","Tests","Sensitive to orientation"],rows,[1,2])+
+    '<p>Across the entire study we reflected every signed axis together and reintegrated '+num(c.reintegrated)+' fits. The largest scaled difference in predictions was '+fmt(audit.max_discrepancy.predictions)+'. The largest scaled difference in the controlled hidden contribution was '+fmt(audit.max_discrepancy.via)+'. The sign audit covers every possible reflection of signed axes without enumerating all combinations.</p>'+
+    '<p class="minor">This post-decision diagnostic changed no forecast or grade. It does not license reversing a measured or physically anchored quantity. '+c.unassessed_binding+' applicable fit lacked an explicit differential declaration.</p>'+
+    (examples.length?'<p>Examples in the earlier review &nbsp; '+examples.join(" · ")+"</p>":""));
+}
 function compare(){
   const stats=primary.stats, a=sweep.all, baseline=stats.selectors.effects;
   const meth=Object.entries(methodLabel).map(([name,label])=>{
@@ -340,12 +361,13 @@ function compare(){
   }
   content("extra",text);
   content("auditNote",'<h3 class="line">How far does this transfer?</h3>'+
-    '<p>All '+neutral.models+' fitted systems reproduced their evidence across '+num(neutral.ports)+' source and target pairs and '+num(neutral.starts)+' training initializations. The independent rebuild used neutral signal names after equation binding. The '+neutral.inherited+' inherited parent models used their original system builder. Reversing processing order and removing scientific labels after interpretation also reproduced the decisions.</p>'+
+    '<p>All '+neutral.models+' fits reproduced their evidence across '+num(neutral.ports)+' source and target pairs and '+num(neutral.starts)+' training initializations. The independent rebuild used neutral signal names after equation binding. The '+neutral.inherited+' inherited parent models used their original system builder. Reversing processing order and removing scientific labels after interpretation also reproduced the decisions.</p>'+
     '<p>The verification layer uses channel roles, graph structure, fitted equations and training schedules. Its vocabulary only covers the stated mathematical questions. It cannot establish that a hidden quantity is physically identical to the quantity named in a task or that all compatible models agree.</p>'+
     explanation("Source seals for the audit",DATA.seals));
 }
 examples();
 compare();
+coordinateControl();
 overview();
 choices("case",systems.map((v,i)=>[i,v.name]),0);
 el("case").addEventListener("change",chooseCase);
