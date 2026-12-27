@@ -19,7 +19,7 @@ from scripts.mechanism_effects import system
 from scripts.mechanism_scope import admission
 from scripts.process_evidence import coordinates, optimize
 
-from . import actors, language, quantities, readout, transfers, verify
+from . import actors, domains, language, quantities, readout, transfers, verify
 
 
 def context(
@@ -126,7 +126,11 @@ def restore(t: training.Training, trial: dict, ctx: verify.Context):
 def refine(r: actors.Realization, q: language.Claim, finding: dict) -> dict:
     """Interpret the scoped claim before applying its modality."""
     if q.kind == "exclusive_production":
-        return transfers.exclusive(r, q) | {"whole_input": verify.driver_only(r, q)}
+        certificate = domains.certified(r)
+        return transfers.exclusive(domains.for_transfer(r, certificate), q) | {
+            "whole_input": verify.driver_only(r, q),
+            "domain_certificate": certificate,
+        }
     if q.kind in language.CHAINS:
         return transfers.feedback(r, q, finding)
     return finding

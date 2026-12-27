@@ -16,6 +16,7 @@ from scripts.independent_verifier import selection
 from . import (
     controls,
     corpus,
+    domains,
     engine,
     language,
     paired_controls,
@@ -27,16 +28,20 @@ from . import (
 
 OBSERVATIONS = "6798d429574621ba8f0ce17eb695da9c7aebc506d00fe6ade6e1c464ff387082"
 PLAN = ids.PROJECT / "docs/PHASE_C_FLOW_PROCESS_AUDIT.md"
+SIGNS = ids.PROJECT / "docs/PHASE_C_FLOW_DOMAINS.md"
+FOLDER = "certified"
 
 
 def method():
     return {
         "protocol": ids.sha(PLAN),
+        "sign_protocol": ids.sha(SIGNS),
         "study": OBSERVATIONS,
         "source": [
             ids.sha(Path(f))
             for f in (
                 __file__,
+                domains.__file__,
                 engine.__file__,
                 transfers.__file__,
                 controls.__file__,
@@ -146,7 +151,7 @@ def one(args):
 def run(base: Path, dest: Path, workers: int = 2, *, repeat=False):
     initial, pools, _ = supplement.load(dest, OBSERVATIONS)
     members = corpus.Inputs.load(base)
-    root = dest / "process"
+    root = dest / FOLDER
     if pools.keys() != members.jobs.keys() or workers < 1:
         raise ValueError("Invalid evaluation roster or worker count")
     with _lock(root):
@@ -186,7 +191,7 @@ def run(base: Path, dest: Path, workers: int = 2, *, repeat=False):
 
 def load(dest: Path, receipt: str, *, require_repeat=True):
     info, pools, charts = supplement.load(dest, OBSERVATIONS)
-    root = dest / "process"
+    root = dest / FOLDER
     index = ids.read(root / "index.json", receipt)
     if (
         index["plan"] != ids.content_hash(method())
