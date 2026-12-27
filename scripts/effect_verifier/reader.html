@@ -19,6 +19,11 @@ section{margin:20px auto 24px;background:white;border-radius:13px;padding:27px 2
 @media(max-width:940px){.filters,.trip{grid-template-columns:1fr 1fr}#headline{grid-template-columns:1fr 1fr}#headline>div:nth-child(3){border-left:0}#headline>div+div+div{border-top:1px solid var(--line)}section{padding:19px 17px}}
 @media(max-width:690px){.cols,.trip,.plots,.filters{grid-template-columns:1fr}#headline>div{padding:15px 11px}#headline .big{font-size:29px}#headline strong{font-size:14px}#headline p{font-size:12px}header{padding-top:23px}section{padding:17px 12px}.filters{gap:8px}th,td{padding:7px 6px}nav{gap:8px 14px}.tile{padding:12px}pre{font-size:12px}}
 @media print{body{background:white}header{color:var(--navy);background:white}header p{color:var(--sub)}.wrap{width:100%}nav{display:none}.tablebox{overflow:visible}table{font-size:10px}th{white-space:normal}td,th{padding:4px}section{padding:8px;border:none}.tile,.plot,table{break-inside:avoid}h2,h3{break-after:avoid}}
+#step{margin-top:22px;scroll-margin-top:10px;border-top:1px solid var(--line);padding-top:19px}
+#step .controls{display:flex;gap:10px 18px;flex-wrap:wrap;align-items:center;border-radius:8px;background:#eef5f4;margin:14px 0 8px;padding:13px 15px}
+#step .controls label{display:flex;align-items:center;flex-wrap:wrap;gap:7px;font-weight:600;font-size:14px}
+#step input{accent-color:var(--teal);margin:0}#step output{min-width:34px}#step label input[type=checkbox]{width:17px;height:17px}
+#step .controls button{font-size:14px}#stepMath{font-family:Georgia,serif;font-size:20px}
 </style>
 </head>
 <body>
@@ -30,7 +35,7 @@ section{margin:20px auto 24px;background:white;border-radius:13px;padding:27px 2
 <main class="wrap">
 <div id="headline"></div>
 <nav aria-label="Report sections">
-<a href="#systems">Nine decisions</a><a href="#examples">Examples</a><a href="#inspect">Equations &amp; plots</a><a href="#method">How it works</a><a href="#audit">Controls</a><a href="#check">Reader sensitivity</a>
+<a href="#systems">Nine decisions</a><a href="#examples">Examples</a><a href="#inspect">Equations &amp; plots</a><a href="#method">How it works</a><a href="#step">Try a step input</a><a href="#audit">Controls</a><a href="#check">Reader sensitivity</a>
 </nav>
 <noscript>Enable JavaScript locally to explore the audit. No network access is used.</noscript>
 <section id="systems">
@@ -73,6 +78,24 @@ section{margin:20px auto 24px;background:white;border-radius:13px;padding:27px 2
 <div class="tile"><h3><span class="knum">3</span>Free response</h3><p>Change an external input and allow every state to evolve. Does the output rise, fall or return toward its previous level? An opposing contribution can slow a rise without reversing it.</p></div>
 </div>
 <div id="mathNote"></div>
+<div id="step">
+<div class="kicker">Interactive example · separate from the nine systems</div>
+<h3>How can an inhibitory pathway coexist with a higher output?</h3>
+<p class="lead">Start at zero and switch the input <i>u</i> from zero to one. Keep it there. The input can act directly on the measured state <i>y</i> and indirectly through the hidden state <i>z</i>. Try varying the strength of the hidden route or removing the direct route.</p>
+<div class="controls">
+<label for="stepGain">Hidden strength k <input id="stepGain" type="range" min="0" max="2" value="1" step="0.25"><output id="stepVal" for="stepGain">1.00</output></label>
+<label><input type="checkbox" id="stepDirect" checked>Direct route</label>
+<button type="button" id="stepReset">Reset example</button>
+</div>
+<div id="stepMath" class="eq"></div>
+<div id="stepPlots" class="plots"></div>
+<div id="stepReading" class="note" aria-live="polite"></div>
+<details><summary>Exact solution for this example</summary>
+<p>Let <i>d</i> be 1 with the direct route and 0 without it. Starting from z(0) = y(0) = 0 gives</p>
+<p class="eq">z(t) = −k(1 − e<sup>−t</sup>)<br>y(t) = (d − k)(1 − e<sup>−t</sup>) + kt e<sup>−t</sup>.</p>
+<p>The hidden state contributes z(t) to the rate. When its movement is blocked, y(t) becomes d(1 − e<sup>−t</sup>). Their difference in output levels is −k[1 − (1 + t)e<sup>−t</sup>]. This linear example has the same response per unit input for a small perturbation and a full step. A nonlinear system can behave differently.</p>
+</details>
+</div>
 <h3 class="line">Which model is delivered?</h3>
 <div id="selector"></div>
 <details><summary>Vocabulary and numerical conventions</summary><div id="terms"></div></details>

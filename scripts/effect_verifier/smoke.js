@@ -21,6 +21,24 @@
   try{
     assert(document.body.dataset.ready==="yes","Report failed to initialize");
     assert(document.documentElement.scrollWidth<=innerWidth+1,"Page width");
+    for(const k of [0,.25,.5,.75,1,1.25,1.5,1.75,2]){
+      el("stepGain").value=k;
+      el("stepGain").dispatchEvent(new Event("input"));
+      for(const d of [0,1]){
+        el("stepDirect").checked=!!d;
+        el("stepDirect").dispatchEvent(new Event("change"));
+        const u=stepState(k,d,1), start=stepState(k,d,0);
+        assert(start.y===0 && start.z===0,"Wrong initial preparation");
+        assert(Math.abs(u.y-u.frozen+k*(1-2/Math.E))<1e-14,"Wrong internal contribution");
+        assert(Math.abs(stepState(k,d,100).y-(d-k))<1e-14,"Wrong limit");
+        assert(el("stepReading").textContent.includes(u.y.toFixed(3)),"Wrong level");
+        assert(el("stepPlots").querySelectorAll("svg").length===2,"Step plots missing");
+      }
+    }
+    el("stepReset").click();
+    assert(el("stepVal").value==="1.00" && el("stepDirect").checked,"Step reset failed");
+    assert(el("stepReading").textContent.includes("0.368"),"Wrong peak after the step");
+    assert(el("stepReading").textContent.includes("−0.632") || el("stepReading").textContent.includes("-0.632"),"Wrong hidden contribution");
     assert(!/undefined|NaN|\[object Object\]/.test(document.body.innerText),"Bad headline data");
     let fits=0,ports=0,panels=0;
     for(const jump of document.querySelectorAll("[data-pick]")){

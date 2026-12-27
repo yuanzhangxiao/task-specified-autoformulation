@@ -229,9 +229,18 @@ function plot(titleText,caption,t,items,zero=false){
   const label=(x,y,t,a)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+a+'">'+escapeText(t)+'</text>';
   let svg="";
   const tick=n=>Math.abs(n)<1e-16&&width>1e-8?"0":Math.abs(n)>1e4||(n!==0&&Math.abs(n)<.001)?n.toExponential(1):String(+n.toPrecision(4));
-  for(let i=0;i<=4;i++){
-    const y=lo+(hi-lo)*i/4,x=t[0]+(t[t.length-1]-t[0])*i/4;
+  // Mark zero itself when visible. Equally spacing the extrema would easily
+  // put a label for a small nonzero value on top of the zero line.
+  const unit=10**Math.floor(Math.log10((hi-lo)/4));
+  const step=[1,2,2.5,5,10].map(x=>x*unit)
+    .reduce((a,b)=>Math.abs((hi-lo)/a-4)<Math.abs((hi-lo)/b-4)?a:b);
+  const start=Math.ceil(lo/step),end=Math.floor(hi/step);
+  for(let i=0;i<=Math.min(end-start,8);i++){
+    const y=(start+i)*step;
     svg+=line(left,py(y),W-right,py(y),"#dfe6eb")+label(left-7,py(y)+4,tick(y),"end");
+  }
+  for(let i=0;i<=4;i++){
+    const x=t[0]+(t[t.length-1]-t[0])*i/4;
     svg+=label(px(x),H-18,tick(x),i===4?"end":"middle");
   }
   if(hi>0&&lo<0)svg+=line(left,py(0),W-right,py(0),"#779598");
@@ -245,6 +254,35 @@ function plot(titleText,caption,t,items,zero=false){
   }
   return '<article class="plot"><h4>'+escapeText(titleText)+'</h4><p class="caption">'+escapeText(caption)+'</p><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+escapeText(titleText)+'">'+svg+'</svg><div class="legend">'+legend+'</div></article>';
 }
+// An analytic teaching example. It has no access to the study or its selector.
+function stepState(k,d,t){
+  const rise=-Math.expm1(-t), lag=t*Math.exp(-t);
+  return {z:-k*rise, frozen:d*rise, y:(d-k)*rise+k*lag};
+}
+function illustrateStep(){
+  const k=Number(el("stepGain").value), d=Number(el("stepDirect").checked);
+  el("stepVal").value=k.toFixed(2);
+  const term=k===0?"":k===1?" − u":" − "+k+"u";
+  el("stepMath").textContent="ż = −z"+term+",   ẏ = −y"+(d?" + u":"")+" + z";
+  const t=Array.from({length:241},(_,i)=>i/30), a=t.map(x=>stepState(k,d,x));
+  content("stepPlots",
+    plot("1  ·  Contributions to the rate of y","Hold y fixed. Separate the present input from its history.",
+      t,[["Hidden contribution",a.map(r=>r.z),1],["Direct contribution",t.map(()=>d),3,true]],true)+
+    plot("2  ·  Change in the level of y","Allow y to move. Compare the output with and without hidden motion.",
+      t,[["Whole model",a.map(r=>r.y),0],["Hidden state blocked",a.map(r=>r.frozen),3,true]],true));
+  const route=k ? (d?"Both routes are active. The model violates a demand for action <em>only</em> through z.":"The only route passes through z.") :
+    (d?"Only the direct route is active.":"No route transmits the input.");
+  const level=!d ? (k?"The output falls and settles below zero.":"The output is unchanged.") :
+    !k?"The output rises monotonically.":
+    k===1?"The output peaks at t = 1 and stays positive at every finite t &gt; 0, approaching zero in the limit.":
+    k<1?"The output rises, then partly recovers. It stays above zero.":
+    "The output rises, then falls through zero and settles below it.";
+  const center=stepState(k,d,1);
+  content("stepReading","<p><b>"+route+"</b> "+level+"</p><p>At t = 1, the hidden contribution to the rate is <b>"+
+    center.z.toFixed(3)+"</b> and the total change in the level is <b>"+center.y.toFixed(3)+
+    "</b>. The long-run change in the level is <b>"+(d-k).toFixed(2)+"</b>.</p>");
+}
+
 function choosePlot(){
   const s=item(),m=model(),i=+el("event").value;
   const event=s.events[i],pair=el("pair").value,[a,b]=pair.split("/");
@@ -375,5 +413,13 @@ el("fit").addEventListener("change",()=>chooseFit(true));
 el("event").addEventListener("change",choosePlot);
 el("pair").addEventListener("change",choosePlot);
 method();
+el("stepGain").addEventListener("input",illustrateStep);
+el("stepDirect").addEventListener("change",illustrateStep);
+el("stepReset").addEventListener("click",()=>{
+  el("stepGain").value=1;
+  el("stepDirect").checked=true;
+  illustrateStep();
+});
+illustrateStep();
 chooseCase();
 document.body.dataset.ready="yes";
