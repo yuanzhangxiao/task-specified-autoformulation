@@ -10,7 +10,7 @@ Definitions, reference values and outcomes belong to the scoring side only.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from autoformalism.benchmarks.expansion.events import KNOTS, Event
 from autoformalism.benchmarks.expansion.scoring import (
@@ -307,6 +307,26 @@ def contract(
         dict.fromkeys(events, run.time),
         {e: {k: float(run.output(k, e)[0]) for k in outputs} for e in events},
         {k: system.quantity(k).domain for k in outputs},
+    )
+
+
+def from_json(record: Mapping) -> Claim:
+    """Inverse of :func:`as_json`; further fields of the record are ignored."""
+    keys = {f: f for f in ("measure", "rule", "unit", "negligible", "options")}
+    parts = tuple(
+        Component(
+            key=c["component"],
+            requires=c["requires"],
+            **{k: c[v] for k, v in keys.items()},
+        )
+        for c in record["components"]
+    )
+    names = ("sentence", "event", "output", "simple_control", "withheld", "control")
+    return Claim(
+        key=record["claim"],
+        components=parts,
+        note=record["note"],
+        **{k: record[k] for k in names},
     )
 
 

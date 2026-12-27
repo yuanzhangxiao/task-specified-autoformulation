@@ -29,6 +29,7 @@ import numpy as np
 
 from autoformalism.benchmarks.audited_release import read_seal, seal
 from autoformalism.benchmarks.expansion import (
+    answer_key,
     consequences,
     release,
     scoring,
@@ -222,6 +223,14 @@ def example(root: Path) -> dict:
             read_seal(custodian / kind / f"{phase}.json")
             for kind in ("requests", "answers")
         )
+        verified = answer_key.verify(
+            ask,
+            text.formal_reading(system, "named", "hard"),
+            answers,
+            packet=folders[EXAMPLES[0]].name,
+            phase=phase,
+            roles=package.roles(rows, phase),
+        )
         fields = {k for r in ask["batch"] for k in r["schedule"]}
         words = {e.event_id for e in rows} | {"canonical", phase}
         checks[phase] = {
@@ -230,7 +239,7 @@ def example(root: Path) -> dict:
             "design_words": sorted(w for w in words if w in json.dumps(ask)),
         }
     out["requests"] = checks
-    out["scoring"] = scoring_probes(system, train, held, rows, ask, answers)
+    out["scoring"] = scoring_probes(system, train, held, rows, verified)
     receipt = {
         p.relative_to(root).as_posix(): release.file_sha256(p)
         for p in sorted(root.rglob("*.json")) + sorted(root.rglob("*.txt"))
@@ -239,22 +248,19 @@ def example(root: Path) -> dict:
     return out
 
 
-def scoring_probes(system, train, held, rows, ask, answers) -> dict:
+def scoring_probes(system, train, held, rows, key) -> dict:
     """Check and score a perfect, an empty, a failed and a model-free forecast."""
     lookup = {e.event_id: e for e in rows}
-    clocks = {r["slot"]: r["schedule"]["time"] for r in ask["batch"]}
     perfect = {
-        a["slot"]: {"time": clocks[a["slot"]], "targets": a["targets"]}
-        for a in answers["answers"]
+        slot: {"time": a.schedule["time"], "targets": a.targets}
+        for slot, a in key.answers.items()
     }
     failed = {slot: {"failed": "solver"} for slot in perfect}
     submissions = {"perfect": perfect, "empty": {}, "all_failed": failed}
-    task = text.formal_reading(system, "named", "hard")
-    contract = submission.Contract.from_request(ask, task)
     out = {}
     for name, submitted in submissions.items():
-        checked = submission.check(contract, submitted)
-        curves = package.by_event(system, "hard", "named", answers, checked)
+        checked = submission.check(key.contract, submitted)
+        curves = package.by_event(system, "hard", "named", key, checked)
         out[name] = _tally(system, train, held, rows, lookup, lambda c, f=curves: f)
 
     def model_free(claim):

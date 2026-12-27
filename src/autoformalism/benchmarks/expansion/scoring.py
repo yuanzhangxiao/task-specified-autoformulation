@@ -448,7 +448,7 @@ def outcome(
 
 def response_outcome(error: float, yardstick: float) -> str:
     """A clear, a partial or no improvement over a forecast that needs no model."""
-    if error > LEAST_GAIN * yardstick:
+    if not error <= LEAST_GAIN * yardstick:  # also true for an error that is no number
         return "miss"
     return "match" if error <= RATIO[0] * yardstick else "sign_only"
 
@@ -525,12 +525,13 @@ def score(
     rows: dict[str, dict] = {}
     for row in describe(claim, reference, simple, scale):
         c = lookup.get(row["component"])
-        if trace is None:
-            p = None
-        elif c is None:
-            p = Reading(response_error(reference, trace.event))
-        else:
-            p = MEASURES[c.measure](trace, c.options)
+        with np.errstate(over="ignore", invalid="ignore"):  # huge values are misses
+            if trace is None:
+                p = None
+            elif c is None:
+                p = Reading(response_error(reference, trace.event))
+            else:
+                p = MEASURES[c.measure](trace, c.options)
         if row["reference_status"] != "informative":
             result = "not_scored"
         elif p is None:

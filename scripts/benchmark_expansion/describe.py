@@ -13,47 +13,100 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+from collections import Counter
+from functools import cache
 from pathlib import Path
 
 from autoformalism.benchmarks.expansion import clauses, folds, release
+from autoformalism.benchmarks.expansion.accuracy import Fitting
 from autoformalism.benchmarks.expansion.events import training
+from autoformalism.benchmarks.expansion.grid import load
 from autoformalism.benchmarks.expansion.holdout import development
-from autoformalism.benchmarks.expansion.simulate import integrate
+from autoformalism.benchmarks.expansion.simulate import Run, integrate
 from autoformalism.benchmarks.expansion.systems import LAWS, SYSTEMS, System
+from scripts.benchmark_expansion import package
 
 SHORT_TIME = {"days": " days", "seconds": " s"}
 INTRODUCTION = """# What each clause states, and what training can show
 
 Development record for method and benchmark developers. Do not give it to a learner.
 
-- **Formal predicate** is all that the frozen interface receives. It asks whether a
-  route exists.
-- **Also stated by the text** lists only what the sentence says. A *route* runs between
-  measured quantities, and its *product of effects* multiplies the partial derivatives
-  along it, evaluated on the training runs. Renaming, rescaling or flipping a hidden
-  state does not change that product. With several routes, report each sign and the
-  sign of their sum.
-- **Training contrasts** compare two of the 16 training runs. They give the direction,
-  size (in training SD) and time of the effect; the time is when it first comes within
-  0.01 SD of its extreme. A model that contradicts one is wrong about the response. A
-  model that passes is not thereby identified. Contrasts of one system share runs, so
-  they are not independent trials.
-- **Order of the runs.** The two runs have equal inputs and a shared hidden start.
-  Hidden quantities that ignore the output then follow the same path in both. An
-  output that is a state started at its measured value obeys one scalar equation with
-  one common forcing, and two of its solutions cannot cross. A reversal therefore
-  contradicts every model without a link from the output to a hidden quantity, whatever
-  its equations.
+The formal predicate is all that the frozen interface receives. It asks whether a route
+exists. For every further condition that a sentence states there are three separate
+findings. None replaces another, and there is no combined verdict.
+
+- **Equations.** What to look for in a fitted model. A *route* runs between measured
+  quantities, and its *product of effects* multiplies the partial derivatives along it,
+  evaluated on the training runs. Renaming, rescaling or flipping a hidden state does
+  not change that product. Report the sign of every route on its own. Products of
+  routes with different numbers of links have different time units and must not be
+  added. For a net sign use the model's own response: change the source, then read the
+  output after one stated lag, or integrate it over one stated time.
+- **Behaviour.** A contrast compares two or three of the 16 training runs. It gives the
+  direction, size (in training SD) and time of an effect; the time is when it first
+  comes within 0.01 SD of its extreme. A model that fails a contrast gives a wrong
+  response. That refutes the fitted prediction. It does not refute the mechanism, and
+  it does not show that the mechanism is absent from the equations. A model that agrees
+  is not thereby identified. A run without a valid replay is no evidence. Conditions
+  share contrasts and contrasts share runs, so counts are not independent trials.
+- **Unresolved.** What neither can settle.
+
+**Order of two runs (A1 to A6).** The runs have equal inputs and different measured
+starts. Their order cannot reverse in a model with these three properties: the output is
+itself the state of an ODE with unique solutions, started at its measured value; every
+hidden quantity starts from the shared preparation and does not respond to the output;
+and nothing else remembers the start. Both runs then obey the same scalar equation with
+the same forcing, and two of its solutions cannot cross. The reversal in the data
+contradicts every model of this class, whatever its equations. It says nothing about
+other classes, such as an output that is an algebraic readout. The converse fails:
+feedback can also keep the order, so a model that does not reverse may still have it.
+
+**Gradual response (A8).** The second reading over the first cannot decide whether
+transmission bypasses incubation. Examples for an input that ramps from 0 to 1 within
+one interval and then stays:
+
+| Rates | Ratio | Bypass |
+|---|---|---|
+| y' = u | 3.0 | direct only |
+| y' = u^4 | 6.0 | direct only |
+| z' = 10 (u - z), y' = z | 3.4 | none |
+| z' = u, y' = z + 0.1 u | 6.1 | yes |
+| z' = u, y' = z | 7.0 | none |
 
 """
 HEADER = (
     "System",
     "Clause, as in the prompt",
     "Formal predicate",
-    "Also stated by the text, with the check on the equations",
-    "Training contrast that can contradict a model, with its true value",
+    "Stated by the text, and what to look for in the equations",
+    "Behaviour in training, with its true value",
     "Must stay unresolved",
 )
+RULES = {  # of a comparison on the grouped halves, fixed before any fit
+    "fitting": "every method fits the same events of a half",
+    "selection": (
+        "inside each half, from its own fitting events, before any forecast of that "
+        "half is scored"
+    ),
+    "undisturbed_run": "fitted in both halves and never scored",
+    "error_scale": (
+        "population SD of each output over the clean fitting events of that half, "
+        "starts included; a different scale for each half"
+    ),
+    "pooling": (
+        "all omitted events of a system together, 8 and 7, with equal weight per "
+        "event; then equal weight per system"
+    ),
+    "contrasts": (
+        "complete, same history and start against rest are three separate counts; only "
+        "complete ones are the named contrasts"
+    ),
+}
+
+
+@cache
+def _trained(key: str, law: str = "canonical") -> Run:
+    return integrate(SYSTEMS[key], law, training(SYSTEMS[key]))
 
 
 def _csv(path: Path, rows: list[dict]) -> None:
@@ -69,7 +122,7 @@ def contrast_rows(system: System) -> list[dict]:
     """Every contrast under both laws, with its events under both kinds of name."""
     out, ids = [], release.opaque_ids(system)
     for law in LAWS:
-        run = integrate(system, law, training(system))
+        run = _trained(system.key, law)
         found = clauses.readings(
             system, lambda e, k, r=run: r.output(k, e), release.training_sd(system, run)
         )
@@ -94,6 +147,7 @@ def contrast_rows(system: System) -> list[dict]:
                     "time_unit": system.time_unit,
                     "rule": measure.rule,
                     "limit": measure.limit,
+                    "upper_limit": measure.upper if measure.rule == "between" else "",
                     "informative": clauses.informative(c, reading),
                 }
             )
@@ -124,10 +178,20 @@ def clause_table(rows: list[dict]) -> str:
     for system in SYSTEMS.values():
         for c in clauses.CLAUSES[system.key]:
             conditions = [
-                f"**{x.kind}:** {x.says} Check: {x.equations}." for x in c.conditions
+                f"**{x.kind}:** {x.says} Look for: {x.equations}." for x in c.conditions
             ]
-            keys = dict.fromkeys(k for x in c.conditions for k in x.contrasts)
-            seen = [shown(system, known[system.key, k]) for k in keys]
+            seen, told = [], {}
+            for x in c.conditions:
+                found = [
+                    f"The same contrast as for *{told[k]}*."
+                    if k in told
+                    else shown(system, known[system.key, k])
+                    for k in x.contrasts
+                ]
+                told = dict.fromkeys(x.contrasts, x.kind) | told
+                none = "" if x.kind == "identity" else "no response can speak to it."
+                if found or none:
+                    seen.append(f"**{x.kind}:** " + (" ".join(found) or none))
             if c.beyond:
                 extra = [
                     shown(system, known[system.key, k]) for k in c.beyond_contrasts
@@ -146,24 +210,66 @@ def clause_table(rows: list[dict]) -> str:
 
 
 # --------------------------------------------------------------------- fold audit
-def split_rows(system: System) -> tuple[list[dict], dict]:
-    """Audit of both kinds of halves, and the halves themselves in public names."""
-    events, ids = training(system), release.opaque_ids(system)
+def _designs(system: System) -> dict[str, dict[str, list[str]]]:
+    """Fitting events of both kinds of halves, under design names."""
+    ids = release.opaque_ids(system)
     order = sorted(ids, key=ids.get)
-    run = integrate(system, "canonical", events)
-    rows = release.event_rows(system, run, events, "hard")
-    controls = {e.event_id: e.control for e in events if e.control}
-    designs = {
-        "alternating": folds.alternating(order),
-        "grouped": folds.grouped(system),
+    return {"alternating": folds.alternating(order), "grouped": folds.grouped(system)}
+
+
+def half_rows(system: System) -> list[dict]:
+    """How every half can read every named contrast, with the value in its own SD."""
+    ids, run = release.opaque_ids(system), _trained(system.key)
+    rows = {
+        r["trajectory_id"]: r
+        for r in release.event_rows(system, run, training(system), "hard")
     }
     out = []
+    for scheme, halves in _designs(system).items():
+        for half, fit in halves.items():
+            scales = Fitting.from_rows([rows[n] for n in fit]).scales
 
-    def line(scheme, half, found, public):
+            def held(event, output, fit=fit):
+                return run.output(output, event) if event in fit else None
+
+            for item in folds.readable(system, fit):
+                c, value = item.contrast, {}
+                if c is not None:
+                    value = clauses.readings(system, held, scales, [c])[0]
+                later = c.options.get("later") if c else None
+                out.append(
+                    {
+                        "system": system.key,
+                        "scheme": scheme,
+                        "fitted_half": half,
+                        "named_contrast": item.named,
+                        "status": item.status,
+                        "read_as": c.key if c else "",
+                        "event": ids[f"train_{c.event}"] if c else "",
+                        "control": ids[f"train_{c.control}"] if c else "",
+                        "later_event": ids[f"train_{later}"] if later else "",
+                        "value": value.get("value", ""),
+                        "unit": value.get("unit", ""),
+                        "informative": clauses.informative(c, value) if c else "",
+                    }
+                )
+    return out
+
+
+def split_rows(system: System) -> list[dict]:
+    """Audit of both kinds of halves and of the public development test schedule."""
+    events, ids = training(system), release.opaque_ids(system)
+    order = sorted(ids, key=ids.get)
+    rows = release.event_rows(system, _trained(system.key), events, "hard")
+    controls = {e.event_id: e.control for e in events if e.control}
+    out = []
+
+    def line(scheme, half, found, public, fit):
         named = {
             k: " ".join(public(v) for v in found[k])
             for k in ("start_outside", "command_outside")
         }
+        read = Counter(r.status for r in folds.readable(system, fit))
         out.append(
             {
                 "system": system.key,
@@ -171,7 +277,11 @@ def split_rows(system: System) -> tuple[list[dict], dict]:
                 "fitted_half": half,
                 "fitting_events": found["fitting_events"],
                 "start_levels": found["start_levels"],
-                "planned_contrasts_of_15": found["planned_contrasts"],
+                "planned_comparisons_of_15": found["planned_comparisons"],
+                "named_contrasts": sum(read.values()),
+                "named_complete": read["complete"],
+                "named_same_history": read["same history"],
+                "named_start_against_rest": read["start against rest"],
                 "input_pairs": found["input_pairs"],
                 "returned_pairs": found["returned_pairs"],
                 "disjoint_returned_pairs": found["disjoint_returned_pairs"],
@@ -185,23 +295,50 @@ def split_rows(system: System) -> tuple[list[dict], dict]:
             }
         )
 
-    for scheme, halves in designs.items():
+    for scheme, halves in _designs(system).items():
         for half, fit in halves.items():
-            line(scheme, half, folds.audit(rows, fit, controls), ids.get)
+            line(scheme, half, folds.audit(rows, fit, controls), ids.get, fit)
     test = [e for e in development(system) if e.split == "test"]
     held = release.event_rows(
         system, integrate(system, "canonical", test), test, "hard"
     )
     whole = folds.audit([*rows, *held], order, controls)
-    line("development test schedule", "all 16", whole, lambda e: e)
-    public = {
+    line("development test schedule", "all 16", whole, lambda e: e, order)
+    return out
+
+
+def public_halves(system: System) -> dict[str, dict[str, list[str]]]:
+    """The grouped halves under the event names that a learner packet uses."""
+    ids = release.opaque_ids(system)
+    return {
         half: {
             "fit": sorted(ids[n] for n in fit),
-            "forecast": sorted(ids[n] for n in order if n not in fit),
+            "forecast": sorted(ids[n] for n in ids if n not in fit),
         }
-        for half, fit in designs["grouped"].items()
+        for half, fit in folds.grouped(system).items()
     }
-    return out, public
+
+
+def registration() -> dict:
+    """The grouped halves with the rules of a comparison on them, for one packet each.
+
+    The repository holds this record under ``configs/``, so its first commit shows that
+    the halves were fixed before a method was fitted on them.
+    """
+    primary = {c.system: c for c in load() if c.primary}
+    halves = {}
+    for key, system in SYSTEMS.items():
+        packet = package.learner_packet(primary[key], _trained(key), 0)
+        halves[key] = {"packet": packet.packet_id, **public_halves(system)}
+    scored = sum(len(h[half]["forecast"]) for h in halves.values() for half in "AB")
+    return {
+        "protocol": folds.PROTOCOL,
+        "purpose": "internal comparison on training events; not part of any packet",
+        "chosen_from": "input schedules and declared starts only",
+        "rules": RULES,
+        "scored_events": scored,
+        "halves": halves,
+    }
 
 
 def main() -> None:
@@ -213,16 +350,14 @@ def main() -> None:
     contrasts = [r for s in SYSTEMS.values() for r in contrast_rows(s)]
     _csv(out / "CONTRASTS.csv", contrasts)
     (out / "CLAUSES.md").write_text(INTRODUCTION + clause_table(contrasts))
-    audits = {k: split_rows(s) for k, s in SYSTEMS.items()}
-    _csv(out / "SPLITS.csv", [r for rows, _ in audits.values() for r in rows])
-    halves = {
-        "purpose": "optional halves for internal checks; not part of any packet",
-        "chosen_from": "input schedules and declared starts only, before any fit",
-        "undisturbed_run": "fitted in both halves and never scored",
-        "halves": {k: public for k, (_, public) in audits.items()},
-    }
-    (out / "grouped_halves.json").write_text(json.dumps(halves, indent=1) + "\n")
-    print(f"{len(contrasts)} contrast readings, {len(audits)} systems in {out}")
+    _csv(out / "SPLITS.csv", [r for s in SYSTEMS.values() for r in split_rows(s)])
+    by_half = [r for s in SYSTEMS.values() for r in half_rows(s)]
+    _csv(out / "HALF_CONTRASTS.csv", by_half)
+    text = json.dumps(registration(), indent=1) + "\n"
+    (out / "grouped_halves.json").write_text(text)
+    if text != folds.REGISTERED.read_text():
+        raise SystemExit(f"these are not the registered halves: {folds.REGISTERED}")
+    print(f"{len(contrasts)} contrast readings, {len(SYSTEMS)} systems in {out}")
 
 
 if __name__ == "__main__":

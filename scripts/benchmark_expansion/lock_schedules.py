@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import secrets
+from collections.abc import Mapping
 from pathlib import Path
 
 from autoformalism.benchmarks.expansion import consequences, holdout, scoring
@@ -60,8 +61,11 @@ def reference_statuses(system: System, rows: list[Event]) -> dict:
     return out
 
 
-def lock(private: Path, commitment: Path) -> dict:
+def lock(
+    private: Path, commitment: Path, systems: Mapping[str, System] | None = None
+) -> dict:
     """Write private schedules once and return their public commitment."""
+    systems = SYSTEMS if systems is None else systems
     if in_repository(private):
         raise ValueError("keep the private folder outside every Git repository")
     if private.exists() and any(private.iterdir()):
@@ -71,7 +75,7 @@ def lock(private: Path, commitment: Path) -> dict:
     private.mkdir(parents=True, exist_ok=True)
     private.chmod(0o700)
     key, digests, statuses = secrets.token_hex(32), {}, {}
-    for name, system in SYSTEMS.items():
+    for name, system in systems.items():
         rows = holdout.draw(system, key)
         data = holdout.record(system, rows, secrets.token_hex(32))
         path = private / "schedules" / f"{name}.json"

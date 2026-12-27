@@ -9,6 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from autoformalism.benchmarks.expansion import (
+    answer_key,
     clauses,
     grid,
     holdout,
@@ -79,6 +80,15 @@ def test_the_primary_training_packets_keep_their_identity(key):
     """The digest covers prompt, task, observation law and every training number."""
     packet = _packet(f"{key}_canonical_named_hard", key)
     assert packet.packet_id == PRIMARY[key]
+
+
+def test_the_primary_packets_can_be_written_without_a_future_schedule(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(package, "integrate", lambda s, law, _: trained(s.key, law))
+    monkeypatch.setattr(holdout, "_build", None)
+    assert package.write_primary(tmp_path) == PRIMARY
+    assert {p.name for p in tmp_path.iterdir()} == set(PRIMARY.values())
 
 
 # -------------------------------------------------------------------- learner packets
@@ -311,11 +321,18 @@ def test_blind_requests_hold_starts_and_inputs_only():
         for a in answers["answers"]
     }
     task = text.formal_reading(system, "anonymous", "hard")
-    contract = submission.Contract.from_request(ask, task)
+    key = answer_key.verify(
+        ask,
+        task,
+        answers,
+        packet="packet_x",
+        phase="test",
+        roles=package.roles(rows, "test"),
+    )
 
     def scored(submitted):
-        checked = submission.check(contract, submitted)
-        return package.by_event(system, "hard", "anonymous", answers, checked)
+        checked = submission.check(key.contract, submitted)
+        return package.by_event(system, "hard", "anonymous", key, checked)
 
     curves = scored(truth).events
     expected = held("A7").output("left_percept", "test_antiphase_sine")

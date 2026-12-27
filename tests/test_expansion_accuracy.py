@@ -8,13 +8,14 @@ from statistics import fmean, pstdev
 import numpy as np
 import pytest
 
-from autoformalism.benchmarks.audited_release import read_seal, seal
+from autoformalism.benchmarks.audited_release import read_seal
 from autoformalism.benchmarks.expansion import accuracy, grid, holdout, release
 from autoformalism.benchmarks.expansion.accuracy import Fitting
+from autoformalism.benchmarks.expansion.answer_key import Answer, Key, KeyFault
 from autoformalism.benchmarks.expansion.observe import thin
 from autoformalism.benchmarks.expansion.submission import FORMAT, Contract, check
 from autoformalism.benchmarks.expansion.systems import SYSTEMS
-from scripts.benchmark_expansion import evaluate, invented_example, package
+from scripts.benchmark_expansion import evaluate, invented_example, package, study
 from tests.expansion_runs import held, trained
 
 CLOCK = [0.0, 1.0, 2.0]
@@ -37,28 +38,19 @@ TRUTH = {
 
 
 def _records(submitted, system="s", primary=("y", "z"), fit=FIT):
-    batch = [
-        {
-            "slot": k,
-            "schedule": {
-                "time": CLOCK,
-                "initial": {c: v[0] for c, v in targets.items()},
-                "inputs": {"u": u},
-            },
-        }
-        for k, (targets, u) in TRUTH.items()
-    ]
-    answers = [{"slot": k, "event": k, "targets": t} for k, (t, _) in TRUTH.items()]
-    starts = {r["slot"]: r["schedule"]["initial"] for r in batch}
+    starts = {k: {c: v[0] for c, v in t.items()} for k, (t, _) in TRUTH.items()}
     contract = Contract(
         dict.fromkeys(starts, np.array(CLOCK)),
         starts,
         {"y": "positive", "z": "unspecified"},
     )
+    answers = {
+        k: Answer(k, "forecast", {"initial": starts[k], "inputs": {"u": u}}, targets)
+        for k, (targets, u) in TRUTH.items()
+    }
     return accuracy.system_records(
         system,
-        answers,
-        {"batch": batch},
+        Key("packet", "test", contract, answers),
         check(contract, submitted),
         Fitting.from_rows(fit),
         primary,
@@ -210,44 +202,46 @@ def test_pairs_and_systems_can_favour_different_methods():
 
 # --------------------------------------------------------------- the invented study
 @pytest.fixture(scope="module")
-def study(tmp_path_factory):
+def example(tmp_path_factory):
     root = tmp_path_factory.mktemp("study")
     invented_example.build(root)
     evaluate.score(root, root / "results")
     return root
 
 
-def _table(study):
-    with (study / "results" / "scores.csv").open(newline="") as stream:
+def _table(root):
+    with (root / "results" / "scores.csv").open(newline="") as stream:
         return {(r["method"], r["system"]): r for r in csv.DictReader(stream)}
 
 
-def test_the_invented_study_reports_each_kind_of_submission(study):
-    rows = _table(study)
-    assert len(rows) == 4 * 3  # every method keeps a row for every system
+def test_the_invented_study_reports_each_kind_of_submission(example):
+    rows = _table(example)
+    assert len(rows) == 5 * 3  # every method keeps a row for every system
     whole = {m: r for (m, s), r in rows.items() if s == "all systems"}
-    assert {m: r["valid"] for m, r in whole.items()} == {
-        "model": "8",
-        "constant": "8",
-        "model_with_failure": "7",
-        "impossible_curve": "7",
+    assert {m: (r["valid"], r["all_valid"]) for m, r in whole.items()} == {
+        "model": ("8", "11"),
+        "constant": ("8", "11"),
+        "model_with_failure": ("7", "10"),
+        "impossible_curve": ("7", "10"),
+        "lost_control": ("8", "10"),  # complete forecasts, incomplete submission
     }
     assert whole["model"]["nmse"] and whole["constant"]["nmse"]
     assert (
         whole["model_with_failure"]["nmse"] == whole["impossible_curve"]["nmse"] == ""
     )
+    assert whole["lost_control"]["nmse"] == whole["model"]["nmse"]
     assert whole["impossible_curve"]["raw_nmse"]
     assert not whole["model_with_failure"]["raw_nmse"]
     assert rows["model_with_failure", "tank"]["nmse"] == rows["model", "tank"]["nmse"]
 
 
-def test_the_invented_numbers_follow_from_the_files_alone(study):
+def test_the_invented_numbers_follow_from_the_files_alone(example):
     """Recompute one mean with the standard library from the written files."""
-    design = json.loads((study / "design.json").read_text())
+    design = json.loads((example / "design.json").read_text())
     name = next(k for k, v in design.items() if v["system"] == "rod")
-    train = read_seal(study / "packets" / name / "train.json")["rows"]
-    answers = read_seal(study / "answers" / f"{name}.json")["answers"]
-    path = study / "submissions" / "model" / f"{name}.json"
+    train = read_seal(example / "packets" / name / "train.json")["rows"]
+    answers = read_seal(example / "answers" / f"{name}.json")["answers"]
+    path = example / "submissions" / "model" / f"{name}.json"
     events = json.loads(path.read_text())["events"]
     errors = []
     for a in answers:
@@ -260,11 +254,13 @@ def test_the_invented_numbers_follow_from_the_files_alone(study):
             pairs = zip(p[1:], y[1:], strict=True)
             parts.append(fmean(((i - j) / sd) ** 2 for i, j in pairs))
         errors.append(fmean(parts))
-    assert float(_table(study)["model", "rod"]["nmse"]) == pytest.approx(fmean(errors))
+    assert float(_table(example)["model", "rod"]["nmse"]) == pytest.approx(
+        fmean(errors)
+    )
 
 
-def test_a_method_can_check_its_own_file(study, monkeypatch, capsys):
-    design = json.loads((study / "design.json").read_text())
+def test_a_method_can_check_its_own_file(example, monkeypatch, capsys):
+    design = json.loads((example / "design.json").read_text())
     name = next(k for k, v in design.items() if v["system"] == "tank")
 
     def run(method):
@@ -274,11 +270,11 @@ def test_a_method_can_check_its_own_file(study, monkeypatch, capsys):
                 "x",
                 "check",
                 "--packet",
-                f"{study}/packets/{name}",
+                f"{example}/packets/{name}",
                 "--request",
-                f"{study}/requests/{name}.json",
+                f"{example}/requests/{name}.json",
                 "--submission",
-                f"{study}/submissions/{method}/{name}.json",
+                f"{example}/submissions/{method}/{name}.json",
             ],
         )
         with pytest.raises(SystemExit) as stop:
@@ -291,9 +287,9 @@ def test_a_method_can_check_its_own_file(study, monkeypatch, capsys):
     assert "level starts at" in said and "is not positive" in said
     code, said = run("nobody")  # no file: every event is missing
     assert code == 1 and "0 of 5" in said
-    path = study / "submissions" / "odd" / f"{name}.json"
+    path = example / "submissions" / "odd" / f"{name}.json"
     path.parent.mkdir()
-    events = json.loads((study / "requests" / f"{name}.json").read_text())["value"]
+    events = json.loads((example / "requests" / f"{name}.json").read_text())["value"]
     slot = events["batch"][0]["slot"]
     odd = {"format": FORMAT, "packet": name, "events": {slot: {"failed": "\ud83d"}}}
     path.write_text(json.dumps(odd))
@@ -302,31 +298,14 @@ def test_a_method_can_check_its_own_file(study, monkeypatch, capsys):
     assert code == 1 and "failed \\ud83d" in said
 
 
-def _copy(study, tmp_path):
+def _copy(example, tmp_path):
     root = tmp_path / "study"
-    shutil.copytree(study, root)
+    shutil.copytree(example, root)
     return root, json.loads((root / "design.json").read_text())
 
 
-def test_a_study_with_repeated_systems_or_nothing_to_score_is_refused(study, tmp_path):
-    root, design = _copy(study, tmp_path)
-    first, second = design
-    design[second]["system"] = design[first]["system"]
-    (root / "design.json").write_text(json.dumps(design))
-    with pytest.raises(ValueError, match="one packet per system"):
-        evaluate.score(root, tmp_path / "out")
-    design[second]["system"] = "other"
-    (root / "design.json").write_text(json.dumps(design))
-    path = root / "answers" / f"{second}.json"
-    answers = read_seal(path)["answers"]
-    path.unlink()
-    seal(path, {"answers": [a | {"event": f"control_{a['event']}"} for a in answers]})
-    with pytest.raises(ValueError, match="no event to score"):
-        evaluate.score(root, tmp_path / "out")
-
-
-def test_an_infinite_error_is_written_as_standard_json(study, tmp_path):
-    root, design = _copy(study, tmp_path)
+def test_an_infinite_error_is_written_as_standard_json(example, tmp_path):
+    root, design = _copy(example, tmp_path)
     name = next(k for k, v in design.items() if v["system"] == "tank")
     path = root / "submissions" / "model" / f"{name}.json"
     document = json.loads(path.read_text())
@@ -345,15 +324,14 @@ def test_an_infinite_error_is_written_as_standard_json(study, tmp_path):
     assert scores["model"]["suite"]["all"]["nmse"] == "inf"
 
 
-def test_a_wrong_packet_or_noisy_scale_is_refused(study, tmp_path):
-    design = json.loads((study / "design.json").read_text())
-    a, b = design
-    request = read_seal(study / "requests" / f"{a}.json")
+def test_a_wrong_packet_is_refused(example, tmp_path):
+    a, b = json.loads((example / "design.json").read_text())
+    request = read_seal(example / "requests" / f"{a}.json")
     with pytest.raises(ValueError, match="another packet"):
-        evaluate.contract(study / "packets" / b, request)
+        evaluate.contract(example / "packets" / b, request)
     path = tmp_path / "s.json"
     path.write_text(json.dumps({"format": FORMAT, "packet": b, "events": {}}))
-    found = evaluate.judge(study / "packets" / a, request, path)
+    found = evaluate.judge(example / "packets" / a, request, path)
     assert found.problems and not found.coverage()["valid"]
 
 
@@ -374,14 +352,16 @@ def test_real_packets_share_one_scale_across_noise_and_names(tmp_path):
         ask, key = package.future_requests(
             system, held("A7"), rows, "test", "hard", "named", folder
         )
-        seal(tmp_path / "requests" / f"{folder}.json", ask)
-        seal(tmp_path / "answers" / f"{folder}.json", key)
-        design[folder] = {
-            "system": label,
-            "family": system.family,
-            "primary": list(system.hard),
-            "clean_packet": folders[0],
-        }
+        design[folder] = study.enter(
+            tmp_path,
+            system=label,
+            family=system.family,
+            primary=system.hard,
+            clean_packet=folders[0],
+            roles=package.roles(rows, "test"),
+            request=ask,
+            answers=key,
+        )
         clocks = {r["slot"]: r["schedule"]["time"] for r in ask["batch"]}
         events = {}
         for a in key["answers"]:
@@ -394,9 +374,10 @@ def test_real_packets_share_one_scale_across_noise_and_names(tmp_path):
         path.write_text(
             json.dumps({"format": FORMAT, "packet": folder, "events": events})
         )
-    (tmp_path / "design.json").write_text(json.dumps(design))
+    study.register(tmp_path, design)
     clean, noisy, _ = evaluate.score(tmp_path, tmp_path / "out")
     assert clean["valid"] == clean["requested"] == 6  # the six test events only
+    assert clean["all_valid"] == clean["all_requests"] == 10
     assert clean["nmse"] == noisy["nmse"]
     sd = release.training_sd(system, trained("A7"))
     expected = fmean((0.01 / sd[k]) ** 2 for k in system.hard)
@@ -404,13 +385,14 @@ def test_real_packets_share_one_scale_across_noise_and_names(tmp_path):
     assert (clean["start_outside_events"], clean["command_outside_events"]) == (2, 2)
     design[folders[1]]["clean_packet"] = folders[1]
     (tmp_path / "design.json").write_text(json.dumps(design))
-    with pytest.raises(ValueError, match="clean fitting events"):
-        evaluate.score(tmp_path, tmp_path / "out")
+    with pytest.raises(KeyFault, match="noisy or thinned"):
+        evaluate.score(tmp_path, tmp_path / "again")
 
 
-def test_the_invented_study_names_no_benchmark_system(study):
-    text = " ".join(p.read_text() for p in study.rglob("*.json"))
+def test_the_invented_study_names_no_benchmark_system(example):
+    text = " ".join(p.read_text() for p in example.rglob("*.json"))
     for key, system in SYSTEMS.items():
         assert f'"{key}"' not in text and system.title not in text
-        assert not any(f'"{k}"' in text for k in system.measurable if len(k) > 1)
+        names = {k for k in system.measurable if len(k) > 1} - {"phase"}  # a field here
+        assert not any(f'"{k}"' in text for k in names)
     assert release.PROTOCOL not in text

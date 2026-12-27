@@ -1,0 +1,439 @@
+{
+ "protocol": "expansion-grouped-halves-1",
+ "purpose": "internal comparison on training events; not part of any packet",
+ "chosen_from": "input schedules and declared starts only",
+ "rules": {
+  "fitting": "every method fits the same events of a half",
+  "selection": "inside each half, from its own fitting events, before any forecast of that half is scored",
+  "undisturbed_run": "fitted in both halves and never scored",
+  "error_scale": "population SD of each output over the clean fitting events of that half, starts included; a different scale for each half",
+  "pooling": "all omitted events of a system together, 8 and 7, with equal weight per event; then equal weight per system",
+  "contrasts": "complete, same history and start against rest are three separate counts; only complete ones are the named contrasts"
+ },
+ "scored_events": 135,
+ "halves": {
+  "A1": {
+   "packet": "packet_09d57d907654fd25",
+   "A": {
+    "fit": [
+     "train_03",
+     "train_04",
+     "train_07",
+     "train_08",
+     "train_09",
+     "train_10",
+     "train_13",
+     "train_14"
+    ],
+    "forecast": [
+     "train_01",
+     "train_02",
+     "train_05",
+     "train_06",
+     "train_11",
+     "train_12",
+     "train_15",
+     "train_16"
+    ]
+   },
+   "B": {
+    "fit": [
+     "train_01",
+     "train_02",
+     "train_05",
+     "train_06",
+     "train_08",
+     "train_11",
+     "train_12",
+     "train_15",
+     "train_16"
+    ],
+    "forecast": [
+     "train_03",
+     "train_04",
+     "train_07",
+     "train_09",
+     "train_10",
+     "train_13",
+     "train_14"
+    ]
+   }
+  },
+  "A2": {
+   "packet": "packet_31ec9c70a470fbc6",
+   "A": {
+    "fit": [
+     "train_03",
+     "train_04",
+     "train_07",
+     "train_08",
+     "train_09",
+     "train_10",
+     "train_13",
+     "train_14"
+    ],
+    "forecast": [
+     "train_01",
+     "train_02",
+     "train_05",
+     "train_06",
+     "train_11",
+     "train_12",
+     "train_15",
+     "train_16"
+    ]
+   },
+   "B": {
+    "fit": [
+     "train_01",
+     "train_02",
+     "train_05",
+     "train_06",
+     "train_08",
+     "train_11",
+     "train_12",
+     "train_15",
+     "train_16"
+    ],
+    "forecast": [
+     "train_03",
+     "train_04",
+     "train_07",
+     "train_09",
+     "train_10",
+     "train_13",
+     "train_14"
+    ]
+   }
+  },
+  "A3": {
+   "packet": "packet_3d0f4fff8d020c13",
+   "A": {
+    "fit": [
+     "train_03",
+     "train_04",
+     "train_07",
+     "train_08",
+     "train_09",
+     "train_10",
+     "train_13",
+     "train_14"
+    ],
+    "forecast": [
+     "train_01",
+     "train_02",
+     "train_05",
+     "train_06",
+     "train_11",
+     "train_12",
+     "train_15",
+     "train_16"
+    ]
+   },
+   "B": {
+    "fit": [
+     "train_01",
+     "train_02",
+     "train_05",
+     "train_06",
+     "train_08",
+     "train_11",
+     "train_12",
+     "train_15",
+     "train_16"
+    ],
+    "forecast": [
+     "train_03",
+     "train_04",
+     "train_07",
+     "train_09",
+     "train_10",
+     "train_13",
+     "train_14"
+    ]
+   }
+  },
+  "A4": {
+   "packet": "packet_52ca5ef9cff2925b",
+   "A": {
+    "fit": [
+     "train_03",
+     "train_04",
+     "train_07",
+     "train_08",
+     "train_09",
+     "train_10",
+     "train_13",
+     "train_14"
+    ],
+    "forecast": [
+     "train_01",
+     "train_02",
+     "train_05",
+     "train_06",
+     "train_11",
+     "train_12",
+     "train_15",
+     "train_16"
+    ]
+   },
+   "B": {
+    "fit": [
+     "train_01",
+     "train_02",
+     "train_05",
+     "train_06",
+     "train_08",
+     "train_11",
+     "train_12",
+     "train_15",
+     "train_16"
+    ],
+    "forecast": [
+     "train_03",
+     "train_04",
+     "train_07",
+     "train_09",
+     "train_10",
+     "train_13",
+     "train_14"
+    ]
+   }
+  },
+  "A5": {
+   "packet": "packet_d200b3ce2d2ad37d",
+   "A": {
+    "fit": [
+     "train_03",
+     "train_04",
+     "train_07",
+     "train_08",
+     "train_09",
+     "train_10",
+     "train_13",
+     "train_14"
+    ],
+    "forecast": [
+     "train_01",
+     "train_02",
+     "train_05",
+     "train_06",
+     "train_11",
+     "train_12",
+     "train_15",
+     "train_16"
+    ]
+   },
+   "B": {
+    "fit": [
+     "train_01",
+     "train_02",
+     "train_05",
+     "train_06",
+     "train_08",
+     "train_11",
+     "train_12",
+     "train_15",
+     "train_16"
+    ],
+    "forecast": [
+     "train_03",
+     "train_04",
+     "train_07",
+     "train_09",
+     "train_10",
+     "train_13",
+     "train_14"
+    ]
+   }
+  },
+  "A6": {
+   "packet": "packet_2c4d5b6176f14e5a",
+   "A": {
+    "fit": [
+     "train_03",
+     "train_04",
+     "train_07",
+     "train_08",
+     "train_09",
+     "train_10",
+     "train_13",
+     "train_14"
+    ],
+    "forecast": [
+     "train_01",
+     "train_02",
+     "train_05",
+     "train_06",
+     "train_11",
+     "train_12",
+     "train_15",
+     "train_16"
+    ]
+   },
+   "B": {
+    "fit": [
+     "train_01",
+     "train_02",
+     "train_05",
+     "train_06",
+     "train_08",
+     "train_11",
+     "train_12",
+     "train_15",
+     "train_16"
+    ],
+    "forecast": [
+     "train_03",
+     "train_04",
+     "train_07",
+     "train_09",
+     "train_10",
+     "train_13",
+     "train_14"
+    ]
+   }
+  },
+  "A7": {
+   "packet": "packet_b62d3bcfbe95dd98",
+   "A": {
+    "fit": [
+     "train_01",
+     "train_05",
+     "train_06",
+     "train_07",
+     "train_08",
+     "train_09",
+     "train_12",
+     "train_15"
+    ],
+    "forecast": [
+     "train_02",
+     "train_03",
+     "train_04",
+     "train_10",
+     "train_11",
+     "train_13",
+     "train_14",
+     "train_16"
+    ]
+   },
+   "B": {
+    "fit": [
+     "train_02",
+     "train_03",
+     "train_04",
+     "train_07",
+     "train_10",
+     "train_11",
+     "train_13",
+     "train_14",
+     "train_16"
+    ],
+    "forecast": [
+     "train_01",
+     "train_05",
+     "train_06",
+     "train_08",
+     "train_09",
+     "train_12",
+     "train_15"
+    ]
+   }
+  },
+  "A8": {
+   "packet": "packet_35e85d8b00fdc981",
+   "A": {
+    "fit": [
+     "train_03",
+     "train_04",
+     "train_07",
+     "train_08",
+     "train_09",
+     "train_12",
+     "train_13",
+     "train_14"
+    ],
+    "forecast": [
+     "train_01",
+     "train_02",
+     "train_05",
+     "train_06",
+     "train_10",
+     "train_11",
+     "train_15",
+     "train_16"
+    ]
+   },
+   "B": {
+    "fit": [
+     "train_01",
+     "train_02",
+     "train_05",
+     "train_06",
+     "train_08",
+     "train_10",
+     "train_11",
+     "train_15",
+     "train_16"
+    ],
+    "forecast": [
+     "train_03",
+     "train_04",
+     "train_07",
+     "train_09",
+     "train_12",
+     "train_13",
+     "train_14"
+    ]
+   }
+  },
+  "chemotaxis": {
+   "packet": "packet_e250166ddc5498e6",
+   "A": {
+    "fit": [
+     "train_01",
+     "train_05",
+     "train_06",
+     "train_08",
+     "train_11",
+     "train_13",
+     "train_15",
+     "train_16"
+    ],
+    "forecast": [
+     "train_02",
+     "train_03",
+     "train_04",
+     "train_07",
+     "train_09",
+     "train_10",
+     "train_12",
+     "train_14"
+    ]
+   },
+   "B": {
+    "fit": [
+     "train_02",
+     "train_03",
+     "train_04",
+     "train_05",
+     "train_07",
+     "train_09",
+     "train_10",
+     "train_12",
+     "train_14"
+    ],
+    "forecast": [
+     "train_01",
+     "train_06",
+     "train_08",
+     "train_11",
+     "train_13",
+     "train_15",
+     "train_16"
+    ]
+   }
+  }
+ }
+}

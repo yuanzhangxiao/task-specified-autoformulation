@@ -1,6 +1,6 @@
 # Benchmark expansion: development generator
 
-25 December 2026, revision 2.2 · Development only. No frozen data, prompt, split,
+26 December 2026, revision 2.3 · Development only. No frozen data, prompt, split,
 catalog or evaluation result changes. Nothing here is a release.
 
 `src/autoformalism/benchmarks/expansion/` generates nine driven, partially
@@ -9,9 +9,11 @@ conditions of the frozen run grid and writes one complete example. Large runs an
 any release wait for review of the exported files, the observation permissions and
 the cost.
 
-Revision 2.2 changes how submissions are checked and scored, and records what each
-clause can and cannot settle. **The systems and all 136 training packets are those of
-revision 2.1**, bit for bit; tests pin the identities of the nine primary packets.
+Revision 2.2 changed how submissions are checked and scored. Revision 2.3 checks the
+custodian's files as strictly, scores both kinds of result with one command, separates
+what a replay shows from what a model's equations contain, and registers the grouped
+halves. **The systems and all 136 training packets are those of revision 2.1**, bit for
+bit; tests pin the identities of the nine primary packets.
 
 ## What the suite can support
 
@@ -105,7 +107,33 @@ the request and the task, so a method can run the same check on its own file fir
 - `"fallback": true` marks a forecast that did not come from the method's own model.
   It is scored and counted apart.
 
+## Checking the answer key
+
+Every error is measured against the key, so a faulty key still gives a plausible score.
+`answer_key.py` therefore judges the custodian's files before any method's.
+
+- The truth has to pass the check that a forecast passes: channels, number of samples,
+  number types, starts and value constraints. Its starts agree with the request exactly.
+- There is one answer per requested slot, one private name and one declared role per
+  event. The packet and the phase agree with the request, and every slot is the digest of
+  its own schedule.
+- The error scales come from the clean version of exactly the fitting events that the
+  learner received. Clean readings have to be equal. For noisy readings the declared
+  noise SD has to be the declared percentage of the clean SD; without that, the other law
+  of the same system would pass.
+- `design.json` binds all of it: roster, outputs, roles, clean packets and the digests of
+  requests, answers and claims. Its own digest covers the whole study and is published
+  before any forecast.
+
+A fault stops the scoring with a diagnostic and leaves no partial result. It is never
+booked as a method's failure.
+
 ## Forecast error and coverage
+
+The error covers the six test events of a system. Challenges and the undisturbed controls
+belong to the withheld consequences. **Coverage is therefore reported for all requests
+and apart for forecast events, challenges and mandatory controls**: a submission can have
+a complete error and still lack a control.
 
 `accuracy.py` divides the mean squared error after time zero by the population variance
 of that output over the clean fitting events with their starts. Outputs, events and
@@ -126,17 +154,42 @@ extra sensors are reported apart.
 
 ## What a clause states
 
-A directed route in a model is not the behaviour that the sentence describes.
-`clauses.py` keeps apart, for each of the ten sentences: the formal predicate, the
-further conditions that the text itself states, training contrasts that can contradict
-a model, and what must stay unresolved. A missing bypass, for example, is required only
-in A8, the only text that says "only".
+A directed route in a model is not the behaviour that the sentence describes, and the
+behaviour is not the mechanism either. For every condition that one of the ten sentences
+states, `clauses.py` keeps three findings apart. There is no combined verdict.
 
-The contrasts compare two training runs and give direction, size and time. The most
-useful one compares two runs with equal inputs and different starts. In A1 to A6 their
-order reverses. A model whose hidden quantities ignore the output cannot reproduce
-that: they follow the same path in both runs, the output obeys one scalar equation, and
-two of its solutions cannot cross. Such a model can still pass the graph check.
+| Finding | What it is | What it cannot say |
+|---|---|---|
+| Equations | What to look for in a fitted model, for example the sign of a route or a missing bypass. The check is made elsewhere: present, absent, unclear or not checked | Whether the fitted prediction is right |
+| Behaviour | 25 contrasts between two or three training runs, each with direction, size and time. A replay agrees, differs in size or time, fails, is cut off or is unavailable | Whether the mechanism is in the equations. A failed check refutes the fitted prediction only, and a missing replay is no evidence |
+| Unresolved | What neither can settle, such as the identity of a hidden quantity | |
+
+Counts are given once per contrast (25) and separately for the 18 stated conditions that
+have one, because conditions share contrasts and contrasts share runs.
+
+- **Signs are given for each route on its own.** Products of partial derivatives along
+  routes with different numbers of links have different time units and are not added. For
+  a net sign, change the source and read the model's own output after one stated lag, or
+  integrate it over one stated time.
+- **A missing bypass is an equation question.** Only A8 says "only". Every effective path
+  from the transmission flow into the infectious balance has to pass through the proposed
+  incubation quantity. Holding all hidden quantities at once is not enough, since that
+  also blocks routes unrelated to incubation, and an unclear role leaves the question
+  open. The early response cannot replace this check. The second reading over the first is
+  7 for one slow stage and 3 for a direct linear term, but 6.1 with a small bypass beside
+  the stage, 6.0 for a direct fourth-power term and 3.4 for one fast stage alone.
+- **The two eyes and the two directions of A7 stay apart**, and each keeps its size.
+- **Returning toward a level is not settling at it.** The chemotaxis sentence states the
+  first. The second, within 0.05 SD, is a separate check beside the clause. It needs 100
+  further samples inside the band; an entry near the end of the run is cut off.
+
+The most useful contrast compares two runs with equal inputs and different starts. In A1
+to A6 their order reverses. A model cannot reproduce that if its output is itself the
+state of an ODE with unique solutions, started at the measured value, if every hidden
+quantity starts from the shared preparation and does not respond to the output, and if
+nothing else remembers the start. Both runs then obey the same scalar equation with the
+same forcing, and two of its solutions cannot cross. Outside this class the reversal
+excludes nothing. The converse fails as well: feedback can keep the order.
 
 Saved fits from two separate development studies agree with this argument. They made
 24 selections for A1 to A6, 20 distinct models. All 13 selections without a link from
@@ -146,23 +199,48 @@ the output to a hidden state miss the reversal, and all 11 with one reproduce it
 
 `folds.py` audits any split of the 16 training events and offers one prespecified
 alternative to alternating halves. It was chosen from schedules and starts only. The
-undisturbed run is fitted in both halves and never scored; every other event is omitted
-once. The halves are not part of any packet.
+halves are not part of any packet.
 
-| System | Halves | Planned contrasts kept, of 15 | Returned pairs | Start levels fitted | Whole factorials | Scored events with a new start / a new command |
-|---|---|---|---|---|---|---|
-| A1–A6, each | alternating | 0 and 7 | 3 and 6 | 3 and 1 | none planned | 0 and 2 / 0 and 0 |
-| | grouped | 7 and 8 | 6 and 6 | 2 and 2 | none planned | 1 and 1 / 0 and 0 |
-| A7 | alternating | 6 and 0 | 1 and 0 | 2 and 2 | 0 and 0 of 2 | 1 and 1 / 1 and 0 |
-| | grouped | 7 and 8 | 2 and 2 | 2 and 2 | 1 and 1 of 2 | 1 and 1 / 2 and 1 |
-| A8 | alternating | 0 and 7 | 3 and 10 | 1 and 1 | none planned | 0 and 0 / 2 and 3 |
-| | grouped | 7 and 8 | 10 and 6 | 1 and 1 | none planned | 0 and 0 / 0 and 0 |
-| chemotaxis | alternating | 7 and 0 | 1 and 3 | 1 and 1 | none planned | 0 and 0 / 0 and 1 |
-| | grouped | 7 and 8 | 3 and 3 | 1 and 1 | none planned | 0 and 0 / 0 and 1 |
+**The grouped halves are registered** in `configs/phase_c_expansion_grouped_halves.json`
+with the rules of a comparison on them. Every method fits the same events of a half and
+selects inside that half, before any of its forecasts is scored. The undisturbed run is
+fitted in both halves and never scored. Each half has its own error scale, from its own
+fitting events. The 8 and 7 omitted events of a system are pooled with equal weight per
+event. That gives 135 scored events; alternating halves score 144.
+
+| System | Halves | Planned comparisons kept, of 15 | Named contrasts held completely | Returned pairs | Start levels fitted | Whole factorials | Scored events with a new start / a new command |
+|---|---|---|---|---|---|---|---|
+| A1, A3, A5, each | alternating | 0 and 7 | 1 and 1 of 2 | 3 and 6 | 3 and 1 | none planned | 0 and 2 / 0 and 0 |
+| | grouped | 7 and 8 | 1 and 0 of 2 | 6 and 6 | 2 and 2 | none planned | 1 and 1 / 0 and 0 |
+| A2, A4, each | alternating | 0 and 7 | 1 and 0 of 1 | 3 and 6 | 3 and 1 | none planned | 0 and 2 / 0 and 0 |
+| | grouped | 7 and 8 | 0 and 0 of 1 | 6 and 6 | 2 and 2 | none planned | 1 and 1 / 0 and 0 |
+| A6 | alternating | 0 and 7 | 1 and 1 of 3 | 3 and 6 | 3 and 1 | none planned | 0 and 2 / 0 and 0 |
+| | grouped | 7 and 8 | 2 and 0 of 3 | 6 and 6 | 2 and 2 | none planned | 1 and 1 / 0 and 0 |
+| A7 | alternating | 6 and 0 | 2 and 0 of 6 | 1 and 0 | 2 and 2 | 0 and 0 of 2 | 1 and 1 / 1 and 0 |
+| | grouped | 7 and 8 | 3 and 3 of 6 | 2 and 2 | 2 and 2 | 1 and 1 of 2 | 1 and 1 / 2 and 1 |
+| A8 | alternating | 0 and 7 | 0 and 0 of 4 | 3 and 10 | 1 and 1 | none planned | 0 and 0 / 2 and 3 |
+| | grouped | 7 and 8 | 3 and 0 of 4 | 10 and 6 | 1 and 1 | none planned | 0 and 0 / 0 and 0 |
+| chemotaxis | alternating | 7 and 0 | 0 and 0 of 4 | 1 and 3 | 1 and 1 | none planned | 0 and 0 / 0 and 1 |
+| | grouped | 7 and 8 | 0 and 4 of 4 | 3 and 3 | 1 and 1 | none planned | 0 and 0 / 0 and 1 |
 
 *Values are for the first and the second fitting half. A returned pair differs in one
 input that agrees again at the end.* Each shifted start occurs once and is an extreme,
 so whenever it is omitted it lies outside the fitting range.
+
+Planned comparisons and named contrasts are different counts. A planned comparison is an
+event with its matched control. A named contrast needs two or three particular runs. At
+least one fitting half holds all runs of 18 of the 25 named contrasts under grouping and
+of 12 under alternation. Two rules, fixed from the input design alone, say what a half
+can still read. They are counted apart and never as the named contrast:
+
+- **Start against rest.** The grouped halves separate the two shifted starts of A1 to A6.
+  Each half compares its own shifted run with the undisturbed one, which has the same
+  input. All 12 such reversals are visible, from 0.063 to 3.47 SD of the fitting half.
+- **Same history.** An early reading ends at a known knot. A missing run may be replaced
+  by a fitting event with the same starts and the same inputs up to that knot, because no
+  causal model can tell the two apart until then. This recovers the A8 scaling contrast
+  in the second half, with the same value of 100%. No such replacement exists for the
+  response to a held input after the shared history ends.
 
 ## Withheld consequences and their controls
 
@@ -170,7 +248,9 @@ so whenever it is omitted it lies outside the fitting range.
 measurements and rules.
 
 - A claim is scored only if its event and its control are both valid in every channel.
-  Otherwise all its components are failures, whatever the shape looks like.
+  Otherwise all its components are failures, whatever the shape looks like. One lost
+  control fails every claim that uses it and leaves the forecast error of the other
+  events unchanged.
 - Reference status (informative, weak, censored, absent, dependent), forecast status
   and outcome are separate fields.
 - Size, timing, recovery, the contrast with the control, peak delay, rise after release
@@ -236,7 +316,9 @@ particular hidden state.
 | DOP853 against LSODA | within 9e-8 SD |
 | Development and 540 throwaway private panels | every event in its domain, no censored reference |
 | Revision 2.2 against 2.1 | 136 of 136 packet identities unchanged. No reference changes its status, among 288 on the development schedules and 6,300 on 540 new throwaway panels. Extreme times of informative references move by at most 10%, because they are now the middle of the tied stretch |
+| Revision 2.3 against 2.2 | 136 of 136 packet identities and all 288 reference values and outcomes of the simple control unchanged |
 | 864 forecast records of a separate development pilot | validity, start flags and errors agree with an independently written checker (errors within 1e-15 relative) |
+| Rehearsal of the custodian's workflow on a throwaway schedule, nine systems | the truth matches all 113 informative components without error and a constant output none; a lost control fails its 18 components and no forecast event; a repeat leaves all 162 files unchanged |
 
 One fixed RK4 step per sample gives errors up to 2.2 SD on A4 even with the exact
 law, and four steps still 0.13 SD. Methods that integrate that way need smaller steps
@@ -248,7 +330,8 @@ there, or numerical error will look like a wrong model.
 export PYTHONPATH="$PWD/src:$PWD" OMP_NUM_THREADS=1
 python -m pytest -q tests/test_benchmark_expansion.py tests/test_expansion_scoring.py \
   tests/test_expansion_release.py tests/test_expansion_submission.py \
-  tests/test_expansion_accuracy.py tests/test_expansion_clauses.py \
+  tests/test_expansion_answer_key.py tests/test_expansion_accuracy.py \
+  tests/test_expansion_study.py tests/test_expansion_clauses.py \
   tests/test_expansion_folds.py
 python -m scripts.benchmark_expansion.invented_example --output "$EXAMPLE_FOLDER"
 python -m scripts.benchmark_expansion.describe --output "$TABLES_FOLDER"
@@ -257,23 +340,35 @@ python -m scripts.benchmark_expansion.qualify --output "$NEW_FOLDER" \
   --odebench "$PINNED_STROGATZ_EQUATIONS_PY" --workers 10
 ```
 
-The invented example holds two made-up systems and four kinds of submission. It shows
-the file formats and the scoring without any benchmark content:
+The invented example holds two made-up systems and five kinds of submission. It shows
+the file formats and both scores without any benchmark content. A method checks its own
+file with public information only:
 
 ```bash
 python -m scripts.benchmark_expansion.evaluate check --packet PACKET_FOLDER \
   --request REQUEST.json --submission SUBMISSION.json
-python -m scripts.benchmark_expansion.evaluate score --study STUDY --output OUT
 ```
 
-Before a prospective comparison the custodian locks fresh schedules. The command
-draws them from a random private key, refuses a folder inside a Git repository, and
-publishes only digests:
+A prospective comparison has four steps. The custodian runs the first, second and fourth.
+The first draws schedules from a random private key and publishes only digests. The second
+builds the study, checks it as the scorer will and writes a handout with packets and
+requests. Private folders inside a Git repository are refused. All commands can be
+repeated after an interruption, and files that exist have to be identical.
 
 ```bash
+C="$HOME/custodian/expansion-1"
 python -m scripts.benchmark_expansion.lock_schedules \
-  --private "$HOME/custodian/expansion-1" --commitment expansion-1-commitment.json
+  --private "$C/private" --commitment "$C/commitment.json"
+python -m scripts.benchmark_expansion.custodian build --private "$C/private" \
+  --commitment "$C/commitment.json" --study "$C/study" --handout "$C/handout"
+# methods forecast from the handout; their files go to study/submissions/<method>/
+python -m scripts.benchmark_expansion.evaluate score --study "$C/study" \
+  --output "$C/results" --design-sha256 "$PUBLISHED_DIGEST"
 ```
+
+`python -m scripts.benchmark_expansion.custodian rehearse --folder NEW_FOLDER` runs all
+steps on a throwaway schedule with invented submissions, one of them without a control,
+and then once more.
 
 ## Decisions for the primary comparison
 
@@ -283,8 +378,11 @@ python -m scripts.benchmark_expansion.lock_schedules \
   methods that need them; those runs form a separate, labelled track with locked
   candidates and an equal, logged number of queries.
 - Someone who develops no method locks the private schedules once the protocol is fixed.
+- The next internal comparison uses the registered grouped halves. The alternating halves
+  stay as the record of earlier studies.
 - Before any larger run, an independently written state-space baseline has to qualify,
-  with its latent dimension chosen on training events.
+  with its latent dimension chosen on training events. Its plan is
+  `docs/PHASE_C_STATE_SPACE_BASELINE.md`.
 
 ## Open items
 
@@ -292,8 +390,8 @@ python -m scripts.benchmark_expansion.lock_schedules \
 - Held-input assessment panels with declared measurement scales and power. The
   forecast files must not be relabelled as held-input data.
 - An external review of the formal readings and of the clause records.
-- One command that builds the packets, requests, answers and consequence scores of a
-  locked schedule. `evaluate score` covers forecast error only.
+- The study builder covers the nine clean primary packets. Noisy and sparse conditions
+  need a private noise seed and studies of their own.
 - A second type of law change, the scalar verification tasks, an ecology system, a
   coupled mechanical system and an independently measured series.
 - Provenance and redistribution review, and release packaging.

@@ -1,9 +1,11 @@
-"""Clause records: only what the text states, and contrasts that can contradict."""
+"""Clause records: what the text states, and three findings that are never merged."""
 
+from collections import Counter
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from scipy.integrate import solve_ivp
 
 from autoformalism.benchmarks.expansion import clauses, consequences, release
 from autoformalism.benchmarks.expansion.events import event_knots, training
@@ -33,6 +35,12 @@ def _replay(key, curves):
     return {r["contrast"]: r for r in rows}
 
 
+def _labels(key, found):
+    """Behaviour of every stated condition, by its kind."""
+    rows = clauses.evidence(SYSTEMS[key], list(found.values()))
+    return {(r["sentence"], r["kind"]): r["behaviour"] for r in rows}
+
+
 # ---------------------------------------------------------------------- the records
 @pytest.mark.parametrize("key", SYSTEMS)
 def test_every_sentence_and_requirement_has_one_record(key):
@@ -48,7 +56,8 @@ def test_every_sentence_and_requirement_has_one_record(key):
     for c in records:
         assert c.unresolved and c.conditions
         assert bool(c.beyond) == bool(c.beyond_contrasts)
-        assert all(x.contrasts for x in c.conditions if x.kind != "identity")
+        silent = {x.kind for x in c.conditions if not x.contrasts}
+        assert silent <= {"identity", "exclusive"}  # no response speaks to these
 
 
 def test_a_missing_bypass_is_required_only_where_the_text_says_only():
@@ -86,9 +95,9 @@ def test_the_true_system_agrees_with_itself(key, law):
     assert weak == expected.get((key, law), set())
     assert all(r["size"] == "match" for r in rows if r["contrast"] not in weak)
     assert all(r["timing"] in ("match", None) for r in rows)
-    for v in clauses.verdicts(SYSTEMS[key], rows):
-        expected = "not testable" if v["kind"] == "identity" else "not contradicted"
-        assert v["verdict"] == expected
+    for found in _labels(key, {r["contrast"]: r for r in rows}).values():
+        for name, label in found.items():
+            assert label == ("not testable" if name in weak else "agrees")
 
 
 @pytest.mark.parametrize("key", SYSTEMS)
@@ -101,8 +110,7 @@ def test_a_constant_output_passes_nothing(key):
 
     found = _replay(key, constant)
     assert {r["size"] for r in found.values()} == {"miss"}
-    verdicts = clauses.verdicts(SYSTEMS[key], list(found.values()))
-    assert {v["verdict"] for v in verdicts} <= {"contradicted", "not testable"}
+    assert {v for x in _labels(key, found).values() for v in x.values()} == {"fails"}
 
 
 @pytest.mark.parametrize("key", SYSTEMS)
@@ -159,16 +167,25 @@ def test_the_time_of_a_plateau_does_not_depend_on_rounding():
     assert times == {first}
 
 
-def test_a_run_without_a_valid_forecast_fails_its_contrasts_only():
+def test_a_run_without_a_valid_forecast_is_no_evidence():
+    """Its contrasts are unavailable, neither failed nor passed."""
     run = trained("A7")
 
     def partial(event, output):
         lost = event == "train_initial_output_a"
         return None if lost else run.output(output, event)
 
-    found = {k: r["size"] for k, r in _replay("A7", partial).items()}
-    assert found["left_own"] == found["left_to_right"] == "failure"
-    assert found["right_to_left"] == found["left_adapts"] == "match"
+    found = _replay("A7", partial)
+    labels = _labels("A7", found)
+    assert labels[0, "response"] == {"left_own": "unavailable", "right_own": "agrees"}
+    assert labels[1, "sign"] == {
+        "left_to_right": "unavailable",
+        "right_to_left": "agrees",
+    }
+    stated = clauses.evidence(SYSTEMS["A7"], list(found.values()))
+    counts = clauses.tally(found.values(), stated)
+    assert counts["checks"]["unavailable"] == 2 and counts["checks"]["fails"] == 0
+    assert counts["conditions_with_a_failed_check"] == 0
 
 
 def test_size_and_timing_are_judged_apart():
@@ -181,9 +198,9 @@ def test_size_and_timing_are_judged_apart():
     found = _replay("chemotaxis", late)
     assert (found["drop"]["size"], found["drop"]["timing"]) == ("match", "miss")
     assert found["return"]["size"] == "match"
-    first, second = clauses.verdicts(SYSTEMS["chemotaxis"], list(found.values()))
-    assert first["verdict"] == "direction only"
-    assert second["verdict"] == "not contradicted"
+    labels = _labels("chemotaxis", found)
+    assert labels[0, "sign"]["drop"] == "differs"
+    assert labels[0, "return"] == {"return": "agrees"}
 
 
 def test_an_overshoot_of_most_of_the_response_is_not_a_return():
@@ -239,7 +256,8 @@ def test_a_hidden_filter_of_the_input_has_the_path_but_keeps_the_order():
     assert found["replay"] < -0.05  # the hidden quantity responds and pushes back
 
 
-def test_a_direct_contact_term_shows_in_the_first_two_readings():
+def test_a_direct_contact_term_changes_the_response_but_not_the_verdict_on_it():
+    """The gradual start fails. Whether a bypass exists stays an equation question."""
     system, run = SYSTEMS["A8"], trained("A8")
     lookup = {e.event_id: e for e in training(system)}
 
@@ -256,10 +274,178 @@ def test_a_direct_contact_term_shows_in_the_first_two_readings():
         curves[name] = solve(fake, "canonical", run.time, knots, start, LOOSE)[2]
     found = _replay("A8", lambda event, _: curves.get(event))
     assert found["stage"]["truth"] > 6.5 and found["stage"]["replay"] < 4
-    assert found["stage"]["size"] == found["scaling"]["size"] == "miss"
-    assert found["more"]["size"] == found["fewer"]["size"] == "match"
-    verdict = {
-        v["kind"]: v["verdict"] for v in clauses.verdicts(system, list(found.values()))
+    assert _labels("A8", found) == {
+        (0, "scaling"): {"scaling": "fails"},
+        (0, "delay"): {"stage": "fails"},
+        (0, "exclusive"): {},
+        (0, "balance"): {"more": "agrees", "fewer": "agrees"},
     }
-    assert verdict["exclusive"] == "contradicted"
-    assert verdict["balance"] == "not contradicted"
+
+
+def _ramped(rhs, size):
+    """First two readings after an input that ramps from 0 to 1 and then stays."""
+    x, out = np.zeros(size), []
+    for start in (0.0, 1.0):
+        x = solve_ivp(
+            lambda t, y: rhs(y, min(t, 1.0)),
+            (start, start + 1),
+            x,
+            method="DOP853",
+            rtol=1e-12,
+            atol=1e-14,
+        ).y[:, -1]
+        out.append(x[0])
+    return clauses.Pair(np.array([0.0, *out]), np.arange(3.0), 1, 3, 1.0)
+
+
+@pytest.mark.parametrize(
+    ("rhs", "size", "bypass", "ratio"),
+    [
+        (lambda x, u: [u], 1, True, 3.0),
+        (lambda x, u: [u**4], 1, True, 6.0),
+        (lambda x, u: [x[1], 10 * (u - x[1])], 2, False, 3.4146),
+        (lambda x, u: [x[1] + 0.1 * u, u], 2, True, 6.0769),
+        (lambda x, u: [x[1], u], 2, False, 7.0),
+    ],
+)
+def test_the_early_ratio_cannot_tell_a_bypass(rhs, size, bypass, ratio):
+    """The reviewer's five cases: the limit of 5 is wrong about two of them."""
+    value, _ = clauses.early_ratio(_ramped(rhs, size), {"direction": 1})
+    assert value == pytest.approx(ratio, abs=1e-4)
+    gradual = value > clauses.MEASURES["early_ratio"].limit
+    assert (gradual == (not bypass)) == (ratio in (3.0, 7.0))
+    kinds = {x.kind: x for x in clauses.CLAUSES["A8"][0].conditions}
+    assert not kinds["exclusive"].contrasts  # so no response is ever booked there
+
+
+def test_an_early_ratio_far_above_the_true_one_does_not_agree():
+    """Two hidden stages give 15. A rule without an upper limit accepted that."""
+    value, _ = clauses.early_ratio(
+        _ramped(lambda x, u: [x[1], x[2], u], 3), {"direction": 1}
+    )
+    assert value == pytest.approx(15.0, abs=1e-4)
+    measure = clauses.MEASURES["early_ratio"]
+    assert not measure.limit < value < measure.upper
+
+
+def test_feedback_can_keep_the_order_of_two_runs():
+    """y' = -y - 0.1 z + u, z' = 0.1 y - 3 z: a negative loop without a reversal."""
+    t, q = np.linspace(0, 10, 101), np.sqrt(0.99)
+    gap = np.exp(-2 * t) * (np.cosh(q * t) + np.sinh(q * t) / q)
+    exact = solve_ivp(
+        lambda _, x: [-x[0] - 0.1 * x[1], 0.1 * x[0] - 3 * x[1]],
+        (0, 10),
+        [1.0, 0.0],
+        t_eval=t,
+        rtol=1e-11,
+        atol=1e-14,
+    ).y[0]
+    assert np.allclose(gap, exact, atol=1e-9) and np.all(gap > 0)
+    value, _ = clauses.reversal(clauses.Pair(gap, t, 0, 0, 0.0), {})
+    assert value > -clauses.NEGLIGIBLE_SD  # nothing to see, although the loop is there
+
+
+# ------------------------------------------------------------- three separate findings
+def _chemo(curve):
+    """A held attractant step in the chemotaxis clock with a given later response."""
+    y = np.zeros(601)
+    y[60:] = curve(np.arange(541.0))
+    return clauses.Pair(y, np.arange(601.0), 60, 601, 100.0)
+
+
+def test_returning_toward_a_level_is_not_settling_at_it():
+    """80% of the drop undone is a return; it never enters the band of 0.05 SD."""
+    down = {"direction": -1}
+    most = _chemo(lambda t: -1 + 0.8 * (1 - np.exp(-t / 50)))
+    assert clauses.returned(most, down)[0] == pytest.approx(0.8, abs=1e-3)
+    assert clauses.settled(most, down) == (None, None)
+    whole = _chemo(lambda t: -np.exp(-t / 50))
+    assert clauses.returned(whole, down)[0] == pytest.approx(1.0, abs=1e-3)
+    assert clauses.settled(whole, down)[0] == pytest.approx(150)
+    kinds = {x.kind: x.contrasts for x in clauses.CLAUSES["chemotaxis"][0].conditions}
+    assert kinds["return"] == ("return",)
+    assert clauses.CLAUSES["chemotaxis"][0].beyond_contrasts == ("settling",)
+
+
+@pytest.mark.parametrize(
+    ("back_at", "expected"),
+    [
+        (540, (None, 600)),  # on the very last sample; this used to count as settled
+        (441, (None, 501)),  # 99 further knots inside the band
+        (440, (440.0, None)),  # 100 further knots
+        (541, (None, None)),  # never
+    ],
+)
+def test_settling_needs_time_to_be_seen(back_at, expected):
+    pair = _chemo(lambda t: np.where(t < back_at, -1.0, 0.0))
+    assert clauses.settled(pair, {"direction": -1}) == expected
+
+
+def test_a_reading_that_the_window_cuts_off_is_left_open():
+    run = trained("chemotaxis")
+
+    def slow(event, output):
+        y = run.output(output, event)
+        late = np.where(np.arange(len(y)) < 560, 0.2 * y[0], 0.0)
+        return y - late if event == "train_step_100" else y
+
+    found = _replay("chemotaxis", slow)["settling"]
+    assert (found["size"], clauses.behaviour(found)) == ("censored", "cut off")
+
+
+def test_no_finding_is_derived_from_another():
+    """A failed check leaves the equations as they were judged, and the reverse."""
+    run, system = trained("A6"), SYSTEMS["A6"]
+
+    def misses(event, output):
+        rest = run.output(output, "train_zero")
+        y = run.output(output, event)
+        faster = np.r_[y[0], rest[1:] + (y[1:] - rest[1:]) * 0.96]
+        return faster if event == "train_initial_output_a" else y
+
+    compared = list(_replay("A6", misses).values())
+    judged = clauses.evidence(system, compared, {1: "present"})
+    gain = judged[1]
+    assert (gain["kind"], gain["equations"]) == ("gain", "present")
+    assert gain["behaviour"] == {"holds_at_first": "fails"} and gain["unresolved"]
+    assert judged[0]["equations"] == "not checked"
+    words = " ".join(str(r) for r in judged)
+    assert "contradicted" not in words and "verdict" not in words
+    with pytest.raises(ValueError, match="no stated condition"):
+        clauses.evidence(system, compared, {9: "present"})
+
+
+def test_the_two_eyes_and_the_two_directions_stay_apart():
+    run = trained("A7")
+
+    def one_eye(event, output):
+        y = run.output(output, event)
+        if (event, output) != ("train_right_step_p1", "right_percept"):
+            return y
+        return np.maximum.accumulate(y)  # this eye does not adapt
+
+    labels = _labels("A7", _replay("A7", one_eye))
+    assert labels[0, "sign"] == {"left_adapts": "agrees", "right_adapts": "fails"}
+    assert labels[1, "sign"] == {"left_to_right": "agrees", "right_to_left": "agrees"}
+
+
+def test_failed_checks_are_counted_once_per_contrast_and_apart_per_condition():
+    """In A4 one missing reversal belongs to two conditions: one failure, not two."""
+    run = trained("A4")
+
+    def constant(event, output):
+        return np.full(len(run.time), run.output(output, event)[0])
+
+    found = _replay("A4", constant)
+    stated = clauses.evidence(SYSTEMS["A4"], list(found.values()))
+    counts = clauses.tally(found.values(), stated)
+    assert counts["checks"]["fails"] == 1
+    assert counts["conditions_with_a_failed_check"] == 2
+    assert counts["conditions_with_a_check"] == 2
+    everything = Counter()
+    for key in SYSTEMS:
+        rows = clauses.compare(SYSTEMS[key], _truth(key), _truth(key))
+        part = clauses.tally(rows, clauses.evidence(SYSTEMS[key], rows))
+        everything += Counter(part["checks"])
+        everything["conditions"] += part["conditions_with_a_check"]
+    assert everything == {"agrees": 25, "conditions": 18}

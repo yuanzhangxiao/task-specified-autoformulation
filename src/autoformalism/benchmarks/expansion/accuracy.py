@@ -14,6 +14,10 @@ constraint. It is a diagnostic, never a substitute for the score.
 
 A new start or command level outside the fitting range asks for extrapolation, so
 those events are reported apart. The two flags are independent.
+
+Only the forecast events enter the error. Challenges and mandatory controls carry the
+withheld consequences, so their coverage is counted apart and never hidden behind a
+complete forecast.
 """
 
 from __future__ import annotations
@@ -24,8 +28,15 @@ from math import fsum, isfinite
 
 import numpy as np
 
+from autoformalism.benchmarks.expansion.answer_key import ROLES, Key, KeyFault
 from autoformalism.benchmarks.expansion.submission import STATUS, Forecast, Submission
 
+GROUPS = {  # which requested events a coverage count refers to
+    "all requests": ROLES,
+    "forecast events": ("forecast",),
+    "challenges": ("challenge",),
+    "mandatory controls": ("control",),
+}
 STRATA = {
     "all": lambda r: True,
     "start_inside": lambda r: not r["start_outside"],
@@ -152,22 +163,36 @@ def event_record(
 
 def system_records(
     system: str,
-    answers: Iterable[Mapping],
-    request: Mapping,
+    key: Key,
     submission: Submission,
     fitting: Fitting,
     primary: Sequence[str],
 ) -> list[dict]:
     """One record per requested event of a system, in the order of the request."""
-    truth = {a["slot"]: a for a in answers}
-    schedules = {r["slot"]: r["schedule"] for r in request["batch"]}
-    if not truth.keys() == schedules.keys() == submission.events.keys():
-        raise ValueError("answers, request and submission name different events")
+    if not isinstance(key, Key):
+        raise TypeError("check the answer key before scoring against it")
+    if key.answers.keys() != submission.events.keys():
+        raise ValueError("the submission was checked against another request")
+    known = key.contract.domains
+    if not primary or len(set(primary)) != len(primary) or set(primary) - set(known):
+        raise KeyFault(f"{key.packet}: the shared outputs are not its targets")
+    if fitting.scales.keys() != known.keys():
+        raise KeyFault(f"{key.packet}: the error scales belong to other outputs")
     return [
-        {"system": system, "slot": k, "event": truth[k]["event"]}
-        | event_record(truth[k]["targets"], submission.events[k], s, fitting, primary)
-        for k, s in schedules.items()
+        {"system": system, "slot": k, "event": a.event, "role": a.role}
+        | event_record(a.targets, submission.events[k], a.schedule, fitting, primary)
+        for k, a in key.answers.items()
     ]
+
+
+def coverage(key: Key, submission: Submission) -> dict[str, dict]:
+    """Counts for all requests and apart for each role of an event."""
+    return {
+        name: Submission(
+            {k: submission.events[k] for k, a in key.answers.items() if a.role in roles}
+        ).coverage()
+        for name, roles in GROUPS.items()
+    }
 
 
 # ------------------------------------------------------------------------- means

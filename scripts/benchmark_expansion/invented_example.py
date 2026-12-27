@@ -4,8 +4,12 @@
 
 The two systems are made up: a leaking tank with one output and a heated rod with two.
 They share no law, schedule or name with the benchmark, so anybody may use them for
-engineering checks. The four methods show a complete submission, one with a reported
-failure, one whose curve has the right shape but is impossible, and a constant output.
+engineering checks. Three claims about their responses exercise the second kind of
+score: one withheld claim on a challenge and two stated ones on forecast events.
+
+The five methods show a complete submission, one with a reported failure, one whose
+curve has the right shape but is impossible, one that lacks a mandatory control, and a
+constant output.
 """
 
 from __future__ import annotations
@@ -17,15 +21,19 @@ from pathlib import Path
 
 import numpy as np
 
-from autoformalism.benchmarks.audited_release import seal
 from autoformalism.benchmarks.expansion import release
+from autoformalism.benchmarks.expansion.accuracy import Fitting
+from autoformalism.benchmarks.expansion.events import differing
+from autoformalism.benchmarks.expansion.scoring import Claim, Component, Trace
 from autoformalism.benchmarks.expansion.submission import FORMAT
 from autoformalism.fitting.public_fitting import content_sha256
+from scripts.benchmark_expansion import study
 from scripts.benchmark_expansion.evaluate import score
 from scripts.formal_evaluation import requests
 
 TIME = np.arange(41) / 2.0
 Events = dict[str, tuple[np.ndarray, tuple[float, ...]]]  # name: command, starts
+ROLES = {"test": "forecast", "challenge": "challenge", "control": "control"}
 
 
 def solve(rhs: Callable, command: np.ndarray, start: tuple, steps: int = 20) -> list:
@@ -52,6 +60,10 @@ def step(low: float, high: float, start: int = 10, stop: int = 41) -> np.ndarray
     out = np.full(len(TIME), float(low))
     out[start:stop] = high
     return out
+
+
+def _window(first: int, last: int, baseline: str = "pre_pulse") -> dict:
+    return {"window_knots": (first, last), "baseline": baseline}
 
 
 def _tank(leak: float) -> Callable:
@@ -82,6 +94,24 @@ SYSTEMS = {
             "test_new_command": (step(1, 3, 14, 22), (2.0,)),
             "control_rest": (step(1, 1), (2.0,)),
         },
+        "claims": (
+            Claim(
+                "lower_level",
+                "Less inflow lowers the level.",
+                "test_low",
+                "level",
+                (
+                    Component("fall", "window_mean", options=_window(24, 30)),
+                    Component(
+                        "contrast_with_control",
+                        "window_mean",
+                        options=_window(24, 30, "control"),
+                    ),
+                ),
+                {"kind": "nearest", "source": "c"},
+                withheld=False,
+            ),
+        ),
     },
     "rod": {
         "family": "invented chain",
@@ -100,8 +130,31 @@ SYSTEMS = {
             "test_down": (step(0, -0.7, 9, 21), (0.25, 0.0)),
             "test_new_start": (step(0, 0.5, 6, 20), (0.0, -0.4)),
             "test_new_command": (step(0, 1.6, 10, 18), (0.0, 0.0)),
+            "challenge_two_pulses": (
+                step(0, 0.8, 6, 12) + step(0, 0.8, 15, 21),
+                (0.0, 0.0),
+            ),
             "control_rest": (step(0, 0), (0.0, 0.0)),
         },
+        "claims": (
+            Claim(
+                "stored_heat",
+                "The second of two equal heat pulses warms the back end more.",
+                "challenge_two_pulses",
+                "back",
+                (Component("second_peak_change", "second_peak_change"),),
+                {"kind": "nearest", "source": "b"},
+            ),
+            Claim(
+                "conduction",
+                "Heating the front end warms the back end.",
+                "test_inside",
+                "back",
+                (Component("rise", "window_mean", options=_window(18, 25)),),
+                {"kind": "nearest", "source": "b"},
+                withheld=False,
+            ),
+        ),
     },
 }
 NOTICE = "Invented example for engineering checks. It is not a benchmark system.\n"
@@ -160,8 +213,27 @@ def packet(system: dict) -> release.Packet:
     return release.Packet(NOTICE, task, observation, train)
 
 
+def claim_records(system: dict, future: dict, scales: dict) -> list[dict]:
+    """The claims with a training run as yardstick, repeated unchanged."""
+    out = []
+    for claim in system["claims"]:
+        event, control = future[claim.event], future[claim.control]
+        inputs = ([r["inputs"][system["command"]]] for r in (event, control))
+        reference = Trace(
+            TIME,
+            *(np.array(r["targets"][claim.output]) for r in (event, control)),
+            tuple(differing(*map(np.array, inputs))),
+            scales[claim.output],
+        )
+        nearest = claim.simple_control["source"]
+        curves = solve(system["truth"], *system["train"][nearest])
+        simple = dict(zip(system["outputs"], curves, strict=True))[claim.output]
+        out.append(study.claim_record(claim, claim.output, reference, simple, 1.0))
+    return out
+
+
 def predictions(system: dict, answers: list[dict]) -> dict[str, dict]:
-    """The four invented methods, as submitted events under public slots."""
+    """What the model and the constant forecast, as submitted events under slots."""
     events, out = system["test"], {"model": {}, "constant": {}}
     for a in answers:
         command, start = events[a["event"]]
@@ -173,17 +245,12 @@ def predictions(system: dict, answers: list[dict]) -> dict[str, dict]:
     return out
 
 
-def build(root: Path) -> None:
-    """Write packets, requests, answers, the design file and the submissions."""
+def build(root: Path) -> str:
+    """Write a whole study with its submissions; return the digest of its design."""
     design = {}
     for name, system in SYSTEMS.items():
-        folder = release.write_learner(root / "packets", packet(system))
-        design[folder.name] = {
-            "system": name,
-            "family": system["family"],
-            "primary": list(system["outputs"]),
-            "clean_packet": folder.name,
-        }
+        public = packet(system)
+        folder = release.write_learner(root / "packets", public)
         future = [
             {
                 k.removeprefix("external_").removeprefix("fixed_"): v
@@ -191,26 +258,41 @@ def build(root: Path) -> None:
             }
             for r in rows(system, system["test"], "truth")
         ]
-        public, answers = requests._split(future, folder.name)
-        ask = {"packet": folder.name, "batch": public}
-        seal(root / "requests" / f"{folder.name}.json", ask)
-        seal(root / "answers" / f"{folder.name}.json", {"answers": answers})
+        batch, answers = requests._split(future, folder.name)
+        scales = Fitting.from_rows(public.train["rows"]).scales
+        lookup = {r["trajectory_id"]: r for r in future}
+        design[folder.name] = study.enter(
+            root,
+            system=name,
+            family=system["family"],
+            primary=list(system["outputs"]),
+            clean_packet=folder.name,
+            roles={e: ROLES[e.split("_")[0]] for e in lookup},
+            request={"packet": folder.name, "batch": batch},
+            answers={"packet": folder.name, "phase": "test", "answers": answers},
+            claims=claim_records(system, lookup, scales),
+        )
         methods = predictions(system, answers)
         slots = {a["event"]: a["slot"] for a in answers}
-        gap = dict(methods["model"])
+        gap, lost = dict(methods["model"]), dict(methods["model"])
         shifted = json.loads(json.dumps(methods["model"]))
         if name == "rod":
             gap[slots["test_down"]] = {"failed": "the solver stopped at t = 6.5"}
+            del lost[slots["control_rest"]]
         else:  # the right shape, moved down by 2.5: impossible start and level
             targets = shifted[slots["test_low"]]["targets"]
             targets["level"] = [v - 2.5 for v in targets["level"]]
-        methods |= {"model_with_failure": gap, "impossible_curve": shifted}
+        methods |= {
+            "model_with_failure": gap,
+            "impossible_curve": shifted,
+            "lost_control": lost,
+        }
         for method, events in methods.items():
             path = root / "submissions" / method / f"{folder.name}.json"
             path.parent.mkdir(parents=True, exist_ok=True)
             document = {"format": FORMAT, "packet": folder.name, "events": events}
             path.write_text(json.dumps(document))
-    (root / "design.json").write_text(json.dumps(design, indent=1) + "\n")
+    return study.register(root, design)
 
 
 def main() -> None:
@@ -219,8 +301,8 @@ def main() -> None:
     root = parser.parse_args().output
     if root.exists() and any(root.iterdir()):
         raise SystemExit(f"use a new output folder: {root}")
-    build(root)
-    for row in score(root, root / "results"):
+    digest = build(root)
+    for row in score(root, root / "results", digest):
         print({k: v for k, v in row.items() if v is not None})
 
 

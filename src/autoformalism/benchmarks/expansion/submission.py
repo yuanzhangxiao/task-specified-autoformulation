@@ -26,10 +26,12 @@ from typing import NamedTuple
 import numpy as np
 
 from autoformalism.research.formal_task import Task
+from autoformalism.staged_topology import content_hash
 
 FORMAT = "expansion-forecast-1"
 STATUS = ("valid", "invalid", "failed", "missing")
 START_ROUNDING = {"rel_tol": 1e-9, "abs_tol": 1e-12}  # for starts only
+HISTORIES = {"inputs": "external_inputs", "auxiliaries": "auxiliaries"}
 BREAKS = {  # literal constraints at the sampled times, without a tolerance
     "positive": lambda y: y <= 0,
     "nonnegative": lambda y: y < 0,
@@ -75,14 +77,30 @@ class Contract:
 
     @classmethod
     def from_request(cls, request: Mapping, task: Mapping) -> Contract:
-        """Contract of one packet, from its request file and its task file."""
-        batch = {r["slot"]: r["schedule"] for r in request["batch"]}
-        if len(batch) != len(request["batch"]):
-            raise ValueError("a slot was requested twice")
+        """Contract of one packet, from its request file and its task file.
+
+        A slot is the digest of the packet, of the position in the request and of the
+        schedule, so a repeated, reordered or edited schedule is noticed here.
+        """
+        public, batch = Task.model_validate(task), {}
+        for i, r in enumerate(request["batch"]):
+            slot, schedule = r["slot"], r["schedule"]
+            if slot in batch:
+                raise ValueError("a slot was requested twice")
+            if slot != content_hash([request["packet"], i, schedule]):
+                raise ValueError(f"slot {i} does not belong to its schedule")
+            for supplied, role in HISTORIES.items():
+                if set(schedule[supplied]) != set(public.names(role)):
+                    raise ValueError(f"slot {i} has other {supplied} than the task")
+                for name, values in schedule[supplied].items():
+                    _, problem = _numbers(values, len(schedule["time"]))
+                    if problem:
+                        raise ValueError(f"slot {i}: {name} {problem}")
+            batch[slot] = schedule
         return cls(
             {k: np.asarray(s["time"], float) for k, s in batch.items()},
             {k: dict(s["initial"]) for k, s in batch.items()},
-            Task.model_validate(task).domains,
+            public.domains,
         )
 
 

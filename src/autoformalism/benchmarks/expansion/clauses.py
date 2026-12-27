@@ -1,24 +1,30 @@
 """What each clause states, what its graph reading covers and what training can show.
 
-A directed route in a model is not the behaviour that the sentence describes. This
-module keeps four things apart for every clause: the formal predicate, the further
-conditions that the text itself states, training contrasts that can contradict a
-model, and what must stay unresolved.
+A directed route in a model is not the behaviour that the sentence describes, and the
+behaviour is not the mechanism either. For every condition that a sentence states, this
+module therefore keeps three findings apart and never merges them:
 
-* Only conditions that the sentence states are listed. A fact that training shows but
-  the text does not mention is kept under ``beyond``; missing it is a forecast error,
-  not a violated clause.
-* Hidden states can be renamed, rescaled or flipped, so a sign is only stated for a
-  whole route between measured quantities.
-* A contrast compares two training runs. A model that contradicts one is wrong about
-  the response. A model that passes is not thereby identified.
+* **equations**: what to look for in a fitted model. The check is made elsewhere.
+* **behaviour**: training contrasts, each a comparison of two training runs. A model
+  that fails one gives a wrong response. That refutes the fitted prediction. It neither
+  shows that the model lacks the mechanism nor refutes the mechanism it implements, and
+  a model that agrees is not thereby identified. Without a valid replay there is no
+  evidence at all.
+* **unresolved**: what neither can settle.
 
-The contrasts use training events only and hold no withheld consequence.
+Only conditions that the sentence states are listed. A fact that training shows but the
+text does not mention is kept under ``beyond``. Hidden states can be renamed, rescaled
+or flipped, so a sign is only stated for a whole route between measured quantities.
+
+The contrasts use training events only and hold no withheld consequence. Several
+conditions share a contrast and several contrasts share a run, so counts describe a
+replay and are not independent trials.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -34,6 +40,7 @@ from autoformalism.benchmarks.expansion.scoring import (
     NEGLIGIBLE_SD,
     RATIO,
     RECOVERY_BAND_SD,
+    RECOVERY_DWELL_KNOTS,
     TIE_SD,
     size_outcome,
 )
@@ -43,6 +50,9 @@ from autoformalism.research import formal_contract
 from autoformalism.research.formal_task import Task
 
 LATE_KNOTS = 50  # the end of a run, 5 template units
+# An early reading uses nothing later than this after the onset. Training pulses last at
+# least 40 knots, so a pulse and a step with the same onset are one run until then.
+EARLY_KNOTS = 39
 TIME_KNOTS = 2  # times this close always agree
 
 
@@ -64,9 +74,9 @@ class Condition:
     """One thing that the sentence states beyond a directed route."""
 
     says: str
-    kind: str  # response | sign | exclusive | scaling | balance | gain | ... | identity
+    kind: str  # response, sign, delay, exclusive, scaling, balance, ..., identity
     equations: str  # what to look for in fitted equations
-    contrasts: tuple[str, ...] = ()
+    contrasts: tuple[str, ...] = ()  # none if no response can speak to it
 
 
 @dataclass(frozen=True)
@@ -83,6 +93,10 @@ class Clause:
 
 # ---------------------------------------------------------------------- the clauses
 NOT_DECIDABLE = "none in the equations; it needs the extra sensor of the easy tier"
+REVERSES = (
+    "Two runs with different starts reverse their order, which a hidden quantity that "
+    "responds to {} can cause."
+)
 
 
 def _order(output: str, words: str) -> Contrast:
@@ -128,7 +142,7 @@ def _pool(source: str, output: str, pool: str) -> tuple[Clause, ...]:
             f"{pool} as the identity of the hidden quantity, and the number of hidden "
             f"quantities. A further direct effect of the {source}: the text does not "
             "exclude one.",
-            f"A hidden quantity also responds to {output}.",
+            REVERSES.format(output),
             ("order",),
         ),
     )
@@ -212,8 +226,8 @@ CONTRASTS: dict[str, tuple[Contrast, ...]] = {
     "A8": (
         Contrast(
             "stage",
-            "contacts raised: second reading of the response over the first, near 7 "
-            "through one stage and near 3 with a direct term",
+            "contacts raised: how gradually infections respond, as the second reading "
+            "over the first (this cannot decide whether a bypass exists)",
             "step_p1",
             "zero",
             "infectious_fraction",
@@ -270,7 +284,8 @@ CONTRASTS: dict[str, tuple[Contrast, ...]] = {
         ),
         Contrast(
             "settling",
-            "attractant still at 100 uM: back within 0.05 SD of the old level for good",
+            "attractant still at 100 uM: back within 0.05 SD of the old level, with "
+            "at least 100 s left to see that it stays",
             "step_100",
             "zero",
             "kinase_activity",
@@ -381,15 +396,18 @@ CLAUSES: dict[str, tuple[Clause, ...]] = {
                 Condition(
                     "The population amplifies the photon number.",
                     "gain",
-                    "the hidden quantity multiplies the photon number instead of "
-                    "adding to its rate",
+                    "the effect of the hidden quantity on the photon rate grows with "
+                    "the photon number; a product is one such form, a saturating gain "
+                    "another",
                     ("holds_at_first",),
                 ),
                 Condition("It is the excited atoms.", "identity", NOT_DECIDABLE),
             ),
             "The excited atoms as the identity. The sign of either link alone. A "
-            "further direct effect of the pump: the text does not exclude one.",
-            "A hidden quantity also responds to the photon number.",
+            "further direct effect of the pump: the text does not exclude one. Whether "
+            "a model that misses the first change has a wrong gain or another wrong "
+            "term.",
+            REVERSES.format("the photon number"),
             ("order",),
         ),
     ),
@@ -401,15 +419,15 @@ CLAUSES: dict[str, tuple[Clause, ...]] = {
                 Condition(
                     "Perception itself drives the adaptation.",
                     "response",
-                    "for each eye, a hidden quantity depends on the percept, not only "
-                    "on the stimulus",
+                    "for each eye apart, a hidden quantity depends on the percept, "
+                    "not only on the stimulus",
                     ("left_own", "right_own"),
                 ),
                 Condition(
                     "Sustained perception weakens that perception.",
                     "sign",
-                    "for each eye, percept → hidden quantity → percept has a negative "
-                    "product of effects",
+                    "for each eye apart, percept → hidden quantity → percept has a "
+                    "negative product of effects",
                     ("left_adapts", "right_adapts"),
                 ),
             ),
@@ -422,14 +440,17 @@ CLAUSES: dict[str, tuple[Clause, ...]] = {
             (2, 3),
             (
                 Condition(
-                    "The influence is inhibitory in both directions.",
+                    "Each percept inhibits the other.",
                     "sign",
-                    "the effect of each percept on the rate of the other is negative "
-                    "at every training point; report both directions",
+                    "for each direction apart, the route from one percept to the other "
+                    "has a negative product of effects, directly or through a hidden "
+                    "quantity; a direct negative effect at every training point is a "
+                    "stronger finding than the text asks for",
                     ("left_to_right", "right_to_left"),
                 ),
             ),
-            "Direct inhibition versus inhibition through an unmeasured quantity.",
+            "Direct inhibition versus inhibition through an unmeasured quantity. How "
+            "strong either direction is meant to be.",
         ),
     ),
     "A8": (
@@ -445,11 +466,21 @@ CLAUSES: dict[str, tuple[Clause, ...]] = {
                     ("scaling",),
                 ),
                 Condition(
-                    "It enters the infectious population only after incubation.",
-                    "exclusive",
-                    "no contact term in the infectious rate: with every hidden "
-                    "quantity held on its undisturbed path, contacts change nothing",
+                    "It enters the infectious population after an incubation stage.",
+                    "delay",
+                    "a route from the transmission flow through a hidden quantity into "
+                    "the infectious balance",
                     ("stage",),
+                ),
+                Condition(
+                    "It enters only after that stage.",
+                    "exclusive",
+                    "every effective path from the transmission flow into the "
+                    "infectious balance passes through the proposed incubation "
+                    "quantity. Follow the paths one by one, because holding all hidden "
+                    "quantities would also block routes that have nothing to do with "
+                    "incubation. Leave this open if it is unclear which quantity is "
+                    "the stage",
                 ),
                 Condition(
                     "Transmission declines as susceptibles are depleted.",
@@ -458,9 +489,10 @@ CLAUSES: dict[str, tuple[Clause, ...]] = {
                     ("more", "fewer"),
                 ),
             ),
-            "A direct term too small to show in the first readings. The exposed and "
-            "susceptible fractions as identities. Depletion versus another delayed "
-            "negative feedback, such as a change in behaviour.",
+            "Whether a bypass exists, unless the equations settle it: a small bypass "
+            "leaves the response gradual, and a fast stage without one makes it look "
+            "direct. The exposed and susceptible fractions as identities. Depletion "
+            "versus another delayed negative feedback, such as a change in behaviour.",
         ),
     ),
     "chemotaxis": (
@@ -479,11 +511,13 @@ CLAUSES: dict[str, tuple[Clause, ...]] = {
                     "Activity returns toward its pre-stimulus level.",
                     "return",
                     "a property of the response; no graph certifies it",
-                    ("return", "settling"),
+                    ("return",),
                 ),
             ),
             "Methylation as the identity. Whether the state responds to activity or to "
             "the attractant itself. An exact return: the text says toward.",
+            "The return is complete within 0.05 SD.",
+            ("settling",),
         ),
     ),
 }
@@ -502,7 +536,9 @@ class Pair:
     later: Pair | None = None  # the same kind of change at a later onset
 
 
-Reading = tuple[float | None, int | None]  # a value and the knot where it occurs
+# A value and the knot where it occurs. A knot without a value means that the window
+# ends too early to tell. Neither means that there is nothing to read.
+Reading = tuple[float | None, int | None]
 
 
 def _from(p: Pair, o: Mapping) -> int:
@@ -542,6 +578,16 @@ def _answers(p: Pair, o: Mapping) -> bool:
     return value is not None and o["direction"] * value >= NEGLIGIBLE_SD
 
 
+def _answers_early(p: Pair, o: Mapping) -> bool:
+    """Is that response visible soon after the onset?
+
+    A reading that stops here is the same for every run with the same history so far,
+    whatever its input does later.
+    """
+    part = o["direction"] * p.difference[p.onset : p.onset + EARLY_KNOTS + 1]
+    return bool(np.any(part >= NEGLIGIBLE_SD))
+
+
 def _late(p: Pair) -> float:
     return float(p.difference[-LATE_KNOTS:].mean())
 
@@ -561,7 +607,12 @@ def returned(p: Pair, o: Mapping) -> Reading:
 
 
 def settled(p: Pair, o: Mapping) -> Reading:
-    """Time from the change to the last entry into the recovery band."""
+    """Time from the change to the last entry into the recovery band.
+
+    An entry near the end of the run may be a passage. It needs the same number of
+    further knots inside the band as a recovery in :mod:`scoring`; otherwise the window
+    cuts it off, and only the knot of the entry is returned.
+    """
     if not _answers(p, o):
         return None, None
     knot = extreme(p, o)[1]
@@ -569,20 +620,25 @@ def settled(p: Pair, o: Mapping) -> Reading:
     k = knot + (int(outside[-1]) + 1 if len(outside) else 0)
     if k >= len(p.time):
         return None, None
+    if k + RECOVERY_DWELL_KNOTS >= len(p.time):
+        return None, k
     return float(p.time[k] - p.time[_from(p, o)]), None
 
 
 def early_ratio(p: Pair, o: Mapping) -> Reading:
-    """Second reading of the response over its first.
+    """Second reading of the response over its first: how gradually it sets in.
 
-    The input ramps over one interval and then stays. A direct term in the rate gives
-    1/2 and 3/2 of one interval's effect, a ratio of 3. A route through one hidden
-    quantity gives 1/6 and 7/6, a ratio of 7. The ratio of two readings says nothing
-    about their sign or size, so both must have the stated sign, and the response must
-    become visible later.
+    The input ramps over one interval and then stays. In the simplest cases a direct
+    linear term gives a ratio of 3 and one slow hidden stage a ratio of 7. The ratio
+    still does not tell whether a bypass exists. A stage with a small direct term beside
+    it gives 6.1, a direct fourth-power response 6.0, and one fast stage alone 3.4.
+
+    A ratio says nothing about sign or size, so both readings must have the stated sign,
+    and the response must become visible soon.
     """
     first, second = p.difference[p.onset : p.onset + 2]
-    if not _answers(p, o) or min(o["direction"] * first, o["direction"] * second) <= 0:
+    signs = min(o["direction"] * first, o["direction"] * second)
+    if signs <= 0 or not _answers_early(p, o):
         return None, None
     return float(second / first), None
 
@@ -605,7 +661,7 @@ def effect_growth(p: Pair, o: Mapping) -> Reading:
     pairs = (p, p.later)
     early, late = (q.difference[q.onset + 1] / q.change for q in pairs)
     signs = min(o["direction"] * early, o["direction"] * late)
-    if signs <= 0 or not all(_answers(q, o) for q in pairs):
+    if signs <= 0 or not all(_answers_early(q, o) for q in pairs):
         return None, None
     return float(late / early - 1.0), None
 
@@ -616,8 +672,10 @@ class Measure:
 
     read: Callable[[Pair, Mapping], Reading]
     unit: str  # SD | share | ratio | time
-    rule: str  # factor: sign and size; share; within: at most the limit; above
+    rule: str  # factor: sign and size; share; within: at most the limit; between
     limit: float
+    upper: float = np.inf  # only for the rule "between"
+    window: int | None = None  # knots after the onset that are read; None: all
 
 
 MEASURES = {
@@ -626,9 +684,9 @@ MEASURES = {
     "remainder": Measure(remainder, "SD", "within", NEGLIGIBLE_SD),
     "returned": Measure(returned, "share", "share", 0.1),
     "settled": Measure(settled, "time", "factor", 0.0),
-    "early_ratio": Measure(early_ratio, "ratio", "above", 5.0),
+    "early_ratio": Measure(early_ratio, "ratio", "between", 5.0, 9.0, EARLY_KNOTS),
     "first_change": Measure(first_change, "share", "within", 0.02),
-    "effect_growth": Measure(effect_growth, "share", "factor", 0.1),
+    "effect_growth": Measure(effect_growth, "share", "factor", 0.1, window=EARLY_KNOTS),
 }
 
 
@@ -648,21 +706,27 @@ def _pair(
     return Pair((a - b) / sd[c.output], clock(system), onset, end, size)
 
 
-def readings(system: System, curves: Callable, sd: Mapping[str, float]) -> list[dict]:
+def readings(
+    system: System,
+    curves: Callable,
+    sd: Mapping[str, float],
+    contrasts: Sequence[Contrast] | None = None,
+) -> list[dict]:
     """Read every contrast of one system from any set of training curves.
 
     ``curves(event_id, output)`` returns an array under design names, or None for a run
     without a valid forecast. The same function therefore serves the clean data and a
-    model's replay of the 16 training runs.
+    model's replay of the 16 training runs. ``contrasts`` replaces the named ones, for
+    example by those that one fitting half can read (see :mod:`folds`).
     """
     out = []
-    for c in CONTRASTS[system.key]:
+    for c in CONTRASTS[system.key] if contrasts is None else contrasts:
         measure, pair = MEASURES[c.measure], _pair(system, curves, c, c.event, sd)
         if "later" in c.options:
             later = _pair(system, curves, c, c.options["later"], sd)
             pair = replace(pair, later=later) if pair and later else None
         value, knot = measure.read(pair, c.options) if pair else (None, None)
-        since = None
+        since, cut_off = None, value is None and knot is not None
         if knot is not None:
             since = float(pair.time[knot] - pair.time[_from(pair, c.options)])
         out.append(
@@ -670,6 +734,7 @@ def readings(system: System, curves: Callable, sd: Mapping[str, float]) -> list[
                 "system": system.key,
                 "contrast": c.key,
                 "available": pair is not None,
+                "cut_off": cut_off,
                 "value": value,
                 "unit": measure.unit,
                 "time_since_change": since,
@@ -686,17 +751,23 @@ def informative(contrast: Contrast, reading: Mapping) -> bool:
         return False
     if m.rule == "within":
         return abs(value) <= m.limit
-    if m.rule == "above":
-        return value > m.limit
+    if m.rule == "between":
+        return m.limit < value < m.upper
     wanted = contrast.options.get("direction") if m.unit == "SD" else 1
     return abs(value) > m.limit and (wanted is None or np.sign(value) == wanted)
 
 
-def compare(system: System, truth: list[dict], replay: list[dict]) -> list[dict]:
+def compare(
+    system: System,
+    truth: list[dict],
+    replay: list[dict],
+    contrasts: Sequence[Contrast] | None = None,
+) -> list[dict]:
     """Set a replay beside the truth. Its reading and its timing are judged apart."""
     knot = float(clock(system)[1])
     out = []
-    pairs = zip(CONTRASTS[system.key], truth, replay, strict=True)
+    named = CONTRASTS[system.key] if contrasts is None else contrasts
+    pairs = zip(named, truth, replay, strict=True)
     for c, a, b in pairs:
         m, size, timing = MEASURES[c.measure], None, None
         p, r = b["value"], a["value"]
@@ -704,12 +775,14 @@ def compare(system: System, truth: list[dict], replay: list[dict]) -> list[dict]
             size = "not_scored"
         elif not b["available"]:
             size = "failure"
+        elif b["cut_off"]:
+            size = "censored"
         elif p is None:
             size = "miss"
         elif m.rule == "within":
             size = "match" if abs(p) <= m.limit else "miss"
-        elif m.rule == "above":
-            size = "match" if p > m.limit else "miss"
+        elif m.rule == "between":
+            size = "match" if m.limit < p < m.upper else "miss"
         else:
             size = size_outcome(p, r, m.limit, m.rule == "share")
         s, t = a["time_since_change"], b["time_since_change"]
@@ -733,39 +806,65 @@ def compare(system: System, truth: list[dict], replay: list[dict]) -> list[dict]
     return out
 
 
-def verdicts(system: System, compared: list[dict]) -> list[dict]:
-    """What a replay does to each condition that the text states.
+BEHAVIOUR = {  # what one contrast says about a replay, by the outcome of its reading
+    "match": "agrees",
+    "sign_only": "differs",  # right direction, but a size or a time is clearly off
+    "miss": "fails",  # the effect is absent, reversed or outside its limit
+    "failure": "unavailable",  # no valid replay, hence no evidence either way
+    "censored": "cut off",  # the run ends too early to tell
+    "not_scored": "not testable",  # the data themselves do not show it
+}
 
-    ``contradicted``: an effect is absent or reversed, or a run has no valid forecast.
-    ``direction only``: every sign is right, but a size or time is clearly off.
-    ``not contradicted`` is the best that responses can earn. An identity is never
-    testable from them.
+
+def behaviour(row: Mapping) -> str:
+    """Label of one compared contrast."""
+    label = BEHAVIOUR[row["size"]]
+    return "differs" if label == "agrees" and row["timing"] == "miss" else label
+
+
+def evidence(
+    system: System, compared: list[dict], equations: Mapping[int, str] | None = None
+) -> list[dict]:
+    """Equations, behaviour and open points of every stated condition, side by side.
+
+    ``equations`` holds the results of an equation check that was made elsewhere, by
+    position of the condition in the returned list: present, absent or unclear. The
+    behaviour lists each contrast on its own, so the two eyes and the two directions of
+    A7 stay apart. No field is derived from another, and there is no common verdict.
     """
-    found = {r["contrast"]: r for r in compared}
-    out = []
+    found, equations = {r["contrast"]: r for r in compared}, equations or {}
+    out: list[dict] = []
     for c in CLAUSES[system.key]:
         for x in c.conditions:
-            rows = [found[k] for k in x.contrasts if found[k]["size"] != "not_scored"]
-            sizes = {r["size"] for r in rows}
-            late = any(r["timing"] == "miss" for r in rows)
-            if not rows:
-                verdict = "not testable"
-            elif sizes & {"miss", "failure"}:
-                verdict = "contradicted"
-            else:
-                exact = sizes == {"match"} and not late
-                verdict = "not contradicted" if exact else "direction only"
             out.append(
                 {
                     "system": system.key,
                     "sentence": c.sentence,
                     "kind": x.kind,
                     "says": x.says,
-                    "contrasts": list(x.contrasts),
-                    "verdict": verdict,
+                    "look_for": x.equations,
+                    "equations": equations.get(len(out), "not checked"),
+                    "behaviour": {k: behaviour(found[k]) for k in x.contrasts},
+                    "unresolved": c.unresolved,
                 }
             )
+    if set(equations) - set(range(len(out))):
+        raise ValueError("an equation result refers to no stated condition")
     return out
+
+
+def tally(compared: Iterable[Mapping], stated: Iterable[Mapping]) -> dict:
+    """Failed behaviour checks, once per contrast and once per associated condition.
+
+    The second count repeats a contrast for every condition that it belongs to.
+    """
+    checks = Counter(behaviour(r) for r in compared)
+    labels = [list(r["behaviour"].values()) for r in stated]
+    return {
+        "checks": {k: checks[k] for k in dict.fromkeys(BEHAVIOUR.values())},
+        "conditions_with_a_check": sum(bool(x) for x in labels),
+        "conditions_with_a_failed_check": sum("fails" in x for x in labels),
+    }
 
 
 # ------------------------------------------------------------------------ the table
@@ -776,7 +875,11 @@ def predicate(system: System, clause: Clause) -> list[str]:
 
 
 def audit(system: System) -> dict:
-    """Design record of the clauses, with the search's own extra assumptions."""
+    """Design record of the clauses, with the search's own extra assumptions.
+
+    The contrasts are behaviour checks that belong to a condition. They do not decide
+    whether a model contains the mechanism.
+    """
     task = Task.model_validate(formal_reading(system, "named", "hard"))
     contract = formal_contract.construction(task)
     return {

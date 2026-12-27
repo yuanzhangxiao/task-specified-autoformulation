@@ -146,11 +146,16 @@ def input_knots(system: System, events: list[Event]) -> np.ndarray:
 
 
 # ----------------------------------------------------------- matched comparison
-def segments(system: System, event: Event, control: Event) -> list[tuple[int, int]]:
-    """Half-open knot ranges on which any input value differs from the control."""
-    differs = np.any(event_knots(system, event) != event_knots(system, control), axis=0)
+def differing(inputs: np.ndarray, others: np.ndarray) -> list[tuple[int, int]]:
+    """Half-open knot ranges on which any input, one per row, differs."""
+    differs = np.any(inputs != others, axis=0)
     edges = np.flatnonzero(np.diff(np.r_[False, differs, False].astype(int)))
     return [(int(a), int(b)) for a, b in edges.reshape(-1, 2)]
+
+
+def segments(system: System, event: Event, control: Event) -> list[tuple[int, int]]:
+    """Half-open knot ranges on which any input value differs from the control."""
+    return differing(event_knots(system, event), event_knots(system, control))
 
 
 def comparison(system: System, event: Event, control: Event) -> dict:
