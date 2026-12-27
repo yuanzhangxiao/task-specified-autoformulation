@@ -1,7 +1,9 @@
 """The state-space baseline: exact starts, exact inputs, honest selection and logs."""
 
 import ast
+import csv
 import json
+import shutil
 from dataclasses import replace
 from pathlib import Path
 
@@ -10,11 +12,15 @@ import pytest
 from scipy.integrate import solve_ivp
 
 from autoformalism.benchmarks.audited_release import read_seal, seal
-from autoformalism.benchmarks.expansion import folds, release
-from scripts.benchmark_expansion import invented_example
-from scripts.state_space_baseline import model, run, training
+from autoformalism.benchmarks.expansion import accuracy, clauses, folds, release
+from autoformalism.benchmarks.expansion.submission import Contract, check_file
+from autoformalism.benchmarks.expansion.systems import SYSTEMS
+from scripts.benchmark_expansion import invented_example, package
+from scripts.benchmark_expansion.study import load
+from scripts.state_space_baseline import diagnose, issue, model, run, training
 from scripts.state_space_baseline.model import Layout, simulate
 from scripts.state_space_baseline.training import Events, Scaling, Settings, fit
+from tests.expansion_runs import trained
 
 QUICK = Settings(
     latent=(0, 1),
@@ -313,6 +319,223 @@ def test_folds_split_whole_events_inside_the_fitting_subset(whole):
         assert sorted(held) == sorted(members)  # each event is held out once
 
 
+# ---------------------------------------------------------- tables after a finished run
+@pytest.fixture(scope="module")
+def finished(tmp_path_factory):
+    """A complete run on the public chemotaxis packet with almost no fitting."""
+    root = tmp_path_factory.mktemp("finished")
+    condition = next(
+        c for c in package.load() if c.primary and c.system == "chemotaxis"
+    )
+    packet = package.learner_packet(condition, trained("chemotaxis"), 0)
+    folder = release.write_learner(root / "packets", packet)
+    record = json.loads(folds.REGISTERED.read_text())
+    assert record["halves"]["chemotaxis"]["packet"] == folder.name
+    record["halves"] = {"chemotaxis": record["halves"]["chemotaxis"]}
+    halves = root / "halves.json"
+    halves.write_text(json.dumps(record))
+    tiny = replace(
+        QUICK,
+        latent=(0,),
+        starts=1,
+        hidden=2,
+        readout=2,
+        linear_horizons=((1, 2),),
+        horizons=((1, 1),),
+    )
+    run.run(root / "packets", halves, root / "out", tiny, 2)
+    return root, halves
+
+
+def _replace_forecast(root, method, subset, change):
+    """Give one method the true curves of all events, after some change."""
+    (packet,) = (p.name for p in (root / "packets").iterdir())
+    rows = release.read_learner(root / "packets" / packet).train["rows"]
+    curves = {r["trajectory_id"]: dict(r["targets"]) for r in rows}
+    change(curves)
+    path = root / "out" / "forecasts" / method / subset / f"{packet}.json"
+    value = read_seal(path)
+    value["events"] = {
+        r["trajectory_id"]: {"time": r["time"], "targets": curves[r["trajectory_id"]]}
+        for r in rows
+    }
+    path.unlink()
+    seal(path, value)
+
+
+def _table(folder, name):
+    with (folder / f"{name}.csv").open(newline="") as stream:
+        return list(csv.DictReader(stream))
+
+
+def test_the_tables_change_nothing_in_the_run(finished, tmp_path):
+    root, halves = finished
+    before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    found = diagnose.diagnose(root / "packets", root / "out", tmp_path / "t", halves)
+    assert {p: p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+    assert found["behaviour"]["persistence, replay"]["fails"] == 4
+    with pytest.raises(ValueError, match="use a new folder"):
+        diagnose.diagnose(root / "packets", root / "out", tmp_path / "t", halves)
+    for r in _table(tmp_path / "t", "objectives"):  # the recorded loss, a finer step
+        coarse, fine = (float(r[f"objective_{k}"]) for k in ("as_fitted", "refined"))
+        assert fine == pytest.approx(coarse, rel=0.2)
+    sets = {(r["method"], r["fitted_on"]) for r in _table(tmp_path / "t", "time")}
+    assert len(sets) == 2 * 3
+
+
+def test_the_refined_objective_is_the_recorded_one_at_the_step_of_the_fit(finished):
+    root, halves = finished
+    known = run._halves(halves)
+    found = diagnose.Finished(root / "packets", root / "out", known, next(iter(known)))
+    settings = diagnose.settings(root / "out")
+    for r in diagnose.objective_rows(found, settings, fine=settings.refine):
+        assert r["objective_refined"] == pytest.approx(r["objective_as_fitted"], 1e-9)
+
+
+def test_a_curve_that_breaks_its_constraint_earns_nothing(finished, tmp_path):
+    """Its shape is right. The labels used to come from the numbers alone."""
+    root = tmp_path / "copy"
+    shutil.copytree(finished[0], root)
+    names = release.opaque_ids(SYSTEMS["chemotaxis"])
+
+    def exact(curves):
+        pass
+
+    def dips(curves):
+        y = curves[names["train_step_100"]]["kinase_activity"]
+        curves[names["train_step_100"]]["kinase_activity"] = [*y[:300], -0.2, *y[301:]]
+        above = curves[names["train_sine_nu0p01"]]["kinase_activity"]
+        curves[names["train_sine_nu0p01"]]["kinase_activity"] = [
+            above[0],
+            1.5,
+            *above[2:],
+        ]
+
+    for subset in run.SUBSETS:
+        _replace_forecast(root, "state_space", subset, exact)
+        _replace_forecast(root, "linear", subset, dips)
+    out = tmp_path / "t"
+    found = diagnose.diagnose(root / "packets", root / "out", out, root / "halves.json")
+    assert found["behaviour"]["state_space, replay"]["agrees"] == 4
+    linear = found["behaviour"]["linear, replay"]
+    assert (linear["agrees"], linear["unavailable"]) == (1, 3)
+    assert linear["own level"] == {"unavailable": 2, "agrees": 1}
+    rows = [r for r in _table(out, "behaviour") if r["method"] == "linear"]
+    broken = {r["contrast"]: r["invalid_runs"] for r in rows if r["events"] == "replay"}
+    assert broken["return"] == names["train_step_100"] and broken["rebound"] == ""
+    errors = found["errors"]
+    assert errors["state_space"]["replay"]["mean_over_systems"] == 0.0
+    assert errors["linear"]["replay"]["valid"] == 15
+    assert "mean_over_systems" not in errors["linear"]["replay"]  # withheld
+    beyond = [r for r in _table(out, "ranges") if r["events"] == "replay"]
+    (one,) = (r for r in beyond if r["method"] == "linear")
+    assert (one["event"], one["samples"]) == (names["train_sine_nu0p01"], "1")
+    assert one["valid_under_the_stated_constraint"] == "True"
+    assert errors["linear"]["replay"]["valid_beyond_range"] == 1
+
+
+def test_an_omitted_contrast_needs_every_run_but_the_undisturbed_one():
+    found = {}
+    for key, system in SYSTEMS.items():
+        halves = folds.grouped(system)
+        every = {e for events in halves.values() for e in events}
+        for half, seen in halves.items():
+            for c in diagnose.omitted_contrasts(system, every - set(seen)):
+                assert (key, c.key) not in found  # never in both halves
+                found[key, c.key] = half
+                runs = (c.event, c.control, c.options.get("later", c.event))
+                assert not {f"train_{n}" for n in runs} & set(seen) - {folds.ANCHOR}
+    assert len(found) == 18
+    lost = {
+        (key, c.key) for key in SYSTEMS for c in clauses.CONTRASTS[key]
+    } - found.keys()
+    assert lost == {("A8", "scaling"), *((f"A{i}", "order") for i in range(1, 7))}
+
+
+def test_the_tail_of_a_system_and_the_means_are_told_apart():
+    def record(system, event, nmse, beyond=False):
+        return {
+            "system": system,
+            "event": event,
+            "events": "omitted",
+            "status": "valid",
+            "nmse": nmse,
+            "raw_nmse": nmse,
+            "fallback": False,
+            "start_outside": False,
+            "command_outside": False,
+            "beyond_range": {"y": {}} if beyond else {},
+        }
+
+    scored = {m: [] for m in diagnose.METHODS}
+    scored["state_space"] = [
+        *(record("A1", f"e{i}", 0.1) for i in range(3)),
+        record("A1", "worst", 0.7, beyond=True),
+        record("A5", "e", 0.05),
+        record("A3", "e", 0.9),
+    ]
+    rows = diagnose.error_rows(scored)
+    (a1,) = (r for r in rows if r["system"] == "A1")
+    assert (a1["worst_event"], a1["worst_nmse"]) == ("worst", 0.7)
+    assert a1["mean_nmse"] == pytest.approx(0.25) and a1["median_nmse"] == 0.1
+    assert a1["share_of_the_worst"] == pytest.approx(0.7)
+    assert a1["mean_without_the_worst"] == pytest.approx(0.1)
+    assert (a1["valid"], a1["valid_beyond_range"]) == (4, 1)
+    found = diagnose.suite(rows)["state_space"]["omitted"]
+    assert found["mean_over_systems"] == pytest.approx((0.25 + 0.05 + 0.9) / 3)
+    assert found["median_system"] == pytest.approx(0.25)
+    assert found["families"] == 2  # A1 and A5 share one
+    assert found["mean_over_families"] == pytest.approx((0.15 + 0.9) / 2)
+    assert found["three_largest"][0] == "A3"
+
+
+# ------------------------------------------------------------ forecasts of new requests
+def test_the_sealed_fits_forecast_new_requests_without_a_fit(whole, tmp_path):
+    """The invented study asks for events that the small run has never seen."""
+    root, halves, _ = whole
+    study = tmp_path / "study"
+    invented_example.build(study)
+    before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    listed = issue.models(root / "out", halves)
+    assert {(r["system"], r["method"]) for r in listed} == {
+        (s, m) for s in ("tank", "rod") for m in run.ARMS
+    }
+    for r in listed:
+        fit = read_seal(root / "out" / r["fit"])
+        assert fit["job"]["fold"] is None and fit["job"]["subset"] == "all"
+        assert r["sha256"] == release.file_sha256(root / "out" / r["fit"])
+        assert len(fit["fitting_events"]) == 4  # all training events of the packet
+    rows = issue.forecast(study, root / "out", tmp_path / "hand-ins")
+    assert len(rows) == 2 * 3 and all(r["valid"] == r["requested"] for r in rows)
+    assert {p: p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+    assert issue.forecast(study, root / "out", tmp_path / "hand-ins") == rows
+    cases, _ = load(study)
+    for case in cases:
+        errors = {}
+        for method in issue.METHODS:
+            path = tmp_path / "hand-ins" / method / f"{case.packet}.json"
+            found = check_file(case.key.contract, path, case.packet)
+            scored = accuracy.system_records(
+                case.system, case.key, found, case.fitting, case.primary
+            )
+            errors[method] = accuracy.summarize(scored)["all"]["nmse"]
+        assert errors["linear"] < 0.01 < errors["persistence"]  # both laws are linear
+
+
+def test_the_adapter_sees_starts_and_inputs_only(tmp_path):
+    """Its events hold the declared start at every time, never a true value."""
+    invented_example.build(tmp_path)
+    path = next((tmp_path / "requests").glob("*.json"))
+    request = read_seal(path)
+    task = release.read_learner(tmp_path / "packets" / path.stem).task
+    events = issue._events(request, Contract.from_request(request, task))
+    assert np.array_equal(
+        events.outputs, np.broadcast_to(events.outputs[:, :, :1], events.outputs.shape)
+    )
+    source = Path(issue.__file__).read_text()
+    assert "answers" not in source and "holdout" not in source
+
+
 # ------------------------------------------------------------------------ independence
 def test_the_model_and_its_fitting_share_no_code_with_the_project():
     """Only the runner reads packets and uses the benchmark's checks and scores."""
@@ -326,5 +549,6 @@ def test_the_model_and_its_fitting_share_no_code_with_the_project():
         own = {n for n in names if n and n.startswith("scripts")}
         assert own <= {"scripts.state_space_baseline.model"}
     used = Path(run.__file__).read_text()
+    assert "diagnose" not in used  # the tables come after the run and decide nothing
     for private in ("holdout", "consequences", "systems", "simulate import", "answers"):
         assert f"expansion.{private}" not in used and f"import {private}" not in used
