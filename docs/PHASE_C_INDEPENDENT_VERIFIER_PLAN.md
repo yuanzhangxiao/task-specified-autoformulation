@@ -33,3 +33,11 @@ Keep the complete forcing clock. Any interpolation of sparse measurements is res
 ## Two decisions
 
 The registered forecast policy uses a global band of width max(0.0001, 0.05 × minimum training loss) and prefers a fully supported fit inside that band. Otherwise it keeps the numerical reference with its scientific status visible, reporting a fully supported alternative separately if one exists. The proposed scientific comparator rejects every model with a conflict, then minimizes the count of unresolved binding tests. It uses the same near-minimum and simplicity rules within that tier. A partially checked choice is provisional only. An empty feasible set or inadequate interpretation withholds that choice. Compare identity, support, abstention and training loss, including paired differences where both make choices. Keep issued predictions and scientific recommendations distinct. No change to any previously frozen result.
+
+## External behavioral check
+
+After freezing choices, separately apply the benchmark authors' training-only contrast reader to the replay of the nine original winners and any proposed replacements. Use the authors' comparison and tally functions unchanged. Count missing evidence. A behavior can agree despite a different internal mechanism or disagree despite a structurally correct model. Do not feed any result back to construction, selection or the verifier.
+
+## Prospective scope diagnostic
+
+Reviewing the contracts, an internal state can be measured when additional sensors are supplied. A hidden-only predicate is then not equivalent to a predicate about the internal state. Before scoring, request a separate public-text-only annotation of measured witnesses and any specifically required paths. Compare with role-bound paths and withhold judgments that the hidden-only check cannot justify under its scope. Keep this sensitivity analysis separate from the fixed implementation. In particular, a path through an unrelated hidden state cannot establish the identity of a named measured participant. Record name-invariant and orientation-sensitive conclusions independently.
