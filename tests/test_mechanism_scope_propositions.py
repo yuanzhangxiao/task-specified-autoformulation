@@ -24,6 +24,7 @@ def stimulus():
     }
     extra.pop("role")
     f = r | {
+        "quote": info["quote"],
         "status": "required",
         "origin": ["process"],
         "reason": "A relay is explicit",
@@ -36,6 +37,7 @@ def stimulus():
     c = {
         "aliases": {"u1": "input", "y1": "out"},
         "claims": [f],
+        "units": [],
         "property_grid": [g, f],
     }
     scope = {"clauses": [info], "audit_only": [extra]}
@@ -47,6 +49,18 @@ def stimulus():
     }
     s["analysis"]["direct"]["scope"]["audit_only"][0]["reading"] = "permitted"
     return s, {"tasks": {"i": c}}
+
+
+def test_unresolved_reference_is_shown_but_not_a_forced_label():
+    s, r = stimulus()
+    r["tasks"]["i"]["property_grid"][0]["status"] = "uncertain"
+    grid = p.panels([s], r)["grid"]
+    assert grid["uncertain_reference"] == 1
+    assert grid["paired"]["n"] == 1 and len(grid["rows"]) == 2
+    assert grid["direct"]["n"] == 1
+    r["tasks"]["i"]["property_grid"][0]["quote"] = "fixed after seeing answers"
+    with pytest.raises(ValueError, match="Sentence"):
+        p.panels([s], r)
 
 
 def test_same_question_before_implications():
@@ -81,3 +95,34 @@ def test_no_replacing_proposition_or_suppressing_unknowns():
     s["analysis"]["paired"]["scope"]["clauses"][0]["quote"] = "replacement"
     with pytest.raises(ValueError, match="Sentence"):
         p.panels([s], r)
+
+
+def test_filtering_optional_never_clears_a_required_obstacle():
+    from scripts.mechanism_scope import diagnostic
+
+    r = {
+        "property": "upstream",
+        "source": "u",
+        "target": "y",
+        "citation": "L1",
+        "status": "conflict",
+    }
+    g = r | {"property": "adaptation", "status": "unresolved"}
+    cert = {
+        ("L1", "u", "y", "hidden_relay"): {"reference": "unstated"},
+        ("L1", "u", "y", "adaptation"): {"reference": "required"},
+    }
+    case = {"covered": True, "supported": False, "blocked": [r]}
+
+    def grade(a):
+        return diagnostic.inspect(a, cert)["conclusion"]
+
+    assert grade(case) == "only optional obstacles"
+    assert grade(case | {"blocked": [r, g]}) == "required obstacle remains"
+    assert (
+        grade(case | {"blocked": [g, r | {"citation": "L5"}]})
+        == "insufficient comparison"
+    )
+    assert grade(case | {"covered": False}) == "insufficient comparison"
+    with pytest.raises(ValueError, match="endorsement"):
+        grade(case | {"supported": True})

@@ -20,7 +20,9 @@ NOTE = (
     "Agreements on requiring, forbidding or leaving a choice. Each reader is "
     "scored on the same full propositions, before logical implications or protected "
     "restrictions. Data dictionary suggestions are left open by rule. An unresolved "
-    "vote earns no credit. The grid also tests unproposed properties. It overlaps "
+    "vote earns no credit on a definite judgment. The table shows all propositions "
+    "and scores agreement where the reviewer gave a definite judgment. The grid "
+    "also tests unproposed properties. It overlaps "
     "the earlier nominations. The independent judgment comes from a separate AI review."
 )
 
@@ -68,11 +70,16 @@ def attach(system: dict, group: str, labels: list[dict]) -> list:
         line, source, target, kind = ident
         label = ref[ident]
         if not label["reason"] or label["status"] not in wording.QUADRANTS | {
-            "optional"
+            "optional",
+            "uncertain",
         }:
             raise ValueError("Missing independent text assessment")
         a, b = (readers[m][ident] for m in ledger.MODES)
-        if a["quote"] != b["quote"] or a["origin"] != b["origin"]:
+        if (
+            a["quote"] != b["quote"]
+            or a["origin"] != b["origin"]
+            or a["quote"] != label["quote"]
+        ):
             raise ValueError("Sentence or nomination changed")
         comparisons.append(
             {
@@ -85,6 +92,9 @@ def attach(system: dict, group: str, labels: list[dict]) -> list:
                 "origin": a["origin"],
                 "reference": label["status"],
                 "reason": label["reason"],
+                "effect": label.get("public_effect"),
+                "omission": label.get("omission_test"),
+                "scope": label.get("scope"),
                 **{m: r["reading"] for m, r in (("paired", a), ("direct", b))},
                 "votes": {m: readers[m][ident]["votes"] for m in ledger.MODES},
                 "policy": {
@@ -96,7 +106,7 @@ def attach(system: dict, group: str, labels: list[dict]) -> list:
 
 
 def compare(rows: list[dict]):
-    """Keep errors and uncertain votes in the denominator, including ties."""
+    """Separate missing external judgments from reader abstentions."""
 
     def summarize(mode: str, subset):
         return wording.summary(
@@ -110,10 +120,12 @@ def compare(rows: list[dict]):
             ]
         )
 
-    questions = [r for r in rows if r["origin"] != "outside requirements"]
+    resolved = [r for r in rows if r["reference"] != "uncertain"]
+    questions = [r for r in resolved if r["origin"] != "outside requirements"]
     return {
         "rows": rows,
-        **{m: summarize(m, rows) for m in ledger.MODES},
+        "uncertain_reference": len(rows) - len(resolved),
+        **{m: summarize(m, resolved) for m in ledger.MODES},
         "public_only": {m: summarize(m, questions) for m in ledger.MODES},
     }
 
@@ -129,6 +141,7 @@ def panels(systems: list[dict], text: dict):
         if system["aliases"] != item["aliases"]:
             raise ValueError("Different channel bindings")
         selected = [c for c in item["claims"] if "process" in c["origin"]]
+        system["independent_units"] = item["units"]
         rows["claims"].extend(attach(system, "claims", selected))
         rows["grid"].extend(attach(system, "grid", item["property_grid"]))
     return {"note": NOTE, **{g: compare(v) for g, v in rows.items()}}

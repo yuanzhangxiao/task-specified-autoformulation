@@ -129,12 +129,12 @@ def draw(data: dict):
             )
         )
 
-    title = kind.replace("_", " ").capitalize()
-    write(0.041, 0.947, title + " across two specifications", 22, strong=True)
+    title = {"shared_loss": "joint consumption"}.get(kind, kind.replace("_", " "))
+    write(0.041, 0.947, f"When is {title} required?", 22, strong=True)
     write(
         0.041,
         0.906,
-        "All four validation events per system   /   Lower NMSE is better",
+        "All validation events per system   /   Lower NMSE is better",
         11.5,
         color=MUTED,
     )
@@ -180,7 +180,7 @@ def draw(data: dict):
         )
         write(
             0.964,
-            top - 0.05,
+            top - 0.039,
             "Two questions     " + tags[0],
             10.8,
             color=MUTED,
@@ -188,12 +188,30 @@ def draw(data: dict):
         )
         write(
             0.964,
-            top - 0.076,
+            top - 0.062,
             "Direct reading     " + tags[1],
             10.8,
             color=MUTED,
             right=True,
         )
+        review = [
+            c["reference"]
+            for c in data.get("clauses", {}).get("claims", {}).get("rows", [])
+            if c["key"] == s["key"]
+            and interpret.identity(c) == interpret.identity(claims["paired"])
+        ]
+        if review:
+            (status,) = review
+            v = "optional" if status in {"permitted", "unstated"} else status
+            write(
+                0.964,
+                top - 0.085,
+                "Orion review     " + v,
+                10.8,
+                strong=True,
+                color=INK,
+                right=True,
+            )
         n = len(s["validation"])
         for j, obs in enumerate(s["validation"]):
             ax = f.add_axes(
@@ -213,8 +231,8 @@ def draw(data: dict):
     write(
         0.041,
         0.024,
-        "Examples selected after scoring. The labels describe the public text. "
-        "Each curve uses fixed parameters, the measured start and supplied inputs.",
+        "Examples selected after scoring. Labels are AI readings of the public text. "
+        "Fixed parameters, measured starts and supplied inputs were used.",
         10.1,
         color=MUTED,
     )

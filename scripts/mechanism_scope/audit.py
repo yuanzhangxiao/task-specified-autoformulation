@@ -7,7 +7,7 @@ from pathlib import Path
 
 from scripts.formal_evaluation import identity as ids
 
-from . import external, ledger, propositions, reasons
+from . import diagnostic, external, ledger, propositions, reasons
 
 
 def language(study: dict, scores: dict) -> tuple[str, str]:
@@ -58,6 +58,7 @@ def build(
     data["reviews"] = external.join(
         data["systems"], studies, root, text, equations, more
     )
+    data["diagnosis"] = diagnostic.assess(data)
     data["graph"] = ids.read(a.src.folder / "graph_controls.json", graph)
     data["witnesses"] = ids.read(a.src.folder / "witnesses.json", stable)
     data["audit_source"] = [
@@ -68,6 +69,7 @@ def build(
             ledger.__file__,
             propositions.__file__,
             reasons.__file__,
+            diagnostic.__file__,
         )
     ]
     return data

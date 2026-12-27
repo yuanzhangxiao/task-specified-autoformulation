@@ -60,7 +60,7 @@ function badge(v){
   let type="neutral";
   if(["supported","represented","required","consistent","present"].includes(v))type="ok";
   if(["contradicted","forbidden","conflict","conflicting","bypass","opposed"].includes(v))type="bad";
-  if(["unclear","ambiguous","unresolved","review","inconsistent","undecided"].includes(v))type="unc";
+  if(["unclear","uncertain","ambiguous","unresolved","review","inconsistent","undecided"].includes(v))type="unc";
   if(["optional","unstated","permitted"].includes(v))type="info";
   return element("span",pretty(v),"flag "+type);
 }
@@ -90,7 +90,10 @@ function overview(){
     card("Fixed fitting budget",r.arms.combined.work.attempts+" per arm","Additional attempts across all systems, after a shared candidate pool")
   );
   const v=r.ablation;
-  text("takeaway",title[m]+" changed "+v.reselected+" of "+a.systems+" full-search model choices relative to the earlier revision. With the earlier equations held fixed, "+v.hold+" would pass the new reading. After reselection, "+v.final+" pass. Forecasts remain available when the scientific judgment is incomplete.");
+  const external=data.reviews.selected?.[col+"combined"]?.represented||0;
+  const changed=v.reselected?title[m]+" changed "+v.reselected+" of "+a.systems+" earlier selections. It endorsed "+v.hold+" of the original selections.":"The full search retained all "+a.systems+" earlier models and their forecasts.";
+  text("takeaway",changed+" Orion’s separate, blinded AI review judged the requested mechanisms represented in "+external+" of "+a.systems+" selected equations. The automatic checker endorsed "+v.final+" under the active reading. Both judgments are fallible.");
+  text("questionGuide",m==="paired"?"In the first experiment Qwen answered two questions for each property. Could a model satisfy the text without it? Could a model satisfy the text with it?":"In the exploratory follow-up Qwen directly classified each property as required, forbidden, explicitly allowed, left open or unclear.");
   const rows=systems.map((s,i)=>[link(i),...["control","required_only","combined"].map(t=>format(entry(s,policy(t)).validation)),support(entry(s,"previous_revision/primary")),...modes.map(t=>support({...entry(s,policy("combined",t)),covered:s.analysis[t].scope.coverage.cited_all_bullets}))]);
   rows.push(["All systems",...["control","required_only","combined"].map(t=>format(p[col+t].validation,6)),...[a,b,c].map(t=>frac(t.support,t.systems))]);
   const grid=table(["System","Refit","Required only","Full search","Earlier","Two questions","Direct"],rows,true);
@@ -147,6 +150,19 @@ function caseView(){
   const fmt=Object.entries(s.aliases).map(([n,v])=>n+" = "+pretty(v));
   const graph=a.scope.formal.map(([x,y,t])=>x+" → "+y+" ("+pretty(t)+")");
   text("formal",fmt.join("   ·   ")+".   Formal paths include "+graph.join(", ")+".");
+  const independent=$("effect");independent.replaceChildren();
+  if(s.independent_units?.length){
+    independent.append(element("h3","What does the statement commit us to?"),
+      element("p","Orion’s independent reading, opened after the experiment. The automatic checks below can disagree.","dim"));
+    for(const u of s.independent_units){
+      independent.append(element("p",u.required));
+      const examples=element("div");
+      for(const [h,k] of [["Possible realization","permissible_realization"],["What could be falsely rejected?","false_veto"],["What could be falsely accepted?","false_pass"],["What remains open?","unresolved_without_more_information"]]){
+        if(u[k])examples.append(element("b",h),element("p",u[k]));
+      }
+      independent.append(details("Example and limitations · "+u.citation,examples));
+    }
+  }
   const state=a.pool.combined;
   const meaning={interpretation_gap:"The text left an unresolved reading or an uncovered bullet. The automatic checker withheld endorsement.",supported_in_band:"A fully supported fit was available in the near-optimal training band.",supported_outside_band:"At least one supported fit lies outside the band. The forecast uses the numerical choice.",no_supported_fit:"No model in the full search passed every scientific check."};
   text("decision",title[m]+". "+(meaning[state.decision]||pretty(state.decision))+" "+state.supported+" of "+state.qualified+" fitted realizations passed all checks and "+state.in_band+" were in the band.");
@@ -250,11 +266,25 @@ function audit(){
   });
   fill("reviewTable",table(["Reader","Endorsed",...reviewed.levels.map(v=>"Of "+pretty(v))],grid,true));
   text("auditText","Each column counts automatic endorsements within that independent category. The original "+records.length+" equations include the earlier selections and one contrasting structure when available. Repeated equations count once. An unresolved review is not a contradiction.");
-  fill("reviewRows",table(["System","Slot","Panel","Earlier","Two questions","Direct","Independent review"],
+  const whyEarlier=r=>{
+    const d=r.diagnosis;
+    if(!d)return "—";
+    if(!d.blockers.length)return pretty(d.conclusion);
+    const parts=element("div");
+    for(const v of d.blockers)parts.append(element("p",v.citation+" · "+prop(v.property)+" ("+ends(v)+") · "+pretty(v.status)+" · Independent reading "+pretty(v.independent||"unmatched")));
+    return details(pretty(d.conclusion),parts);
+  };
+  fill("reviewRows",table(["System","Slot","Panel","Earlier","Two questions","Direct","Earlier objections","Independent review"],
     records.map(({i,r})=>{
       const v=r.reference;
-      return [link(i),r.slot,r.challenge?"Contrast":"Earlier pair",...methods.map(k=>support(r[k])),details(pretty(v.verdict),element("span",v.reason))];
+      return [link(i),r.slot,r.challenge?"Contrast":"Earlier pair",...methods.map(k=>support(r[k])),whyEarlier(r),details(pretty(v.verdict),element("span",v.reason))];
     })));
+  if(data.diagnosis){
+    const ref=data.diagnosis.panels.selected;
+    const dropped=ref.counts["only optional obstacles"]||0;
+    const denied=ref.n-(ref.counts["already supported"]||0);
+    $("reviewRows").before(element("p","Among the earlier full-search selections, "+dropped+" of "+denied+" withheld endorsements were blocked exclusively by properties the independent reader considered optional. Removing those objections would still leave the weaker underlying mechanisms to check. This analysis never changed an equation or decision."));
+  }
   const rows=[];
   for(let i=0;i<systems.length;i++) {
     const s=systems[i],v=modes.map(m=>s.analysis[m].transitions);
@@ -281,14 +311,38 @@ function audit(){
   const z=data.clauses;
   const heading=["Reader","Earlier nominations","Property grid"];
   wrap.replaceChildren(element("p",z.note),table(heading,modes.map(m=>[title[m],...["claims","grid"].map(h=>frac(z[h][m].role,z[h][m].n))])));
+  if(z.claims.uncertain_reference)wrap.append(element("p","On "+z.claims.uncertain_reference+" of "+z.claims.rows.length+" nominations the independent reviewer could not determine the obligation. Those rows remain visible below.","dim"));
   for(const h of ["claims","grid"]){
     const v=z[h];
     wrap.append(details(h==="claims"?"Earlier nominations":"All applicable properties on the grid",
       table(["System","Proposition","Two questions","Direct","Independent reading"],v.rows.map(r=>{
         const i=systems.findIndex(s=>s.key===r.key);
-        return [link(i),prop(r.kind)+" · "+ends(r)+" · "+r.citation,badge(r.paired),badge(r.direct),details(pretty(r.reference),element("span",r.reason))];
+        const reason=element("div");reason.append(element("p",r.reason));
+        if(r.effect)reason.append(element("b","Requested effect"),element("p",r.effect));
+        if(r.omission)reason.append(element("b","Could the property be omitted?"),element("p",r.omission));
+        if(r.scope)reason.append(element("b","Scope"),element("p",r.scope));
+        return [link(i),prop(r.kind)+" · "+ends(r)+" · "+r.citation,badge(r.paired),badge(r.direct),details(pretty(r.reference),reason)];
       }))));
   }
+}
+function coordinates(){
+  if(!data.orientation){$("signs").hidden=true;return;}
+  const v=data.orientation.results;
+  const summary=modes.map(m=>{
+    const a=v[m].summary;
+    return [title[m],a.n,a.with_return,a.affected,a.checked,a.changed];
+  });
+  const examples=[];
+  systems.forEach((s,i)=>modes.forEach(m=>{
+    const a=v[m].tasks[s.key];
+    for(const e of a.examples)examples.push([link(i),title[m],prop(e.kind)+" · "+e.source,pretty(e.role),e.flip.map(z=>z+" → −"+z).join(", ")||"None",pretty(e.original),pretty(e.alternative)]);
+  }));
+  $("coordinates").replaceChildren(
+    element("p","A measured state can weaken its own future growth by increasing an inhibitor or by reducing a source of support. The loop has the same sign in both descriptions. The last link alone has opposite signs."),
+    element("p","If z can be redefined as −z, transform its initial value, dynamics and all its uses together. Every measured trajectory is unchanged. The table asks whether the presence check for a signed return can change. No equation was reselected."),
+    table(["Reader","Fits","With signed return check","Sensitive fits","Checks","Sensitive checks"],summary,true),
+    element("p","One fit can have several checks. Each check is tested separately. If a specified or measured physical quantity fixes the orientation of z, changing its sign can be impermissible. These counts measure dependence on a convention under an assumption, not errors.","dim mt"),
+    table(["System","Reader","Selected model check","Role","Reorientation","Original presence","Alternative presence"],examples));
 }
 function words(){
   const reader=m=>data.readers[m].language;
@@ -380,7 +434,7 @@ function start(){
   for(const k of ["focus","other"])$(k).addEventListener("change",modelView);
   for(const k of ["signal","split"])$(k).addEventListener("change",plots);
   jump(initial,i>=0);
-  audit();words();logic();
+  audit();coordinates();words();logic();
   document.documentElement.dataset.ready="true";
 }
 try{start();}catch(err){

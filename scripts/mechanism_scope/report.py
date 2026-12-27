@@ -45,6 +45,11 @@ historical previous_control, previous_revision and strict arms.
 - evidence.json contains the remaining report data, including blinded grades,
   decoded votes, complete terms, initializations, scales and coefficients.
   Numeric curves appear once in the HTML to keep the package small.
+  The independent text review distinguishes a required effect from specific
+  ways of realizing it. A reviewer uncertainty is left undecided. The sign
+  convention diagnostic is conditional on free hidden coordinates. It can
+  flag sensitivity of a check without implying that a physical definition
+  permits a change of sign.
 
 Run the trusted verify_package.py from the repository under python -I -S
 with the archive path and its independently supplied SHA-256 as arguments.
@@ -127,6 +132,9 @@ def text_rows(data: dict):
                 "two_questions": row["paired"],
                 "direct": row["direct"],
                 "reason": row["reason"],
+                "effect": row["effect"],
+                "omission": row["omission"],
+                "scope": row["scope"],
             }
     rows = [data["readers"][name]["language"]["blind"]["rows"] for name in ledger.MODES]
     for a, b in zip(*rows, strict=True):
@@ -145,6 +153,9 @@ def text_rows(data: dict):
             "two_questions": a["read"],
             "direct": b["read"],
             "reason": a["why"],
+            "effect": None,
+            "omission": None,
+            "scope": None,
         }
 
 
@@ -211,12 +222,37 @@ def deliver(folder: Path, data: dict):
     return result, pin
 
 
+def attach_orientation(data: dict, certificate: dict) -> dict:
+    """Do not mix an interpretive diagnostic with the selection procedure."""
+    if certificate["review"] != data[ids.DIGEST]:
+        raise ValueError("Changed orientation review")
+    for name in ledger.MODES:
+        tasks = certificate["results"][name]["tasks"]
+        if tasks.keys() != {s["key"] for s in data["systems"]}:
+            raise ValueError("Different orientation panel")
+        prefix = "direct_" if name == "direct" else ""
+        for s in data["systems"]:
+            key = s["table"][prefix + "combined/primary"]["key"]
+            if key != tasks[s["key"]]["selected"]:
+                raise ValueError("Different equation in the diagnostic")
+    return {
+        **{k: v for k, v in data.items() if k != ids.DIGEST},
+        "audit_seal": data[ids.DIGEST],
+        "orientation": certificate,
+    }
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
     p.add_argument("seal")
+    p.add_argument("--orientation")
     args = p.parse_args()
     report = ids.read(args.folder / "audit.json", args.seal)
+    if args.orientation:
+        report = attach_orientation(
+            report, ids.read(args.folder / "orientation.json", args.orientation)
+        )
     verification, pin = deliver(args.folder, report)
     print(verification)
     print(pin)

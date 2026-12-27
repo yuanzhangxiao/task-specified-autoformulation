@@ -12,7 +12,7 @@
 </style></head>
 <body>
 <header><div class="wrap"><nav><span class="tag">Autoformalism &nbsp; / &nbsp; Development validation</span>
-<div class="pair" style="display:flex"><a href="#compare">Comparison</a><a href="#case">Equations &amp; curves</a><a href="#audit">Independent review</a><a href="#words">Wording controls</a></div></nav>
+<div class="pair" style="display:flex"><a href="#compare">Comparison</a><a href="#case">Equations &amp; curves</a><a href="#audit">Independent review</a><a href="#words">Wording controls</a><a href="#logic">Logical examples</a></div></nav>
 <h1>Which mechanisms does the text require?</h1>
 <p>A model can use an idea that the scientist never required. We tested whether keeping such ideas available for construction improves forecasts, and whether the automatic checker can tell the difference.</p></div></header>
 <main>
@@ -22,6 +22,7 @@
 <h2>Forecasts and scientific judgments</h2>
 <div id="cards" class="summary"></div>
 <p id="takeaway" class="note"></p>
+<p id="questionGuide"></p>
 <div class="spread"><p class="dim">Select a system for the public text, decisions, equations and trajectories. Lower validation NMSE is better.</p>
 <label>Reading used for revisions<select id="reader"><option value="paired">Two questions · first experiment</option><option value="direct">Direct reading · follow-up</option></select></label></div>
 <div class="scroll" id="performance"></div>
@@ -38,12 +39,13 @@
 <section id="case"><div class="tag">02 &nbsp; / &nbsp; Follow one decision</div>
 <div class="spread"><h2 id="systemName"></h2><div class="controls"><label>System<select id="system"></select></label><label>Reader<select id="caseReader"></select></label></div></div>
 <div class="bullets" id="statements"></div><p id="formal" class="dim mt"></p>
+<div id="effect" class="mt"></div>
 <p id="decision" class="note"></p>
 <div class="controls"><label>Inspect equation<select id="focus"></select></label><label>Compare with<select id="other"></select></label></div>
 <div id="equations" class="pair"></div>
 <h3 class="mt">What did the checker find?</h3><p id="pool" class="dim"></p>
 <div class="scroll" id="requirements"></div>
-<p class="dim">The evidence column tests whether the selected equation contains the property. A prohibition requires its absence. A failed sufficient test can leave a property unresolved. An implementation that the prompt leaves open can still help the fit.</p>
+<p class="dim">Presence tests whether the selected equation contains the property. A prohibition requires its absence. A failed sufficient test can leave a property unresolved. An implementation that the prompt leaves open can still help the fit.</p>
 <details><summary>Evidence for individual checks and blinded review</summary><div id="reason"></div></details>
 <div class="spread mt"><h3>Whole trajectories</h3><div class="controls"><label>Output<select id="signal"></select></label><label>Set<select id="split"><option value="validation">Validation</option><option value="training">Training</option></select></label></div></div>
 <div class="legend"><span>● Observed</span><span class="accent" id="blue"></span><span class="alt" id="rust"></span></div>
@@ -55,6 +57,7 @@
 <div id="reviewTable" class="scroll"></div><p id="auditText" class="dim"></p>
 <details><summary>Every independently reviewed equation</summary><div class="scroll" id="reviewRows"></div></details>
 <details><summary>What changed on identical fitted candidates?</summary><div id="transitions" class="scroll"></div></details>
+<details id="signs"><summary>Can the definition of a hidden state change a sign check?</summary><div id="coordinates" class="scroll"></div></details>
 <details><summary>Independent reading of individual scientific statements</summary><div id="directClaims"></div></details></section>
 <section id="words"><div class="tag">04 &nbsp; / &nbsp; Separate language test</div>
 <h2>Can the reader distinguish a requirement, a prohibition and a choice?</h2>
