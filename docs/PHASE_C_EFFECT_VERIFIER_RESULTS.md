@@ -86,6 +86,25 @@ In a separate post hoc audit, reversing the orientation of unanchored signed hid
 
 For an unanchored internal variable, the intrinsic claim concerns the complete response or the product of signs along the loop. The sign of the last link by itself requires a convention for the direction of the hidden state. We kept the agreed primary rules and results fixed. Future work should mark dependence on such a convention rather than infer a physical identity from an arbitrary orientation.
 
+## Exploratory follow-up on translation
+
+After seeing the primary results we [registered one additional reading](PHASE_C_EFFECT_VERIFIER_SUPPLEMENT.md). Qwen could cite the whole statement and list propositions by role. The instructions and the output format both changed. The rerun used 170 cached requests and 249,902 reported tokens. It preserved every numerical candidate, loss, prediction and reference decision under the original reading. We did not select a reader by system.
+
+The second version parsed all 50 responses on public requirements. Each proposed at least one property. **Only seven of 50 claimed to cover the full statement**, and no statement received three complete replies. This left all nine forecasts without scientific endorsement. The retained exclusion still detected the same 14 bypasses. On the 24 statement controls the new reading made one correct classification and withheld 23. Three responses on these controls exceeded the total number of properties and one repeated a property.
+
+A post hoc diagnostic separated the role lists from the coverage flags without changing any grades. On four of ten statements, every response under both prompts returned the same nonempty list of properties and roles, ignoring the order of the list and the citation format.
+
+| Statement | Unanimous extraction | Original complete | Whole statement complete |
+|---|---|---:|---:|
+| Mutual inhibition in binocular rivalry | Negative path in each direction | 5/5 | 1/5 |
+| Trimolecular reaction | Input acts through an internal state | 5/5 | 0/5 |
+| Glycolysis | Input acts through an internal state | 5/5 | 1/5 |
+| Chemotaxis | Adaptation | 5/5 | 1/5 |
+
+The raw replies confirm the flags. In the second format the model emitted its coverage field before its list of required properties in all 50 public responses. This observation does not identify which prompt or format change caused the difference. Unanimity can coexist with a shared omission, so it cannot replace a coverage check.
+
+**Recommendation.** Retain the scientific tests and the distinction between forecasts and endorsements. For a controlled evaluation supply the agreed formal requirements. Evaluate automatic interpretation separately. In a future automatic reader, first identify the clauses, then ask which clauses each proposed property covers, quoting any remaining condition. This would let the verifier distinguish an omitted requirement from an unsupported declaration of incompleteness. It was not used to adjust this study.
+
 ## Reproducibility
 
 For a self-contained check from the repository root use `PYTHONPATH=src:. python -m scripts.effect_verifier.example`. Run `pytest -q tests/test_effect_verifier_*.py` for the analytic controls and failure cases. The pinned replay below requires the local experiment archives, training cache, Qwen receipts, earlier reviews and original environment. These private artifacts are excluded from git. The replay contacts no inference service, performs no optimization and refuses changed inputs. Use `--verify` to recompute the decision records against their original seals. The independent numerical replay also accepts `--repeat` to reintegrate every realization.
@@ -106,7 +125,8 @@ N=ca5cb2c7236412f0041d65536092b07cd42cf890f7716a3cd8fc8f79b830edbb
 W=5e476313aaa83c742ab1adb74a44818912480bf8623bf7f079455941c6100a67
 C=40276c9d7d7164eebfc331c6d65b529b5ad05723144c1332605b42e02f680f4c
 H=35f57d26ba5d707b8afbd61fcd8dea9f0de66e610ccf0bebf08a82bc7d26e629
-
+B=225f5fd11fd0a681a17df7cf52a0c172f516b441408d062b015fcaeb66bf4167
+X=fd0445db57e4b4e17051486be87db46983aff50b10e6410a6ad0b5b1690ad278
 
 python -m scripts.effect_verifier.study output "$V" "$R/prompts.json" "$P" --verify
 python -m scripts.effect_verifier.score output "$V" "$R" "$A" "$S"
@@ -114,7 +134,8 @@ python -m scripts.effect_verifier.library output "$M" "$E" "$V/neutral"
 python -m scripts.effect_verifier.sweep output "$V" "$A" --verify
 python -m scripts.effect_verifier.contrasts "$V" "$A" "$W"
 python -m scripts.effect_verifier.axis_audit output "$V" "$A" "$W" --verify
-python -m scripts.effect_verifier.report "$V" "$E" "$T" "$C" "$N" --axes "$H"
+python -m scripts.effect_verifier.supplement output "$V" "$R" "$A" "$B" "$S" --verify
+python -m scripts.effect_verifier.report "$V" "$E" "$T" "$C" "$N" --axes "$H" --extra "$X"
 ```
 
 The report includes an interactive step response with adjustable hidden strength, all nine decisions and detailed inspection of the 24 previously reviewed fits. `equations.csv` contains one row per fit. `requirements.csv` separates required, forbidden and optional assertions and identifies the reading that produced them. Never count a row as endorsed solely because the checks that were run passed. Coverage of the public specification is an additional condition.

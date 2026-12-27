@@ -214,6 +214,54 @@ def questions_by_kind(data: dict) -> dict:
     return {k: dict(v) for k, v in sorted(grouped.items())}
 
 
+def agreement(votes: dict, repeat: dict, names: dict) -> list[dict]:
+    """Compare verbatim sets of roles and properties without rescoring a ballot."""
+
+    def summarize(receipt: dict):
+        rows = {}
+        for row in receipt["rows"]:
+            if row["arm"] != "main":
+                continue
+            key = (row["key"], row["line"])
+            if key in rows:
+                raise ValueError("Duplicate statement")
+            ballots = row["ballots"]
+            valid = [b["answer"] for b in ballots if b["status"] == "parsed"]
+            lists = Counter(
+                tuple(sorted((r["role"], r["property"]) for r in a["items"]))
+                for a in valid
+                if a["items"]
+            )
+            rows[key] = (
+                row["statement"],
+                len(ballots),
+                sum(a["coverage"] == "complete" for a in valid),
+                lists,
+            )
+        return rows
+
+    main, second = summarize(votes), summarize(repeat)
+    if main.keys() != second.keys():
+        raise ValueError("Unmatched statements")
+    rows = []
+    for key, (text, n, complete, lists) in main.items():
+        phrase, count, other, choices = second[key]
+        if (text, n) != (phrase, count) or not n:
+            raise ValueError("Different statement or number of attempts")
+        same = [k for k in lists if lists[k] == choices[k] == n]
+        rows.append(
+            {
+                "system": names[key[0] + "/full"],
+                "line": key[1],
+                "n": n,
+                "main": complete,
+                "repeat": other,
+                "identical": list(same[0]) if same else [],
+            }
+        )
+    return rows
+
+
 def view(s):
     return {
         "stats": {k: v for k, v in s["stats"].items() if k not in {"tasks", "changes"}},
@@ -264,7 +312,7 @@ def gather(
     q = ids.read(folder / "sweep" / "score.json", contrasts)
     if q["assessment"] != s["assessment"]:
         raise ValueError("Mismatched verification runs")
-    data, readings, _ = study.restore(folder, s["assessment"])
+    data, readings, votes = study.restore(folder, s["assessment"])
     independent = study.validate_witnesses(folder / "neutral", data, neutral)
     if metrics.summarize(data) != s["stats"]:
         raise ValueError("Inconsistent primary totals")
@@ -272,7 +320,7 @@ def gather(
     extra_score = second = answers = None
     if extra:
         extra_score = ids.read(folder / "sentence" / "score.json", extra)
-        second, answers, _ = supplement.read(
+        second, answers, second_votes = supplement.read(
             folder, s["assessment"], extra_score["assessment"], data
         )
         if metrics.summarize(second) != extra_score["stats"]:
@@ -309,6 +357,7 @@ def gather(
             "primary": view(s),
             "applied": questions_by_kind(data),
             "secondary": view(extra_score) if extra_score else None,
+            "agreement": agreement(votes, second_votes, names) if extra else [],
             "sweep": q["counts"],
             "neutral": independent,
             "vocabulary": language.KINDS,

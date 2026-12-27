@@ -12,6 +12,35 @@ import pytest
 from scripts.effect_verifier import report, report_data
 
 
+def test_agreement_separates_coverage_from_claims_and_excludes_invalid_ballots():
+    def ballots(coverage, role="required", parsed=True, wording="Generic"):
+        item = {"role": role, "property": "u1/y1/upstream"}
+        answer = {"coverage": coverage, "items": [item]}
+        vote = {"status": "parsed", "answer": answer}
+        return {
+            "rows": [
+                {
+                    "arm": "main",
+                    "key": "a",
+                    "line": "L1",
+                    "statement": wording,
+                    "ballots": [vote, vote if parsed else {"status": "duplicate"}],
+                }
+            ]
+        }
+
+    def compare(other):
+        return report_data.agreement(ballots("complete"), other, {"a/full": "A"})[0]
+
+    same = compare(ballots("incomplete"))
+    assert same["identical"] == [("required", "u1/y1/upstream")]
+    assert (same["main"], same["repeat"]) == (2, 0)
+    assert not compare(ballots("incomplete", role="optional"))["identical"]
+    assert not compare(ballots("complete", parsed=False))["identical"]
+    with pytest.raises(ValueError, match="Different statement"):
+        compare(ballots("complete", wording="Changed"))
+
+
 def test_response_denominator_excludes_probes_and_incomplete_tests():
     check = {
         "kind": "upstream",

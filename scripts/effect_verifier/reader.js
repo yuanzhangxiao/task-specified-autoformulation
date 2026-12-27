@@ -405,6 +405,17 @@ function compare(){
       table(["System","Main reading","Sentence reading","Reason under the sentence reading"],systems.map((w,i)=>[slug(i),badge(w.main.primary),badge(w.second.primary),why(w.second)]))+
       '<p>The new reading endorsed '+sec.endorsed+' selected models, reproduced '+sec.same+' forecast choices and answered '+secondary.roles.correct+' of the '+secondary.roles.n+' statement controls correctly. On the earlier blind review panel, it endorsed '+secondary.classes.represented.effects.supported+' of '+secondary.classes.represented.n+' represented, '+secondary.classes.conflict.effects.supported+' of '+secondary.classes.conflict.n+' conflicting and '+secondary.classes.unresolved.effects.supported+' of '+secondary.classes.unresolved.n+' unresolved fits. This comparison is exploratory.</p>';
   }
+  const matched=DATA.agreement.filter(x=>x.identical.length);
+  if(matched.length){
+    const sum=k=>matched.reduce((t,row)=>t+row[k],0);
+    const evidence=matched.map(a=>[escapeText(a.system)+" · "+escapeText(a.line),
+      a.identical.map(([role,id])=>words(role)+" <code>"+escapeText(id)+"</code>").join("<br>"),
+      a.main+" / "+a.n,a.repeat+" / "+a.n]);
+    text+='<h3 class="line">Agreement about the properties, disagreement about completeness</h3>'+
+      '<p>For '+matched.length+' of '+DATA.agreement.length+' statements, <b>every reply under both prompts</b> returned the same nonempty set of roles and properties. The reader marked '+sum("main")+' of '+sum("n")+' complete under the original instructions and '+sum("repeat")+' of '+sum("n")+' under the second instructions. These self-reports affect whether the checks can endorse a model.</p>'+
+      table(["Statement","Identical list","Original complete","Second complete"],evidence,[2,3])+
+      '<p class="minor">This comparison counts parsed lists before applying the coverage rule. Agreement is possible even if all readings omit the same condition. No decisions were changed.</p>';
+  }
   content("extra",text);
   content("auditNote",'<h3 class="line">How far does this transfer?</h3>'+
     '<p>All '+neutral.models+' fits reproduced their evidence across '+num(neutral.ports)+' source and target pairs and '+num(neutral.starts)+' training initializations. The independent rebuild used neutral signal names after equation binding. The '+neutral.inherited+' inherited parent models used their original system builder. Reversing processing order and removing scientific labels after interpretation also reproduced the decisions.</p>'+
