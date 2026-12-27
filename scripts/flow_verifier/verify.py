@@ -25,6 +25,7 @@ class Context:
     program: Program
     observations: quantities.Observations
     steps: dict[Claim, response.Comparison]
+    pair_cutoff: float
     limits: tuple[quantities.Limit, ...] = ()
 
     @classmethod
@@ -48,7 +49,7 @@ class Context:
                     )
         if any(limit.target not in data.brief.y for limit in limits):
             raise ValueError("Unknown measured role")
-        return cls(program, obs, steps, limits)
+        return cls(program, obs, steps, pair_cutoff, limits)
 
 
 @dataclass(frozen=True)
