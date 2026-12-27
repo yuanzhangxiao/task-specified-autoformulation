@@ -1,5 +1,7 @@
 """A name change never erases scope changes or missing fitted objects."""
 
+from types import SimpleNamespace
+
 import pytest
 
 from scripts.independent_verifier import panel
@@ -30,6 +32,11 @@ def test_matching_changes_naming_alone():
     assert not panel.same_design(a, a)
     assert panel.stratum(design(primary=True)) == "Original"
     assert panel.stratum(design(percent=8)) == "8% noise"
+
+
+def test_supplement_does_not_borrow_renamed_packets_from_the_full_panel():
+    universe = SimpleNamespace(design={"a": design(), "b": design(naming="anonymous")})
+    assert panel.compare(universe, {}, {})["paired"] == []
 
 
 def test_compare_renaming_and_scope():

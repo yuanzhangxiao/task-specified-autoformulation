@@ -127,8 +127,9 @@ def compare(s: sources.Records, graded: dict, fits: dict) -> dict:
             if work:
                 use.update({k: work[k] for k in ("local", "rollout")})
     pairings = []
-    for i, a in enumerate(s.design):
-        for b in list(s.design)[i + 1 :]:
+    keys = sorted(graded)
+    for i, a in enumerate(keys):
+        for b in keys[i + 1 :]:
             if same_design(s.design[a], s.design[b]):
                 pairings.append(
                     {"first": a, "second": b}
