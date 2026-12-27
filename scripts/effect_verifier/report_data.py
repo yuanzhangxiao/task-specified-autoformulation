@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -195,6 +196,24 @@ def cases(
     return output
 
 
+def questions_by_kind(data: dict) -> dict:
+    """Count binding checks on each fitted model separately from exploratory probes."""
+    grouped = defaultdict(Counter)
+    for task in data.values():
+        for row in task["models"].values():
+            for check in row["cases"]["effects"]["checks"]:
+                if check["role"] not in {"required", "forbidden"}:
+                    raise ValueError("Nonbinding question in the scientific totals")
+                group = grouped[check["kind"]]
+                group["total"] += 1
+                group[check["status"]] += 1
+                if check.get("positive", {}).get("effect"):
+                    group["intervention"] += 1
+                    if check["basis"] in ("analytic", "training_grid"):
+                        group[check["basis"]] += 1
+    return {k: dict(v) for k, v in sorted(grouped.items())}
+
+
 def view(s):
     return {
         "stats": {k: v for k, v in s["stats"].items() if k not in {"tasks", "changes"}},
@@ -288,6 +307,7 @@ def gather(
             "systems": sheet,
             "orientation": sign,
             "primary": view(s),
+            "applied": questions_by_kind(data),
             "secondary": view(extra_score) if extra_score else None,
             "sweep": q["counts"],
             "neutral": independent,

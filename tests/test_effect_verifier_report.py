@@ -12,6 +12,36 @@ import pytest
 from scripts.effect_verifier import report, report_data
 
 
+def test_response_denominator_excludes_probes_and_incomplete_tests():
+    check = {
+        "kind": "upstream",
+        "role": "required",
+        "status": "consistent",
+        "basis": "analytic",
+        "positive": {"effect": {"quantity": "via"}},
+    }
+    missed = {
+        "kind": "upstream",
+        "role": "required",
+        "status": "conflict",
+        "basis": "graph",
+    }
+    item = {"checks": [check, missed], "optional": [dict(check, role="optional")]}
+    inputs = {"task": {"models": {"slot": {"cases": {"effects": item}}}}}
+    assert report_data.questions_by_kind(inputs) == {
+        "upstream": {
+            "total": 2,
+            "consistent": 1,
+            "conflict": 1,
+            "intervention": 1,
+            "analytic": 1,
+        }
+    }
+    item["checks"].extend(item["optional"])
+    with pytest.raises(ValueError, match="Nonbinding"):
+        report_data.questions_by_kind(inputs)
+
+
 def test_display_roundtrip_and_bad_schedule():
     data = {
         "time": [0, 1 / 3, 1],

@@ -314,11 +314,12 @@ function choosePlot(){
     '<p>“Unresolved” includes effects with changing signs, insufficient numerical resolution and absence of a sufficient witness.</p></details>');
 }
 function method(){
-  content("mathNote",'<div class="note"><strong>A small example</strong><div class="mono">dy/dt = −y + u + z &nbsp; &nbsp; dz/dt = −z − u &nbsp; &nbsp; y(0) = z(0) = 0</div>'+
-    '<p>Set <i>u</i> to one and hold it there. The hidden state gives the rate a negative contribution <i>z(t) = e<sup>−t</sup> − 1</i>. The observable is nonetheless positive, <i>y(t) = t e<sup>−t</sup></i>. This model has a hidden path, a direct bypass and a transient increase. Requiring the hidden path alone permits it. Requiring all influence to go through that path excludes it.</p></div>'+
+  content("mathNote",'<div class="note"><strong>How strong is the evidence?</strong> An active bypass can contradict an exclusive route directly. Some equations also admit an analytic proof about their response. Otherwise the verifier reports what it can establish on the sampled training schedules. If an effect is too small to resolve, the verifier leaves it open.</div>'+
     '<details><summary>Derivation of the hidden contribution</summary><p>For measured states <i>y</i>, hidden states <i>z</i> and inputs <i>u</i>, let <i>w = (y,u)</i>. Suppose <i>dy/dt = f(w,z)</i> and <i>dz/dt = g(w,z)</i>. Hold the other measured paths fixed and add a small constant displacement to coordinate <i>j</i> of <i>w</i>. Differentiation at zero displacement gives</p>'+
     '<pre>dE/dt = g_z E + g_w eⱼ       E(0) = 0\nhidden contribution = f_z E</pre>'+
-    '<p>The matrices are derivatives along the fitted path. For an algebraic readout, use its hidden derivative after substitution into the dynamics. The result is a level sensitivity. For a freely changing external input, instead differentiate the whole system with all states free. Apart from linear dynamics these are local effects.</p></details>');
+    '<p>The matrices are derivatives along the fitted path. For an algebraic readout, use its hidden derivative after substitution into the dynamics. The result is a level sensitivity. For a sustained input change with free motion, differentiate the whole system. For nonlinear dynamics these sensitivities describe local effects.</p></details>'+
+    '<details><summary>When can routes cancel exactly?</summary><p>Consider two hidden states obeying dz₁/dt = u − z₁ and dz₂/dt = u − z₂ with the same initial value. The combination z₁ − z₂ always vanishes, even though both routes exist. Different decay rates could break this cancellation.</p>'+
+    '<p>More generally let D, b and c be the constant hidden dynamics matrix, loading column and readout row. The hidden impulse response is c exp(Dt) b. For n hidden coordinates it vanishes at all times if and only if c D<sup>j</sup> b = 0 for j from 0 to n − 1. By the Cayley–Hamilton theorem every higher power of D is a combination of those first n powers. This result for linear systems does not rule out a nonlinear response when the first derivative vanishes.</p></details>');
   content("selector",'<p>First find the minimum training loss across all numerically valid fits. Keep the models in the following global range.</p>'+
     '<pre class="eq">loss ≤ minimum + max(0.0001, 0.05 × minimum)</pre>'+
     '<p>Within that range prefer a fully supported model. This requires a complete reading, zero binding conflicts and zero unresolved binding findings. Break ties by retaining the existing parent first, then by model complexity, loss and stable identifier. Optional scientific ideas never count toward the decision.</p>'+
@@ -353,6 +354,9 @@ function coordinateControl(){
 }
 function compare(){
   const stats=primary.stats, a=sweep.all, baseline=stats.selectors.effects;
+  const answers=Object.entries(DATA.applied);
+  const total=k=>answers.reduce((a,[,r])=>a+(r[k]||0),0);
+  const testedRows=answers.map(([k,r])=>[title(k),r.total,r.consistent||0,r.conflict||0,r.unresolved||0,r.intervention||0]);
   const meth=Object.entries(methodLabel).map(([name,label])=>{
     const s=stats.selectors[name];
     return [escapeText(label),s.endorsed,s.decisions.interpretation_gap||0,stats.pool[name].supported,stats.all[name].supported,primary.classes.represented[name].supported,primary.classes.conflict[name].supported];
@@ -360,7 +364,11 @@ function compare(){
   content("policies",'<p class="lead">The first three policies use earlier interpretations. Compare structural and integrated evidence on the same primary reading to isolate the verifier. The proof sensitivity still permits ordinary structural checks.</p>'+
     table(["Method","Endorsed / "+systems.length,"Text gaps","Pool / "+stats.pool.n,"All / "+stats.all.n,"Review + / "+primary.classes.represented.n,"Review − / "+primary.classes.conflict.n],meth,[1,2,3,4,5,6])+
     '<p class="minor">Each count except text gaps is an endorsement count. The last two columns are subsets of the review panel. “Review +” means the independent AI reviewer saw the required mechanism. “Review −” means it found a conflict.</p>'+
-    '<div class="note"><strong>Effect of the intervention check alone</strong> &nbsp; '+primary.changes+' binding finding changed across '+num(stats.all.n)+' fits after holding the public reading fixed. The same model was returned on '+baseline.same+' of '+systems.length+' systems. The intervention check can provide new evidence while leaving a decision intact.</div>');
+    '<div class="note"><strong>Effect of the intervention check alone</strong> &nbsp; '+primary.changes+' binding finding changed across '+num(stats.all.n)+' fits after holding the public reading fixed. The same model was returned on '+baseline.same+' of '+systems.length+' systems. The intervention check can provide new evidence while leaving a decision intact.</div>'+
+    '<h3 class="line">How often did a public claim actually call for this test?</h3>'+
+    '<p>Of '+num(total("total"))+' checks, '+total("intervention")+' used a response calculation. Of these, '+total("analytic")+' had analytic support and '+total("training_grid")+' had support on the sampled grid. A structural conflict or a failed recovery check can settle a question before an intervention is needed.</p>'+
+    table(["Question","Checks","Consistent","Conflict","Open","Used response"],testedRows,[1,2,3,4,5])+
+    '<p class="minor">The unit here is one binding check on one fitted equation. Formal requirements are grouped once per fit. One fit can receive several checks. Passing a part of an incompletely translated requirement cannot endorse the whole.</p>');
   const tab = ["represented","conflict","unresolved"].map(x=>{
     const g=primary.classes[x],w=g.effects;
     return [words(x),g.n,w.supported,w.conflict,w.unresolved];
