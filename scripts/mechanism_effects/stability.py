@@ -24,15 +24,8 @@ def repeat(s, bound, steps, keep):
     low = precision.integrate(s, steps // 2)
     high = precision.integrate(s, steps)
     direct = variations.integrate(s, steps)
-    diff = max(
-        float(measure.changes(high[k], v).max())
-        for k, v in (
-            ("full", direct.free),
-            ("internal", direct.contrast),
-            ("bypass", direct.frozen),
-        )
-    )
-    if not np.isfinite(diff) or diff > measure.MESH:
+    diff = routes.consistency(high, direct)
+    if diff > measure.MESH:
         return {"status": "unresolved", "reason": "nonadditive"}
     rows = []
     for i, u in enumerate(s.u):

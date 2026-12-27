@@ -104,3 +104,39 @@ def test_sum_is_required(monkeypatch):
 
     monkeypatch.setattr(variations, "integrate", inconsistent)
     assert routes.split(s, None, 8)["status"] == "unresolved"
+
+
+def test_measured_intermediate_does_not_imply_a_cycle():
+    y = ca.SX.sym("state", 3)
+    u = ca.SX.sym("driver")
+    delta = np.full(20, 0.05)
+    signals = np.zeros((1, 20))
+    law = ca.vertcat(-y[0] + u, -y[1] - y[2], -y[2] + y[0])
+    s = system.System(
+        ("a", "b"),
+        ("u",),
+        y,
+        u,
+        law,
+        None,
+        np.zeros((3, 1)),
+        signals,
+        signals,
+        np.array([20]),
+        delta,
+        8,
+    )
+    x = routes.integrate(s, routes.lift(s), 8)
+    np.testing.assert_allclose(x["full"][1], x["return"][1], atol=1e-13)
+    assert x["return"][1, 0, -2] < 0
+    np.testing.assert_allclose(x["relay"], 0)
+    np.testing.assert_allclose(variations.integrate(s, 8).via[1, 2], 0)
+
+
+def test_late_nan_cannot_be_masked_by_a_good_first_component():
+    clean = {"full": np.ones((1, 2)), "internal": np.ones((1, 2))}
+    dirty = clean | {"internal": np.array([[1.0, np.nan]])}
+    with pytest.raises(ArithmeticError):
+        routes.discrepancies(dirty, clean)
+    with pytest.raises(ArithmeticError):
+        routes.discrepancies(clean, dirty)

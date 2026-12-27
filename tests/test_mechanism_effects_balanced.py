@@ -20,6 +20,18 @@ def test_stable_response_and_unstable_parts():
     assert result["agrees"] and max(result["errors"].values()) < 1e-12
 
 
+def test_unavailable_comparison_is_retained(monkeypatch):
+    actual = balanced.integrate
+
+    def bad(s, n):
+        row = actual(s, n)
+        row["internal"][0, 0, 0] = np.nan
+        return row
+
+    monkeypatch.setattr(balanced, "integrate", bad)
+    assert not balanced.compare(fragile(), 8)["agrees"]
+
+
 def test_well_scaled_multisource_equivalence():
     base = linear([1, 1], [0.5, 0.25], [1, 0], [[-1, 0], [1, -2]])
     u = ca.SX.sym("u", 2)

@@ -146,6 +146,30 @@ def certify(s: System, model: Lift, bound: directions.Bounds | None):
     return out
 
 
+def discrepancies(observed, reference):
+    """Reject every nonfinite signal or error before aggregating across outputs."""
+    if any(not np.isfinite(v).all() for v in (*observed.values(), *reference.values())):
+        raise ArithmeticError("Nonfinite response")
+    with np.errstate(over="raise", invalid="raise"):
+        errors = {
+            k: float(measure.changes(observed[k], v).max())
+            for k, v in reference.items()
+        }
+    if not all(np.isfinite(v) for v in errors.values()):
+        raise ArithmeticError("Nonfinite response discrepancy")
+    return errors
+
+
+def consistency(high, reference):
+    """Compare the reconstructed levels with the original unpartitioned solution."""
+    expected = {
+        "full": reference.free,
+        "internal": reference.contrast,
+        "bypass": reference.frozen,
+    }
+    return max(discrepancies(high, expected).values())
+
+
 def split(s: System, bound, steps, *, keep=False):
     """Check additivity against the original unpartitioned sensitivities."""
     if not s.measured:
@@ -155,15 +179,8 @@ def split(s: System, bound, steps, *, keep=False):
     low = integrate(s, model, steps // 2)
     high = integrate(s, model, steps)
     original = variations.integrate(s, steps)
-    error = max(
-        float(measure.changes(high[k], v).max())
-        for k, v in (
-            ("full", original.free),
-            ("internal", original.contrast),
-            ("bypass", original.frozen),
-        )
-    )
-    if not np.isfinite(error) or error > measure.MESH:
+    error = consistency(high, original)
+    if error > measure.MESH:
         return {"status": "unresolved", "reason": "nonadditive"}
     rows = []
     for i, u in enumerate(s.u):

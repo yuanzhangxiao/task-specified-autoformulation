@@ -64,11 +64,12 @@ def integrate(s: System, steps: int):
 
 def compare(s, steps):
     """Compare *each* component with independent decimal RK stages."""
-    baseline = precision.integrate(s, steps)
-    changed = integrate(s, steps)
-    error = {
-        k: float(measure.changes(changed[k], v).max()) for k, v in baseline.items()
-    }
+    try:
+        baseline = precision.integrate(s, steps)
+        changed = integrate(s, steps)
+        error = routes.discrepancies(changed, baseline)
+    except ArithmeticError as exc:
+        return {"agrees": False, "errors": {}, "failure": str(exc)}
     return {"errors": error, "agrees": max(error.values()) <= measure.MESH}
 
 
@@ -94,7 +95,7 @@ def run(base, archive, folder, full, pin, *, verify=False):
                 verify=verify,
             )
             cases.setdefault(k, {})[t] = r["computed"]
-            print(k, t, max(r["computed"]["errors"].values()), flush=True)
+            print(k, t, max(r["computed"]["errors"].values(), default=None), flush=True)
         return ids.write(out / "manifest.json", {"method": stamp, "tasks": cases})
 
 
