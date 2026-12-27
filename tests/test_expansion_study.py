@@ -596,6 +596,8 @@ def test_a_receipt_waits_until_every_hand_in_is_usable(root):
         (model.with_name(f"{other}.json").read_text(), "another format or packet"),
         (text[: len(text) // 2], "unreadable submission"),  # a broken download
         ("", "unreadable submission"),
+        (text.replace('"method": "model"', '"method": null'), "is not a text"),
+        (text.replace('"method": "model", ', ""), "names no method"),
     ):
         model.write_text(content)
         refused(f"submissions/model/{name}.json: ", words)
@@ -608,10 +610,88 @@ def test_a_receipt_waits_until_every_hand_in_is_usable(root):
     refused("submissions/constant is a file and not a folder")
     (folder / "constant").unlink()
     shutil.move(root / "aside", folder / "constant")
-    unnamed = json.loads(oracle.read_text())
-    del unnamed["method"]  # a file need not name its method
-    model.write_text(json.dumps(unnamed))
+    model.write_text(text)
     assert evaluate.receive(root)
+
+
+def test_a_file_without_a_method_is_used_but_never_unnoticed(root, tmp_path):
+    """Two exchanged folders used to be sealed without a word."""
+    name = f"{_named(root, 'tank')}.json"
+    path = root / "submissions" / "model" / name
+    document = json.loads(path.read_text())
+    del document["method"]
+    path.write_text(json.dumps(document))
+    with pytest.raises(ValueError, match="names no method, so nobody would see an"):
+        evaluate.receive(root)
+    receipt = evaluate.receive(root, final=True)
+    rows = evaluate.score(root, tmp_path / "out", receipt=receipt)
+    (row,) = (r for r in rows if (r["method"], r["system"]) == ("model", "tank"))
+    assert row["valid"] == 4
+    result = json.loads((tmp_path / "out" / "result.json").read_text())
+    assert result["unsettled_hand_ins"] == [
+        f"submissions/model/{name}: names no method, so nobody would see an exchange"
+    ]
+
+
+def test_the_custodian_sees_what_is_accepted_as_failed(
+    root, tmp_path, monkeypatch, capsys
+):
+    """With --final the command used to print "2 of 2 files" for an unusable one."""
+    name = f"{_named(root, 'tank')}.json"
+    model = root / "submissions" / "model" / name
+    model.write_text(model.read_text()[:300])
+    _command(monkeypatch, "receive", "--study", f"{root}", "--final")
+    said = capsys.readouterr().out
+    assert "model: 2 of 2 files" in said and "accepted as it is:" in said
+    assert f"- submissions/model/{name}: unreadable submission" in said
+    evaluate.score(root, tmp_path / "out")
+    result = json.loads((tmp_path / "out" / "result.json").read_text())
+    assert len(result["unsettled_hand_ins"]) == 1
+
+
+def test_published_digests_can_be_recomputed(root, monkeypatch, capsys):
+    """shasum confirms the tables. The three JSON files are named by their content."""
+    receipt = evaluate.receive(root)
+    for file, digest in (
+        ("design.json", study.load(root)[1]),
+        (evaluate.RECEIVED, receipt),
+    ):
+        _command(monkeypatch, "digest", f"{root / file}")
+        assert capsys.readouterr().out.strip() == digest
+        value = json.loads((root / file).read_text())
+        (root / "copy.json").write_text(json.dumps(value))  # other spaces
+        _command(monkeypatch, "digest", f"{root / 'copy.json'}")
+        assert capsys.readouterr().out.strip() == digest
+
+
+def test_a_method_can_check_its_file_and_its_name(root, monkeypatch, capsys):
+    """The custodian would stop at a name that is not registered."""
+    name = _named(root, "tank")
+    path = root / "submissions" / "model" / f"{name}.json"
+    text = path.read_text()
+    words = ["check", "--packet", f"{root}/packets/{name}", "--submission", f"{path}"]
+    words += ["--request", f"{root}/requests/{name}.json"]
+
+    def checked():
+        with pytest.raises(SystemExit) as stop:
+            _command(monkeypatch, *words)
+        return stop.value.code, capsys.readouterr().out
+
+    assert checked()[0] == 0  # no list of methods beside the packets
+    (root / "study.json").write_text(json.dumps({"methods": ["linear", "model"]}))
+    assert checked()[0] == 0
+    path.write_text(text.replace('"method": "model"', '"method": "My Model"'))
+    code, said = checked()
+    assert code == 1 and "is not registered; use one of linear, model" in said
+    path.write_text(text.replace('"method": "model", ', ""))
+    code, said = checked()
+    assert code == 1 and "the file names no method" in said
+    (root / "packets" / name / ".DS_Store").write_text("Finder")
+    path.write_text(text)
+    assert checked()[0] == 0
+    (root / "packets" / name / "notes.txt").write_text("x")
+    code, _ = checked()
+    assert f"{name}: a learner packet has exactly four files" in code
 
 
 def test_a_link_is_no_hand_in(root):
@@ -846,8 +926,9 @@ def test_the_tables_travel_with_their_standing(private, tmp_path):
 
 
 @pytest.mark.parametrize("purpose", [study.REHEARSAL, study.DEVELOPMENT, study.EXAMPLE])
-def test_only_a_private_test_can_be_formal(private, tmp_path, purpose):
+def test_only_a_private_test_can_be_formal(private, tmp_path, monkeypatch, purpose):
     """All other conditions hold. The word would still mean something else."""
+    monkeypatch.setattr(study, "PHASES", {})  # the example has test events only
     named = "c" * 64 if purpose == study.REHEARSAL else None
     _restudy(private, lambda v: v.update(purpose=purpose, commitment_sha256=named))
     _, digest = study.load(private)
@@ -857,6 +938,26 @@ def test_only_a_private_test_can_be_formal(private, tmp_path, purpose):
     result = json.loads((out / "result.json").read_text())
     assert result["missing_conditions"] == []
     assert (result["purpose"], result["formal"]) == (purpose, False)
+
+
+def test_a_development_score_is_never_formal(private, tmp_path, monkeypatch, capsys):
+    """Everything else is given. The switch says that this score does not count."""
+    _, digest = study.load(private)
+    receipt = evaluate.receive(private, digest)
+    words = ["--study", f"{private}", "--output", f"{tmp_path}/out", "--development"]
+    words += ["--design-sha256", digest, "--received-sha256", receipt]
+    _command(monkeypatch, "score", *words, "--published", "tag x, 1 January 2027")
+    assert capsys.readouterr().out.splitlines()[-1] == "private test: no formal result"
+    result = json.loads((tmp_path / "out" / "result.json").read_text())
+    assert result["formal"] is False
+    assert result["missing_conditions"] == ["a score without --development"]
+
+
+def test_a_purpose_has_its_own_phase(private):
+    named = {"purpose": study.DEVELOPMENT, "commitment_sha256": None}
+    _restudy(private, lambda v: v.update(named))
+    with pytest.raises(KeyFault, match="'development comparison' has no phase 'test'"):
+        study.load(private)
 
 
 def test_a_private_test_covers_every_registered_packet(private):
@@ -1166,6 +1267,8 @@ def test_a_study_is_built_only_from_what_was_locked(rehearsal, tmp_path):
         build({"source": None})
     with pytest.raises(ValueError, match="is no commitment"):
         build({"note": "x"})
+    with pytest.raises(ValueError, match="were locked for a private test"):
+        build({"purpose": study.PRIVATE})
     swapped = dict(
         zip(systems, reversed(locked["schedule_sha256"].values()), strict=True)
     )
@@ -1204,6 +1307,7 @@ def test_the_builder_refuses_another_training_packet(rehearsal, tmp_path, monkey
             tmp_path / "handout",
             ["model"],
             systems,
+            study.REHEARSAL,
         )
 
 

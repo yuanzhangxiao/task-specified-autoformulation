@@ -103,8 +103,9 @@ the request and the task, so a method can run the same check on its own file fir
   time, the clock of the request, the declared start, and values that respect the
   declared constraint at every sampled time. Types are read before any conversion, so
   a Boolean between numbers is refused.
-- `method` may be left out. If it is given, it has to be the registered name under which
-  the file is kept, so that two hand-ins cannot be mixed up.
+- `method` is the registered name of the method. The scorer refuses a file that names
+  another one. A file without a name can be scored, but the custodian is told that nobody
+  would see if two such files were exchanged.
 - Nothing is repaired or clipped. The start may differ by floating-point rounding
   (1e-9 relative); the constraint is literal.
 - A missing, failed or invalid event stays on the roster as a failure. An event that
@@ -181,7 +182,8 @@ Every error is measured against the key, so a faulty key still gives a plausible
   every file that decides a schedule, a packet, a truth or a score, and the versions of
   Python and the numerical packages. The same record is published with the locked
   schedules and compared when a study is built and when it is scored. A later commit that
-  only adds a document, such as a published digest, changes none of it.
+  only adds a document, such as a published digest, changes none of it. Every module that
+  Python has loaded has to be the file of this checkout that belongs to its name.
 
 A fault stops the scoring with a diagnostic and leaves no partial result. It is never
 booked as a method's failure.
@@ -191,8 +193,9 @@ design and of the hand-ins, a statement where and when they were published, hand
 were sealed before the first score, and a clean checkout with the code that built the
 study. The program compares digests. It cannot check a date, and the result says so. The
 same command scores a development comparison or a rehearsal, and the result keeps that
-name. `result.json` holds the purpose, the missing conditions and the digests of all
-tables, and it leaves custody together with them.
+name. The schedules of a rehearsal are marked and cannot serve a private test.
+`result.json` holds the purpose, the missing conditions, the hand-ins that could not be
+used and the digests of all tables, and it leaves custody together with them.
 
 ## Forecast error and coverage
 
@@ -228,7 +231,7 @@ states, `clauses.py` keeps three findings apart. There is no combined verdict.
 | Finding | What it is | What it cannot say |
 |---|---|---|
 | Equations | What to look for in a fitted model, for example the sign of a route or a missing bypass. The check is made elsewhere: present, absent, unclear or not checked | Whether the fitted prediction is right |
-| Behaviour | 25 contrasts between two or three training runs, each with direction, size and time. A replay agrees, differs in size or time, fails, is indeterminate, is cut off or is unavailable | Whether the mechanism is in the equations. A failed check refutes the fitted prediction only, and a missing or invalid replay is no evidence. A curve that a method replaced by a fallback is marked |
+| Behaviour | 25 contrasts between two or three training runs, each with direction, size and time. A replay agrees, differs in size or time, fails, is indeterminate, is cut off or is unavailable | Whether the mechanism is in the equations. A failed check refutes the fitted prediction only. A missing or invalid replay is no evidence, and neither is a curve that a method replaced by a fallback |
 | Unresolved | What neither can settle, such as the identity of a hidden quantity | |
 
 **A stated condition is an obligation, a stronger reading is not.** Conditions are worded
@@ -245,10 +248,17 @@ fail. A4 is the example. A consumption k·N·O or a saturating one in N does eve
 that its sentence states, but more nutrient then means less oxygen and so less
 consumption: a positive loop, and two runs with different starts never change their
 order. In the true system they do, because its consumption falls at high nutrient. This
-contrast is therefore kept beside the sentence and not under it. Of the 25 contrasts, 13
-belong to nine stated conditions, 7 to stronger readings and 5 to facts that the text does
-not mention. Counts are given once per contrast and separately for the stated conditions
-and the stronger readings, because contrasts share runs.
+contrast is therefore kept beside the sentence and not under it. For the same reason the
+overshoot in chemotaxis is a stronger reading: a compensation that only weakens the effect
+of attractant returns and never overshoots. Of the 25 contrasts, 12 belong to eight stated
+conditions, 8 to stronger readings and 5 to facts that the text does not mention. Counts
+are given once per contrast and separately for the stated conditions and the stronger
+readings, because contrasts share runs.
+
+**An effect counts from half of the true one.** The limit of 0.05 SD says which true
+effects are large enough to be asked about. A replay agrees from half to twice the true
+size and differs outside. It fails if the effect is absent, reversed, or both below half
+of the true one and below 0.05 SD.
 
 - **Signs are given for each route on its own.** The sign of a link is that of its partial
   derivative over all training runs. If it changes there, the route has no single sign.
@@ -262,7 +272,9 @@ and the stronger readings, because contrasts share runs.
   also blocks routes unrelated to incubation, and an unclear role leaves the question
   open. The early response cannot replace this check. The second reading over the first is
   7 for one slow stage and 3 for a direct linear term, but 6.1 with a small bypass beside
-  the stage, 6.0 for a direct fourth-power term and 3.4 for one fast stage alone.
+  the stage, 6.0 for a direct fourth-power term and 3.4 for one fast stage alone. Two slow
+  stages in a row give 15. That is more gradual than the data, so such a model differs. It
+  does not fail, because it has an incubation.
 - **A growing effect is no proof of multiplication.** The first effect of extra contact
   doubles between day 20 and day 60 in A8. A linear time-invariant system would show no
   growth, so the response depends on the time of the change. An input that only adds to a
@@ -273,9 +285,11 @@ and the stronger readings, because contrasts share runs.
   samples after a change, where the true differences are 0.0006 to 0.004 SD. A forecast is
   asked to be accurate to 0.001 SD. Such a reading gets a label only if the label is the
   same for every curve within the numerical error, and is *indeterminate* otherwise.
-  **Even the exact curves then leave the two early readings of A8 open.** A replay that
-  states no better accuracy can agree with 23 of the 25 contrasts at most, and in those
-  two only a clear miss can be shown. The true values themselves agree between three
+  **Even the exact curves then leave the two early readings of A8 open.** A wrong curve
+  must not do better, so nobody earns an agreement there: a response that is 20 times too
+  large can have a clear ratio, and it may be the right one. Only a clear miss can be
+  shown. An agreement needs curves that are accurate to 0.00007 SD for the gradual start
+  and to 0.0004 SD for the growing effect. The true values themselves agree between three
   solvers to eight digits. These readings are for clean curves: with 1% noise a single
   sample scatters by 0.01 SD.
 - **The two eyes and the two directions of A7 stay apart**, and each keeps its size.

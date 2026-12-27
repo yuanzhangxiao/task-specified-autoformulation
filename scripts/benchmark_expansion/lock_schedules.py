@@ -35,8 +35,9 @@ from autoformalism.benchmarks.expansion.simulate import integrate
 from autoformalism.benchmarks.expansion.systems import LAWS, SYSTEMS, System
 from autoformalism.fitting.public_fitting import content_sha256
 from scripts.benchmark_expansion import provenance
+from scripts.benchmark_expansion.study import PRIVATE
 
-COMMITMENT = {"protocol", "schedule_sha256", "source"}
+COMMITMENT = {"protocol", "purpose", "schedule_sha256", "source"}
 
 
 def in_repository(path: Path) -> bool:
@@ -96,19 +97,27 @@ def statuses_file(private: Path, source: Mapping) -> Path:
 
 
 def lock(
-    private: Path, commitment: Path, systems: Mapping[str, System] | None = None
+    private: Path,
+    commitment: Path,
+    systems: Mapping[str, System] | None = None,
+    purpose: str = PRIVATE,
 ) -> dict:
     """Lock private schedules once and return their public commitment.
 
     The key is drawn first and everything follows from it. A repeat, also after an
     interruption, therefore continues with the same key and never draws another test.
+    The key and the commitment name the ``purpose``, so that the schedules of a
+    rehearsal can never serve a private test.
     """
     systems = SYSTEMS if systems is None else systems
     path, source = private / "key.json", provenance.record()
     if in_repository(private):
         raise ValueError("keep the private folder outside every Git repository")
     if path.exists():
-        key = json.loads(path.read_text())["key"]
+        known = json.loads(path.read_text())
+        if known.get("purpose") != purpose:
+            raise ValueError(f"{private} belongs to a {known.get('purpose')}")
+        key = known["key"]
     else:
         if any(p.suffix != ".tmp" for p in private.glob("[!.]*")):
             raise ValueError("the private folder must be new")
@@ -116,7 +125,8 @@ def lock(
             raise ValueError("a commitment was already published at this path")
         private.mkdir(parents=True, exist_ok=True)
         private.chmod(0o700)
-        key = _private(path, {"key": secrets.token_hex(32)})["key"]
+        drawn = {"key": secrets.token_hex(32), "purpose": purpose}
+        key = _private(path, drawn)["key"]
     digests, statuses = {}, {}
     for name, system in systems.items():
         rows = holdout.draw(system, key)
@@ -134,6 +144,7 @@ def lock(
     _private(statuses_file(private, source), statuses)
     public = {
         "protocol": holdout.PROTOCOL,
+        "purpose": purpose,
         "schedule_sha256": digests,
         "source": source,
     }

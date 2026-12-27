@@ -143,6 +143,7 @@ class Submission:
 
     events: Mapping[str, Forecast]
     problems: tuple[str, ...] = ()  # faults of the submission as a whole
+    method: str | None = None  # the name in the file, if it holds one
 
     def coverage(self) -> dict:
         """Counts with the request as the denominator."""
@@ -182,6 +183,7 @@ class Submission:
                 for k, f in self.events.items()
             },
             self.problems,
+            self.method,
         )
 
 
@@ -336,9 +338,11 @@ def check_file(
     fields = {"format", "packet", "events"}
     if not isinstance(document, dict) or document.keys() - {"method"} != fields:
         return refuse(contract, f"a submission holds exactly {sorted(fields)}")
-    named = document.get("method", method)
-    if method is not None and named != method:
+    named = document.get("method")
+    if "method" in document and not isinstance(named, str):
+        return refuse(contract, "the name of the method is not a text")
+    if None not in (named, method) and named != method:
         return refuse(contract, f"the submission says that it comes from {named!r}")
     if (document["format"], document["packet"]) != (FORMAT, packet):
         return refuse(contract, "the submission names another format or packet")
-    return check(contract, document["events"])
+    return replace(check(contract, document["events"]), method=named)

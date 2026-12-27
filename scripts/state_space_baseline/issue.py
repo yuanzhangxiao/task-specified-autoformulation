@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
 from pathlib import Path
 
@@ -69,7 +70,10 @@ def forecast(
     done, rows = sealed.Run(handout / "packets", out, halves), []
     if other := sealed.exchanged(done, models):
         raise ValueError(f"{models.name} lists another fit of {other}")
-    for path in sorted((handout / "requests").glob("*.json")):
+    requests = sorted((handout / "requests").glob("*.json"))
+    if lost := done.halves.keys() - {p.stem for p in requests}:
+        raise ValueError(f"the handout holds no request for {', '.join(sorted(lost))}")
+    for path in requests:
         packet, request = path.stem, read_seal(path)
         task = release.read_learner(handout / "packets" / packet).task
         contract = Contract.from_request(request, task)
@@ -95,11 +99,12 @@ def forecast(
 
 
 def _csv(path: Path, rows: list[dict]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="") as stream:
-        writer = csv.DictWriter(stream, list(rows[0]), lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
+    """Write a list once. Another list at the same place is refused."""
+    stream = io.StringIO()
+    writer = csv.DictWriter(stream, list(rows[0]), lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    release.publish(path, stream.getvalue())
 
 
 def main() -> None:
@@ -115,8 +120,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "models":
         rows = sealed.models(sealed.Run(args.packets, args.run))
+        same = rows == sealed.published()  # before anything is written
         _csv(args.output, rows)
-        same = rows == sealed.published()
         print(f"{args.output}: {'the same as' if same else 'NOT'} the committed list")
         return
     for row in forecast(args.handout, args.run, args.output):

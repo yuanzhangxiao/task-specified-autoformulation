@@ -65,6 +65,7 @@ SEALED = ("requests", "answers", "claims")  # one file per packet
 PRIVATE, REHEARSAL = "private test", "rehearsal"
 DEVELOPMENT, EXAMPLE = "development comparison", "example"
 PURPOSES = (PRIVATE, REHEARSAL, DEVELOPMENT, EXAMPLE)
+PHASES = {PRIVATE: "test", REHEARSAL: "test", DEVELOPMENT: "validation"}
 PROTOCOL = {"purpose", "methods", "commitment_sha256", "source"}
 METHOD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
@@ -514,6 +515,9 @@ def _load(root: Path, expected: str | None, same_code: bool) -> tuple[list[Case]
     if len({v["phase"] for v in design.values()}) != 1:
         raise KeyFault("a study holds one phase")
     purpose = _protocol(root, design, same_code)
+    phase = next(iter(design.values()))["phase"]
+    if PHASES.get(purpose, phase) != phase:
+        raise KeyFault(f"a study of the kind {purpose!r} has no phase {phase!r}")
     if purpose == PRIVATE and design.keys() != primary_packets().keys():
         raise KeyFault("a private test covers all registered packets and no other")
     listed = set(design) | {v["clean_packet"] for v in design.values()}

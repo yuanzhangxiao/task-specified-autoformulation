@@ -212,13 +212,14 @@ its shape looks right. Every method is read with the same assumed numerical erro
 | **Linear model, corrected** | **16** | **1** | **0** | **8** |
 | Persistence | 0 | 0 | 25 | 0 |
 
-**23 is the most that any replay can reach here.** The true differences behind the two
-early readings of A8 are as small as the assumed error, so even the exact curves leave
-these two open. The state-space model misses both clearly. Its first two differences after
-a rise of contacts are −0.043 and −0.030 SD. The true ones are +0.0006 and +0.0039 SD.
-Halving the step changes them by less than 0.000002 SD, so this is not numerical noise.
-The six contrasts about an old level agree as well if they are read
-from the run's own level instead of the difference to the undisturbed run.
+**The exact curves reach 23 as well, and no replay can reach more.** The true differences
+behind the two early readings of A8 are as small as the assumed error. The exact curves
+leave these two open, and an agreement there needs a better stated accuracy. The
+state-space model misses both clearly. Its first two differences after a rise of contacts
+are −0.043 and −0.030 SD. The true ones are +0.0006 and +0.0039 SD. Halving the step
+changes them by less than 0.000002 SD, so this is not numerical noise. The six contrasts
+about an old level agree as well if they are read from the run's own level instead of the
+difference to the undisturbed run.
 
 ### Behaviour on omitted events
 
@@ -339,9 +340,9 @@ that minutes from different runs can be compared.
 `configs/phase_c_expansion_state_space_models.csv` lists the 18 fits on all 16 training
 events, nine per model, with their digests. `python -m scripts.state_space_baseline.issue`
 forecasts new requests with these fits and stops if one of them is another file. It also
-stops if the run was made by other code, with other halves or packets, or if the requests
-have another clock than the training runs. The model knows time only as a share of the
-run, so a longer run would be stretched.
+stops if the run was made by other code, with other halves or packets, if a request is
+missing, or if the requests have another clock than the training runs. The model knows
+time only as a share of the run, so a longer run would be stretched.
 
 ## What it will not show
 

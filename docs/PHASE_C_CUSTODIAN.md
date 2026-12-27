@@ -19,13 +19,15 @@ file stay with you until the test is closed.
 | 5. Close | only when no further forecast on this test is planned | `scores.json`, which names the private events and gives true readings. If everybody agrees, the whole folder, so that others can recompute the digests and the scores |
 
 "Publish" means a place that everybody can read and that shows a date, such as a commit in
-the project's public repository. Such a commit does not disturb later steps, as long as it
-changes no code. The scorer can compare digests. It cannot check a date.
+the project's public repository. Put the file or the digest into the folder `docs`. A
+commit that changes `configs`, `scripts` or `src` counts as changed code and stops the next
+step. The scorer can compare digests. It cannot check a date.
 
 ## At the start of every session
 
 Open a terminal in the folder of the checkout and paste this line. Without it, or without
-the Python environment, a command answers `No module named …`.
+the Python environment, a command answers `No module named …`. Do not paste it in another
+copy of the project, also not in one that lies inside the checkout.
 
 ```bash
 export PYTHONPATH="$PWD/src:$PWD" OMP_NUM_THREADS=1 C="$HOME/custodian/expansion-1"
@@ -38,7 +40,8 @@ compare the code and the versions and stop if anything has changed.
 
 This runs the whole procedure on throwaway schedules. It takes about four minutes and ends
 with `files unchanged`. If a line with `but the first real step will refuse to run here`
-follows, the checkout is not a clean one. The folder can be deleted afterwards.
+follows, the checkout is not a clean one. Delete the folder afterwards. A rehearsal that
+was interrupted needs a new folder as well.
 
 ```bash
 python -m scripts.benchmark_expansion.custodian rehearse --folder "$HOME/custodian/rehearsal"
@@ -81,8 +84,10 @@ python -m scripts.benchmark_expansion.evaluate receive --study "$C/study" --desi
 
 The command first lists what has arrived. **It seals nothing as long as a file is missing,
 lies in the wrong place, cannot be read or names another packet or method.** Put that right
-and repeat the command. You may ask for a file again if it arrived broken. If nothing more
-will come, add `--final`. What is missing or cannot be used then counts as failed.
+and repeat the command. You may ask for a file again if it arrived broken. It also stops
+at a file that names no method, because nobody would see if two such files were exchanged.
+If nothing more will come, add `--final`. The command then lists what it accepts as it is.
+**Read that list.** What is missing or cannot be used counts as failed from now on.
 
 Never change the content of a file and never ask for a better forecast. The scorer counts
 a faulty forecast as a failure and says why.
@@ -96,9 +101,10 @@ python -m scripts.benchmark_expansion.evaluate score --study "$C/study" --output
 ```
 
 The command ends with `private test: formal result`. Send `result.json` together with the
-four tables. It says what kind of result this is and holds the digests of the tables, so
-that nobody can exchange a table or its standing. Running the same command again changes
-nothing. A folder with other results is refused and never overwritten.
+four tables. It says what kind of result this is, which hand-ins could not be used, and
+holds the digests of the tables, so that nobody can exchange a table or its standing.
+Running the same command again changes nothing. A folder with other results is refused and
+never overwritten.
 
 If the command says that the score still needs something, do that step first. Do not use
 `--development`, which gives a result that does not count.
@@ -107,11 +113,16 @@ If the command says that the score still needs something, do that step first. Do
 
 - `nothing was done, custodian-side fault` means that your files do not fit together.
   Nobody's result is affected. Report the message, do not edit a file.
-- An interrupted command can simply be repeated.
+- An interrupted command of the steps 1 to 4 can simply be repeated.
 - **If the code has to be corrected after step 1**, stop and publish the reason. Then run
   step 1 with the corrected code, the same private folder and a new name for the
   commitment, for example `commitment-2.json`. The digests of the schedules have to be the
   same as before, which shows that the test is the same one. Publish the new commitment
-  beside the old one and build the study in a new folder.
+  beside the old one, and build with new names for both folders, for example `study-2` and
+  `handout-2`.
+- If somebody asks whether a published digest is right: `shasum -a 256` gives those of the
+  tables. For `commitment.json`, `design.json` and `received.json` use
+  `python -m scripts.benchmark_expansion.evaluate digest FILE`, which looks at the content
+  and not at the spaces of a file.
 - If a schedule, the key or an answer has leaked, say so. The test then has to be locked
   again with a new private folder before any further forecast.

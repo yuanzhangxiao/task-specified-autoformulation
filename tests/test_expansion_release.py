@@ -25,7 +25,13 @@ from autoformalism.benchmarks.expansion.systems import SYSTEMS
 from autoformalism.fitting.public_fitting import content_sha256
 from autoformalism.research.formal_task import Task
 from autoformalism.schemas.public_fitting import PublicSplit
-from scripts.benchmark_expansion import lock_schedules, package, provenance
+from scripts.benchmark_expansion import (
+    custodian,
+    lock_schedules,
+    package,
+    provenance,
+    study,
+)
 from tests.expansion_runs import held, trained
 
 CONDITIONS = {c.name: c for c in grid.load()}
@@ -103,6 +109,8 @@ def test_learner_folder_has_four_files_and_an_identity_from_its_content(tmp_path
     with pytest.raises(ValueError, match="exactly four files"):
         release.read_learner(folder)
     (folder / "val.json").unlink()
+    (folder / ".DS_Store").write_text("Finder looked into the folder")
+    assert release.read_learner(folder) == packet
     data = json.loads((folder / "train.json").read_text())
     data["value"]["rows"][0]["targets"]["v01"][5] += 1e-9
     (folder / "train.json").write_text(json.dumps(data))
@@ -526,6 +534,26 @@ def test_a_correction_that_changes_a_reference_can_be_locked_again(
     )
     changed = [k for k in old["A8"] if old["A8"][k] != new["A8"][k]]
     assert len(changed) <= 1 and old["A8"].keys() == new["A8"].keys()
+
+
+def test_the_schedules_of_a_rehearsal_cannot_serve_a_private_test(tmp_path):
+    """Its key was thrown away, but the folder may still be there."""
+    systems, private = {"A8": SYSTEMS["A8"]}, tmp_path / "p"
+    public = lock_schedules.lock(private, tmp_path / "c.json", systems, study.REHEARSAL)
+    assert public["purpose"] == study.REHEARSAL
+    with pytest.raises(ValueError, match="belongs to a rehearsal"):
+        lock_schedules.lock(private, tmp_path / "c2.json", systems)
+    assert not (tmp_path / "c2.json").exists()
+    with pytest.raises(ValueError, match="were locked for a rehearsal"):
+        custodian.build(
+            private,
+            tmp_path / "c.json",
+            tmp_path / "study",
+            tmp_path / "handout",
+            ["model"],
+            systems,
+        )
+    assert not (tmp_path / "study").exists()
 
 
 @pytest.mark.parametrize("text", ["[]", "{}", '{"source": 1}'])

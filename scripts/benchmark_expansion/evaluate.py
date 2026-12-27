@@ -43,8 +43,11 @@ output, for example a fraction above one. The public task cannot state that boun
 the count stands beside the score and changes nothing.
 
 ``scores.json`` names private events. The other files do not: ``result.json`` says what
-kind of result this is and holds the digests of the study and of the tables, so that a
-table cannot be separated from its standing.
+kind of result this is, which hand-ins could not be used, and holds the digests of the
+study and of the tables, so that a table cannot be separated from its standing. The
+digests of the tables are those of ``shasum -a 256``. Those of ``commitment.json``,
+``design.json`` and ``received.json`` cover the content and not the spaces of a file.
+``evaluate digest FILE`` prints them.
 
 The same command on the same files repeats its results exactly. An output folder with
 other results is refused and never overwritten.
@@ -85,6 +88,7 @@ EVERY = "all systems"
 RECEIVED = "received.json"  # digests of all hand-ins, sealed before any score
 SCORED = "scored.json"  # the sealed hand-ins of the first score, if any were sealed
 UNREADABLE = "there, but not a readable file"
+CHECK = "python -m scripts.benchmark_expansion.evaluate digest FILE"
 DATE = re.compile(r"\b20\d\d\b")
 Verdicts = Mapping[str, Submission]  # by packet
 
@@ -169,8 +173,9 @@ def unsettled(root: Path, verdicts: Mapping, files: Mapping[str, dict]) -> list[
     """What the custodian has to put right, or to accept, before the sealing.
 
     A file that is refused as a whole counts, because a broken download and a file under
-    the wrong name look like that. A single event that fails does not: that is a matter
-    of the method.
+    the wrong name look like that. So does a file that names no method, because nobody
+    would notice if it lay in the wrong folder. A single event that fails does not
+    count: that is a matter of the method.
     """
     folder = Path("submissions")
     out = [f"{folder / n} belongs to no method" for n in hand_ins(root)[1]]
@@ -182,9 +187,11 @@ def unsettled(root: Path, verdicts: Mapping, files: Mapping[str, dict]) -> list[
             for n in f["unrecognized"]
         ]
         for packet, found in verdicts[method].items():
+            place = folder / method / f"{packet}.json"
             if found.problems:
-                place = folder / method / f"{packet}.json"
                 out.append(f"{place}: {'; '.join(found.problems)}")
+            elif f["sha256"][packet] and found.method is None:
+                out.append(f"{place}: names no method, so nobody would see an exchange")
         if missing := [k for k, d in f["sha256"].items() if d is None]:
             out.append(f"{folder / method} has no file for {', '.join(missing)}")
     return out
@@ -433,7 +440,11 @@ def _first_score(root: Path) -> dict | None:
 
 
 def missing_conditions(
-    root: Path, expected: str | None, receipt: str | None, published: str
+    root: Path,
+    expected: str | None,
+    receipt: str | None,
+    published: str,
+    development: bool = False,
 ) -> list[str]:
     """What this score lacks. Empty if every step was kept."""
     built, now = study.protocol(root)["source"], provenance.record()
@@ -453,7 +464,11 @@ def missing_conditions(
             not isinstance(built["commit"], str) or built["clean"] is not True,
             "a study that was built from a clean checkout",
         ),
-        (not now["clean"], "a clean checkout of the agreed commit"),
+        (
+            not now["clean"],
+            f"a clean checkout of the agreed commit ({provenance.unfit(now)})",
+        ),
+        (development, "a score without --development"),
     ]
     return [what for lacking, what in found if lacking]
 
@@ -477,7 +492,7 @@ def score(
         raise KeyFault("the sealed hand-ins differ from their published digest")
     if not (root / SCORED).exists():
         publish(root / SCORED, json.dumps({"received_sha256": received}) + "\n")
-    lacking = missing_conditions(root, expected, receipt, published)
+    lacking = missing_conditions(root, expected, receipt, published, development)
     families = {c.system: c.family for c in cases}
     records = {m: event_records(cases, v) for m, v in verdicts.items()}
     events = {m: forecast_records(r) for m, r in records.items()}
@@ -498,9 +513,11 @@ def score(
         "design_sha256": digest,
         "commitment_sha256": protocol["commitment_sha256"],
         "received_sha256": received,
+        "check_these_digests_with": CHECK,
         "publication_as_stated_by_the_custodian": published.strip() or None,
         "phase": cases[0].key.phase,
         "methods": names,
+        "unsettled_hand_ins": unsettled(root, verdicts, files),
         "built_by": protocol["source"],
         "changes_since_the_study_was_built": changed,
         "scored_by": provenance.record() if changed else "the same code",
@@ -544,8 +561,11 @@ def _command(args: argparse.Namespace) -> None:
             raise ValueError(f"{option} needs the 64 characters that were published")
     if args.command == "receive":
         cases, _ = load(args.study, args.design_sha256)
-        print("\n".join(arrivals(read_submissions(args.study, cases)[1])))
+        verdicts, files = read_submissions(args.study, cases)
+        print("\n".join(arrivals(files)))
         digest = receive(args.study, args.design_sha256, args.final)
+        if left := unsettled(args.study, verdicts, files):
+            print("accepted as it is:\n- " + "\n- ".join(left))
         print(f"sealed. Publish this digest before any score: {digest}")
         return
     load(args.study, args.design_sha256, same_code=not args.development)
@@ -576,6 +596,22 @@ def _command(args: argparse.Namespace) -> None:
     print(f"{result['purpose']}: {kind}")
 
 
+def _check(packet: Path, request: Path, path: Path) -> bool:
+    """Tell a method what the custodian will find in its file."""
+    found = judge(packet, read_seal(request), path)
+    for name, event in found.events.items():
+        print(name[:12], event.status, event.reason.encode("unicode_escape").decode())
+    counts, handout = found.coverage(), packet.parent.parent / "study.json"
+    print(f"{counts['valid']} of {counts['requested']} events are valid")
+    known = json.loads(handout.read_text())["methods"] if handout.exists() else []
+    if found.method is None:
+        print('the file names no method; add the field "method"')
+    elif known and found.method not in known:
+        print(f"{found.method!r} is not registered; use one of {', '.join(known)}")
+    named = found.method in known if known else found.method is not None
+    return named and counts["valid"] == counts["requested"]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -597,21 +633,19 @@ def main() -> None:
     many.add_argument(
         "--development", action="store_true", help="a score that does not count"
     )
+    three = commands.add_parser("digest", help="digest of a published JSON file")
+    three.add_argument("file", type=Path)
     args = parser.parse_args()
-    if args.command == "check":
-        found = judge(args.packet, read_seal(args.request), args.submission)
-        for name, event in found.events.items():
-            print(
-                name[:12], event.status, event.reason.encode("unicode_escape").decode()
-            )
-        counts = found.coverage()
-        print(f"{counts['valid']} of {counts['requested']} events are valid")
-        raise SystemExit(counts["valid"] != counts["requested"])
     try:
+        if args.command == "check":
+            raise SystemExit(not _check(args.packet, args.request, args.submission))
+        if args.command == "digest":
+            print(content_sha256(study.read_json(args.file)))
+            return
         _command(args)
     except KeyFault as fault:
         raise SystemExit(f"nothing was done, custodian-side fault: {fault}") from None
-    except (OSError, ValueError) as error:
+    except (OSError, LookupError, ValueError) as error:
         raise SystemExit(f"nothing was done: {error}") from None
 
 

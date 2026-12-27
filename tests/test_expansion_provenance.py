@@ -181,6 +181,27 @@ def test_two_checkouts_cannot_be_mixed(monkeypatch):
     assert provenance.record()["files"]
 
 
+@pytest.mark.parametrize(
+    "place",
+    [
+        "work/scratch/src/autoformalism/x.py",  # a scratch copy that Git ignores
+        ".venv/lib/python3.12/site-packages/autoformalism/x.py",  # an old installation
+        "src/autoformalism/benchmarks/expansion/scoring.py",  # another file of ours
+    ],
+)
+def test_a_second_copy_inside_the_checkout_is_no_part_of_it(monkeypatch, place):
+    """It used to count as ours, with the digests of the files that did not run."""
+    file = str(provenance.ROOT / place)
+    module = SimpleNamespace(__file__=file, __spec__=None)
+    monkeypatch.setitem(sys.modules, "autoformalism.x", module)
+    assert provenance.foreign() == f"autoformalism.x is loaded from {file}"
+    right = f"{provenance.ROOT}/src/autoformalism/benchmarks/expansion/scoring.py"
+    assert provenance._at_home("autoformalism.benchmarks.expansion.scoring", right)
+    assert not provenance._at_home("scripts.benchmarks.expansion.scoring", right)
+    package = f"{provenance.ROOT}/src/autoformalism/__init__.py"
+    assert provenance._at_home("autoformalism", package)
+
+
 def test_code_from_the_current_folder_is_found(tmp_path):
     """``scripts`` has no __init__ file, so Python looks into the current folder."""
     name = "scripts/formal_evaluation"

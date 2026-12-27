@@ -70,14 +70,20 @@ difference can then return to zero although the output itself stays away from it
 level. Those contrasts are therefore read a second time from the run's own level just
 before the change, and both labels are reported.
 
+**Sizes.** The limit of 0.05 SD says which true effects are large enough to be asked
+about. A model *agrees* from half to twice the true size, *differs* outside, and *fails*
+if the effect is absent, reversed, or both below half of the true one and below 0.05 SD.
+
 **Early readings** (`holds_at_first` in A6, `stage` and `scaling` in A8) use the first
 one or two samples after a change. The true differences there are 0.0006 to 0.004 SD,
 about as small as the numerical error of 0.001 SD that a forecast may have. Such a
 reading gets a label only if the label is the same for every curve within the numerical
 error, and is *indeterminate* otherwise. A forecast that states no accuracy counts as
-accurate to 0.001 SD. **Even the exact curves then leave `stage` and `scaling` open**,
-so such a forecast can only show a clear miss there. The readings are for clean curves
-only: with 1% noise each sample already scatters by 0.01 SD.
+accurate to 0.001 SD. **Even the exact curves then leave `stage` and `scaling` open, so
+nobody can earn an agreement there**, and only a clear miss can be shown. An agreement
+needs curves that are accurate to 0.00007 SD for `stage` and to 0.0004 SD for `scaling`.
+The readings are for clean curves only: with 1% noise each sample already scatters by
+0.01 SD.
 
 **Order of two runs (A1 to A6).** The runs have equal inputs and different measured
 starts. Their order cannot reverse in a model with these three properties: the output is
@@ -105,6 +111,10 @@ one interval and then stays:
 | z' = 10 (u - z), y' = z | 3.4 | none |
 | z' = u, y' = z + 0.1 u | 6.1 | yes |
 | z' = u, y' = z | 7.0 | none |
+| x' = u, z' = x, y' = z | 15.0 | none |
+
+One slow stage gives 7, several in a row give more. A model with a ratio of 9 or above
+therefore *differs* and does not *fail*: its incubation is only more gradual.
 
 **Growing effect (A8).** The first effect of extra contact doubles from day 20 to day
 60. In a linear time-invariant system it would stay the same, so the response depends on
@@ -173,7 +183,7 @@ def contrast_rows(system: System) -> list[dict]:
             accuracy=0.0,  # the reference solver is far more accurate than any reading
         )
         for c, reading in zip(clauses.CONTRASTS[system.key], found, strict=True):
-            measure = clauses.MEASURES[c.measure]
+            measure, tolerated = clauses.MEASURES[c.measure], reading["tolerated_error"]
             out.append(
                 {
                     "system": system.key,
@@ -199,6 +209,7 @@ def contrast_rows(system: System) -> list[dict]:
                     "own_level_value": reading["own_value"],
                     "own_level_time": reading["own_time_since_change"],
                     "finest_difference_sd": reading["finest_difference"],
+                    "agreement_needs_accuracy_sd": tolerated and tolerated / 2,
                 }
             )
     return out
@@ -224,18 +235,12 @@ def shown(system: System, row: dict) -> str:
 
 
 def _condition_table(
-    system: System, header: tuple, group: tuple, known: dict, told: dict
+    system: System, header: tuple, group: tuple, known: dict
 ) -> list[str]:
-    """One row per condition. A contrast is described once and then only named."""
+    """One row per condition, with every contrast that belongs to it."""
     lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     for x in group:
-        found = [
-            f"`{k}`, as for *{told[k]}*."
-            if k in told
-            else shown(system, known[system.key, k])
-            for k in x.contrasts
-        ]
-        told |= {k: x.kind for k in x.contrasts if k not in told}
+        found = [shown(system, known[system.key, k]) for k in x.contrasts]
         silent = "" if x.kind == "identity" else SILENT
         equations = f"{x.equations[0].upper()}{x.equations[1:]}."
         cells = (f"**{x.kind}.** {x.says}", equations, "<br>".join(found) or silent)
@@ -252,7 +257,6 @@ def clause_sections(rows: list[dict]) -> str:
         for i, c in enumerate(records, 1):
             many = f", sentence {i} of {len(records)}" if len(records) > 1 else ""
             formal = ", ".join(f"`{p}`" for p in clauses.predicate(system, c))
-            told: dict[str, str] = {}
             lines += [
                 f"## {system.key} · {system.title}{many}",
                 "",
@@ -260,8 +264,8 @@ def clause_sections(rows: list[dict]) -> str:
                 "",
                 f"Formal predicate: {formal}",
                 "",
-                *_condition_table(system, STATED, c.conditions, known, told),
-                *_condition_table(system, STRONGER, c.stronger, known, told),
+                *_condition_table(system, STATED, c.conditions, known),
+                *_condition_table(system, STRONGER, c.stronger, known),
             ]
             if c.beyond:
                 extra = [

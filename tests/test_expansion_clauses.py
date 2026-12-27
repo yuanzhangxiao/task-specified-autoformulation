@@ -357,14 +357,16 @@ def test_the_early_ratio_cannot_tell_a_bypass(rhs, size, bypass, ratio):
     assert not kinds["exclusive"].contrasts  # so no response is ever booked there
 
 
-def test_an_early_ratio_far_above_the_true_one_does_not_agree():
-    """Two hidden stages give 15. A rule without an upper limit accepted that."""
+def test_an_early_ratio_far_above_the_true_one_differs():
+    """Two hidden stages in a row give 15: more gradual, but not without a stage."""
     value, _ = clauses.early_ratio(
         _ramped(lambda x, u: [x[1], x[2], u], 3), {"direction": 1}
     )
     assert value == pytest.approx(15.0, abs=1e-4)
     measure = clauses.MEASURES["early_ratio"]
-    assert not measure.limit < value < measure.upper
+    assert clauses._size(measure, value, 6.7) == "sign_only"
+    assert clauses._size(measure, 7.0, 6.7) == "match"
+    assert clauses._size(measure, 3.0, 6.7) == "miss"
 
 
 def test_feedback_can_keep_the_order_of_two_runs():
@@ -447,6 +449,89 @@ def test_a_reading_that_the_window_cuts_off_is_left_open_only_if_it_is(
     assert found["own_size"] == size  # the undisturbed run does not move here
 
 
+def test_an_effect_counts_from_half_of_the_true_one():
+    """True effects of 0.053 and 0.051 SD used to fail at 88% of their size."""
+    run = trained("A7")
+    rest = {k: run.output(k, "train_zero") for k in SYSTEMS["A7"].hard}
+
+    def weaker(share):
+        def curves(event, output):
+            y = run.output(output, event)
+            if not event.startswith("train_initial"):
+                return y
+            return rest[output] + share * (y - rest[output])
+
+        found = _replay("A7", curves)
+        return clauses.behaviour(found["left_own"]), clauses.behaviour(
+            found["right_own"]
+        )
+
+    assert weaker(0.88) == weaker(0.55) == ("agrees", "agrees")
+    assert weaker(0.45) == weaker(0.0) == ("fails", "fails")
+    measure = clauses.MEASURES["extreme"]
+    for value, size in ((0.4, "match"), (0.3, "sign_only"), (0.04, "miss")):
+        assert clauses._size(measure, value, 0.7) == size  # far above the limit
+        assert clauses._size(measure, -value, 0.7) == "miss"
+
+
+def test_a_more_gradual_incubation_differs_and_does_not_fail():
+    """Two equal stages with the same mean do what the sentence states."""
+    system, run = SYSTEMS["A8"], trained("A8")
+    out, lookup = system.hard[0], {e.event_id: e for e in training(system)}
+
+    def staged(x, u, law, n=2, beta=0.45, sigma=0.47, gamma=0.3):
+        (s, i), stages = x[:2], x[2:]
+        new = u[0] * beta * s * i
+        left = [n * sigma * e for e in stages]
+        rates = [a - b for a, b in zip([new, *left[:-1]], left, strict=True)]
+        return np.array([-new, left[-1] - gamma * i, *rates])
+
+    fake, curves = SimpleNamespace(key="staged", rhs=staged), {}
+    first = run.output(out, "train_zero")[0]
+    for name in ("train_step_p1", "train_zero", "train_late_increase"):
+        knots = event_knots(system, lookup[name])
+        start = [0.995, first, 0.001, 0.001]
+        curves[name] = solve(fake, "", run.time, knots, start, LOOSE)[1]
+    found = _replay("A8", lambda event, _: curves.get(event), accuracy=1e-6)
+    assert found["stage"]["replay"] > 9
+    assert clauses.behaviour(found["stage"]) == "differs"
+    counts = clauses.tally(
+        found.values(), clauses.evidence(system, list(found.values()))
+    )
+    assert counts["conditions_with_a_failed_check"] == 0
+
+
+def test_a_compensation_that_ends_with_the_attractant_never_overshoots():
+    """Desensitization: a = a0 (1 - occ(L) (1 - m)). It compensates and returns."""
+    system, run = SYSTEMS["chemotaxis"], trained("chemotaxis")
+    lookup, level = {e.event_id: e for e in training(system)}, 0.99999
+    first = run.output("kinase_activity", "train_zero")[0]
+
+    def replayed(affinity, on, off):
+        def curves(event, _):
+            ligand, m = event_knots(system, lookup[event])[0], 0.0
+            bound, out = ligand / (ligand + affinity), []
+            for i, b in enumerate(bound):
+                out.append(first * (1 - b * (1 - m) * level))
+                if i + 1 < len(bound):  # the exact step for a constant ligand
+                    middle = (b + bound[i + 1]) / 2
+                    rate = on * middle + off
+                    rest = on * middle / rate
+                    m = rest + (m - rest) * np.exp(-rate * (run.time[1] - run.time[0]))
+            return np.array(out)
+
+        return _replay("chemotaxis", curves)
+
+    found = replayed(2.0, 0.03, 1e-4)
+    assert clauses.behaviour(found["rebound"]) == "fails"
+    for k in ("drop", "return"):
+        assert clauses.behaviour(found[k]) != "fails"
+    system_rows = clauses.evidence(system, list(found.values()))
+    counts = clauses.tally(found.values(), system_rows)
+    assert counts["conditions_with_a_failed_check"] == 0
+    assert counts["stronger_readings_with_a_failed_check"] >= 1
+
+
 def test_an_output_that_swings_to_the_end_has_not_returned():
     """A junction without damping rings for ever; its late mean is the old voltage."""
     run, system = trained("A3"), SYSTEMS["A3"]
@@ -489,12 +574,14 @@ def test_conditions_without_any_evidence_are_counted():
     found = _replay("chemotaxis", lambda event, output: None)
     stated = clauses.evidence(system, list(found.values()))
     counts = clauses.tally(found.values(), stated)
-    for name, size in (("conditions", 2), ("stronger_readings", 1)):
+    for name, size in (("conditions", 1), ("stronger_readings", 2)):
         assert counts[f"{name}_with_a_failed_check"] == 0
         assert counts[f"{name}_with_a_check"] == size
         assert counts[f"{name}_without_evidence"] == size
     unread = clauses.evidence(system, [])  # what a half without the pair can say
-    assert unread[0]["behaviour"] == {"rebound": "not read"}
+    assert unread[0]["behaviour"] == {} and unread[1]["behaviour"] == {
+        "return": "not read"
+    }
 
 
 def test_no_finding_is_derived_from_another():
@@ -575,7 +662,7 @@ def test_failed_checks_are_counted_once_per_contrast_and_apart_per_condition():
         own += Counter(part["own_level"])
         everything["stated"] += part["conditions_with_a_check"]
         everything["stronger"] += part["stronger_readings_with_a_check"]
-    assert everything == {"agrees": 25, "stated": 9, "stronger": 7}
+    assert everything == {"agrees": 25, "stated": 8, "stronger": 8}
     assert own == {"agrees": 6}
 
 
@@ -627,23 +714,20 @@ def test_a_replay_that_breaks_its_constraint_earns_no_behaviour():
         clauses.replayed(system, raw, names, sd)
 
 
-def test_a_reading_from_a_fallback_is_marked():
-    """The replacement may agree. That says nothing about the model of the method."""
+def test_a_fallback_says_nothing_about_the_model():
+    """The replacement agrees. No table may count that for or against the method."""
     system, names, found = _chemotaxis_replay(lambda curves: None)
     event = names["train_step_100"]
     replaced = found.events | {event: replace(found.events[event], fallback=True)}
+    used = submissions.Submission(replaced, found.problems)
+    assert used.events[event].valid and used.curve(event, "kinase_activity") is not None
     sd = release.training_sd(system, trained(system.key))
-    truth = _truth(system.key)
-    for used, marks in (
-        (found, [False] * 4),
-        (submissions.Submission(replaced, found.problems), [True, True, True, False]),
-    ):
-        replay = clauses.replayed(system, used, names, sd, accuracy=0.0)
-        rows = clauses.compare(system, truth, replay)
-        assert [r["from_fallback"] for r in rows] == marks
-        assert {clauses.behaviour(r) for r in rows} == {"agrees"}
-        counts = clauses.tally(rows, clauses.evidence(system, rows))
-        assert counts["from_fallback"] == sum(marks)
+    replay = clauses.replayed(system, used, names, sd, accuracy=0.0)
+    rows = clauses.compare(system, _truth(system.key), replay)
+    assert [clauses.behaviour(r) for r in rows] == [*["unavailable"] * 3, "agrees"]
+    counts = clauses.tally(rows, clauses.evidence(system, rows))
+    assert counts["conditions_without_evidence"] == 1  # the return
+    assert counts["conditions_with_a_failed_check"] == 0
 
 
 def test_an_output_without_any_spread_has_no_scale():
@@ -730,11 +814,7 @@ def test_a_ratio_of_two_unresolved_numbers_is_left_open():
 
 
 def test_the_exact_curves_leave_two_early_readings_open():
-    """The true differences in A8 are as small as the error that is assumed.
-
-    A replay that states no better accuracy can therefore agree with 23 of the 25
-    contrasts at most. In the other two only a clear miss can be shown.
-    """
+    """The true differences in A8 are as small as the error that is assumed."""
     seen = Counter()
     for key in SYSTEMS:
         run = trained(key)
@@ -744,6 +824,51 @@ def test_the_exact_curves_leave_two_early_readings_open():
             still_open = (key, k) in {("A8", "stage"), ("A8", "scaling")}
             assert (clauses.behaviour(r) == "indeterminate") == still_open
     assert seen == {"agrees": 23, "indeterminate": 2}
+
+
+def _larger_at_first(first):
+    """A8 with an extra response that sets in like one slow stage and then fades."""
+    run = trained("A8")
+    sd = release.training_sd(SYSTEMS["A8"], run)["infectious_fraction"]
+    onsets = {"train_step_p1": (80, first), "train_late_increase": (240, 1.6 * first)}
+
+    def curves(event, output):
+        y = run.output(output, event).copy()
+        if event in onsets:
+            onset, size = onsets[event]
+            k = np.maximum(np.arange(len(y)) - onset + 1.0, 0)
+            rise = np.where(k > 1, k**3 - np.maximum(k - 1, 0) ** 3, np.minimum(k, 1))
+            y += sd * size * rise * np.exp(-np.maximum(k - 2, 0) / 4)
+        return y
+
+    return curves
+
+
+def test_a_wrong_early_size_earns_no_agreement_that_the_exact_curves_cannot_have():
+    """A response 20 times too large has a clear ratio, and it is the right one.
+
+    It used to agree with 25 of 25 contrasts, against 23 for the exact curves.
+    """
+    curves = _larger_at_first(0.012)
+    found = _replay("A8", curves)
+    assert 5 < found["stage"]["replay_lowest"] < found["stage"]["replay_highest"] < 9
+    for k in ("stage", "scaling"):
+        assert clauses.behaviour(found[k]) == "indeterminate"
+        assert clauses.behaviour(_replay("A8", curves, accuracy=1e-6)[k]) == "agrees"
+    exact = _truth("A8")
+    needed = {r["contrast"]: r["tolerated_error"] for r in exact}
+    assert needed["more"] is needed["fewer"] is None
+    for k, per_curve in (("stage", 6.7e-5), ("scaling", 3.6e-4)):
+        assert needed[k] / 2 == pytest.approx(per_curve, rel=0.02)
+        run = trained("A8")
+        for factor, label in ((0.98, "agrees"), (1.02, "indeterminate")):
+            again = _replay(
+                "A8",
+                lambda e, o, r=run: r.output(o, e),
+                accuracy=factor * needed[k] / 2,
+            )
+            assert clauses.behaviour(again[k]) == label
+    assert _truth("A6")[1]["tolerated_error"] / 2 == pytest.approx(0.0052, rel=0.02)
 
 
 def test_a_clear_early_failure_stays_a_failure():
@@ -770,7 +895,7 @@ def test_a_label_of_an_early_reading_holds_for_every_error(name):
     measure, t = clauses.MEASURES[name], np.arange(60.0)
     truth = {"early_ratio": 6.7, "first_change": -0.0044, "effect_growth": 1.0}[name]
     option = {"direction": 1}
-    row = {"value": truth, "time_since_change": None}
+    row = {"value": truth, "time_since_change": None, "tolerated_error": None}
 
     def label(pair):
         value, _ = measure.read(pair, option)
@@ -782,6 +907,7 @@ def test_a_label_of_an_early_reading_holds_for_every_error(name):
             "lowest": spread[0] if spread else None,
             "highest": spread[1] if spread else None,
             "may_have_no_value": spread[2] if spread else True,
+            "assumed_error": pair.error,
         }
         return clauses._judged(measure, row, replay, 1.0)[0]
 

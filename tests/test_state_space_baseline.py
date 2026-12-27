@@ -531,6 +531,27 @@ def test_the_committed_list_names_one_fit_for_every_packet_and_model():
         assert len(r["sha256"]) == 64
 
 
+def test_the_list_of_models_is_never_overwritten(whole, tmp_path, monkeypatch, capsys):
+    """It used to be replaced by another run and then compared with itself."""
+    root, halves, _ = whole
+    done = sealed.Run(root / "packets", root / "out", halves)
+    monkeypatch.setattr(sealed, "Run", lambda *_: done)
+    committed = tmp_path / "models.csv"
+    committed.write_text(sealed.MODELS.read_text())
+    monkeypatch.setattr(sealed.published, "__defaults__", (committed,))
+
+    def listed(place):
+        words = ["models", "--packets", "p", "--run", "r", "--output", f"{place}"]
+        monkeypatch.setattr("sys.argv", ["x", *words])
+        issue.main()
+
+    with pytest.raises(ValueError, match="already holds something else"):
+        listed(committed)
+    assert committed.read_text() == sealed.MODELS.read_text()
+    listed(tmp_path / "new.csv")
+    assert "NOT the committed list" in capsys.readouterr().out
+
+
 def test_an_omitted_contrast_needs_every_run_but_the_undisturbed_one():
     found = {}
     for key, system in SYSTEMS.items():
@@ -610,6 +631,11 @@ def test_the_sealed_fits_forecast_new_requests_without_a_fit(whole, tmp_path):
     assert not (tmp_path / "hand-ins").exists()
     rows = issue.forecast(*places, models)
     assert len(rows) == 2 * 3 and all(r["valid"] == r["requested"] for r in rows)
+    shutil.copytree(study, tmp_path / "part")
+    next((tmp_path / "part" / "requests").glob("*.json")).unlink()
+    with pytest.raises(ValueError, match="the handout holds no request for packet_"):
+        issue.forecast(tmp_path / "part", *places[1:2], tmp_path / "x", halves, models)
+    assert not (tmp_path / "x").exists()
     assert {p: p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
     assert issue.forecast(*places, models) == rows
     cases, _ = load(study)

@@ -15,7 +15,9 @@ are locked and compared again when the study is built and when it is scored:
 * ``environment``: Python, the numerical packages and the kind of machine.
 
 The record is honest only if the code that runs is the code of this checkout. Every
-loaded module of the project is therefore traced to its file.
+loaded module of the project therefore has to be exactly the file that belongs to its
+name. A second copy inside the checkout, such as a scratch folder that Git ignores or an
+old installation in the virtual environment, is refused like one beside it.
 """
 
 from __future__ import annotations
@@ -118,9 +120,15 @@ def revision(root: Path = ROOT) -> dict:
 
 # ------------------------------------------------------------------- what is running
 @cache
-def _inside(folder: Path) -> bool:
-    """Is a folder part of this checkout? Upper and lower case do not matter."""
-    return any(p.exists() and p.samefile(ROOT) for p in (folder, *folder.parents))
+def _at_home(name: str, file: str) -> bool:
+    """Is a module the file of this checkout that belongs to its name?
+
+    The comparison is made by the disk, so upper and lower case do not matter.
+    """
+    top = ROOT / "src" if name.split(".")[0] == "autoformalism" else ROOT
+    place, found = top.joinpath(*name.split(".")), Path(file)
+    known = (place.with_name(f"{place.name}.py"), place / "__init__.py")
+    return found.exists() and any(p.exists() and p.samefile(found) for p in known)
 
 
 def foreign() -> str:
@@ -135,7 +143,7 @@ def foreign() -> str:
         true_name = spec.name if name == "__main__" and spec else name
         file = getattr(module, "__file__", None)
         ours = true_name.split(".")[0] in ("autoformalism", "scripts")
-        if ours and file and not _inside(Path(file).resolve().parent):
+        if ours and file and not _at_home(true_name, file):
             return f"{true_name} is loaded from {file}"
     return ""
 

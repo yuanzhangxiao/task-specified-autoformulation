@@ -1,6 +1,6 @@
 # Plan for a development comparison on the public validation events
 
-27 December 2026 · **Draft for agreement. Nothing has been scored.** The review of 27
+27 December 2026 · **Draft for agreement. No model has been scored.** The review of 27
 December agrees to this comparison once every method, model, rule, budget and failure
 policy is fixed. This page proposes all of them. Items marked ☐ are open.
 
@@ -23,12 +23,13 @@ a strong predictor that was trained without the mechanism clauses?
 - The qualification of the benchmark simulated them and scored one simple linear
   input–output model on them. The numbers were part of the package of 25 December, so both
   developers could have seen them.
-- **A test of the tools went too far.** On 27 December it built the study of these events
-  and let the sealed baseline forecast them. The output showed how many forecasts were
-  valid: 36 of 36 for the state-space model and for persistence, 33 of 36 for the linear
-  model. No curve, error or comparison was printed or opened, nothing was scored, and the
-  files were deleted. The models had been sealed on 26 December and are unchanged. The
-  coverage of the baseline is therefore no longer a blind result.
+- **A test of the tools went too far.** On 27 December an agent that tested the tools built
+  the study of these events in three folders. In one of them it let the sealed baseline
+  forecast them and saw how many forecasts were valid: 36 of 36 for the state-space model
+  and for persistence, 33 of 36 for the linear model. It reports that it saw nothing else
+  of these forecasts and deleted them without scoring them. In another folder it scored
+  copies of the true curves, to test the scorer. The models had been sealed on 26 December
+  and are unchanged. The coverage of the baseline is therefore no longer a blind result.
 - Apart from that, the state-space baseline has never been fitted to, chosen on or scored
   on them, and its settings come from invented data.
 - ☐ Orion: please state the same, or what differs, for every arm of the pipeline.

@@ -24,9 +24,13 @@ can show the effect with suitable parameters.** Otherwise a model could do all t
 sentence says and still fail. The reversal in A4 is such a case: a consumption that only
 grows with nutrient forms a positive loop, and then two runs never change their order.
 
+**An effect counts from half of the true one.** The limit of 0.05 SD says which true
+effects are large enough to be asked about. A replay agrees from half to twice the true
+size, differs outside, and fails if the effect is absent, reversed or both below half of
+the true one and below 0.05 SD.
+
 The contrasts use training events only and hold no withheld consequence. Several
-conditions share a contrast and several contrasts share a run, so counts describe a
-replay and are not independent trials.
+contrasts share a run, so counts describe a replay and are not independent trials.
 """
 
 from __future__ import annotations
@@ -616,7 +620,6 @@ CLAUSES: dict[str, tuple[Clause, ...]] = {
                     "the route from attractant over a hidden quantity to activity, "
                     "directly or through the activity itself, opposes the direct "
                     "effect of attractant and is slower",
-                    ("rebound",),
                 ),
                 Condition(
                     "Activity returns toward its pre-stimulus level.",
@@ -626,6 +629,13 @@ CLAUSES: dict[str, tuple[Clause, ...]] = {
                 ),
             ),
             (
+                Condition(
+                    "The compensation outlasts the attractant.",
+                    "after-effect",
+                    "the hidden quantity changes the activity also without attractant, "
+                    "and not only as a factor of the effect of attractant",
+                    ("rebound",),
+                ),
                 Condition(
                     "The return is complete.",
                     "complete return",
@@ -973,7 +983,9 @@ def readings(
     one fitting half can read (see :mod:`folds`).
 
     ``accuracy`` is the largest numerical error of a curve in training SD, for all
-    events or by event. It matters only for the readings of the first few knots.
+    events or by event. It matters only for the readings of the first few knots. For
+    these ``tolerated_error`` says up to which error of a difference the very same
+    curves would still agree with themselves.
     """
     out, bound = [], accuracy if callable(accuracy) else lambda event: accuracy
     for c in CONTRASTS[system.key] if contrasts is None else contrasts:
@@ -1001,10 +1013,15 @@ def readings(
                 "finest_difference": measure.finest(pair)
                 if pair and measure.finest
                 else None,
+                "assumed_error": max(q.error for q in (pair, pair.later) if q)
+                if pair
+                else None,
+                "tolerated_error": _tolerance(measure, pair, c.options)
+                if pair
+                else None,
                 "own_value": old["value"],
                 "own_cut_off": old["cut_off"],
                 "own_time_since_change": old["time_since_change"],
-                "from_fallback": False,
             }
         )
     return out
@@ -1018,25 +1035,49 @@ def replayed(
     contrasts: Sequence[Contrast] | None = None,
     accuracy: float | Callable[[str], float] = ACCURACY_SD,
 ) -> list[dict]:
-    """Readings of a model's replay. Its curves count only if the event is valid.
+    """Readings of a model's replay. Only its own valid curves count.
 
     ``names`` gives the submitted name of every training event, by design name. A curve
-    that breaks its start or its value constraint has numbers and is no evidence. A
-    reading that uses a fallback is marked, because it does not speak about the model.
+    that breaks its start or its value constraint has numbers and is no evidence. Nor
+    is a fallback, because it does not come from the model.
     """
     if not isinstance(submission, Submission):
         raise TypeError("check the replay before reading it")
 
     def curves(event: str, output: str) -> np.ndarray | None:
-        return submission.curve(names[event], output)
+        replaced = submission.events[names[event]].fallback
+        return None if replaced else submission.curve(names[event], output)
 
-    rows = readings(system, curves, sd, contrasts, accuracy)
-    named = CONTRASTS[system.key] if contrasts is None else contrasts
-    for c, row in zip(named, rows, strict=True):
-        runs = (c.event, c.control, c.options.get("later", c.event))
-        used = [submission.events[names[f"train_{n}"]] for n in runs]
-        row["from_fallback"] = any(f.fallback for f in used)
-    return rows
+    return readings(system, curves, sd, contrasts, accuracy)
+
+
+def _with_error(p: Pair, error: float) -> Pair:
+    """The same pair with one numerical error for all its differences."""
+    later = replace(p.later, error=error) if p.later else None
+    return replace(p, error=error, later=later)
+
+
+def _tolerance(m: Measure, p: Pair, o: Mapping) -> float | None:
+    """The largest numerical error with which these very curves agree with themselves.
+
+    Only for the early readings. Beyond it a right size cannot be told from a wrong one.
+    """
+    value, _ = m.read(p, o)
+    if m.spread is None or value is None:
+        return None
+
+    def told(error: float) -> bool:
+        low, high, lost = m.spread(_with_error(p, error), o) or (None, None, True)
+        row = {"lowest": low, "highest": high, "may_have_no_value": lost}
+        return low is not None and not _undecided(m, row, value)
+
+    good, bad = 1e-12, 1.0
+    if not told(good):
+        return 0.0
+    for _ in range(60):  # the range only grows with the error
+        middle = float(np.sqrt(good * bad))
+        good, bad = (middle, bad) if told(middle) else (good, middle)
+    return good
 
 
 # ----------------------------------------------------------------- truth and replay
@@ -1059,8 +1100,11 @@ def _size(m: Measure, value: float | None, truth: float) -> str:
         return "miss"
     if m.rule == "within":
         return "match" if abs(value) <= m.limit else "miss"
-    if m.rule == "between":
-        return "match" if m.limit < value < m.upper else "miss"
+    if m.rule == "between":  # too much of the effect is another size, not its absence
+        inside = "match" if value < m.upper else "sign_only"
+        return inside if value > m.limit else "miss"
+    if m.rule == "factor" and RATIO[0] <= value / truth <= RATIO[1]:
+        return "match"  # also where half of a true effect lies below the limit
     return size_outcome(value, truth, m.limit, m.rule == "share")
 
 
@@ -1099,6 +1143,11 @@ def _judged(
     if not own and _undecided(m, replay, r):
         return "undecided", None
     size, timing = _size(m, p, r), None
+    most = np.inf if own else truth["tolerated_error"]
+    if size == "match" and most is not None and replay["assumed_error"] > most:
+        # Where even the exact curves would be undecided, only a response of a wrong
+        # size can give a decided ratio. That must not count as agreement.
+        return "undecided", None
     s, t = (x[f"{own}time_since_change"] for x in (truth, replay))
     if s is not None and size in ("match", "sign_only"):
         near = abs(t - s) <= TIME_KNOTS * knot * (1 + 1e-9)
@@ -1155,7 +1204,6 @@ def compare(
                 "own_replay_time": b["own_time_since_change"],
                 "own_size": own_size,
                 "own_timing": own_timing,
-                "from_fallback": b["from_fallback"],
             }
         )
     return out
@@ -1256,7 +1304,6 @@ def tally(compared: Iterable[Mapping], stated: Iterable[Mapping]) -> dict:
     out = {
         "checks": labels | Counter(behaviour(r) for r in compared),
         "own_level": labels | Counter(own_level(r) for r in compared if own_level(r)),
-        "from_fallback": sum(r["from_fallback"] for r in compared),
     }
     for standing, name in (("stated", "conditions"), ("stronger", "stronger_readings")):
         rows = [

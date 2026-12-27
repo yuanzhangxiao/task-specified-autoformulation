@@ -167,7 +167,7 @@ def _handout_faults(handout: Path, names: Iterable[str]) -> list[str]:
     found = {
         p.relative_to(handout).as_posix()
         for p in handout.rglob("*")
-        if not p.is_dir() and p.name != ".DS_Store"
+        if not p.is_dir() and p.name != release.FINDER
     }
     return sorted(found ^ needed)
 
@@ -238,6 +238,8 @@ def build(
     public = read_commitment(commitment)
     if changed := provenance.differences(public["source"]):
         raise ValueError(f"the code changed since the lock: {changed[0]}")
+    if public["purpose"] != purpose:
+        raise ValueError(f"these schedules were locked for a {public['purpose']}")
     if public["schedule_sha256"].keys() != systems.keys():
         raise ValueError("the commitment covers other systems")
     folder, digests = private / "schedules", public["schedule_sha256"]
@@ -287,7 +289,8 @@ def develop(
 
 # -------------------------------------------------------------------------- rehearsal
 def _write(root: Path, method: str, packet: str, events: Mapping) -> None:
-    document = {"format": FORMAT, "packet": packet, "events": events}
+    document = {"format": FORMAT, "packet": packet, "method": method}
+    document["events"] = events
     path = root / "submissions" / method / f"{packet}.json"
     release.publish(path, json.dumps(document) + "\n")
 
@@ -398,9 +401,7 @@ def _expect(output: Path, root: Path, first: str, lost: str) -> list[str]:
 
 def _contents(folder: Path) -> dict[str, str]:
     files = (
-        p
-        for p in sorted(folder.rglob("*"))
-        if p.is_file() and p.name != ".DS_Store"  # Finder writes one when it looks
+        p for p in sorted(folder.rglob("*")) if p.is_file() and p.name != release.FINDER
     )
     return {p.relative_to(folder).as_posix(): release.file_sha256(p) for p in files}
 
@@ -411,7 +412,7 @@ def rehearse(folder: Path, systems: Mapping[str, System] = SYSTEMS) -> list[str]
         raise ValueError("use a new folder for the rehearsal")
     private, commitment = folder / "private", folder / "commitment.json"
     root, handout, output = (folder / k for k in ("study", "handout", "results"))
-    lock(private, commitment, systems)
+    lock(private, commitment, systems, study.REHEARSAL)
     lines, before = [], {}
     for repeat in (False, True):
         digest = build(

@@ -53,6 +53,7 @@ from autoformalism.schemas.public_fitting import PublicSplit
 
 PROTOCOL = "phase-c-expansion-dev-2"
 PACKAGE = Path(__file__).resolve().parent
+FINDER = ".DS_Store"  # macOS writes one into every folder that somebody opens
 LEARNER_FILES = ("observation.json", "proposer_prompt.txt", "task.json", "train.json")
 SPLIT_NAMES = {"train": "train", "validation": "val"}  # nothing else is a public split
 
@@ -209,8 +210,9 @@ def read_learner(folder: Path) -> Packet:
     """Read a packet back and refuse extra files, links or a changed identity."""
     if folder.is_symlink() or any(p.is_symlink() for p in folder.iterdir()):
         raise ValueError("a learner packet cannot contain links")
-    if tuple(sorted(p.name for p in folder.iterdir())) != LEARNER_FILES:
-        raise ValueError("a learner packet has exactly four files")
+    names = sorted(p.name for p in folder.iterdir() if p.name != FINDER)
+    if tuple(names) != LEARNER_FILES:
+        raise ValueError(f"{folder.name}: a learner packet has exactly four files")
     packet = Packet(
         (folder / "proposer_prompt.txt").read_text(),
         read_seal(folder / "task.json"),
