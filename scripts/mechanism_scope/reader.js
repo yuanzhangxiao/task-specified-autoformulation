@@ -264,6 +264,19 @@ function audit(){
   const c=$("transitions");
   c.replaceChildren(element("p","Each row covers all numerically eligible parameter realizations across both pools. Multiple starts can share a structure. Gains and losses use the earlier judgment for the same equation and coefficients."));
   c.append(table(["System","Total","Earlier","Two questions","Gained","Lost","Direct","Gained","Lost"],rows,true));
+  const movement=[];
+  systems.forEach((s,i)=>modes.forEach(m=>{
+    const detail=s.analysis[m].explanation;
+    if(!detail)return;
+    for(const what of ["lost","gained"]){
+      for(const r of detail[what]){
+        const obs=r.blocked.map(([role,k,source,target,status])=>pretty(role)+" "+prop(k)+" ("+ends({source,target})+") · "+pretty(status)).join(" / ");
+        movement.push([link(i),title[m],pretty(what),r.n,pretty(r.reason),obs||"—"]);
+      }
+    }
+  }));
+  c.append(element("p","For a loss, read the obstacle under the new reader. For a gain, read the earlier obstacle that no longer prevented endorsement. Each realization counts once per reader. Missing coverage takes priority over individual model checks.","dim mt"),
+    table(["System","Reader","Support","Count","Obstacle","Affected checks"],movement));
   const wrap=$("directClaims");
   const z=data.clauses;
   const heading=["Reader","Earlier nominations","Property grid"];
