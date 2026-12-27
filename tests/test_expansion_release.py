@@ -330,7 +330,7 @@ def test_blind_requests_hold_starts_and_inputs_only():
         answers,
         packet="packet_x",
         phase="test",
-        roles=package.roles(rows, "test"),
+        roles=holdout.roles(rows, "test"),
     )
 
     def scored(submitted):
@@ -492,12 +492,47 @@ def test_a_lock_that_was_interrupted_continues_with_its_key(tmp_path, monkeypatc
     assert (tmp_path / "p" / "key.json").read_text() == key
     assert (tmp_path / "p" / "schedules" / "A8.json").read_bytes() == first
     assert json.loads(places[1].read_text()) == public
-    monkeypatch.setattr(provenance, "record", lambda: {"files": {"x.py": "0"}})
+    later = provenance.record() | {"commit": "0" * 40}
+    monkeypatch.setattr(provenance, "record", lambda: later)
+    text = places[1].read_text()
+    assert lock_schedules.lock(*places, systems) == public  # only a document changed
+    assert places[1].read_text() == text
+
+
+def test_a_correction_that_changes_a_reference_can_be_locked_again(
+    tmp_path, monkeypatch
+):
+    """The schedules stay. The statuses of both versions are kept beside each other."""
+    systems, private = {"A8": SYSTEMS["A8"]}, tmp_path / "p"
+    public = lock_schedules.lock(private, tmp_path / "c.json", systems)
+    statuses = lock_schedules.reference_statuses
+
+    def corrected(system, rows):
+        found = statuses(system, rows)
+        return found | {next(iter(found)): "weak"}
+
+    later = provenance.record()
+    later["files"]["src/autoformalism/benchmarks/expansion/scoring.py"] = "0"
+    monkeypatch.setattr(provenance, "record", lambda: later)
+    monkeypatch.setattr(lock_schedules, "reference_statuses", corrected)
     with pytest.raises(ValueError, match="already holds something else"):
-        lock_schedules.lock(*places, systems)  # the generator changed meanwhile
-    again = lock_schedules.lock(places[0], tmp_path / "c2.json", systems)
+        lock_schedules.lock(private, tmp_path / "c.json", systems)
+    again = lock_schedules.lock(private, tmp_path / "c2.json", systems)
     assert again["schedule_sha256"] == public["schedule_sha256"]  # the same test
     assert again["source"] != public["source"]  # under a correction that is visible
+    old, new = (
+        json.loads(lock_schedules.statuses_file(private, x["source"]).read_text())
+        for x in (public, again)
+    )
+    changed = [k for k in old["A8"] if old["A8"][k] != new["A8"][k]]
+    assert len(changed) <= 1 and old["A8"].keys() == new["A8"].keys()
+
+
+@pytest.mark.parametrize("text", ["[]", "{}", '{"source": 1}'])
+def test_a_file_that_is_no_commitment_is_named(tmp_path, text):
+    (tmp_path / "c.json").write_text(text)
+    with pytest.raises(ValueError, match="is no commitment"):
+        lock_schedules.read_commitment(tmp_path / "c.json")
 
 
 def test_nothing_is_locked_from_a_modified_checkout(tmp_path, monkeypatch):
@@ -505,7 +540,7 @@ def test_nothing_is_locked_from_a_modified_checkout(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["x", *places])
     for state, words in (
         ({"commit": "a", "clean": False}, "differs from its commit"),
-        ({"commit": None, "clean": None}, "use a Git checkout"),
+        ({"commit": None, "clean": None}, "is no Git checkout"),
     ):
         now = provenance.record() | state
         monkeypatch.setattr(provenance, "record", lambda now=now: now)

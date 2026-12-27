@@ -23,6 +23,7 @@ from autoformalism.benchmarks.expansion.answer_key import Key
 from autoformalism.benchmarks.expansion.candidates import rendering, tier_outputs
 from autoformalism.benchmarks.expansion.events import Event, training
 from autoformalism.benchmarks.expansion.grid import Condition, load
+from autoformalism.benchmarks.expansion.holdout import FUTURE
 from autoformalism.benchmarks.expansion.observe import SparseSplit, mask_law, thin
 from autoformalism.benchmarks.expansion.simulate import Run, integrate
 from autoformalism.benchmarks.expansion.submission import Submission
@@ -32,14 +33,6 @@ from scripts.benchmark_observations import Draw, training_condition
 from scripts.formal_evaluation import requests
 from scripts.formal_tasks import prepare
 from scripts.graph_release import release as intake
-
-FUTURE = {"validation": ("validation",), "test": ("test", "challenge", "control")}
-ROLES = {  # what a held-out event is for: its split decides it
-    "validation": "forecast",
-    "test": "forecast",
-    "challenge": "challenge",
-    "control": "control",
-}
 
 
 def clean_training(system: System, run: Run, tier: str) -> PublicSplit:
@@ -146,11 +139,6 @@ def future_requests(
         {"packet": packet_id, "batch": public},
         {"packet": packet_id, "phase": phase, "answers": answers},
     )
-
-
-def roles(rows: list[Event], phase: str) -> dict[str, str]:
-    """Role of every private event that a phase requests, for the design file."""
-    return {e.event_id: ROLES[e.split] for e in rows if e.split in FUTURE[phase]}
 
 
 def by_event(

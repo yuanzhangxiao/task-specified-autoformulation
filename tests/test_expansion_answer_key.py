@@ -454,7 +454,7 @@ def _own_study(tmp_path, answers_of):
         family=system.family,
         primary=system.hard,
         clean_packet=folder.name,
-        roles=package.roles(rows, "test"),
+        roles=holdout.roles(rows, "test"),
         request=ask,
         answers=key,
     )

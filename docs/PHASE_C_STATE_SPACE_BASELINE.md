@@ -202,7 +202,8 @@ no choice and no forecast.
 
 The behaviour count of 26 December read the curves without checking them. Linear
 forecasts of A8 and chemotaxis go below zero, and such a curve is no evidence, even if
-its shape looks right.
+its shape looks right. Every method is read with the same assumed numerical error of
+0.001 SD.
 
 | Replay of all 16 events, 25 contrasts | Agrees | Differs | Fails | Unavailable |
 |---|---|---|---|---|
@@ -211,10 +212,12 @@ its shape looks right.
 | **Linear model, corrected** | **16** | **1** | **0** | **8** |
 | Persistence | 0 | 0 | 25 | 0 |
 
-The state-space model misses the two early readings of A8. Its first two differences
-after a rise of contacts are −0.043 and −0.030 SD. The true ones are +0.0006 and +0.0039
-SD. Halving the step changes them by less than 0.000002 SD, so this is a clear miss and
-not numerical noise. The six contrasts about an old level agree as well if they are read
+**23 is the most that any replay can reach here.** The true differences behind the two
+early readings of A8 are as small as the assumed error, so even the exact curves leave
+these two open. The state-space model misses both clearly. Its first two differences after
+a rise of contacts are −0.043 and −0.030 SD. The true ones are +0.0006 and +0.0039 SD.
+Halving the step changes them by less than 0.000002 SD, so this is not numerical noise.
+The six contrasts about an old level agree as well if they are read
 from the run's own level instead of the difference to the undisturbed run.
 
 ### Behaviour on omitted events
@@ -319,13 +322,26 @@ digits. Finer steps *during* the optimization could still lead to other solution
 | Largest fitting set of the second run | 21.6 min | 3.9 min | 25.5 min |
 
 The 7.6 hours are the whole command (7.63 h). The fits take 7.45 h of it. Forecasts of
-held-out events with finer steps take about 0.13 h, the final forecasts with their step
+held-out events with finer steps take about 0.1 h, the final forecasts with their step
 checks 0.02 h, and reading files and starting Python the rest.
 
 **The same fits cost 11% more in the second run, and between 3% and 28% more in single
 fitting sets.** This computer has three kinds of processor cores, and other work ran beside
-the fits. A limit in processor minutes can therefore be kept in one run and broken in the
-next one by identical work.
+the fits. One fixed fit on an invented system shows how far this can go. It took between
+15.5 and 21.7 processor seconds at normal, low or utility priority, and between 33 and 66
+seconds as a background job, each time with the same parameters to the last bit. A limit
+in processor minutes can therefore be kept in one run and broken in the next one by
+identical work. `python -m scripts.state_space_baseline.reference_job` times this fit, so
+that minutes from different runs can be compared.
+
+### The models for a later comparison
+
+`configs/phase_c_expansion_state_space_models.csv` lists the 18 fits on all 16 training
+events, nine per model, with their digests. `python -m scripts.state_space_baseline.issue`
+forecasts new requests with these fits and stops if one of them is another file. It also
+stops if the run was made by other code, with other halves or packets, or if the requests
+have another clock than the training runs. The model knows time only as a share of the
+run, so a longer run would be stretched.
 
 ## What it will not show
 

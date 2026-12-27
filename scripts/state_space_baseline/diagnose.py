@@ -10,14 +10,15 @@ registered number, and none was used to choose a model.
 * ``behaviour.csv``: the training contrasts, on the replay of all events and on omitted
   events. Every curve passes the submission check first, so a curve that breaks its
   constraint is no evidence. An omitted contrast needs all of its runs, except the
-  undisturbed one, among the events that one fitted model has never seen.
+  undisturbed one, among the events that one fitted model has never seen. All methods
+  are assumed to have the same numerical error, as in every other comparison.
 * ``ranges.csv``: valid forecasts beyond the largest possible value of an output.
 * ``errors.csv`` and ``suite.json``: mean, median, worst event and share of the worst
   events for every system, and the means over systems and over equation families.
 * ``objectives.csv``: the training objective of every final fit, integrated with finer
   steps. It shows whether another start would have won. Fitting events only.
 * ``early.csv``: the smallest early differences behind three contrasts, at the issued
-  step and at a finer one.
+  step and at a finer one. A row with ``invalid_runs`` is no evidence.
 * ``time.csv``: processor time of every fitting set. The fits carry their own time; the
   numerical checks are timed here, once more, on this machine.
 """
@@ -38,7 +39,7 @@ from autoformalism.benchmarks.audited_release import read_seal
 from autoformalism.benchmarks.expansion import accuracy, clauses, folds, ranges, release
 from autoformalism.benchmarks.expansion.submission import Contract, Submission, check
 from autoformalism.benchmarks.expansion.systems import SYSTEMS, System
-from scripts.state_space_baseline import run
+from scripts.state_space_baseline import run, sealed
 from scripts.state_space_baseline.model import simulate
 from scripts.state_space_baseline.training import Events, Settings, errors, rollout
 
@@ -51,11 +52,11 @@ FINER = 2  # factor between the issued step and the one that tests the early rea
 class Finished:
     """One packet of a finished run with its checked forecasts."""
 
-    def __init__(self, packets: Path, out: Path, halves: Mapping, packet: str):
-        self.out, self.packet, self.half = out, packet, halves[packet]
-        self.system: System = SYSTEMS[self.half["system"]]
-        self.events, self.domains = run._packet(packets, packet)
-        rows = release.read_learner(packets / packet).train["rows"]
+    def __init__(self, done: sealed.Run, packet: str):
+        self.done, self.packet = done, packet
+        self.system: System = SYSTEMS[done.halves[packet]["system"]]
+        self.events, self.domains = done.events(packet)
+        rows = release.read_learner(done.packets / packet).train["rows"]
         self.rows = {r["trajectory_id"]: r for r in rows}
         self.starts = {
             n: {k: v[0] for k, v in r["targets"].items()} for n, r in self.rows.items()
@@ -66,28 +67,23 @@ class Finished:
         self.names = release.opaque_ids(self.system)  # design name: public name
 
     def fitted(self, subset: str) -> list[str]:
-        chosen = run._members(self.events, self.half, subset)
-        return [self.events.names[i] for i in chosen]
+        return self.done.fitted(self.packet, subset)
+
+    def finals(self, method: str, subset: str) -> list[dict]:
+        return self.done.finals(self.packet, subset, method)
+
+    def issued(self, method: str, subset: str) -> tuple[dict, dict | None]:
+        """The sealed forecasts of a set, and the fit that they come from."""
+        return self.done.issued(self.packet, subset, method)
 
     def fitting(self, subset: str) -> accuracy.Fitting:
         return accuracy.Fitting.from_rows([self.rows[n] for n in self.fitted(subset)])
-
-    def file(self, method: str, subset: str) -> dict:
-        path = self.out / "forecasts" / method / subset / f"{self.packet}.json"
-        return read_seal(path)
 
     def forecasts(self, method: str, subset: str) -> Submission:
         """The sealed forecasts after the submission check."""
         if method == "persistence":
             return check(self.contract, run._persistence(self.events))
-        return check(self.contract, self.file(method, subset)["events"])
-
-    def precision(self, method: str, subset: str) -> dict[str, float]:
-        """Largest effect of the last halving of the step on every event, in SD."""
-        if method == "persistence":
-            return dict.fromkeys(self.rows, 0.0)
-        found = self.file(method, subset)["numerics"]
-        return {n: v["gap_sd"] for n, v in found.items() if v["gap_sd"] is not None}
+        return check(self.contract, self.issued(method, subset)[0]["events"])
 
     def truth(self, sd: Mapping, contrasts=None) -> list[dict]:
         def curve(event, output):
@@ -116,6 +112,11 @@ def _needed(found: Finished, c: clauses.Contrast) -> list[str]:
     return [found.names[f"train_{n}"] for n in runs if n]
 
 
+def _invalid(found: Finished, c: clauses.Contrast, submitted: Submission) -> str:
+    """Runs of a contrast whose curves break a constraint or are missing."""
+    return " ".join(n for n in _needed(found, c) if not submitted.events[n].valid)
+
+
 def behaviour(found: Finished) -> list[dict]:
     """Every contrast of one packet for every method, on replays and omitted events."""
     system, rows = found.system, []
@@ -133,18 +134,9 @@ def behaviour(found: Finished) -> list[dict]:
         truth = found.truth(sd, contrasts)
         for method in METHODS:
             submitted = found.forecasts(method, subset)
-            precision = found.precision(method, subset)
-            replay = clauses.replayed(
-                system,
-                submitted,
-                found.names,
-                sd,
-                contrasts,
-                lambda e, p=precision: p.get(found.names[e], np.inf),
-            )
+            replay = clauses.replayed(system, submitted, found.names, sd, contrasts)
             compared = clauses.compare(system, truth, replay, contrasts)
             for c, r in zip(contrasts, compared, strict=True):
-                needed = _needed(found, c)
                 rows.append(
                     {
                         "system": system.key,
@@ -152,10 +144,8 @@ def behaviour(found: Finished) -> list[dict]:
                         "events": "replay" if subset == "all" else "omitted",
                         "fitted_on": subset,
                         "contrast": c.key,
-                        "runs": " ".join(needed),
-                        "invalid_runs": " ".join(
-                            n for n in needed if not submitted.events[n].valid
-                        ),
+                        "runs": " ".join(_needed(found, c)),
+                        "invalid_runs": _invalid(found, c, submitted),
                         "behaviour": clauses.behaviour(r),
                         "own_level_behaviour": clauses.own_level(r),
                     }
@@ -289,17 +279,6 @@ def range_rows(scored: Mapping[str, list[dict]]) -> list[dict]:
 
 
 # ------------------------------------------------------------------- final fits again
-def _final(found: Finished, method: str, subset: str) -> list[dict]:
-    """The records of all starts of the final fit, with the chosen latent size."""
-    folder = found.out / "choices" / found.packet / subset
-    latent = read_seal(folder / f"{method}.json")["latent"]
-    jobs = (
-        run.Job(found.packet, subset, method, latent, None, s)
-        for s in range(run.REFITS)
-    )
-    return [read_seal(found.out / j.path) for j in jobs]
-
-
 def _objective(record: dict, events: Events, settings: Settings, refine: int) -> float:
     """The training objective of a fit with a given number of steps per interval."""
     model = run._restore(record, settings)
@@ -319,15 +298,16 @@ def _objective(record: dict, events: Events, settings: Settings, refine: int) ->
     return float(np.mean(values)) + penalty
 
 
-def objective_rows(found: Finished, settings: Settings, fine: int = FINE) -> list[dict]:
+def objective_rows(found: Finished, fine: int = FINE) -> list[dict]:
     """The objective of every start of a final fit, coarse as fitted and refined."""
-    rows = []
+    rows, settings = [], found.done.settings
     for subset in run.SUBSETS:
-        chosen = run._members(found.events, found.half, subset)
-        events = found.events.take(chosen)
+        events = found.events.take(
+            [found.events.names.index(n) for n in found.fitted(subset)]
+        )
         for method in run.ARMS:
-            issued = found.file(method, subset)["fit"]
-            for r in _final(found, method, subset):
+            issued = found.issued(method, subset)[0]["fit"]
+            for r in found.finals(method, subset):
                 rows.append(
                     {
                         "system": found.system.key,
@@ -357,7 +337,7 @@ def winners(rows: list[dict]) -> dict[str, dict]:
     return {m: dict(c) for m, c in out.items()}
 
 
-def early_rows(found: Finished, settings: Settings) -> list[dict]:
+def early_rows(found: Finished) -> list[dict]:
     """The early readings of the issued model, at the issued step and at a finer one."""
     system, rows = found.system, []
     chosen = [
@@ -366,11 +346,11 @@ def early_rows(found: Finished, settings: Settings) -> list[dict]:
     for subset in run.SUBSETS if chosen else ():
         sd = found.fitting(subset).scales
         for method in run.ARMS:
-            file = found.file(method, subset)
-            issued = next(
-                r for r in _final(found, method, subset) if r["job"] == file["fit"]
-            )
-            model = run._restore(issued, settings)
+            file, fit = found.issued(method, subset)
+            if fit is None:
+                continue
+            submitted = found.forecasts(method, subset)
+            model = run._restore(fit, found.done.settings)
 
             def curve(event, output, factor, model=model, file=file):
                 name = found.names[event]
@@ -391,6 +371,7 @@ def early_rows(found: Finished, settings: Settings) -> list[dict]:
                         "method": method,
                         "fitted_on": subset,
                         "contrast": c.key,
+                        "invalid_runs": _invalid(found, c, submitted),
                         "value": a["value"],
                         "value_at_half_the_step": b["value"],
                         "finest_difference_sd": a["finest_difference"],
@@ -401,17 +382,16 @@ def early_rows(found: Finished, settings: Settings) -> list[dict]:
 
 
 # ------------------------------------------------------------------------------ time
-def time_rows(found: Finished, settings: Settings) -> list[dict]:
+def time_rows(found: Finished) -> list[dict]:
     """Processor minutes of every fitting set: the fits as recorded, the checks anew."""
-    rows = []
+    rows, settings = [], found.done.settings
     for subset in run.SUBSETS:
-        members = run._members(found.events, found.half, subset)
+        members = [found.events.names.index(n) for n in found.fitted(subset)]
         for method in run.ARMS:
-            folder = found.out / "fits" / found.packet / subset / method
+            folder = found.done.out / "fits" / found.packet / subset / method
             fits = [read_seal(p) for p in sorted(folder.glob("*.json"))]
             spent = sum(r["effort"]["cpu_seconds"] for r in fits)
-            finals = _final(found, method, subset)
-            best = min(finals, key=lambda r: r["loss"])
+            best = found.issued(method, subset)[1] or found.finals(method, subset)[0]
             model = run._restore(best, settings)
             began = time.process_time()
             run.forecast(model, found.events)
@@ -459,16 +439,6 @@ def counts(rows: list[dict]) -> dict[str, dict]:
     return out
 
 
-def settings(out: Path) -> Settings:
-    """The settings of a finished run, from its sealed plan."""
-
-    def plain(value):
-        return tuple(map(plain, value)) if isinstance(value, list) else value
-
-    found = read_seal(out / "plan.json")["settings"]
-    return Settings(**{k: plain(v) for k, v in found.items()})
-
-
 def diagnose(
     packets: Path,
     out: Path,
@@ -479,8 +449,8 @@ def diagnose(
     """Write all tables to a new folder and return the short summary."""
     if output.exists() and any(output.iterdir()):
         raise ValueError(f"use a new folder: {output}")
-    fixed, known = settings(out), run._halves(halves)
-    found = [Finished(packets, out, known, p) for p in sorted(known)]
+    done = sealed.Run(packets, out, halves)
+    found = [Finished(done, p) for p in sorted(done.halves)]
     found.sort(key=lambda f: list(SYSTEMS).index(f.system.key))
     scored: dict[str, list[dict]] = {m: [] for m in METHODS}
     for f in found:
@@ -490,11 +460,11 @@ def diagnose(
         "behaviour": [r for f in found for r in behaviour(f)],
         "ranges": range_rows(scored),
         "errors": error_rows(scored),
-        "objectives": [r for f in found for r in objective_rows(f, fixed)],
-        "early": [r for f in found for r in early_rows(f, fixed)],
+        "objectives": [r for f in found for r in objective_rows(f)],
+        "early": [r for f in found for r in early_rows(f)],
     }
     if timed:
-        tables["time"] = [r for f in found for r in time_rows(f, fixed)]
+        tables["time"] = [r for f in found for r in time_rows(f)]
     for name, rows in tables.items():
         if rows:
             _csv(output / f"{name}.csv", rows)

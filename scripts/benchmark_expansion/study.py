@@ -5,7 +5,7 @@
     submissions/<method>/<id>.json   what a method returns
     answers/<id>.json                the truth, private event names       custodian
     claims/<id>.json                 consequences and their yardsticks    custodian
-    protocol.json                    registered methods, code, versions   public
+    protocol.json                    purpose, methods, code, versions     public
     design.json                      packets, roles, sources and digests  custodian
 
 ``design.json`` binds the rest. For every packet it names the system, the outputs that
@@ -15,10 +15,17 @@ answers, the claims and the protocol. A packet is named by the digest of its own
 content. The digest of the design file therefore covers the whole study, and publishing
 it commits the custodian to all of it.
 
-``protocol.json`` holds the complete list of methods, fixed before any forecast, and
-what built the study: commit, files and environment (see :mod:`provenance`). A method
-that hands in nothing keeps its place with every event missing, and a method that was
-not registered is refused.
+``protocol.json`` holds the complete list of methods, fixed before any forecast, what
+the study is for, the digest of the commitment that locked its schedules, and what built
+it: commit, files and environment (see :mod:`provenance`). A method that hands in
+nothing keeps its place with every event missing, and a method that was not registered
+is refused.
+
+Digests show that files have not changed since they were published. They do not show
+that the files were right. Every study that the builder makes is therefore also compared
+with the definitions in the code: systems, outputs, bounds, roles and claims have to be
+the registered ones. Only an ``example``, such as the invented one, may define its own.
+These checks find mistakes. They cannot stop a custodian who wants to cheat.
 
 Nothing is scored unless everything agrees. :func:`load` stops with a ``KeyFault``.
 """
@@ -46,14 +53,21 @@ from autoformalism.benchmarks.expansion.answer_key import (
     verify,
 )
 from autoformalism.benchmarks.expansion.events import differing
+from autoformalism.benchmarks.expansion.folds import REGISTERED
+from autoformalism.benchmarks.expansion.holdout import FUTURE, development, roles
 from autoformalism.benchmarks.expansion.release import publish
-from autoformalism.benchmarks.expansion.submission import unique
+from autoformalism.benchmarks.expansion.submission import plain_numbers, unique
+from autoformalism.benchmarks.expansion.systems import SYSTEMS
 from autoformalism.fitting.public_fitting import content_sha256
 from scripts.benchmark_expansion import provenance
 
 SEALED = ("requests", "answers", "claims")  # one file per packet
-SOURCE = {"commit", "clean", "files", "environment"}
+PRIVATE, REHEARSAL = "private test", "rehearsal"
+DEVELOPMENT, EXAMPLE = "development comparison", "example"
+PURPOSES = (PRIVATE, REHEARSAL, DEVELOPMENT, EXAMPLE)
+PROTOCOL = {"purpose", "methods", "commitment_sha256", "source"}
 METHOD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
+DIGEST = re.compile(r"[0-9a-f]{64}")
 FAULTS = (  # what a malformed file can raise while it is read
     OSError,
     LookupError,
@@ -171,15 +185,31 @@ def roster(methods: Iterable[str]) -> list[str]:
     return sorted(names)
 
 
-def register(root: Path, design: Mapping[str, Mapping], methods: Iterable[str]) -> str:
+def register(
+    root: Path,
+    design: Mapping[str, Mapping],
+    methods: Iterable[str],
+    purpose: str = EXAMPLE,
+    commitment: str | None = None,
+) -> str:
     """Write the protocol and the design; return the digest that commits to the study.
 
-    Every registered method gets its folder now, so that a hand-in that never arrives
-    is an empty place and not an absence that nobody notices.
+    ``commitment`` is the digest of the file that was published when the schedules were
+    locked. Every registered method gets its folder now, so that a hand-in that never
+    arrives is an empty place and not an absence that nobody notices.
     """
-    names = roster(methods)
-    protocol = {"methods": names, "source": provenance.record()}
-    seal(root / "protocol.json", protocol)
+    names, path = roster(methods), root / "protocol.json"
+    source = provenance.record()
+    if path.exists():  # a later commit without a change of code is a repeat
+        before = read_seal(path)["source"]
+        source = source if provenance.differences(before, source) else before
+    protocol = {
+        "purpose": purpose,
+        "methods": names,
+        "commitment_sha256": commitment,
+        "source": source,
+    }
+    seal(path, protocol)
     digest = content_sha256(protocol)
     whole = {
         k: v | {"sha256": v["sha256"] | {"protocol": digest}} for k, v in design.items()
@@ -209,30 +239,87 @@ def _sealed(path: Path, what: str, digest: str) -> dict:
 
 
 def protocol(root: Path) -> dict:
-    """The registered methods and the code that built a study that was loaded."""
+    """Purpose, methods and code of a study that was loaded."""
     return read_seal(root / "protocol.json")
 
 
-def _protocol(root: Path, design: Mapping, same_code: bool) -> None:
-    """One protocol for all packets, a usable roster and, if asked, the same code."""
+def _protocol(root: Path, design: Mapping, same_code: bool) -> str:
+    """One usable protocol for all packets and, if asked, the same code. The purpose."""
     digests = {v["sha256"]["protocol"] for v in design.values()}
     if len(digests) != 1:
         raise KeyFault("the packets of a study have one protocol")
     value = _sealed(root / "protocol.json", "the protocol file", digests.pop())
-    if not isinstance(value, dict) or value.keys() != {"methods", "source"}:
-        raise KeyFault("the protocol file holds the methods and the source")
+    if not isinstance(value, dict) or value.keys() != PROTOCOL:
+        raise KeyFault(f"the protocol file holds exactly {sorted(PROTOCOL)}")
+    purpose, commitment = value["purpose"], value["commitment_sha256"]
+    if purpose not in PURPOSES:
+        raise KeyFault(f"the purpose of a study is one of {PURPOSES}")
+    if purpose in (PRIVATE, REHEARSAL):
+        if not isinstance(commitment, str) or not DIGEST.fullmatch(commitment):
+            raise KeyFault("a study on locked schedules names their commitment")
+    elif commitment is not None:
+        raise KeyFault(f"no schedule was locked for a study of the kind {purpose!r}")
     try:
         usable = roster(value["methods"]) == value["methods"]
     except (TypeError, ValueError) as error:
         raise KeyFault(f"the protocol file has no usable roster: {error}") from error
     if not usable:
         raise KeyFault("the registered methods are not in their order")
-    if not isinstance(value["source"], dict) or value["source"].keys() != SOURCE:
+    source = value["source"]
+    if not isinstance(source, dict) or source.keys() != provenance.RECORD:
         raise KeyFault("the protocol file does not say which code built the study")
-    changed = provenance.differences(value["source"]) if same_code else []
+    changed = provenance.differences(source) if same_code else []
     if changed:
         more = f", and {len(changed) - 1} more" if len(changed) > 1 else ""
         raise KeyFault(f"the study was built by other code: {changed[0]}{more}")
+    return purpose
+
+
+def primary_packets() -> dict[str, str]:
+    """The nine registered training packets, each with its system."""
+    halves = json.loads(REGISTERED.read_text())["halves"]
+    return {h["packet"]: system for system, h in halves.items()}
+
+
+def registered(name: str, phase: str) -> dict:
+    """What a study of the builder has to say about one packet, from the code alone."""
+    packets = primary_packets()
+    if name not in packets:
+        raise KeyFault(f"{name}: this is no registered packet")
+    system = SYSTEMS[packets[name]]  # primary packets are named and have the hard tier
+    if phase not in FUTURE:
+        raise KeyFault(f"{name}: {phase} is no phase of the benchmark")
+    known = consequences.claims(system) if phase == "test" else ()
+    return {
+        "design": {
+            "system": system.key,
+            "family": system.family,
+            "primary": list(system.hard),
+            "upper_bounds": ranges.upper_bounds(system, "hard", "named"),
+            "clean_packet": name,
+            "roles": roles(development(system), phase),
+        },
+        "time_scale": float(system.scale),
+        "claims": {
+            c.key: json.loads(json.dumps(consequences.as_json(c))) for c in known
+        },
+    }
+
+
+def _as_registered(name: str, entry: Mapping, claims: Mapping) -> None:
+    """Refuse a design or a claim that differs from its definition in the code."""
+    known = registered(name, entry["phase"])
+    for field, value in known["design"].items():
+        if entry[field] != value:
+            raise KeyFault(f"{name}: its {field} is not the registered one")
+    if claims["time_scale"] != known["time_scale"]:
+        raise KeyFault(f"{name}: its time scale is not the registered one")
+    found = {c.get("claim"): c for c in claims["claims"]}
+    if found.keys() != known["claims"].keys():
+        raise KeyFault(f"{name}: its claims are not the registered ones")
+    for key, definition in known["claims"].items():
+        if any(found[key].get(k) != v for k, v in definition.items()):
+            raise KeyFault(f"{name}: claim {key} differs from its definition")
 
 
 def _packet(root: Path, name: str) -> release.Packet:
@@ -302,16 +389,18 @@ def _question(record: Mapping, key: Key, fitting: Fitting, scale: float) -> Ques
         np.array([a.schedule["inputs"][k] for k in sorted(a.schedule["inputs"])], float)
         for a in (event, control)
     ]
-    ranges = tuple(differing(*inputs))
-    if not ranges:
+    changed = tuple(differing(*inputs))
+    if not changed:
         raise ValueError("the event and its control have the same inputs")
-    sd, yardstick = fitting.scales[claim.output], np.asarray(record["yardstick"], float)
+    sd = fitting.scales[claim.output]
     if not sd > 0:
         raise ValueError("the output does not vary in the fitting events")
-    if yardstick.shape != time.shape or not np.all(np.isfinite(yardstick)):
-        raise ValueError("the yardstick is not a complete curve")
+    yardstick, problem = plain_numbers(record["yardstick"], len(time))
+    if problem:
+        raise ValueError(f"the yardstick is not a complete curve: it {problem}")
     curves = (a.targets[claim.output] for a in (event, control))
-    reference = scoring.Trace(time, *curves, ranges, sd)
+    held = scoring.is_held(inputs[0], changed[0][0])
+    reference = scoring.Trace(time, *curves, changed, sd, held)
     rows = scoring.describe(claim, reference, yardstick, scale)
     statuses = {r["component"]: r["reference_status"] for r in rows}
     if statuses != record["reference_status"]:
@@ -319,7 +408,15 @@ def _question(record: Mapping, key: Key, fitting: Fitting, scale: float) -> Ques
     return Question(claim, reference, yardstick)
 
 
-def _case(root: Path, name: str, entry: Mapping) -> Case:
+def _undisturbed(name: str, key: Key) -> None:
+    """A control keeps every input at one level, whatever its private name says."""
+    for a in key.answers.values():
+        levels = [set(v) for v in a.schedule["inputs"].values()]
+        if a.role == "control" and any(len(v) > 1 for v in levels):
+            raise KeyFault(f"{name}: the control {a.event} has a changing input")
+
+
+def _case(root: Path, name: str, entry: Mapping, purpose: str = EXAMPLE) -> Case:
     request, answers, claims = (
         _sealed(
             root / kind / f"{name}.json",
@@ -337,6 +434,7 @@ def _case(root: Path, name: str, entry: Mapping) -> Case:
         phase=entry["phase"],
         roles=entry["roles"],
     )
+    _undisturbed(name, key)
     primary = tuple(entry["primary"])
     if not set(primary) <= set(key.contract.domains):
         raise KeyFault(f"{name}: the shared outputs are not its targets")
@@ -358,6 +456,8 @@ def _case(root: Path, name: str, entry: Mapping) -> Case:
         raise KeyFault(f"{name}: the claims file needs its packet and a time scale")
     if not isinstance(claims["claims"], list):
         raise KeyFault(f"{name}: the claims file needs a list of claims")
+    if purpose != EXAMPLE:
+        _as_registered(name, entry, claims)
     for i, record in enumerate(claims["claims"]):
         try:
             questions.append(_question(record, key, fitting, scale))
@@ -386,6 +486,18 @@ def load(
     ``expected`` is the digest that the custodian published before any forecast. With
     ``same_code`` the study has to come from the code and the environment that read it.
     """
+    code = provenance.foreign()
+    if code:
+        raise ValueError(f"two checkouts are mixed: {code}")
+    try:
+        return _load(root, expected, same_code)
+    except KeyFault:
+        raise
+    except FAULTS as error:  # no check foresaw it, but it is still our mistake
+        raise KeyFault(f"malformed custodian file: {error!r:.200}") from error
+
+
+def _load(root: Path, expected: str | None, same_code: bool) -> tuple[list[Case], str]:
     try:
         design = read_json(root / "design.json")
     except FAULTS as error:
@@ -401,7 +513,9 @@ def load(
         raise KeyFault("a study holds one packet per system")
     if len({v["phase"] for v in design.values()}) != 1:
         raise KeyFault("a study holds one phase")
-    _protocol(root, design, same_code)
+    purpose = _protocol(root, design, same_code)
+    if purpose == PRIVATE and design.keys() != primary_packets().keys():
+        raise KeyFault("a private test covers all registered packets and no other")
     listed = set(design) | {v["clean_packet"] for v in design.values()}
     for kind, needed in (("packets", listed), *((k, set(design)) for k in SEALED)):
         folder = root / kind
@@ -412,9 +526,9 @@ def load(
     cases = []
     for name in sorted(design):
         try:
-            cases.append(_case(root, name, design[name]))
+            cases.append(_case(root, name, design[name], purpose))
         except KeyFault:
             raise
-        except FAULTS as error:  # no check foresaw it, but it is still our mistake
-            raise KeyFault(f"{name}: malformed file: {error!r}") from error
+        except FAULTS as error:
+            raise KeyFault(f"{name}: malformed file: {error!r:.200}") from error
     return cases, digest

@@ -13,6 +13,7 @@ from autoformalism.benchmarks.expansion import (
 from autoformalism.benchmarks.expansion.events import (
     KNOTS,
     clock,
+    event_knots,
     segments,
     training,
 )
@@ -442,7 +443,7 @@ def test_a_share_must_lie_near_the_true_share():
         Component("back", "returned_fraction", "share", "fraction", 0.1, options)
     )
     drop = np.where(np.arange(KNOTS) >= 80, -np.exp(-np.maximum(T - 16, 0) / 5), 0.0)
-    reference = Trace(T, 1 + drop, np.ones(KNOTS), ((80, KNOTS),), 1.0)
+    reference = Trace(T, 1 + drop, np.ones(KNOTS), ((80, KNOTS),), 1.0, held=True)
     rise = np.clip((T - 16) / 60, 0, 1)
     cases = ((0.0, "match"), (0.4, "match"), (0.7, "sign_only"), (0.95, "miss"))
     for extra, expected in cases:
@@ -481,15 +482,18 @@ def test_a_nearly_exact_size_matches_also_beside_the_limit():
 
 
 # -------------------------------------------------------- windows that do not fit a run
-def _windowed(measure, segments=((10, 20),), size=41, **options):
+STEP = ((10, 41),)
+
+
+def _windowed(measure, segments=((10, 20),), size=41, held=None, **options):
     """A component on a run of ``size`` knots with a visible response."""
     t = np.arange(float(size))
     y = np.where((t >= 10) & (t < 20), 1.0, 0.0)
-    trace = Trace(t, y, np.zeros(size), segments, 1.0)
+    held = segments == STEP if held is None else held
+    trace = Trace(t, y, np.zeros(size), segments, 1.0, held)
     return Component("c", measure, options=options), trace
 
 
-STEP = ((10, 41),)
 LIMITS = {"drift_sd": 0.1, "scatter_sd": 0.1}
 
 
@@ -513,7 +517,11 @@ LIMITS = {"drift_sd": 0.1, "scatter_sd": 0.1}
         ),
         (
             _windowed("returned_fraction", knots=None, tail_knots=5),
-            "does not stay changed",
+            "is not held at one level to the end",
+        ),
+        (  # a chirp or a ramp stays changed to the end and is still not held
+            _windowed("decline_under_hold", STEP, held=False, knots=9, tail_knots=5),
+            "is not held at one level to the end",
         ),
         (
             _windowed("decline_under_hold", STEP, knots=20, tail_knots=12),
@@ -524,7 +532,10 @@ LIMITS = {"drift_sd": 0.1, "scatter_sd": 0.1}
             "last 5 knots start before knot 41",
         ),
         (_windowed("aftereffect_size", segment=1), "no input change number 1"),
-        (_windowed("rise_after_release", STEP), "the input never returns"),
+        (_windowed("rise_after_release", STEP), "the input does not return"),
+        (_windowed("aftereffect_time", STEP), "the input does not return"),
+        (_windowed("recovery_time", ((10, 39),)), "or not for long enough"),
+        (_windowed("aftereffect_size", ((5, 9), (11, 20)), segment=0), "long enough"),
         (_windowed("window_mean", (), window_knots=(24, 30)), "have the same inputs"),
     ],
 )
@@ -550,6 +561,7 @@ def test_a_window_that_leaves_its_run_is_refused_before_anything_is_read(part, w
         _windowed("aftereffect_size", segment=0),
         _windowed("aftereffect_size", segment=-1),
         _windowed("rise_after_release"),
+        _windowed("aftereffect_size", ((10, 38),)),  # three quiet knots
         _windowed("peak_delay"),
     ],
 )
@@ -569,8 +581,11 @@ def test_every_component_fits_its_schedule(key):
     for rows in schedules:
         lookup = {e.event_id: e for e in rows}
         for claim in consequences.claims(system):
-            changed = segments(system, lookup[claim.event], lookup[claim.control])
-            trace = Trace(t, 0 * t, 0 * t, tuple(changed), 1.0)
+            event = lookup[claim.event]
+            changed = tuple(segments(system, event, lookup[claim.control]))
+            held = scoring.is_held(event_knots(system, event), changed[0][0])
+            trace = Trace(t, 0 * t, 0 * t, changed, 1.0, held)
+            assert held or not any(c.measure in scoring.HELD for c in claim.components)
             assert [scoring.misfit(c, trace) for c in claim.components] == [""] * len(
                 claim.components
             )
@@ -585,6 +600,51 @@ def test_a_component_without_its_window_is_an_error():
     ):
         with pytest.raises(ValueError, match=words):
             Component("c", measure)
+
+
+@pytest.mark.parametrize(
+    ("measure", "options", "words"),
+    [
+        ("unsteadiness", {"drift_sd": 1e300, "scatter_sd": 0.1}, "drift_sd cannot be"),
+        ("unsteadiness", {"drift_sd": 0.1, "scatter_sd": 1.5}, "scatter_sd cannot be"),
+        ("recovery_time", {"band_sd": 10**400}, "band_sd cannot be"),
+        ("recovery_time", {"band_sd": True}, "band_sd cannot be"),
+    ],
+)
+def test_a_limit_that_every_output_respects_is_refused(measure, options, words):
+    window = {"window_knots": (12, 20)} if measure == "unsteadiness" else {}
+    with pytest.raises(ValueError, match=words):
+        Component("c", measure, options=window | options)
+
+
+def test_a_negligible_size_above_one_sd_is_refused_except_for_a_time():
+    assert Component("c", "peak_delay", unit="time", negligible=5.0)
+    for unit in ("output", "fraction"):
+        with pytest.raises(ValueError, match="negligible size is not usable"):
+            Component("c", "peak_delay", unit=unit, negligible=1.5)
+    for wrong in (10**400, float("inf"), float("nan"), 0, True, "1"):
+        with pytest.raises(ValueError, match="negligible size is not usable"):
+            Component("c", "peak_delay", unit="time", negligible=wrong)
+
+
+@pytest.mark.parametrize("wrong", [None, 3, ["a"]])
+def test_the_names_of_a_component_are_texts(wrong):
+    with pytest.raises(ValueError, match="a name has to be a text"):
+        Component("c", "peak_delay", requires=wrong)
+    with pytest.raises(ValueError, match="a name has to be a text"):
+        Component(wrong, "peak_delay")
+
+
+def test_an_input_is_held_only_if_no_input_moves_after_the_onset():
+    """A step holds. A pulse, a ramp, a chirp or a second input that moves does not."""
+    step, still = np.r_[np.zeros(5), np.ones(10)], np.zeros(15)
+    assert scoring.is_held(np.array([step, still]), 5)
+    assert not scoring.is_held(np.array([step, step]), 4)
+    ramp = np.r_[np.zeros(5), np.linspace(0.1, 1, 10)]
+    pulse = np.r_[np.zeros(5), np.ones(5), np.zeros(5)]
+    for other in (ramp, pulse):
+        assert not scoring.is_held(np.array([other]), 5)
+        assert not scoring.is_held(np.array([step, other]), 5)
 
 
 def test_unknown_words_in_a_claim_are_errors():

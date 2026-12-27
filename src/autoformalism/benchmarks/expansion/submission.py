@@ -98,7 +98,7 @@ class Contract:
                 raise ValueError(f"slot {i} does not belong to its schedule")
             time, starts = schedule["time"], list(schedule["initial"].values())
             for what, values in (("the clock", time), ("a start", starts)):
-                _, problem = _numbers(values, len(values))
+                _, problem = plain_numbers(values, len(values))
                 if problem:
                     raise ValueError(f"slot {i}: {what} {problem}")
             if set(schedule["covariates"]) != set(public.names("fixed_covariates")):
@@ -107,7 +107,7 @@ class Contract:
                 if set(schedule[supplied]) != set(public.names(role)):
                     raise ValueError(f"slot {i} has other {supplied} than the task")
                 for name, values in schedule[supplied].items():
-                    _, problem = _numbers(values, len(schedule["time"]))
+                    _, problem = plain_numbers(values, len(schedule["time"]))
                     if problem:
                         raise ValueError(f"slot {i}: {name} {problem}")
             batch[slot] = schedule
@@ -186,7 +186,7 @@ class Submission:
 
 
 # ------------------------------------------------------------------------- checks
-def _numbers(values: object, size: int) -> tuple[np.ndarray | None, str]:
+def plain_numbers(values: object, size: int) -> tuple[np.ndarray | None, str]:
     """The values as floats, or why they are not ``size`` plain finite numbers.
 
     Types are read before any conversion, because converting a list would turn a
@@ -245,7 +245,7 @@ def _event(contract: Contract, name: str, record: object) -> Forecast:
         return malformed("targets must be an object and fallback a Boolean")
 
     clock, issues, curves = contract.clocks[name], [], {}
-    time, problem = _numbers(record["time"], len(clock))
+    time, problem = plain_numbers(record["time"], len(clock))
     if time is not None and not np.array_equal(time, clock):
         problem = "differs from the requested clock"
     if problem:
@@ -256,7 +256,7 @@ def _event(contract: Contract, name: str, record: object) -> Forecast:
         if k not in targets:
             issues.append(Issue("channels", "is missing", k))
             continue
-        curves[k], problem = _numbers(targets[k], len(clock))
+        curves[k], problem = plain_numbers(targets[k], len(clock))
         if problem:
             issues.append(Issue("values", problem, k))
     if issues:
@@ -314,13 +314,16 @@ def _integer(text: str) -> int | float:
     return int(text) if len(text) < 400 else float(text)
 
 
-def check_file(contract: Contract, path: Path, packet: str) -> Submission:
+def check_file(
+    contract: Contract, path: Path, packet: str, method: str | None = None
+) -> Submission:
     """Read and judge a submission file for one packet.
 
-    The file holds ``{"format", "packet", "events"}``. A repeated name or a wrong
-    packet makes the file ambiguous, so it is refused as a whole. Python writes NaN
-    without complaint; such an event fails on its own. A folder, a pipe or a file that
-    cannot be opened is a refused submission like any other.
+    The file holds ``{"format", "packet", "events"}`` and may name its ``"method"``. A
+    repeated name or a wrong packet makes the file ambiguous, so it is refused as a
+    whole. So is a file that names another method than the folder it lies in. Python
+    writes NaN without complaint; such an event fails on its own. A folder, a pipe or a
+    file that cannot be opened is a refused submission like any other.
     """
     if not path.is_file():
         return refuse(contract, "the submission is not a readable file")
@@ -331,8 +334,11 @@ def check_file(contract: Contract, path: Path, packet: str) -> Submission:
     except (OSError, ValueError, RecursionError) as error:
         return refuse(contract, f"unreadable submission: {error}")
     fields = {"format", "packet", "events"}
-    if not isinstance(document, dict) or document.keys() != fields:
+    if not isinstance(document, dict) or document.keys() - {"method"} != fields:
         return refuse(contract, f"a submission holds exactly {sorted(fields)}")
+    named = document.get("method", method)
+    if method is not None and named != method:
+        return refuse(contract, f"the submission says that it comes from {named!r}")
     if (document["format"], document["packet"]) != (FORMAT, packet):
         return refuse(contract, "the submission names another format or packet")
     return check(contract, document["events"])

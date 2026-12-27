@@ -19,6 +19,11 @@ model that lacks it has not broken the sentence. A fact that training shows but 
 does not mention at all is kept under ``beyond``. Hidden states can be renamed, rescaled
 or flipped, so a sign is only given for a whole route between measured quantities.
 
+**A contrast stands beside a stated condition only if every usual form of that condition
+can show the effect with suitable parameters.** Otherwise a model could do all that the
+sentence says and still fail. The reversal in A4 is such a case: a consumption that only
+grows with nutrient forms a positive loop, and then two runs never change their order.
+
 The contrasts use training events only and hold no withheld consequence. Several
 conditions share a contrast and several contrasts share a run, so counts describe a
 replay and are not independent trials.
@@ -150,7 +155,6 @@ def _pool(source: str, output: str, pool: str) -> tuple[Clause, ...]:
                     "route",
                     f"a route from the {source} through at least one hidden quantity "
                     f"to {output}",
-                    ("rise",),
                 ),
                 Condition(f"The pool is {pool}.", "identity", NOT_DECIDABLE),
             ),
@@ -347,13 +351,13 @@ CLAUSES: dict[str, tuple[Clause, ...]] = {
                     "response",
                     "the rate of a hidden quantity depends on iodide; dependence on "
                     "the feed alone is not enough",
-                    ("order",),
                 ),
                 Condition(
                     "That level removes iodide.",
                     "removal",
-                    "the iodide balance has a loss term that contains the hidden "
-                    "quantity",
+                    "the iodide balance has a loss term that changes with the hidden "
+                    "quantity. The sign of this link alone means nothing, because a "
+                    "hidden quantity can be flipped",
                 ),
                 Condition("The level is chlorite.", "identity", NOT_DECIDABLE),
             ),
@@ -423,13 +427,11 @@ CLAUSES: dict[str, tuple[Clause, ...]] = {
                     "over time.",
                     "response",
                     "the loss term of nutrient contains a hidden quantity",
-                    ("order",),
                 ),
                 Condition(
                     "That consumption depletes the level.",
                     "depletion",
                     "consumption of nutrient lowers the hidden quantity",
-                    ("order",),
                 ),
                 Condition("The level is oxygen.", "identity", NOT_DECIDABLE),
             ),
@@ -443,6 +445,11 @@ CLAUSES: dict[str, tuple[Clause, ...]] = {
             ),
             "Oxygen as the identity. One shared flux versus two terms that happen to "
             "match: only the equations or measured oxygen can tell.",
+            "Two runs with different starts reverse their order. If consumption only "
+            "grows with nutrient and with the level, the loop is positive and the "
+            "order stays. The reversal therefore points to a consumption that falls at "
+            "high nutrient.",
+            ("order",),
         ),
     ),
     "A5": _pool("Y supply", "X", "Y"),
@@ -574,7 +581,8 @@ CLAUSES: dict[str, tuple[Clause, ...]] = {
                 Condition(
                     "Transmission declines as susceptibles are depleted.",
                     "depletion",
-                    "transmission uses up a hidden source and falls with it",
+                    "a hidden source runs down as transmission proceeds, and "
+                    "transmission falls with it",
                     ("more", "fewer"),
                 ),
             ),
@@ -608,7 +616,7 @@ CLAUSES: dict[str, tuple[Clause, ...]] = {
                     "the route from attractant over a hidden quantity to activity, "
                     "directly or through the activity itself, opposes the direct "
                     "effect of attractant and is slower",
-                    ("drop", "rebound"),
+                    ("rebound",),
                 ),
                 Condition(
                     "Activity returns toward its pre-stimulus level.",
@@ -633,6 +641,9 @@ CLAUSES: dict[str, tuple[Clause, ...]] = {
             ),
             "Methylation as the identity. Whether the state responds to activity or to "
             "the attractant itself. An exact return: the text says toward.",
+            "More attractant lowers activity at once. The other contrasts take this "
+            "direction from the data.",
+            ("drop",),
         ),
     ),
 }
@@ -914,6 +925,8 @@ def _pair(
     a, b = (curves(e.event_id, c.output) for e in (first, second))
     if a is None or b is None:
         return None
+    if not sd[c.output] > 0:
+        raise ValueError(f"{c.output} does not vary in the fitting events")
     ranges = segments(system, first, second)
     onset, end = (ranges[0][0], ranges[-1][1]) if ranges else (0, 0)
     change = (event_knots(system, first) - event_knots(system, second))[:, onset]
@@ -991,6 +1004,7 @@ def readings(
                 "own_value": old["value"],
                 "own_cut_off": old["cut_off"],
                 "own_time_since_change": old["time_since_change"],
+                "from_fallback": False,
             }
         )
     return out
@@ -1007,7 +1021,8 @@ def replayed(
     """Readings of a model's replay. Its curves count only if the event is valid.
 
     ``names`` gives the submitted name of every training event, by design name. A curve
-    that breaks its start or its value constraint has numbers and is no evidence.
+    that breaks its start or its value constraint has numbers and is no evidence. A
+    reading that uses a fallback is marked, because it does not speak about the model.
     """
     if not isinstance(submission, Submission):
         raise TypeError("check the replay before reading it")
@@ -1015,7 +1030,13 @@ def replayed(
     def curves(event: str, output: str) -> np.ndarray | None:
         return submission.curve(names[event], output)
 
-    return readings(system, curves, sd, contrasts, accuracy)
+    rows = readings(system, curves, sd, contrasts, accuracy)
+    named = CONTRASTS[system.key] if contrasts is None else contrasts
+    for c, row in zip(named, rows, strict=True):
+        runs = (c.event, c.control, c.options.get("later", c.event))
+        used = [submission.events[names[f"train_{n}"]] for n in runs]
+        row["from_fallback"] = any(f.fallback for f in used)
+    return rows
 
 
 # ----------------------------------------------------------------- truth and replay
@@ -1044,7 +1065,7 @@ def _size(m: Measure, value: float | None, truth: float) -> str:
 
 
 def _undecided(m: Measure, row: Mapping, truth: float) -> bool:
-    """Can the numerical error of the curves decide whether the replay agrees?
+    """Can the numerical error of the curves change the outcome of this reading?
 
     Outcomes only change at the limits of the rule, so it is enough to look at both ends
     of the possible range, at the limits inside it and between them.
@@ -1062,7 +1083,7 @@ def _undecided(m: Measure, row: Mapping, truth: float) -> bool:
     found = {_size(m, v, truth) for v in points}
     if row["may_have_no_value"]:
         found.add("miss")
-    return "match" in found and len(found) > 1
+    return len(found) > 1
 
 
 def _judged(
@@ -1071,7 +1092,10 @@ def _judged(
     """Outcome of the size and of the time of one reading."""
     r, p = truth[f"{own}value"], replay[f"{own}value"]
     if replay[f"{own}cut_off"]:
-        return "censored", None
+        # The true time is not earlier than the entry that was seen. That can be enough.
+        least = replay[f"{own}time_since_change"]
+        late = m.unit == "time" and least > max(RATIO[1] * r, r + TIME_KNOTS * knot)
+        return ("sign_only" if late else "censored"), None
     if not own and _undecided(m, replay, r):
         return "undecided", None
     size, timing = _size(m, p, r), None
@@ -1131,6 +1155,7 @@ def compare(
                 "own_replay_time": b["own_time_since_change"],
                 "own_size": own_size,
                 "own_timing": own_timing,
+                "from_fallback": b["from_fallback"],
             }
         )
     return out
@@ -1220,10 +1245,10 @@ def tally(compared: Iterable[Mapping], stated: Iterable[Mapping]) -> dict:
     """Behaviour checks, once per contrast and once per associated condition.
 
     ``checks`` counts the differences to the control, one per contrast. ``own_level``
-    counts the second reading of the contrasts about an old level. The condition counts
-    repeat a contrast for every condition that it belongs to, apart for what the text
-    states and for stronger readings. A condition without any evidence is counted as
-    such, since zero failures mean little where nothing could be read.
+    counts the second reading of the contrasts about an old level. A condition with
+    several contrasts counts once, apart for what the text states and for stronger
+    readings. A condition without any evidence is counted as such, since zero failures
+    mean little where nothing could be read.
     """
     compared, stated = list(compared), list(stated)
     labels = dict.fromkeys(BEHAVIOUR.values(), 0)
@@ -1231,6 +1256,7 @@ def tally(compared: Iterable[Mapping], stated: Iterable[Mapping]) -> dict:
     out = {
         "checks": labels | Counter(behaviour(r) for r in compared),
         "own_level": labels | Counter(own_level(r) for r in compared if own_level(r)),
+        "from_fallback": sum(r["from_fallback"] for r in compared),
     }
     for standing, name in (("stated", "conditions"), ("stronger", "stronger_readings")):
         rows = [

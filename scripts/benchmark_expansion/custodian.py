@@ -7,7 +7,8 @@ The custodian develops no method. Once the protocol is fixed:
    handout, and prints one digest to publish.
 3. Every method gets the handout and nothing else. It returns one file per packet, which
    goes to ``STUDY/submissions/<method>/<packet>.json``.
-4. ``evaluate receive`` seals what was handed in and prints a digest to publish.
+4. ``evaluate receive`` reports and seals what was handed in and prints a digest to
+   publish.
 5. ``evaluate score`` scores both the forecast error and the consequences.
 
     python -m scripts.benchmark_expansion.custodian build \
@@ -52,15 +53,21 @@ from autoformalism.benchmarks.expansion import (
 )
 from autoformalism.benchmarks.expansion.accuracy import Fitting
 from autoformalism.benchmarks.expansion.candidates import rendering
-from autoformalism.benchmarks.expansion.events import training
-from autoformalism.benchmarks.expansion.simulate import integrate
+from autoformalism.benchmarks.expansion.events import event_knots, training
+from autoformalism.benchmarks.expansion.simulate import initial_state, integrate
 from autoformalism.benchmarks.expansion.submission import FORMAT
 from autoformalism.benchmarks.expansion.systems import SYSTEMS, System
+from autoformalism.fitting.public_fitting import content_sha256
 from scripts.benchmark_expansion import evaluate, package, provenance, study
-from scripts.benchmark_expansion.lock_schedules import in_repository, lock
+from scripts.benchmark_expansion.lock_schedules import (
+    in_repository,
+    lock,
+    read_commitment,
+    statuses_file,
+)
 
-PHASE = "test"  # of the private study, the only one with withheld consequences
-DEVELOPMENT = "validation"  # four public events per system
+PHASE = "test"  # the only one with withheld consequences
+PUBLIC = "validation"  # four public events per system
 NEAR_ZERO = 1e-20  # NMSE of the truth against itself
 
 
@@ -133,7 +140,7 @@ def _enter(
         family=system.family,
         primary=[names[k] for k in system.hard],
         clean_packet=folder.name,
-        roles=package.roles(rows, phase),
+        roles=holdout.roles(rows, phase),
         request=request,
         answers=answers,
         claims=claims,
@@ -170,10 +177,37 @@ def _own_folder(root: Path) -> None:
     root.chmod(0o700)
 
 
-def _publish(root: Path, handout: Path, design: dict, methods: list[str]) -> str:
+def _agrees(system: System, law: str, case: study.Case, rows) -> None:
+    """Every event of the written files is the one that the schedule describes.
+
+    The loader cannot know which private name belongs to which schedule. Here the
+    schedule is at hand, so names, roles, inputs and starts are compared once more with
+    the files as they are on the disk.
+    """
+    lookup = {e.event_id: e for e in rows}
+    for a in case.key.answers.values():
+        event = lookup[a.event]
+        knots = event_knots(system, event)
+        start = system.output_values(
+            initial_state(system, law, event)[:, None], knots[:, :1]
+        )
+        same = all(
+            a.schedule["inputs"][q.key] == knots[i].tolist()
+            for i, q in enumerate(system.inputs)
+        )
+        same &= all(y[0] == start[k][0] for k, y in a.targets.items())
+        if not same or a.role != holdout.ROLES[event.split]:
+            raise RuntimeError(f"{system.key}: {a.event} is not the event of that name")
+
+
+def _publish(
+    root: Path, handout: Path, design: dict, schedules: Mapping, *registration
+) -> str:
     """Register the study, read it back as the scorer will, and finish the handout."""
-    digest = study.register(root, design, methods)
-    study.load(root, digest)
+    digest = study.register(root, design, *registration)
+    for case in study.load(root, digest)[0]:
+        _agrees(SYSTEMS[case.system], "canonical", case, schedules[case.system])
+    methods = study.protocol(root)["methods"]
     public = {"design_sha256": digest, "packets": sorted(design), "methods": methods}
     release.publish(handout / "study.json", json.dumps(public, indent=1) + "\n")
     seal(handout / "protocol.json", study.protocol(root))
@@ -189,6 +223,7 @@ def build(
     handout: Path,
     methods: Iterable[str],
     systems: Mapping[str, System] = SYSTEMS,
+    purpose: str = study.PRIVATE,
 ) -> str:
     """Build the study of the primary packets; return the digest to publish.
 
@@ -200,8 +235,8 @@ def build(
     if in_repository(root) or in_repository(private):
         raise ValueError("keep the private folders outside every Git repository")
     _apart(private=private, study=root, handout=handout)
-    public = json.loads(commitment.read_text())
-    if changed := provenance.differences(public.get("source")):
+    public = read_commitment(commitment)
+    if changed := provenance.differences(public["source"]):
         raise ValueError(f"the code changed since the lock: {changed[0]}")
     if public["schedule_sha256"].keys() != systems.keys():
         raise ValueError("the commitment covers other systems")
@@ -209,7 +244,7 @@ def build(
     schedules = {
         k: holdout.load(s, folder / f"{k}.json", digests[k]) for k, s in systems.items()
     }
-    statuses = json.loads((private / "reference_statuses.json").read_text())
+    statuses = json.loads(statuses_file(private, public["source"]).read_text())
     salt = json.loads((private / "key.json").read_text())["key"]
     _own_folder(root)
     design = {}
@@ -218,7 +253,8 @@ def build(
             rows, locked = schedules[c.system], statuses[c.system]
             name, entry = _enter(c, rows, PHASE, root, handout, salt, locked)
             design[name] = entry
-    return _publish(root, handout, design, methods)
+    registration = methods, purpose, content_sha256(public)
+    return _publish(root, handout, design, schedules, *registration)
 
 
 def develop(
@@ -240,13 +276,13 @@ def develop(
     _apart(study=root, handout=handout)
     _own_folder(root)
     design = {}
+    schedules = {k: holdout.development(s) for k, s in systems.items()}
     for c in grid.load():
         if c.primary and c.system in systems:
-            schedule = holdout.development(SYSTEMS[c.system])
-            rows = [e for e in schedule if e.split == DEVELOPMENT]
-            name, entry = _enter(c, rows, DEVELOPMENT, root, handout)
+            rows = [e for e in schedules[c.system] if e.split == PUBLIC]
+            name, entry = _enter(c, rows, PUBLIC, root, handout)
             design[name] = entry
-    return _publish(root, handout, design, methods)
+    return _publish(root, handout, design, schedules, methods, study.DEVELOPMENT)
 
 
 # -------------------------------------------------------------------------- rehearsal
@@ -361,7 +397,11 @@ def _expect(output: Path, root: Path, first: str, lost: str) -> list[str]:
 
 
 def _contents(folder: Path) -> dict[str, str]:
-    files = (p for p in sorted(folder.rglob("*")) if p.is_file())
+    files = (
+        p
+        for p in sorted(folder.rglob("*"))
+        if p.is_file() and p.name != ".DS_Store"  # Finder writes one when it looks
+    )
     return {p.relative_to(folder).as_posix(): release.file_sha256(p) for p in files}
 
 
@@ -374,10 +414,12 @@ def rehearse(folder: Path, systems: Mapping[str, System] = SYSTEMS) -> list[str]
     lock(private, commitment, systems)
     lines, before = [], {}
     for repeat in (False, True):
-        digest = build(private, commitment, root, handout, INVENTED, systems)
+        digest = build(
+            private, commitment, root, handout, INVENTED, systems, study.REHEARSAL
+        )
         first, lost = invented_submissions(root, handout)
-        evaluate.receive(root, digest)
-        evaluate.score(root, output, digest)  # never published, so never formal
+        receipt = evaluate.receive(root, digest, final=True)
+        evaluate.score(root, output, digest, receipt=receipt)
         lines = _expect(output, root, first, lost)
         after = _contents(folder)
         if repeat and after != before:
@@ -411,6 +453,8 @@ def main() -> None:
     try:
         if args.command == "rehearse":
             print("\n".join(rehearse(args.folder.expanduser())))
+            if why := provenance.unfit(provenance.record()):
+                print(f"but the first real step will refuse to run here: {why}")
             return
         if why := provenance.unfit(provenance.record()):
             raise ValueError(f"nothing was built: {why}")
@@ -420,7 +464,7 @@ def main() -> None:
         else:
             private = (args.private.expanduser(), args.commitment.expanduser())
             digest = build(*private, *places, args.methods)
-    except ValueError as error:
+    except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from None
     print(f"publish this digest before any forecast: {digest}")
     print(f"registered methods: {', '.join(study.roster(args.methods))}")

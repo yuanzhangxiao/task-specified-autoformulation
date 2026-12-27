@@ -1,18 +1,21 @@
 """Forecast the requests of a study with the sealed fits of a finished run.
 
-    python -m scripts.state_space_baseline.issue models --run RUN --output MODELS.csv
+    python -m scripts.state_space_baseline.issue models --packets PACKETS --run RUN \
+        --output MODELS.csv
     python -m scripts.state_space_baseline.issue forecast --run RUN --handout HANDOUT \
         --output SUBMISSIONS
 
 Nothing is fitted and nothing is chosen here. For every packet the run has already
 issued one fit on all 16 training events, and that fit forecasts the new requests.
-``models`` lists the digests of these fits, so that they can be published before a study
-is built. ``forecast`` reads the handout only: packets, starts, clocks and commanded
-inputs. It writes one submission file per packet for the state-space model, the linear
-model and persistence, and the list of models that it used.
+``models`` writes the list of these fits with their digests. The list of the registered
+run is ``configs/phase_c_expansion_state_space_models.csv``. ``forecast`` stops if a fit
+of the run is not the one on the list. It reads the handout only: packets, starts,
+clocks and commanded inputs. It writes one submission file per packet for the
+state-space model, the linear model and persistence.
 
-An event whose rollout diverges or never reaches the required accuracy is reported as
-failed. No other model replaces it.
+The model knows time only as a share of the training run. Requests on another clock are
+therefore refused. An event whose rollout diverges or never reaches the required
+accuracy is reported as failed. No other model replaces it.
 """
 
 from __future__ import annotations
@@ -27,71 +30,63 @@ import numpy as np
 from autoformalism.benchmarks.audited_release import read_seal
 from autoformalism.benchmarks.expansion import folds, release
 from autoformalism.benchmarks.expansion.submission import FORMAT, Contract, check
-from scripts.state_space_baseline import run
-from scripts.state_space_baseline.diagnose import settings
+from scripts.state_space_baseline import run, sealed
 from scripts.state_space_baseline.training import Events
 
 METHODS = (*run.ARMS, "persistence")
-EVERY = "all"  # the subset with all 16 training events
 
 
-def _issued(out: Path, packet: str, arm: str) -> dict | None:
-    """The job of the fit that the run used for its own forecasts of a packet."""
-    return read_seal(out / "forecasts" / arm / EVERY / f"{packet}.json")["fit"]
-
-
-def models(out: Path, halves: Path = folds.REGISTERED) -> list[dict]:
-    """The fit on all training events of every packet, with the digest of its file."""
-    rows = []
-    for packet, half in run._halves(halves).items():
-        for arm in run.ARMS:
-            job = _issued(out, packet, arm)
-            row = {"system": half["system"], "packet": packet, "method": arm}
-            if job is None:
-                rows.append(row | {"fit": "none", "latent": "", "sha256": ""})
-                continue
-            path = run.Job(**job).path
-            digest = release.file_sha256(out / path)
-            rows.append(row | {"fit": path, "latent": job["latent"], "sha256": digest})
-    return rows
-
-
-def _events(request: dict, contract: Contract) -> Events:
+def _events(request: dict, contract: Contract, fitted: Events) -> Events:
     """The requested events. Outputs hold the declared start and nothing else."""
     schedules = {r["slot"]: r["schedule"] for r in request["batch"]}
-    names, channels = tuple(schedules), tuple(contract.domains)
-    clock = contract.clocks[names[0]]
-    if any(not np.array_equal(contract.clocks[n], clock) for n in names):
-        raise ValueError("the requests have different clocks")
+    names, asked = tuple(schedules), tuple(contract.domains.items())
     inputs = sorted(schedules[names[0]]["inputs"])
-    start = np.array([[contract.starts[n][k] for k in channels] for n in names], float)
+    if asked != tuple(zip(fitted.channels, fitted.domains, strict=True)):
+        raise ValueError("the requests ask for other outputs than the model has")
+    if any(not np.array_equal(contract.clocks[n], fitted.time) for n in names):
+        raise ValueError("the requests have another clock than the training runs")
+    start = np.array(
+        [[contract.starts[n][k] for k in fitted.channels] for n in names], float
+    )
     return Events(
         names,
-        clock,
+        fitted.time,
         np.array([[schedules[n]["inputs"][k] for k in inputs] for n in names], float),
-        np.repeat(start[:, :, None], len(clock), axis=2),
-        channels,
-        tuple(contract.domains.values()),
+        np.repeat(start[:, :, None], len(fitted.time), axis=2),
+        fitted.channels,
+        fitted.domains,
     )
 
 
-def forecast(handout: Path, out: Path, output: Path) -> list[dict]:
+def forecast(
+    handout: Path,
+    out: Path,
+    output: Path,
+    halves: Path = folds.REGISTERED,
+    models: Path = sealed.MODELS,
+) -> list[dict]:
     """Write the submissions of all three methods; return their coverage."""
-    fixed, rows = settings(out), []
+    done, rows = sealed.Run(handout / "packets", out, halves), []
+    if other := sealed.exchanged(done, models):
+        raise ValueError(f"{models.name} lists another fit of {other}")
     for path in sorted((handout / "requests").glob("*.json")):
         packet, request = path.stem, read_seal(path)
         task = release.read_learner(handout / "packets" / packet).task
         contract = Contract.from_request(request, task)
-        events = _events(request, contract)
+        events = _events(request, contract, done.events(packet)[0])
         for method in METHODS:
             if method == "persistence":
                 submitted = run._persistence(events)
-            elif (job := _issued(out, packet, method)) is None:
+            elif (fit := done.issued(packet, sealed.EVERY, method)[1]) is None:
                 submitted = {n: {"failed": "no final fit"} for n in events.names}
             else:
-                fit = read_seal(out / run.Job(**job).path)
-                submitted, _ = run.forecast(run._restore(fit, fixed), events)
-            document = {"format": FORMAT, "packet": packet, "events": submitted}
+                submitted, _ = run.forecast(run._restore(fit, done.settings), events)
+            document = {
+                "format": FORMAT,
+                "packet": packet,
+                "method": method,
+                "events": submitted,
+            }
             text = json.dumps(document) + "\n"
             release.publish(output / method / f"{packet}.json", text)
             found = check(contract, submitted).coverage()
@@ -111,6 +106,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     one = commands.add_parser("models", help="list the sealed fits and their digests")
+    one.add_argument("--packets", required=True, type=Path)
     two = commands.add_parser("forecast", help="write submissions for a handout")
     two.add_argument("--handout", required=True, type=Path)
     for command in (one, two):
@@ -118,8 +114,10 @@ def main() -> None:
         command.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     if args.command == "models":
-        _csv(args.output, models(args.run))
-        print(f"{args.output}: publish it before the study is built")
+        rows = sealed.models(sealed.Run(args.packets, args.run))
+        _csv(args.output, rows)
+        same = rows == sealed.published()
+        print(f"{args.output}: {'the same as' if same else 'NOT'} the committed list")
         return
     for row in forecast(args.handout, args.run, args.output):
         print(f"{row['packet']} {row['method']}: {row['valid']} of {row['requested']}")

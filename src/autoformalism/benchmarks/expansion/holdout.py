@@ -39,6 +39,13 @@ PROTOCOL = "expansion-holdout-1"
 COUNTS = {"validation": 4, "test": 6}
 SPLITS = ("validation", "test", "challenge", "control")
 REST = "control_rest"
+FUTURE = {"validation": ("validation",), "test": ("test", "challenge", "control")}
+ROLES = {  # what a held-out event is for: its split decides it
+    "validation": "forecast",
+    "test": "forecast",
+    "challenge": "challenge",
+    "control": "control",
+}
 MINIMUM_KEY_LENGTH = 32
 
 
@@ -318,6 +325,11 @@ def check(system: System, rows: list[Event]) -> list[Event]:
         if e.split != "control" and json.dumps([e.shapes, e.shift]) in seen:
             raise ValueError(f"{e.event_id} repeats a training event")
     return rows
+
+
+def roles(rows: list[Event], phase: str) -> dict[str, str]:
+    """Role of every private event that a phase requests, for the design file."""
+    return {e.event_id: ROLES[e.split] for e in rows if e.split in FUTURE[phase]}
 
 
 def development(system: System) -> list[Event]:

@@ -36,9 +36,12 @@ exists. Each sentence states more than that. For every condition there are three
 separate findings. None replaces another, and there is no combined verdict.
 
 - **Equations.** What to look for in a fitted model. A *route* runs between measured
-  quantities, and its *product of effects* multiplies the partial derivatives along it,
-  evaluated on the training runs. Renaming, rescaling or flipping a hidden state does
-  not change that product. Report the sign of every route on its own. Products of
+  quantities. Its *product of effects* is positive or negative as the signs of its links
+  multiply. The sign of a link is that of its partial derivative over **all** training
+  runs. If it changes there, the route has no single sign and the finding is unclear.
+  Do not multiply derivatives of one moment: two links can act at different times, and
+  their product is then zero although the route works. Flipping or rescaling a hidden
+  state does not change the sign of a route. Report every route on its own. Products of
   routes with different numbers of links have different time units and must not be
   added. For a net sign use the model's own response: change the source, then read the
   output after one stated lag, or integrate it over one stated time.
@@ -48,8 +51,8 @@ separate findings. None replaces another, and there is no combined verdict.
   response. That refutes the fitted prediction. It does not refute the mechanism, and
   it does not show that the mechanism is absent from the equations. A model that agrees
   is not thereby identified. A label speaks about its one reading and not about the rest
-  of the curve. A run without a valid replay is no evidence. Conditions share contrasts
-  and contrasts share runs, so counts are not independent trials.
+  of the curve. A run without a valid replay is no evidence. Every contrast stands in
+  one place, but contrasts share runs, so counts are not independent trials.
 - **Unresolved.** What neither can settle.
 
 ## How to read the tables
@@ -57,7 +60,9 @@ separate findings. None replaces another, and there is no combined verdict.
 **Stated by the text** is an obligation. It is worded as weakly as the sentence allows.
 **Stronger readings** are what a careful reader might add, for example the sign of a
 loop, a missing leak or a proportional gain. The text does not ask for them. A model
-without them has not broken the sentence.
+without them has not broken the sentence. A contrast stands beside a stated condition
+only if every usual form of that condition can show the effect with suitable parameters.
+Otherwise it stands beside the stronger reading that it needs, or below the tables.
 
 **Old levels.** A contrast is a difference to the undisturbed run. In the data that run
 is constant wherever a sentence speaks of an old level. In a model it can drift. The
@@ -70,21 +75,24 @@ one or two samples after a change. The true differences there are 0.0006 to 0.00
 about as small as the numerical error of 0.001 SD that a forecast may have. Such a
 reading gets a label only if the label is the same for every curve within the numerical
 error, and is *indeterminate* otherwise. A forecast that states no accuracy counts as
-accurate to 0.001 SD. The readings are for clean curves only: with 1% noise each sample
-already scatters by 0.01 SD.
+accurate to 0.001 SD. **Even the exact curves then leave `stage` and `scaling` open**,
+so such a forecast can only show a clear miss there. The readings are for clean curves
+only: with 1% noise each sample already scatters by 0.01 SD.
 
 **Order of two runs (A1 to A6).** The runs have equal inputs and different measured
 starts. Their order cannot reverse in a model with these three properties: the output is
 itself the state of an ODE with unique solutions, started at its measured value; every
 hidden quantity starts from the shared preparation and does not respond to the output;
 and nothing else remembers the start. Both runs then obey the same scalar equation with
-the same forcing, and two of its solutions cannot cross. The order also stays if hidden
-quantities do respond, as long as every effect of one state on another keeps its sign
-and every feedback loop is positive (a monotone system; Kamke's theorem, see H. L.
-Smith, *Monotone Dynamical Systems*, 1995). The reversal in the data contradicts every
-model of these two classes, whatever its equations. It says nothing about other classes,
-such as an output that is an algebraic readout. The converse fails: a negative loop can
-also keep the order, so a model that does not reverse may still have one.
+the same forcing, and two of its solutions cannot cross. The order also stays in many
+models with hidden quantities that do respond. Take the output and all hidden quantities
+that both respond to it and act on it. If every effect among them keeps its sign and
+every feedback loop among them is positive, the order stays (a monotone system; Kamke's
+theorem, see H. L. Smith, *Monotone Dynamical Systems*, 1995). The reversal in the data
+contradicts every model of these two classes, whatever its equations. For any other
+model, for example one whose output is an algebraic readout, only a simulation can tell.
+The converse fails: a negative loop can also keep the order, so a model that does not
+reverse may still have one.
 
 **Gradual response (A8).** The second reading over the first cannot decide whether
 transmission bypasses incubation. Examples for an input that ramps from 0 to 1 within

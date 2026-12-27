@@ -40,7 +40,7 @@ from autoformalism.benchmarks.expansion.candidates import project_replay
 from autoformalism.benchmarks.expansion.diagnostics import design_report
 from autoformalism.benchmarks.expansion.events import training
 from autoformalism.benchmarks.expansion.grid import Condition, load
-from autoformalism.benchmarks.expansion.holdout import development
+from autoformalism.benchmarks.expansion.holdout import FUTURE, development, roles
 from autoformalism.benchmarks.expansion.qualify import training_report
 from autoformalism.benchmarks.expansion.simple_controls import forecast
 from autoformalism.benchmarks.expansion.simulate import integrate
@@ -213,7 +213,7 @@ def example(root: Path) -> dict:
     key = release.custodian_key(system, "canonical", "named", "hard", train, held, rows)
     seal(custodian / "key.json", key)
     checks = {}
-    for phase in package.FUTURE:
+    for phase in FUTURE:
         ask, answers = package.future_requests(
             system, held, rows, phase, "hard", "named", folders[EXAMPLES[0]].name
         )
@@ -229,7 +229,7 @@ def example(root: Path) -> dict:
             answers,
             packet=folders[EXAMPLES[0]].name,
             phase=phase,
-            roles=package.roles(rows, phase),
+            roles=roles(rows, phase),
         )
         fields = {k for r in ask["batch"] for k in r["schedule"]}
         words = {e.event_id for e in rows} | {"canonical", phase}

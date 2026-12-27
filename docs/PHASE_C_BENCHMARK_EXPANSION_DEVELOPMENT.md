@@ -14,9 +14,9 @@ custodian's files as strictly, scores both kinds of result with one command, sep
 what a replay shows from what a model's equations contain, and registers the grouped
 halves. Revision 2.4 gives credit for behaviour to valid curves only, separates what a
 sentence states from stronger readings of it, refuses windows that leave their run, binds
-the list of methods and the code to a study, and declares the largest possible value of
-every fraction. **The systems and all 136 training packets are those of revision 2.1**,
-bit for bit; tests pin the identities of the nine primary packets.
+the purpose, the list of methods and the code to a study, and declares the largest
+possible value of every fraction. **The systems and all 136 training packets are those of
+revision 2.1**, bit for bit; tests pin the identities of the nine primary packets.
 
 ## What the suite can support
 
@@ -94,7 +94,7 @@ only, in the shared evaluation format.
 the request and the task, so a method can run the same check on its own file first.
 
 ```json
-{"format": "expansion-forecast-1", "packet": "packet_…",
+{"format": "expansion-forecast-1", "packet": "packet_…", "method": "…",
  "events": {"<slot>": {"time": [0.0, …], "targets": {"ADP": [0.7, …]}},
             "<slot>": {"failed": "why there is no forecast"}}}
 ```
@@ -103,6 +103,8 @@ the request and the task, so a method can run the same check on its own file fir
   time, the clock of the request, the declared start, and values that respect the
   declared constraint at every sampled time. Types are read before any conversion, so
   a Boolean between numbers is refused.
+- `method` may be left out. If it is given, it has to be the registered name under which
+  the file is kept, so that two hand-ins cannot be mixed up.
 - Nothing is repaired or clipped. The start may differ by floating-point rounding
   (1e-9 relative); the constraint is literal.
 - A missing, failed or invalid event stays on the roster as a failure. An event that
@@ -110,8 +112,8 @@ the request and the task, so a method can run the same check on its own file fir
 - `"fallback": true` marks a forecast that did not come from the method's own model.
   It is scored and counted apart.
 - **Only a valid curve can show a behaviour.** An invalid event may hold complete numbers
-  for a raw error. Everything that reads a shape takes its curves from
-  `Submission.curve`, which returns nothing for such an event.
+  for a raw error. `Submission.curve` returns nothing for such an event. The behaviour of
+  a replay is read through it, and the withheld consequences fail before they are read.
 
 ### Largest possible values
 
@@ -126,9 +128,9 @@ bound is allowed itself.
   anonymous packets not even the unit is shown. Such events are counted beside the valid
   ones (`valid_beyond_range`) and change no error.
 - The bound belongs to the clean quantity. The truth has to respect it, or the study is
-  refused. **A noisy reading is never judged by it.** In 24 of the 81 noisy packets some
-  readings leave the range of their own quantity: 10,387 lie below the stated constraint
-  and 173 above one, of 865,440. Nothing is clipped.
+  refused. **A noisy reading is never judged by it.** With the development noise seed, 24
+  of the 81 noisy packets hold readings outside the range of their own quantity: 10,387
+  lie below the stated constraint and 173 above one, of 865,440. Nothing is clipped.
 - "Qualified" in this document means: complies with the *stated* constraints.
 - To make the bound a rule, a later version has to say it in the prompt and in the task
   schema. That changes the identity of the packets.
@@ -156,29 +158,41 @@ Every error is measured against the key, so a faulty key still gives a plausible
   otherwise be ignored and change an outcome. No claim or component occurs twice.
 - **Every window fits its run.** It lies inside the clock, starts after the input has
   changed and holds enough knots for its statistic. A reading at the end of a held input
-  needs an input that stays changed to the end. A search over the rest of a run says so
-  itself. This is checked before any reference is read, also when schedules are locked.
-  Python shortens a slice that leaves its array, and the shortened window looked
-  informative.
+  needs every input to stay at one level from the change to the end. A reading after a
+  pulse needs an input that has returned, and at least three samples after that. A search
+  over the rest of a run says so itself. This is checked before any reference is read,
+  also when schedules are locked. Python shortens a slice that leaves its array, and the
+  shortened window looked informative.
 - A name that occurs twice in one JSON object makes a file ambiguous. It is refused, as it
   is for a method.
 - `design.json` binds all of it: packets, outputs, roles, clean packets, largest values
   and the digests of requests, answers, claims and protocol. Its own digest covers the
   whole study and is published before any forecast.
-- **`protocol.json` holds the complete list of methods and the code.** A method that hands
-  in nothing stays in every table with all events missing. A folder of a method that was
-  not registered stops the scoring. The code is recorded as the Git commit, the digests of
-  the 40 files that decide a schedule, a packet, a truth or a score, and the versions of
+- **A digest shows that a file has not changed. It does not show that the file was
+  right.** Every study of the builder is therefore also compared with the code: systems,
+  families, shared outputs, largest values, roles, time scales and claims have to be the
+  registered ones, and a control has to keep every input still. The builder itself
+  compares each written event with its schedule. Only an invented example may define its
+  own systems. These checks find mistakes. They cannot stop a dishonest custodian.
+- **`protocol.json` holds the purpose of the study, the complete list of methods and the
+  code.** A method that hands in nothing stays in every table with all events missing. A
+  folder of a method that was not registered stops the scoring. The code is recorded as
+  the Git commit, Git's digests of the folders with code and configurations, the digest of
+  every file that decides a schedule, a packet, a truth or a score, and the versions of
   Python and the numerical packages. The same record is published with the locked
-  schedules and compared when a study is built and when it is scored.
+  schedules and compared when a study is built and when it is scored. A later commit that
+  only adds a document, such as a published digest, changes none of it.
 
 A fault stops the scoring with a diagnostic and leaves no partial result. It is never
 booked as a method's failure.
 
-A score counts as formal only if the custodian gives the digest that was published before
-the forecasts, says where and when, has sealed all hand-ins before the first score, and
-uses a clean checkout of the commit that built the study. The program compares digests.
-It cannot check a date, and the result says so.
+**Only the score of a private test can be formal.** It needs the published digests of the
+design and of the hand-ins, a statement where and when they were published, hand-ins that
+were sealed before the first score, and a clean checkout with the code that built the
+study. The program compares digests. It cannot check a date, and the result says so. The
+same command scores a development comparison or a rehearsal, and the result keeps that
+name. `result.json` holds the purpose, the missing conditions and the digests of all
+tables, and it leaves custody together with them.
 
 ## Forecast error and coverage
 
@@ -214,7 +228,7 @@ states, `clauses.py` keeps three findings apart. There is no combined verdict.
 | Finding | What it is | What it cannot say |
 |---|---|---|
 | Equations | What to look for in a fitted model, for example the sign of a route or a missing bypass. The check is made elsewhere: present, absent, unclear or not checked | Whether the fitted prediction is right |
-| Behaviour | 25 contrasts between two or three training runs, each with direction, size and time. A replay agrees, differs in size or time, fails, is indeterminate, is cut off or is unavailable | Whether the mechanism is in the equations. A failed check refutes the fitted prediction only, and a missing or invalid replay is no evidence |
+| Behaviour | 25 contrasts between two or three training runs, each with direction, size and time. A replay agrees, differs in size or time, fails, is indeterminate, is cut off or is unavailable | Whether the mechanism is in the equations. A failed check refutes the fitted prediction only, and a missing or invalid replay is no evidence. A curve that a method replaced by a fallback is marked |
 | Unresolved | What neither can settle, such as the identity of a hidden quantity | |
 
 **A stated condition is an obligation, a stronger reading is not.** Conditions are worded
@@ -223,14 +237,25 @@ A2 the text states that an internal level responds to iodide and removes it. Tha
 *raises* this level, a negative feedback, is a stronger reading. For A3 the text states
 that something accumulates and opposes the current. A pure integral without a leak and a
 feedback from the measured voltage are stronger readings. A model without them has not
-broken the sentence. Counts are given once per contrast (25), and separately for the 14
-stated conditions and the 7 stronger readings that have a contrast, because conditions
-share contrasts and contrasts share runs.
+broken the sentence.
 
-- **Signs are given for each route on its own.** Products of partial derivatives along
-  routes with different numbers of links have different time units and are not added. For
-  a net sign, change the source and read the model's own output after one stated lag, or
-  integrate it over one stated time.
+**A contrast stands beside a stated condition only if every usual form of that condition
+can show the effect.** Otherwise a model could do all that the sentence says and still
+fail. A4 is the example. A consumption k·N·O or a saturating one in N does everything
+that its sentence states, but more nutrient then means less oxygen and so less
+consumption: a positive loop, and two runs with different starts never change their
+order. In the true system they do, because its consumption falls at high nutrient. This
+contrast is therefore kept beside the sentence and not under it. Of the 25 contrasts, 13
+belong to nine stated conditions, 7 to stronger readings and 5 to facts that the text does
+not mention. Counts are given once per contrast and separately for the stated conditions
+and the stronger readings, because contrasts share runs.
+
+- **Signs are given for each route on its own.** The sign of a link is that of its partial
+  derivative over all training runs. If it changes there, the route has no single sign.
+  Derivatives of one moment are not multiplied, because two links can act at different
+  times. Products along routes with different numbers of links have different time units
+  and are not added. For a net sign, change the source and read the model's own output
+  after one stated lag, or integrate it over one stated time.
 - **A missing bypass is an equation question.** Only A8 says "only". Every effective path
   from the transmission flow into the infectious balance has to pass through the proposed
   incubation quantity. Holding all hidden quantities at once is not enough, since that
@@ -241,19 +266,23 @@ share contrasts and contrasts share runs.
 - **A growing effect is no proof of multiplication.** The first effect of extra contact
   doubles between day 20 and day 60 in A8. A linear time-invariant system would show no
   growth, so the response depends on the time of the change. An input that only adds to a
-  rate can do the same: with x' = −0.07 x and y' = 0.1 (u − 1) − (0.1 + x)(y − 0.1) the
-  first effect grows by 107% between the same two onsets, because the background slows the
-  decay.
+  rate can do the same: with x' = −0.07 x and y' = 0.1 (u − 1) − (0.1 + x)(y − 0.1) from
+  x(0) = 20 and y(0) = 0.1, the first effect grows by 107% between the same two onsets,
+  because the background slows the decay.
 - **Early readings can be too small to judge.** Three contrasts read the first one or two
   samples after a change, where the true differences are 0.0006 to 0.004 SD. A forecast is
   asked to be accurate to 0.001 SD. Such a reading gets a label only if the label is the
-  same for every curve within the numerical error, and is *indeterminate* otherwise. The
-  true values themselves agree between three solvers to nine digits. These readings are
-  for clean curves: with 1% noise a single sample scatters by 0.01 SD.
+  same for every curve within the numerical error, and is *indeterminate* otherwise.
+  **Even the exact curves then leave the two early readings of A8 open.** A replay that
+  states no better accuracy can agree with 23 of the 25 contrasts at most, and in those
+  two only a clear miss can be shown. The true values themselves agree between three
+  solvers to eight digits. These readings are for clean curves: with 1% noise a single
+  sample scatters by 0.01 SD.
 - **The two eyes and the two directions of A7 stay apart**, and each keeps its size.
 - **Returning toward a level is not settling at it.** The chemotaxis sentence states the
   first. The second, within 0.05 SD, is a stronger reading. It needs 100 further samples
-  inside the band; an entry near the end of the run is cut off.
+  inside the band. An entry near the end of the run is cut off, unless it already comes
+  more than twice as late as the true one.
 - **A return is read twice.** A contrast is a difference to the undisturbed run, and a
   predicted undisturbed run can drift. The difference then returns although the output
   itself does not. The six contrasts about an old level are therefore also read from the
@@ -266,10 +295,11 @@ to A6 their order reverses. A model cannot reproduce that if its output is itsel
 state of an ODE with unique solutions, started at the measured value, if every hidden
 quantity starts from the shared preparation and does not respond to the output, and if
 nothing else remembers the start. Both runs then obey the same scalar equation with the
-same forcing, and two of its solutions cannot cross. The order also stays if hidden
-quantities do respond, as long as every effect of one state on another keeps its sign and
-every feedback loop is positive (a monotone system). Outside these two classes the
-reversal excludes nothing. The converse fails as well: a negative loop can keep the order.
+same forcing, and two of its solutions cannot cross. The order also stays in many models
+whose hidden quantities do respond. Take the output and all hidden quantities that both
+respond to it and act on it. If every effect among them keeps its sign and every feedback
+loop among them is positive, the order stays (a monotone system). For any other model only
+a simulation can tell. The converse fails: a negative loop can also keep the order.
 
 Saved fits from two separate development studies agree with this argument. They made
 24 selections for A1 to A6, 20 distinct models. All 13 selections without a link from
@@ -384,11 +414,12 @@ changed law is localized: nine events exceed 0.1 SD at some time and none in RMS
 **A stronger model that was trained without the mechanism clauses forecasts most training
 events almost exactly.** An independent state-space model with hidden states, fitted on
 one half of the training events, has an error of at most 0.00025 on the other half in six
-of the nine systems. Its replay also agrees with 23 of the 25 behaviour checks. The model
-can represent feedback and memory, so this does not make mechanisms unnecessary. It shows
-that accuracy on such events and agreement in behaviour do not identify one. The
-equations, the withheld consequences and events beyond the fitted range have to separate
-the methods. See `docs/PHASE_C_STATE_SPACE_BASELINE.md`.
+of the nine systems. Its replay also agrees with 23 of the 25 behaviour checks, as many as
+the exact curves would, and clearly misses the other two. The model can represent feedback
+and memory, so this does not make mechanisms unnecessary. It shows that accuracy on such
+events and agreement in behaviour do not identify one. The equations, the withheld
+consequences and events beyond the fitted range have to separate the methods. See
+`docs/PHASE_C_STATE_SPACE_BASELINE.md`.
 
 The observed-only checks are conditional. A1–A6 exclude a model whose only state is
 the output (order reversal). A8 excludes a time-invariant one (rise and fall). A7
@@ -411,7 +442,7 @@ particular hidden state.
 | Revision 2.3 against 2.2 | 136 of 136 packet identities, all 288 reference statuses and all outcomes of the simple control unchanged, and all 6,300 reference statuses on 540 new throwaway panels. The references of returns and declines move by about 0.01%, because these now have to hold throughout the last readings |
 | Revision 2.4 against 2.3 | 136 of 136 packet identities, all 288 reference statuses, all outcomes of the simple control and all split counts unchanged, and all 6,300 reference statuses on 540 new throwaway panels |
 | 864 forecast records of a separate development pilot | validity, start flags and errors agree with an independently written checker (errors within 1e-15 relative) |
-| Rehearsal of the custodian's workflow on a throwaway schedule, nine systems | the truth matches all informative components (116 in this draw) without error and a constant output none; a lost control fails its 19 components and no forecast event; a repeat leaves all 162 files unchanged |
+| Rehearsal of the custodian's workflow on a throwaway schedule, nine systems | the truth matches every informative component without error and a constant output none; a lost control fails exactly the components that use it and no forecast event; a method that hands in nothing stays in every table; a repeat leaves every file unchanged |
 
 One fixed RK4 step per sample gives errors up to 2.2 SD on A4 even with the exact
 law, and four steps still 0.13 SD. Methods that integrate that way need smaller steps
@@ -448,8 +479,10 @@ and the identity of the code. The second registers all methods, builds the study
 as the scorer will and writes a handout with packets and requests. Private folders inside
 a Git repository are refused, and so is a handout that would hold the study or the key.
 The generator is public, so the private key also decides the order of the requests. After
-the last forecast all hand-ins are sealed, and only then scored. All commands can be
-repeated after an interruption, and files that exist have to be identical.
+the last forecast all hand-ins are sealed, and only then scored. Sealing first lists what
+has arrived. It stops at a missing file, at one in the wrong place and at one that is
+refused as a whole, until the custodian says that nothing more will come. All commands can
+be repeated after an interruption, and files that exist have to be identical.
 `docs/PHASE_C_CUSTODIAN.md` is a guide for the person.
 
 ```bash
@@ -463,7 +496,8 @@ python -m scripts.benchmark_expansion.custodian build --private "$C/private" \
 python -m scripts.benchmark_expansion.evaluate receive --study "$C/study" \
   --design-sha256 "$PUBLISHED_DIGEST"
 python -m scripts.benchmark_expansion.evaluate score --study "$C/study" \
-  --output "$C/results" --design-sha256 "$PUBLISHED_DIGEST" --published "$WHERE_AND_WHEN"
+  --output "$C/results" --design-sha256 "$PUBLISHED_DIGEST" \
+  --received-sha256 "$PUBLISHED_RECEIPT" --published "$WHERE_AND_DATE"
 ```
 
 `python -m scripts.benchmark_expansion.custodian rehearse --folder NEW_FOLDER` runs all

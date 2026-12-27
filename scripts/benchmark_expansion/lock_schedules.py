@@ -10,6 +10,8 @@ repository, and publishes only the commitment file. Nothing private is printed.
 A drawn panel is never replaced because its references look weak. The status of
 every reference is written to the private folder for the later report. The command can
 be repeated, also after an interruption: it keeps the first key and changes nothing.
+With corrected code and a new commitment file it keeps the schedules as well. Only the
+statuses are written anew, beside the old ones.
 
 The commitment also names the commit, the files and the environment that drew the
 schedules. The study has to be built and scored with the same ones, so the command wants
@@ -33,6 +35,8 @@ from autoformalism.benchmarks.expansion.simulate import integrate
 from autoformalism.benchmarks.expansion.systems import LAWS, SYSTEMS, System
 from autoformalism.fitting.public_fitting import content_sha256
 from scripts.benchmark_expansion import provenance
+
+COMMITMENT = {"protocol", "schedule_sha256", "source"}
 
 
 def in_repository(path: Path) -> bool:
@@ -77,6 +81,20 @@ def reference_statuses(system: System, rows: list[Event]) -> dict:
     return out
 
 
+def read_commitment(path: Path) -> dict:
+    """The published file of a lock."""
+    found = json.loads(path.read_text())
+    if not isinstance(found, dict) or found.keys() != COMMITMENT:
+        raise ValueError(f"{path} is no commitment: it holds {sorted(COMMITMENT)}")
+    return found
+
+
+def statuses_file(private: Path, source: Mapping) -> Path:
+    """Where the statuses are that a certain version of the code gives."""
+    version = content_sha256([source["files"], source["environment"]])[:12]
+    return private / "reference_statuses" / f"{version}.json"
+
+
 def lock(
     private: Path, commitment: Path, systems: Mapping[str, System] | None = None
 ) -> dict:
@@ -86,7 +104,7 @@ def lock(
     interruption, therefore continues with the same key and never draws another test.
     """
     systems = SYSTEMS if systems is None else systems
-    path = private / "key.json"
+    path, source = private / "key.json", provenance.record()
     if in_repository(private):
         raise ValueError("keep the private folder outside every Git repository")
     if path.exists():
@@ -113,12 +131,16 @@ def lock(
         if found != rows:
             raise RuntimeError(f"{name}: the locked schedule did not round trip")
         statuses[name] = reference_statuses(system, rows)
-    _private(private / "reference_statuses.json", statuses)
+    _private(statuses_file(private, source), statuses)
     public = {
         "protocol": holdout.PROTOCOL,
         "schedule_sha256": digests,
-        "source": provenance.record(),
+        "source": source,
     }
+    if commitment.exists():  # a later commit without a change of code is a repeat
+        before = read_commitment(commitment)["source"]
+        if not provenance.differences(before, source):
+            public["source"] = before
     publish(commitment, json.dumps(public, indent=2, sort_keys=True) + "\n")
     return public
 
@@ -132,7 +154,7 @@ def main() -> None:
         if why := provenance.unfit(provenance.record()):
             raise ValueError(f"nothing was locked: {why}")
         public = lock(args.private.expanduser(), args.commitment.expanduser())
-    except ValueError as error:
+    except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from None
     print(f"locked {len(public['schedule_sha256'])} schedules; {args.commitment}")
     print(f"compare with the agreed commit: {public['source']['commit']}")

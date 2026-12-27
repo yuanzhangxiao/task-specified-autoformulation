@@ -26,7 +26,12 @@ import numpy as np
 from autoformalism.benchmarks.expansion import release
 from autoformalism.benchmarks.expansion.accuracy import Fitting
 from autoformalism.benchmarks.expansion.events import differing
-from autoformalism.benchmarks.expansion.scoring import Claim, Component, Trace
+from autoformalism.benchmarks.expansion.scoring import (
+    Claim,
+    Component,
+    Trace,
+    is_held,
+)
 from autoformalism.benchmarks.expansion.submission import FORMAT
 from autoformalism.fitting.public_fitting import content_sha256
 from scripts.benchmark_expansion import study
@@ -229,12 +234,16 @@ def claim_records(system: dict, future: dict, scales: dict) -> list[dict]:
     out = []
     for claim in system["claims"]:
         event, control = future[claim.event], future[claim.control]
-        inputs = ([r["inputs"][system["command"]]] for r in (event, control))
+        commands = [
+            np.array([r["inputs"][system["command"]]]) for r in (event, control)
+        ]
+        changed = tuple(differing(*commands))
         reference = Trace(
             TIME,
             *(np.array(r["targets"][claim.output]) for r in (event, control)),
-            tuple(differing(*map(np.array, inputs))),
+            changed,
             scales[claim.output],
+            is_held(commands[0], changed[0][0]),
         )
         nearest = claim.simple_control["source"]
         curves = solve(system["truth"], *system["train"][nearest])
@@ -307,7 +316,12 @@ def build(root: Path) -> str:
         for method, events in methods.items():
             path = root / "submissions" / method / f"{folder.name}.json"
             path.parent.mkdir(parents=True, exist_ok=True)
-            document = {"format": FORMAT, "packet": folder.name, "events": events}
+            document = {
+                "format": FORMAT,
+                "packet": folder.name,
+                "method": method,
+                "events": events,
+            }
             path.write_text(json.dumps(document))
     return study.register(root, design, METHODS)
 
@@ -319,8 +333,8 @@ def main() -> None:
     if root.exists() and any(root.iterdir()):
         raise SystemExit(f"use a new output folder: {root}")
     digest = build(root)
-    receive(root, digest)
-    for row in score(root, root / "results", digest):  # not published, not formal
+    receipt = receive(root, digest)
+    for row in score(root, root / "results", digest, receipt=receipt):
         print({k: v for k, v in row.items() if v is not None})
 
 

@@ -1,9 +1,9 @@
 # Guide for the custodian of the private test
 
 You keep the private half of a comparison between methods. **You must not develop, tune
-or advise any of the methods.** The work is five commands and takes a few minutes of your
-time at each step. You need a fresh checkout of the agreed commit and its Python
-environment, but no knowledge of the code. Somebody else may set these up.
+or advise any of the methods.** There are five steps, and each takes a few minutes of your
+time. You need a fresh checkout of the agreed commit and its Python environment, but no
+knowledge of the code. Somebody else may set these up.
 
 Everything you create lives in one folder outside any Git repository. Do not back it up
 to a shared drive or open it on a shared screen. **The table lists everything that leaves
@@ -15,25 +15,34 @@ file stay with you until the test is closed.
 | 1. Lock | after the protocol is agreed and before any method is final | `commitment.json`, which holds digests and names the code |
 | 2. Build | when every method is frozen | first the digest that the command prints, then the folder `handout` |
 | 3. Receive | after the last forecast has arrived | the digest that the command prints |
-| 4. Score | after that digest is published | the tables `scores.csv`, `coverage.csv` and `consequences.csv` |
+| 4. Score | after that digest is published | from `results`: `result.json` with the tables `scores.csv`, `paired.csv`, `coverage.csv` and `consequences.csv` |
 | 5. Close | only when no further forecast on this test is planned | `scores.json`, which names the private events and gives true readings. If everybody agrees, the whole folder, so that others can recompute the digests and the scores |
 
 "Publish" means a place that everybody can read and that shows a date, such as a commit in
-the project's public repository. The scorer can compare digests. It cannot check a date.
+the project's public repository. Such a commit does not disturb later steps, as long as it
+changes no code. The scorer can compare digests. It cannot check a date.
 
-## Before step 1
+## At the start of every session
 
-Open a terminal in the checkout and paste this once per session. The second line runs the
-whole procedure on throwaway schedules. It takes about three minutes and should end with
-`files unchanged`.
+Open a terminal in the folder of the checkout and paste this line. Without it, or without
+the Python environment, a command answers `No module named …`.
 
 ```bash
 export PYTHONPATH="$PWD/src:$PWD" OMP_NUM_THREADS=1 C="$HOME/custodian/expansion-1"
-python -m scripts.benchmark_expansion.custodian rehearse --folder "$HOME/custodian/rehearsal"
 ```
 
-From step 1 to step 4 the code and the libraries must stay as they are. The commands
-compare the commit, the files and the versions, and stop if anything has changed.
+**From step 1 to step 4 do not update the checkout, Python or a library.** The commands
+compare the code and the versions and stop if anything has changed.
+
+## Once, before step 1
+
+This runs the whole procedure on throwaway schedules. It takes about four minutes and ends
+with `files unchanged`. If a line with `but the first real step will refuse to run here`
+follows, the checkout is not a clean one. The folder can be deleted afterwards.
+
+```bash
+python -m scripts.benchmark_expansion.custodian rehearse --folder "$HOME/custodian/rehearsal"
+```
 
 ## 1. Lock
 
@@ -63,30 +72,40 @@ and the rules before you see a forecast.
 ## 3. Receive
 
 Every method returns one file per packet. Save them, unchanged, as
-`study/submissions/<name of the method>/<packet>.json`; the folders exist already. If a
-file is missing or broken, do not repair it and do not ask for a better forecast. The
-scorer counts it as a failure and says why. When the last file is there:
+`study/submissions/<name of the method>/<packet>.json`; the folders exist already. When the
+last file is there:
 
 ```bash
 python -m scripts.benchmark_expansion.evaluate receive --study "$C/study" --design-sha256 "THE DIGEST FROM STEP 2"
 ```
+
+The command first lists what has arrived. **It seals nothing as long as a file is missing,
+lies in the wrong place, cannot be read or names another packet or method.** Put that right
+and repeat the command. You may ask for a file again if it arrived broken. If nothing more
+will come, add `--final`. What is missing or cannot be used then counts as failed.
+
+Never change the content of a file and never ask for a better forecast. The scorer counts
+a faulty forecast as a failure and says why.
 
 Publish the printed digest before you go on. From now on no file can be exchanged.
 
 ## 4. Score
 
 ```bash
-python -m scripts.benchmark_expansion.evaluate score --study "$C/study" --output "$C/results" --design-sha256 "THE DIGEST FROM STEP 2" --published "WHERE AND WHEN IT WAS PUBLISHED"
+python -m scripts.benchmark_expansion.evaluate score --study "$C/study" --output "$C/results" --design-sha256 "THE DIGEST FROM STEP 2" --received-sha256 "THE DIGEST FROM STEP 3" --published "WHERE BOTH WERE PUBLISHED, AND THE DATE WITH THE YEAR"
 ```
 
-Send the three `.csv` tables. Running the same command again changes nothing. A folder with
-other results is refused and never overwritten. If the command says that a formal score
-needs something else, do that step first. Do not use `--development`, which gives a result
-that does not count.
+The command ends with `private test: formal result`. Send `result.json` together with the
+four tables. It says what kind of result this is and holds the digests of the tables, so
+that nobody can exchange a table or its standing. Running the same command again changes
+nothing. A folder with other results is refused and never overwritten.
+
+If the command says that the score still needs something, do that step first. Do not use
+`--development`, which gives a result that does not count.
 
 ## If something goes wrong
 
-- `nothing was scored, custodian-side fault` means that your files do not fit together.
+- `nothing was done, custodian-side fault` means that your files do not fit together.
   Nobody's result is affected. Report the message, do not edit a file.
 - An interrupted command can simply be repeated.
 - **If the code has to be corrected after step 1**, stop and publish the reason. Then run

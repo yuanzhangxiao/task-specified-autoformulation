@@ -57,9 +57,9 @@ def test_every_sentence_and_requirement_has_one_record(key):
     known = {c.key for c in clauses.CONTRASTS[key]}
     assert len(known) == len(clauses.CONTRASTS[key])
     listed = [x for c in records for x in (*c.conditions, *c.stronger)]
-    used = {k for x in listed for k in x.contrasts}
-    used |= {k for c in records for k in c.beyond_contrasts}
-    assert used == known
+    used = [k for x in listed for k in x.contrasts]
+    used += [k for c in records for k in c.beyond_contrasts]
+    assert sorted(used) == sorted(known)  # each contrast stands in one place
     for c in records:
         assert c.unresolved and c.conditions and c.stronger
         assert bool(c.beyond) == bool(c.beyond_contrasts)
@@ -147,7 +147,8 @@ def test_a_constant_output_passes_nothing(key):
 
     found = _replay(key, constant)
     assert {r["size"] for r in found.values()} == {"miss"}
-    assert {v for x in _labels(key, found).values() for v in x.values()} == {"fails"}
+    labels = {v for x in _labels(key, found).values() for v in x.values()}
+    assert labels == (set() if key == "A4" else {"fails"})  # A4: only beyond the text
 
 
 @pytest.mark.parametrize("key", SYSTEMS)
@@ -235,8 +236,8 @@ def test_size_and_timing_are_judged_apart():
     found = _replay("chemotaxis", late)
     assert (found["drop"]["size"], found["drop"]["timing"]) == ("match", "miss")
     assert found["return"]["size"] == "match"
+    assert clauses.behaviour(found["drop"]) == "differs"
     labels = _labels("chemotaxis", found)
-    assert labels[0, "compensation"]["drop"] == "differs"
     assert labels[0, "return"] == {"return": "agrees", "return, own level": "agrees"}
 
 
@@ -309,7 +310,7 @@ def test_a_direct_contact_term_changes_the_response_but_not_the_verdict_on_it():
         start = initial_state(system, "canonical", lookup[name])
         knots = event_knots(system, lookup[name])
         curves[name] = solve(fake, "canonical", run.time, knots, start, LOOSE)[2]
-    found = _replay("A8", lambda event, _: curves.get(event))
+    found = _replay("A8", lambda event, _: curves.get(event), accuracy=1e-6)
     assert found["stage"]["truth"] > 6.5 and found["stage"]["replay"] < 4
     assert _labels("A8", found) == {
         (0, "scaling"): {"scaling": "fails"},
@@ -420,16 +421,30 @@ def test_settling_needs_time_to_be_seen(back_at, expected):
     assert clauses.settled(pair, {"direction": -1}) == expected
 
 
-def test_a_reading_that_the_window_cuts_off_is_left_open():
+@pytest.mark.parametrize(
+    ("knot", "size", "label"),
+    [
+        (503, "censored", "cut off"),  # 443 s: it may still agree with the true 222 s
+        (506, "sign_only", "differs"),  # 446 s or later is more than twice as long
+        (560, "sign_only", "differs"),
+    ],
+)
+def test_a_reading_that_the_window_cuts_off_is_left_open_only_if_it_is(
+    knot, size, label
+):
+    """The run ends before a return can be seen to last. Its time is a lower limit."""
     run = trained("chemotaxis")
 
     def slow(event, output):
         y = run.output(output, event)
-        late = np.where(np.arange(len(y)) < 560, 0.2 * y[0], 0.0)
+        k = np.arange(len(y))
+        late = np.where((k >= 60) & (k < knot), 0.2 * y[0], 0.0)
         return y - late if event == "train_step_100" else y
 
     found = _replay("chemotaxis", slow)["settling"]
-    assert (found["size"], clauses.behaviour(found)) == ("censored", "cut off")
+    assert found["truth"] == 222.0 and found["replay"] is None
+    assert (found["size"], clauses.behaviour(found)) == (size, label)
+    assert found["own_size"] == size  # the undisturbed run does not move here
 
 
 def test_an_output_that_swings_to_the_end_has_not_returned():
@@ -470,15 +485,16 @@ def test_a_nearly_exact_model_agrees_beside_the_limit():
 
 
 def test_conditions_without_any_evidence_are_counted():
-    system = SYSTEMS["A2"]
-    found = _replay("A2", lambda event, output: None)
+    system = SYSTEMS["chemotaxis"]
+    found = _replay("chemotaxis", lambda event, output: None)
     stated = clauses.evidence(system, list(found.values()))
     counts = clauses.tally(found.values(), stated)
-    for name in ("conditions", "stronger_readings"):
+    for name, size in (("conditions", 2), ("stronger_readings", 1)):
         assert counts[f"{name}_with_a_failed_check"] == 0
-        assert counts[f"{name}_without_evidence"] == counts[f"{name}_with_a_check"] == 1
+        assert counts[f"{name}_with_a_check"] == size
+        assert counts[f"{name}_without_evidence"] == size
     unread = clauses.evidence(system, [])  # what a half without the pair can say
-    assert unread[0]["behaviour"] == {"order": "not read"}
+    assert unread[0]["behaviour"] == {"rebound": "not read"}
 
 
 def test_no_finding_is_derived_from_another():
@@ -532,19 +548,25 @@ def test_the_two_eyes_and_the_two_directions_stay_apart():
 
 
 def test_failed_checks_are_counted_once_per_contrast_and_apart_per_condition():
-    """In A4 one missing reversal belongs to two conditions: one failure, not two."""
-    run = trained("A4")
+    """A7: six failures in three conditions. A4: one failure that no text asks about."""
 
-    def constant(event, output):
-        return np.full(len(run.time), run.output(output, event)[0])
+    def counted(key):
+        run = trained(key)
 
-    found = _replay("A4", constant)
-    stated = clauses.evidence(SYSTEMS["A4"], list(found.values()))
-    counts = clauses.tally(found.values(), stated)
-    assert counts["checks"]["fails"] == 1
-    assert counts["conditions_with_a_failed_check"] == 2
-    assert counts["conditions_with_a_check"] == 2
-    assert counts["stronger_readings_with_a_check"] == 0
+        def constant(event, output):
+            return np.full(len(run.time), run.output(output, event)[0])
+
+        found = _replay(key, constant)
+        stated = clauses.evidence(SYSTEMS[key], list(found.values()))
+        counts = clauses.tally(found.values(), stated)
+        assert (
+            counts["conditions_with_a_failed_check"]
+            == (counts["conditions_with_a_check"])
+        )
+        assert counts["stronger_readings_with_a_check"] == 0
+        return counts["checks"]["fails"], counts["conditions_with_a_check"]
+
+    assert counted("A7") == (6, 3) and counted("A4") == (1, 0)
     everything, own = Counter(), Counter()
     for key in SYSTEMS:
         rows = clauses.compare(SYSTEMS[key], _truth(key), _truth(key))
@@ -553,7 +575,7 @@ def test_failed_checks_are_counted_once_per_contrast_and_apart_per_condition():
         own += Counter(part["own_level"])
         everything["stated"] += part["conditions_with_a_check"]
         everything["stronger"] += part["stronger_readings_with_a_check"]
-    assert everything == {"agrees": 25, "stated": 14, "stronger": 7}
+    assert everything == {"agrees": 25, "stated": 9, "stronger": 7}
     assert own == {"agrees": 6}
 
 
@@ -603,6 +625,31 @@ def test_a_replay_that_breaks_its_constraint_earns_no_behaviour():
     }
     with pytest.raises(TypeError, match="check the replay"):
         clauses.replayed(system, raw, names, sd)
+
+
+def test_a_reading_from_a_fallback_is_marked():
+    """The replacement may agree. That says nothing about the model of the method."""
+    system, names, found = _chemotaxis_replay(lambda curves: None)
+    event = names["train_step_100"]
+    replaced = found.events | {event: replace(found.events[event], fallback=True)}
+    sd = release.training_sd(system, trained(system.key))
+    truth = _truth(system.key)
+    for used, marks in (
+        (found, [False] * 4),
+        (submissions.Submission(replaced, found.problems), [True, True, True, False]),
+    ):
+        replay = clauses.replayed(system, used, names, sd, accuracy=0.0)
+        rows = clauses.compare(system, truth, replay)
+        assert [r["from_fallback"] for r in rows] == marks
+        assert {clauses.behaviour(r) for r in rows} == {"agrees"}
+        counts = clauses.tally(rows, clauses.evidence(system, rows))
+        assert counts["from_fallback"] == sum(marks)
+
+
+def test_an_output_without_any_spread_has_no_scale():
+    run = trained("A2")
+    with pytest.raises(ValueError, match="iodide does not vary"):
+        clauses.readings(SYSTEMS["A2"], lambda e, k: run.output(k, e), {"iodide": 0.0})
 
 
 # ------------------------------------------------------------- the run's own old level
@@ -682,6 +729,23 @@ def test_a_ratio_of_two_unresolved_numbers_is_left_open():
     assert counts["conditions_without_evidence"] == 2
 
 
+def test_the_exact_curves_leave_two_early_readings_open():
+    """The true differences in A8 are as small as the error that is assumed.
+
+    A replay that states no better accuracy can therefore agree with 23 of the 25
+    contrasts at most. In the other two only a clear miss can be shown.
+    """
+    seen = Counter()
+    for key in SYSTEMS:
+        run = trained(key)
+        found = _replay(key, lambda event, output, run=run: run.output(output, event))
+        seen += Counter(clauses.behaviour(r) for r in found.values())
+        for k, r in found.items():
+            still_open = (key, k) in {("A8", "stage"), ("A8", "scaling")}
+            assert (clauses.behaviour(r) == "indeterminate") == still_open
+    assert seen == {"agrees": 23, "indeterminate": 2}
+
+
 def test_a_clear_early_failure_stays_a_failure():
     """The saved full fit starts with -0.043 and -0.030 SD: the wrong sign, resolved."""
     run, sd = trained("A8"), release.training_sd(SYSTEMS["A8"], trained("A8"))
@@ -754,7 +818,7 @@ def test_a_label_of_an_early_reading_holds_for_every_error(name):
                 other = base.later.difference + rng.uniform(-error, error, 60)
                 later = replace(base.later, difference=other, error=0.0)
                 moved = replace(moved, later=later)
-            assert (label(moved) == "match") == (found == "match")
+            assert label(moved) == found
     assert seen["match"] > 50 and seen["undecided"] > 50 and seen["miss"] > 50
 
 
@@ -821,6 +885,38 @@ def test_a_growing_effect_does_not_show_that_an_input_multiplies():
     assert _growth(invariant, [0.0, 0.1], 0.02) == pytest.approx(0.0, abs=1e-6)
     shows = {c.key: c.shows for c in clauses.CONTRASTS["A8"]}["scaling"]
     assert "zero" not in shows and "cannot show" in shows
+
+
+def test_a_consumption_that_only_grows_never_reverses_the_order_of_a4():
+    """Two usual forms do all that the sentence says and still fail this contrast.
+
+    More nutrient means more consumption, less oxygen, less consumption later and so
+    more nutrient: a positive loop. The true system reverses, because its consumption
+    falls at high nutrient. The contrast is therefore no check of a stated condition.
+    """
+    truth = {r["contrast"]: r for r in _truth("A4")}["order"]
+    assert truth["value"] < -clauses.NEGLIGIBLE_SD
+    (clause,) = clauses.CLAUSES["A4"]
+    rng, t = np.random.default_rng(3), np.linspace(0, 60, 601)
+    assert not any(x.contrasts for x in (*clause.conditions, *clause.stronger))
+    assert clause.beyond_contrasts == ("order",)
+
+    def gap(uptake, supply, back, share, slow):
+        def rhs(_, x):
+            flux = uptake(x[0]) * x[1]
+            return [supply - flux, slow * (back * (1 - x[1]) - share * flux)]
+
+        runs = [
+            solve_ivp(rhs, (0, 60), [n, 0.6], t_eval=t, rtol=1e-9, atol=1e-12).y[0]
+            for n in (3.0, 1.0)
+        ]
+        return runs[0] - runs[1]
+
+    for _ in range(20):
+        k, half = rng.uniform(0.2, 2), rng.uniform(0.2, 3)
+        rest = rng.uniform(0.05, 1), *rng.uniform(0.1, 2, 2), rng.uniform(0.05, 1)
+        for uptake in (lambda n, k=k: k * n, lambda n, k=k, h=half: k * n / (h + n)):
+            assert gap(uptake, *rest).min() > -1e-7
 
 
 def test_positive_loops_keep_the_order_and_changing_signs_do_not():

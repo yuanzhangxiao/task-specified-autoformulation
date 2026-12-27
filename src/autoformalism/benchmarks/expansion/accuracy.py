@@ -26,7 +26,7 @@ The count changes no error and no validity.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from math import fsum, isfinite
 
@@ -131,13 +131,17 @@ def errors(truth: Mapping, forecast: Forecast, scales: Mapping) -> dict:
     return out
 
 
-def _mean(values: Iterable[float | None]) -> float | None:
-    """Mean of a complete list; one missing value or an empty list withholds it."""
+def _complete(statistic: Callable, values: Iterable[float | None]) -> float | None:
+    """A statistic of a complete list. One missing value or no value withholds it."""
     values = list(values)
     if not values or None in values:
         return None
-    with np.errstate(over="ignore"):
-        return float(np.mean(values))
+    with np.errstate(over="ignore", invalid="ignore"):
+        return float(statistic(values))
+
+
+def _mean(values: Iterable[float | None]) -> float | None:
+    return _complete(np.mean, values)
 
 
 def event_record(
@@ -236,6 +240,8 @@ def summarize(records: Iterable[Mapping]) -> dict:
             "fallback": sum(r["fallback"] for r in rows),
             "nmse": _mean(r["nmse"] for r in rows),
             "raw_nmse": _mean(r["raw_nmse"] for r in rows),
+            "median_nmse": _complete(np.median, (r["nmse"] for r in rows)),
+            "worst_nmse": _complete(np.max, (r["nmse"] for r in rows)),
         }
     return out
 
@@ -244,7 +250,8 @@ def suite(records: Iterable[Mapping], families: Mapping[str, str]) -> dict:
     """Equal weight per system, then per equation family, for every stratum.
 
     A system without events in a stratum does not enter it. A system with an
-    incomplete stratum withholds the mean of all.
+    incomplete stratum withholds the mean of all. A mean can rest on a few systems and
+    events, so the median system and the worst event stand beside it.
     """
     grouped: dict[str, list] = {}
     for r in records:
@@ -261,6 +268,12 @@ def suite(records: Iterable[Mapping], families: Mapping[str, str]) -> dict:
             for k, v in rows.items():
                 groups.setdefault(families[k], []).append(v[key])
             means[f"{key}_by_family"] = _mean(_mean(g) for g in groups.values())
+        means["nmse_median_system"] = _complete(
+            np.median, (v["nmse"] for v in rows.values())
+        )
+        means["worst_nmse"] = _complete(
+            np.max, (v["worst_nmse"] for v in rows.values())
+        )
         overall[name] = {
             "systems": len(rows),
             "complete_systems": sorted(

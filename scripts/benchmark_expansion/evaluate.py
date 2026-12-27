@@ -10,7 +10,8 @@ The custodian seals what was handed in, and then scores all registered methods a
     python -m scripts.benchmark_expansion.evaluate receive --study STUDY \
         --design-sha256 PUBLISHED_DIGEST
     python -m scripts.benchmark_expansion.evaluate score --study STUDY --output OUT \
-        --design-sha256 PUBLISHED_DIGEST --published "WHERE AND WHEN"
+        --design-sha256 PUBLISHED_DIGEST --received-sha256 PUBLISHED_RECEIPT \
+        --published "WHERE, AND THE DATE"
 
 :mod:`study` describes the folder and refuses it as a whole if any custodian file is
 faulty. Every method on the registered roster is scored. One without a file for a packet
@@ -19,11 +20,16 @@ leaves the tables. A folder that was not registered stops the scoring. A study h
 packet per system, since the mean gives systems equal weight; other conditions, such as
 a noise level, are studies of their own.
 
-A formal score needs the digest that was published before the forecasts, the place and
-date of that publication, sealed hand-ins, and a clean checkout of the commit that built
-the study. The program can compare digests. It cannot check a date, so it records the
-publication as the custodian's own statement. ``--development`` scores without these;
-the result then says that it is not formal.
+``receive`` reports what has arrived. It seals nothing as long as a file is missing,
+lies in the wrong place or is refused as a whole, unless the custodian says with
+``--final`` that nothing more will come. Nothing can be added afterwards.
+
+``score`` needs both published digests, the place and date of their publication, a
+receipt that is older than the first score, and the code that built the study. The
+program compares digests. It cannot check a date, so it records the publication as the
+custodian's own statement. Only the study of a private test can then be **formal**; a
+development comparison or a rehearsal keeps its own name in the result.
+``--development`` scores without these conditions, and the result says what was missing.
 
 The mean error covers the forecast events. Coverage is reported for all requests and
 apart for forecast events, challenges and mandatory controls, with a separate error for
@@ -36,6 +42,10 @@ the other events as it is.
 output, for example a fraction above one. The public task cannot state that bound, so
 the count stands beside the score and changes nothing.
 
+``scores.json`` names private events. The other files do not: ``result.json`` says what
+kind of result this is and holds the digests of the study and of the tables, so that a
+table cannot be separated from its standing.
+
 The same command on the same files repeats its results exactly. An output folder with
 other results is refused and never overwritten.
 """
@@ -46,7 +56,9 @@ import argparse
 import csv
 import io
 import json
+import re
 from collections.abc import Iterable, Mapping
+from hashlib import sha256
 from math import isfinite
 from pathlib import Path
 
@@ -71,6 +83,9 @@ KINDS = {  # kind of a consequence component: (withheld, response against yardst
 }
 EVERY = "all systems"
 RECEIVED = "received.json"  # digests of all hand-ins, sealed before any score
+SCORED = "scored.json"  # the sealed hand-ins of the first score, if any were sealed
+UNREADABLE = "there, but not a readable file"
+DATE = re.compile(r"\b20\d\d\b")
 Verdicts = Mapping[str, Submission]  # by packet
 
 
@@ -88,18 +103,24 @@ def judge(packet: Path, request: dict, path: Path) -> Submission:
 
 
 # --------------------------------------------------------------------- one study
-def _digest(path: Path) -> str | None:
-    """Digest of a hand-in, or None if it is no file that can be read."""
+def _digest(path: Path) -> str:
+    """Digest of a hand-in, or a word for one that cannot be read."""
     try:
-        return release.file_sha256(path) if path.is_file() else None
+        return release.file_sha256(path) if path.is_file() else UNREADABLE
     except OSError:
-        return None
+        return UNREADABLE
 
 
 def hand_ins(root: Path) -> tuple[list[str], list[str]]:
-    """The registered methods, and names in the folder that belong to none of them."""
-    methods = study.protocol(root)["methods"]
-    found = {p.name: p for p in (root / "submissions").glob("[!.]*")}
+    """The registered methods, and names in the folder that belong to none of them.
+
+    A link could point to the folder of another method, so there may be none.
+    """
+    methods, folder = study.protocol(root)["methods"], root / "submissions"
+    found = {p.name: p for p in folder.glob("[!.]*")}
+    for path in (*found.values(), *folder.glob("[!.]*/[!.]*")):
+        if path.is_symlink():
+            raise KeyFault(f"{path.relative_to(root)} is a link and not a hand-in")
     for name in sorted(set(found) - set(methods)):
         if found[name].is_dir():
             raise KeyFault(f"submissions/ holds {name!r}, which was not registered")
@@ -123,7 +144,9 @@ def read_submissions(root: Path, cases: Iterable[Case]) -> tuple[dict, dict]:
             path, needed = folder / method / f"{case.packet}.json", case.key.contract
             there = path.name in found
             verdicts[method][case.packet] = (
-                check_file(needed, path, case.packet) if there else check(needed, {})
+                check_file(needed, path, case.packet, method)
+                if there
+                else check(needed, {})
             )
             digests[case.packet] = _digest(path) if there else None
         extra = sorted(found - {f"{c.packet}.json" for c in cases})
@@ -133,18 +156,68 @@ def read_submissions(root: Path, cases: Iterable[Case]) -> tuple[dict, dict]:
     return verdicts, files
 
 
-def receive(root: Path, expected: str | None = None) -> str:
+def arrivals(files: Mapping[str, dict]) -> list[str]:
+    """One line per method with the number of files that have arrived."""
+    return [
+        f"{method}: {sum(d is not None for d in f['sha256'].values())}"
+        f" of {len(f['sha256'])} files"
+        for method, f in files.items()
+    ]
+
+
+def unsettled(root: Path, verdicts: Mapping, files: Mapping[str, dict]) -> list[str]:
+    """What the custodian has to put right, or to accept, before the sealing.
+
+    A file that is refused as a whole counts, because a broken download and a file under
+    the wrong name look like that. A single event that fails does not: that is a matter
+    of the method.
+    """
+    folder = Path("submissions")
+    out = [f"{folder / n} belongs to no method" for n in hand_ins(root)[1]]
+    for method, f in files.items():
+        if (root / folder / method).is_file():
+            out.append(f"{folder / method} is a file and not a folder")
+        out += [
+            f"{folder / method / n} is no packet of this study"
+            for n in f["unrecognized"]
+        ]
+        for packet, found in verdicts[method].items():
+            if found.problems:
+                place = folder / method / f"{packet}.json"
+                out.append(f"{place}: {'; '.join(found.problems)}")
+        if missing := [k for k, d in f["sha256"].items() if d is None]:
+            out.append(f"{folder / method} has no file for {', '.join(missing)}")
+    return out
+
+
+def receive(root: Path, expected: str | None = None, final: bool = False) -> str:
     """Seal the digest of every hand-in before any score exists. Returns one digest.
 
     A later exchange of a file is then found, and a score cannot come before the last
-    forecast. A repeat is possible as long as nothing has changed.
+    forecast. With ``final`` the custodian accepts everything that is still unsettled:
+    what is missing or cannot be used counts as failed. A repeat is possible as long as
+    nothing has changed.
     """
     cases, design = load(root, expected)
-    _, files = read_submissions(root, cases)
+    scored = _first_score(root)
+    if scored and scored["received_sha256"] is None:
+        raise KeyFault("a score was computed before the hand-ins were sealed")
+    verdicts, files = read_submissions(root, cases)
+    found = [] if final else unsettled(root, verdicts, files)
+    if found:
+        raise ValueError(
+            "the hand-ins are not settled yet. Put this right:\n- "
+            + "\n- ".join(found)
+            + "\nIf nothing more will come, repeat the command with --final. What is "
+            "missing or cannot be used then counts as failed."
+        )
     handed = {method: f["sha256"] for method, f in files.items()}
     sealed = {"design_sha256": design, "files": handed}
+    digest = content_sha256(sealed)
+    if scored and scored["received_sha256"] != digest:
+        raise KeyFault("other hand-ins were scored before")
     publish(root / RECEIVED, json.dumps(sealed, indent=1) + "\n")
-    return content_sha256(sealed)
+    return digest
 
 
 def _received(root: Path, design: str, files: Mapping[str, dict]) -> str | None:
@@ -155,16 +228,16 @@ def _received(root: Path, design: str, files: Mapping[str, dict]) -> str | None:
     try:
         sealed = study.read_json(path)
         before = {(m, k): d for m, v in sealed["files"].items() for k, d in v.items()}
-        owner = sealed["design_sha256"]
+        owner, digest = sealed["design_sha256"], content_sha256(sealed)
     except study.FAULTS as error:
-        raise KeyFault(f"{RECEIVED} is unreadable: {error}") from error
+        raise KeyFault(f"{RECEIVED} is unreadable: {error!r:.200}") from error
     now = {(m, k): d for m, f in files.items() for k, d in f["sha256"].items()}
     if owner != design or before.keys() != now.keys():
         raise KeyFault(f"{RECEIVED} belongs to another study")
-    for (method, packet), digest in now.items():
-        if before[method, packet] != digest:
+    for (method, packet), found in now.items():
+        if before[method, packet] != found:
             raise KeyFault(f"submissions/{method}/{packet}.json changed after receipt")
-    return content_sha256(sealed)
+    return digest
 
 
 def event_records(cases: Iterable[Case], verdicts: Verdicts) -> list[dict]:
@@ -257,11 +330,27 @@ def table(scores: Mapping[str, dict], coverage: Iterable[Mapping]) -> list[dict]
             row["fallback"] = whole["fallback"]
             row |= {"all_requests": asked["requested"], "all_valid": asked["valid"]}
             row |= {"nmse": whole["nmse"], "raw_nmse": whole["raw_nmse"]}
+            row |= {"median_event_nmse": whole.get("median_nmse")}
+            row |= {"worst_event_nmse": whole["worst_nmse"]}
+            row |= {"median_system_nmse": whole.get("nmse_median_system")}
+            row |= {"mean_over_families_nmse": whole.get("nmse_by_family")}
             for name in ("start_inside", "start_outside", "command_outside"):
                 part = strata[name]
                 row[f"{name}_events"] = part["requested"]
                 row[f"{name}_nmse"] = part["nmse"]
             rows.append(row)
+    return rows
+
+
+def paired_table(paired: Mapping[tuple[str, str], Mapping]) -> list[dict]:
+    """Two methods on the events that both forecast validly, without event names."""
+    rows = []
+    for (first, second), found in paired.items():
+        whole = found["strata"]["all"]
+        row = {"first": first, "second": second, "requested": found["requested"]}
+        row |= {k: whole[k] for k in ("pairs", "first_better", "ties")}
+        names = ("first_mean_by_system", "second_mean_by_system")
+        rows.append(row | {f"{k}_nmse": whole[k] for k in names})
     return rows
 
 
@@ -332,20 +421,41 @@ def scorer_identity() -> dict[str, str]:
     return provenance.files()
 
 
-def informal(
-    root: Path, expected: str | None, published: str, received: bool
+def _first_score(root: Path) -> dict | None:
+    """Which sealed hand-ins the first score of this study had. None: no score yet."""
+    path = root / SCORED
+    if not path.exists():
+        return None
+    try:
+        return {"received_sha256": study.read_json(path)["received_sha256"]}
+    except study.FAULTS as error:
+        raise KeyFault(f"{SCORED} is unreadable: {error!r:.200}") from error
+
+
+def missing_conditions(
+    root: Path, expected: str | None, receipt: str | None, published: str
 ) -> list[str]:
-    """What a formal score still needs. Empty if nothing is missing."""
+    """What this score lacks. Empty if every step was kept."""
     built, now = study.protocol(root)["source"], provenance.record()
-    missing = [
+    scored = _first_score(root)
+    late = scored is not None and scored["received_sha256"] is None
+    found = [
         (not expected, "the published digest of the design (--design-sha256)"),
-        (not published.strip(), "where and when it was published (--published)"),
-        (not received, "sealed hand-ins (evaluate receive)"),
+        (not (root / RECEIVED).exists(), "sealed hand-ins (evaluate receive)"),
+        (not receipt, "the published digest of the hand-ins (--received-sha256)"),
+        (late, "a receipt that is older than the first score"),
+        (
+            not DATE.search(published),
+            "the place and date of the publication (--published, with the year)",
+        ),
         (bool(provenance.differences(built, now)), "the code that built the study"),
-        (built["clean"] is not True, "a study that was built from a clean checkout"),
+        (
+            not isinstance(built["commit"], str) or built["clean"] is not True,
+            "a study that was built from a clean checkout",
+        ),
         (not now["clean"], "a clean checkout of the agreed commit"),
     ]
-    return [what for lacking, what in missing if lacking]
+    return [what for lacking, what in found if lacking]
 
 
 def score(
@@ -353,6 +463,7 @@ def score(
     output: Path,
     expected: str | None = None,
     published: str = "",
+    receipt: str | None = None,
     development: bool = False,
 ) -> list[dict]:
     """Write every event, mean, paired comparison and consequence of a study.
@@ -361,8 +472,12 @@ def score(
     """
     cases, digest = load(root, expected, same_code=not development)
     verdicts, files = read_submissions(root, cases)
-    received, built = _received(root, digest, files), study.protocol(root)["source"]
-    lacking = informal(root, expected, published, received is not None)
+    received, protocol = _received(root, digest, files), study.protocol(root)
+    if receipt is not None and receipt != received:
+        raise KeyFault("the sealed hand-ins differ from their published digest")
+    if not (root / SCORED).exists():
+        publish(root / SCORED, json.dumps({"received_sha256": received}) + "\n")
+    lacking = missing_conditions(root, expected, receipt, published)
     families = {c.system: c.family for c in cases}
     records = {m: event_records(cases, v) for m, v in verdicts.items()}
     events = {m: forecast_records(r) for m, r in records.items()}
@@ -370,61 +485,95 @@ def score(
     scores = {m: accuracy.suite(r, families) for m, r in events.items()}
     coverage, names = coverage_table(cases, verdicts, records), list(events)
     outcomes = consequence_table(claims)
+    paired = {
+        (a, b): accuracy.paired(events[a], events[b])
+        for i, a in enumerate(names)
+        for b in names[i + 1 :]
+    }
+    changed = provenance.differences(protocol["source"])
+    standing = {
+        "purpose": protocol["purpose"],
+        "formal": protocol["purpose"] == study.PRIVATE and not lacking,
+        "missing_conditions": lacking,
+        "design_sha256": digest,
+        "commitment_sha256": protocol["commitment_sha256"],
+        "received_sha256": received,
+        "publication_as_stated_by_the_custodian": published.strip() or None,
+        "phase": cases[0].key.phase,
+        "methods": names,
+        "built_by": protocol["source"],
+        "changes_since_the_study_was_built": changed,
+        "scored_by": provenance.record() if changed else "the same code",
+    }
     result = {
-        "study": {
-            "formal": not lacking and not development,
-            "missing_for_a_formal_score": lacking,
-            "design_sha256": digest,
-            "agrees_with_a_given_digest": expected is not None,
-            "publication_as_stated_by_the_custodian": published.strip() or None,
-            "received_sha256": received,
-            "phase": cases[0].key.phase,
-            "methods": list(verdicts),
-            "submissions": files,
-            "unrecognized_in_submissions": hand_ins(root)[1],
-            "scored_by": provenance.record(),
-            "changes_since_the_study_was_built": provenance.differences(built),
-        },
+        "study": standing
+        | {"submissions": files, "unrecognized_in_submissions": hand_ins(root)[1]},
         "coverage": coverage,
         "events": records,
         "scores": scores,
-        "paired": {
-            f"{a} against {b}": accuracy.paired(events[a], events[b])
-            for i, a in enumerate(names)
-            for b in names[i + 1 :]
-        },
+        "paired": {f"{a} against {b}": found for (a, b), found in paired.items()},
         "consequences": claims,
         "consequence_counts": outcomes,
     }
     rows = table(scores, coverage)
-    text = json.dumps(_plain(result), indent=1, allow_nan=False)
-    _publish_all(
-        {
-            output / "scores.json": text + "\n",
-            output / "scores.csv": _csv(rows),
-            output / "coverage.csv": _csv(coverage),
-            output / "consequences.csv": _csv(outcomes),
-        }
-    )
+    tables = {
+        "scores.csv": _csv(rows),
+        "coverage.csv": _csv(coverage),
+        "consequences.csv": _csv(outcomes),
+        "paired.csv": _csv(paired_table(paired)),
+    }
+    digests = {k: sha256(v.encode()).hexdigest() for k, v in tables.items()}
+    texts = tables | {
+        "scores.json": json.dumps(_plain(result), indent=1, allow_nan=False) + "\n",
+        "result.json": json.dumps(standing | {"tables_sha256": digests}, indent=1)
+        + "\n",
+    }
+    if not output.exists():  # it will name private events
+        output.mkdir(parents=True, mode=0o700)
+    _publish_all({output / name: text for name, text in texts.items()})
     return rows
 
 
-def _command(args: argparse.Namespace) -> list[dict]:
-    """The two steps of the custodian. The second needs all formal conditions."""
+def _command(args: argparse.Namespace) -> None:
+    """The two steps of the custodian. The second needs every condition."""
+    given = {"--design-sha256": args.design_sha256}
+    if args.command == "score":
+        given["--received-sha256"] = args.received_sha256
+    for option, digest in given.items():
+        if digest is not None and not study.DIGEST.fullmatch(digest):
+            raise ValueError(f"{option} needs the 64 characters that were published")
     if args.command == "receive":
-        digest = receive(args.study, args.design_sha256)
-        print(f"publish this digest before any score: {digest}")
-        return []
+        cases, _ = load(args.study, args.design_sha256)
+        print("\n".join(arrivals(read_submissions(args.study, cases)[1])))
+        digest = receive(args.study, args.design_sha256, args.final)
+        print(f"sealed. Publish this digest before any score: {digest}")
+        return
     load(args.study, args.design_sha256, same_code=not args.development)
-    sealed = (args.study / RECEIVED).exists()
-    lacking = informal(args.study, args.design_sha256, args.published, sealed)
+    wanted = (args.design_sha256, args.received_sha256, args.published)
+    lacking = missing_conditions(args.study, *wanted)
     if lacking and not args.development:
         raise ValueError(
-            f"a formal score needs {'; '.join(lacking)}. Use --development for a score "
-            "that is not formal"
+            f"this score still needs {'; '.join(lacking)}. Use --development only for "
+            "a score that does not count"
         )
-    places = (args.study, args.output, args.design_sha256, args.published)
-    return score(*places, args.development)
+    rows = score(
+        args.study,
+        args.output,
+        args.design_sha256,
+        args.published,
+        args.received_sha256,
+        args.development,
+    )
+    for row in rows:
+        value = "withheld" if row["nmse"] is None else f"{row['nmse']:.4g}"
+        print(
+            f"{row['method']:20s} {row['system']:12s}"
+            f"{row['valid']}/{row['requested']} forecast events and "
+            f"{row['all_valid']}/{row['all_requests']} requests valid, NMSE {value}"
+        )
+    result = json.loads((args.output / "result.json").read_text())
+    kind = "formal result" if result["formal"] else "no formal result"
+    print(f"{result['purpose']}: {kind}")
 
 
 def main() -> None:
@@ -439,10 +588,14 @@ def main() -> None:
     for command in (got, many):
         command.add_argument("--study", required=True, type=Path)
         command.add_argument("--design-sha256", help="published before the forecasts")
+    got.add_argument(
+        "--final", action="store_true", help="nothing more comes, seal what is there"
+    )
     many.add_argument("--output", required=True, type=Path)
-    many.add_argument("--published", default="", help="where and when, in words")
+    many.add_argument("--received-sha256", help="published before the first score")
+    many.add_argument("--published", default="", help="where, and the date")
     many.add_argument(
-        "--development", action="store_true", help="score without the formal conditions"
+        "--development", action="store_true", help="a score that does not count"
     )
     args = parser.parse_args()
     if args.command == "check":
@@ -455,18 +608,11 @@ def main() -> None:
         print(f"{counts['valid']} of {counts['requested']} events are valid")
         raise SystemExit(counts["valid"] != counts["requested"])
     try:
-        rows = _command(args)
+        _command(args)
     except KeyFault as fault:
-        raise SystemExit(f"nothing was scored, custodian-side fault: {fault}") from None
-    except ValueError as error:
-        raise SystemExit(f"nothing was scored: {error}") from None
-    for row in rows:
-        value = "withheld" if row["nmse"] is None else f"{row['nmse']:.4g}"
-        print(
-            f"{row['method']:20s} {row['system']:12s}"
-            f"{row['valid']}/{row['requested']} forecast events and "
-            f"{row['all_valid']}/{row['all_requests']} requests valid, NMSE {value}"
-        )
+        raise SystemExit(f"nothing was done, custodian-side fault: {fault}") from None
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"nothing was done: {error}") from None
 
 
 if __name__ == "__main__":

@@ -1,7 +1,10 @@
 """Which code made a study, and the largest possible values that no prompt can state."""
 
 import ast
+import os
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,7 +16,7 @@ from autoformalism.benchmarks.expansion.candidates import tier_outputs
 from autoformalism.benchmarks.expansion.simulate import integrate
 from autoformalism.benchmarks.expansion.systems import LAWS, SYSTEMS
 from autoformalism.benchmarks.expansion.text import formal_reading, prompt
-from scripts.benchmark_expansion import provenance
+from scripts.benchmark_expansion import provenance, study
 from tests.expansion_runs import held, trained
 
 # Project modules that a file in scope imports although they decide no schedule, packet,
@@ -80,58 +83,132 @@ def test_a_file_that_is_missing_from_the_scope_is_an_error(tmp_path):
         provenance.files(tmp_path)
 
 
-def test_a_clean_checkout_is_told_from_a_changed_one(tmp_path):
+UNKNOWN = {"commit": None, "clean": None, "trees": {}}
+
+
+@pytest.fixture
+def checkout(tmp_path):
+    """A small repository with code, a top-level module, a document and a switch."""
+    root = tmp_path.resolve()
+
     def git(*words):
         name = ["-c", "user.name=x", "-c", "user.email=x@example.org"]
-        subprocess.run(["git", *name, *words], cwd=tmp_path, check=True)
+        subprocess.run(["git", *name, *words], cwd=root, check=True)
 
-    root = tmp_path.resolve()
-    assert provenance.revision(root) == {"commit": None, "clean": None}
+    assert provenance.revision(root) == UNKNOWN  # no repository yet
     git("init", "-q")
-    (tmp_path / "a.py").write_text("1")
-    (tmp_path / ".gitignore").write_text("output/\n")
+    for name in ("src/a.py", "b.py", "notes.md"):
+        (root / name).parent.mkdir(exist_ok=True)
+        (root / name).write_text("1")
+    (root / ".gitignore").write_text("output/\n")
     git("add", ".")
     git("commit", "-q", "-m", "x")
+    return root, git
+
+
+def test_a_clean_checkout_is_told_from_a_changed_one(checkout):
+    root, _ = checkout
     found = provenance.revision(root)
     assert len(found["commit"]) == 40 and found["clean"] is True
-    (tmp_path / "output").mkdir()
-    (tmp_path / "output" / "b.py").write_text("ignored")
+    assert found["trees"].keys() == {"src", "*.py"}
+    (root / "output").mkdir()
+    (root / "output" / "b.py").write_text("ignored")
     assert provenance.revision(root)["clean"] is True
-    (tmp_path / "numpy.py").write_text("Python would import this one")
+    (root / "numpy.py").write_text("Python would import this one")
     assert provenance.revision(root) == found | {"clean": False}
-    (tmp_path / "numpy.py").unlink()
-    (tmp_path / "a.py").write_text("2")
+    assert provenance.changes(root) == ["numpy.py"]
+    (root / "numpy.py").unlink()
+    (root / "src" / "a.py").write_text("2")
     assert provenance.revision(root)["clean"] is False
-    (tmp_path / "copy").mkdir()  # an unpacked archive inside another project
-    assert provenance.revision(root / "copy") == {"commit": None, "clean": None}
+    (root / "copy").mkdir()  # an unpacked archive inside another project
+    assert provenance.revision(root / "copy") == UNKNOWN
 
 
-def test_the_words_for_an_unfit_checkout():
+@pytest.mark.parametrize("switch", ["--assume-unchanged", "--skip-worktree"])
+def test_a_file_that_git_was_told_to_ignore_is_found(checkout, switch):
+    root, git = checkout
+    git("update-index", switch, "src/a.py")
+    (root / "src" / "a.py").write_text("2")  # git status does not show this
+    assert provenance.changes(root) == ["src/a.py"]
+    assert provenance.revision(root)["clean"] is False
+
+
+def test_only_a_commit_that_changes_code_counts(checkout):
+    """Publishing a digest by a commit used to block every later step."""
+    root, git = checkout
+
+    def record():
+        return {**provenance.revision(root), "files": {}, "environment": {}}
+
+    before = record()
+    (root / "notes.md").write_text("the digest is ...")
+    git("commit", "-q", "-am", "publish")
+    after = record()
+    assert after["commit"] != before["commit"] and after["clean"] is True
+    assert provenance.differences(before, after) == []
+    (root / "src" / "helper.py").write_text("not in the list of files")
+    git("add", ".")
+    git("commit", "-q", "-m", "code")
+    (found,) = provenance.differences(before, record())
+    assert found.startswith("src at commit") and before["commit"] in found
+    git("revert", "--no-edit", "-n", "HEAD")
+    git("commit", "-q", "-m", "back")
+    assert provenance.differences(before, record()) == []
+    (root / "numpy.py").write_text("beside the project")
+    git("add", ".")
+    git("commit", "-q", "-m", "a module at the top")
+    (found,) = provenance.differences(before, record())
+    assert found.startswith("*.py at commit")
+
+
+def test_the_words_for_an_unfit_checkout(monkeypatch):
     assert provenance.unfit({"commit": "a", "clean": True}) == ""
-    assert "fresh" in provenance.unfit({"commit": "a", "clean": False})
-    assert "Git checkout" in provenance.unfit({"commit": None, "clean": None})
+    assert "no Git checkout" in provenance.unfit({"commit": None, "clean": None})
+    monkeypatch.setattr(provenance, "changes", lambda: ["src/x.py", "y.md", "z.md"])
+    words = provenance.unfit({"commit": "a", "clean": False})
+    assert "differs from its commit (src/x.py and 2 more); use a fresh one" in words
 
 
 def test_two_checkouts_cannot_be_mixed(monkeypatch):
     """The virtual environment can point to the package of another checkout."""
-    elsewhere = SimpleNamespace(__file__="/elsewhere/src/autoformalism/__init__.py")
-    monkeypatch.setattr(provenance, "autoformalism", elsewhere)
-    provenance._record.cache_clear()
-    with pytest.raises(RuntimeError, match="set PYTHONPATH to one checkout"):
+    elsewhere = SimpleNamespace(__file__="/elsewhere/autoformalism/x.py", __spec__=None)
+    monkeypatch.setitem(sys.modules, "autoformalism.x", elsewhere)
+    with pytest.raises(ValueError, match=r"autoformalism\.x is loaded from /else"):
         provenance.record()
+    with pytest.raises(ValueError, match=r"two checkouts are mixed: autoform"):
+        study.load(Path("nowhere"))
     monkeypatch.undo()
     assert provenance.record()["files"]
+
+
+def test_code_from_the_current_folder_is_found(tmp_path):
+    """``scripts`` has no __init__ file, so Python looks into the current folder."""
+    name = "scripts/formal_evaluation"
+    shutil.copytree(provenance.ROOT / name, tmp_path / name)
+    ask = "from scripts.benchmark_expansion import package, provenance as p"
+    done = subprocess.run(
+        [sys.executable, "-c", f"{ask}; print(p.foreign())"],
+        cwd=tmp_path,
+        env=os.environ | {"PYTHONPATH": f"{provenance.ROOT}/src:{provenance.ROOT}"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "scripts.formal_evaluation" in done.stdout
+    assert tmp_path.resolve().name in done.stdout
 
 
 def test_differences_are_named_and_a_broken_record_is_no_agreement():
     now = provenance.record()
     assert provenance.differences(now) == []
+    assert provenance.differences(now | {"commit": "0" * 40, "clean": False}) == []
     now["files"]["a"] = "0"
     now["environment"]["python"] = "2.7"
-    assert provenance.differences(now) == [
-        "a has changed",
-        f"python: 2.7 is now {provenance.record()['environment']['python']}",
-    ]
+    now["trees"]["src"] = "0"
+    first, second, third = provenance.differences(now)
+    python = provenance.record()["environment"]["python"]
+    assert first == "a has changed" and second == f"python was 2.7 and is {python}"
+    assert third.startswith("src at commit")
     for broken in (None, {}, [], {"files": {}}, provenance.record() | {"files": None}):
         assert provenance.differences(broken) == [
             "the earlier record of the code is not complete"

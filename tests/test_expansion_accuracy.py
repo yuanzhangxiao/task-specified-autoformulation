@@ -360,7 +360,7 @@ def test_real_packets_share_one_scale_across_noise_and_names(tmp_path):
             family=system.family,
             primary=system.hard,
             clean_packet=folders[0],
-            roles=package.roles(rows, "test"),
+            roles=holdout.roles(rows, "test"),
             request=ask,
             answers=key,
         )

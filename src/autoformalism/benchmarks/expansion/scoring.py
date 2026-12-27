@@ -14,11 +14,10 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from math import isfinite
 
 import numpy as np
 
-from autoformalism.benchmarks.expansion.events import Event, segments
+from autoformalism.benchmarks.expansion.events import Event, event_knots, segments
 from autoformalism.benchmarks.expansion.holdout import REST
 from autoformalism.benchmarks.expansion.submission import Submission
 from autoformalism.benchmarks.expansion.systems import System
@@ -84,8 +83,15 @@ def _whole(value: object, least: int) -> bool:
 
 
 def _positive(value: object) -> bool:
-    number = isinstance(value, int | float) and not isinstance(value, bool)
-    return number and isfinite(value) and value > 0
+    """A plain finite number above zero; an integer without end is none."""
+    if not isinstance(value, int | float) or isinstance(value, bool):
+        return False
+    return 0 < value < 1e300
+
+
+def _small(value: object) -> bool:
+    """A limit in training SDs. Above one, almost every output would respect it."""
+    return _positive(value) and value <= 1
 
 
 def _range(value: object) -> bool:
@@ -101,6 +107,13 @@ LEAST_KNOTS = {  # fewer knots leave a statistic without a meaning
     "decline_under_hold": 2,
 }
 HELD = ("returned_fraction", "decline_under_hold")  # read at the end of a held input
+QUIET = {  # read after the input has returned
+    "aftereffect_size",
+    "aftereffect_time",
+    "recovery_time",
+    "rise_after_release",
+}
+QUIET_KNOTS = 3  # fewer knots after the return cannot show an extreme
 NEEDED = {  # options without a default
     "initial_drop": {"knots"},
     "window_mean": {"window_knots"},
@@ -116,9 +129,9 @@ VALUES = {  # what each option may be
     "tail_knots": lambda v: _whole(v, 1),
     "dwell_knots": lambda v: _whole(v, 1),
     "window_knots": _range,
-    "band_sd": _positive,
-    "drift_sd": _positive,
-    "scatter_sd": _positive,
+    "band_sd": _small,
+    "drift_sd": _small,
+    "scatter_sd": _small,
 }
 
 
@@ -140,6 +153,8 @@ class Component:
 
     def __post_init__(self):
         """An unknown word would otherwise be ignored and change an outcome."""
+        if not all(isinstance(v, str) for v in (self.key, self.requires)):
+            raise ValueError(f"component {self.key!r}: a name has to be a text")
         for name, value, known in (
             ("measure", self.measure, OPTIONS),
             ("rule", self.rule, RULES),
@@ -154,7 +169,8 @@ class Component:
         for name, value in self.options.items():
             if not VALUES[name](value):
                 raise ValueError(f"component {self.key}: {name} cannot be {value!r}")
-        if not _positive(self.negligible):
+        usable = _positive if self.unit == "time" else _small
+        if not usable(self.negligible):
             raise ValueError(f"component {self.key}: its negligible size is not usable")
 
 
@@ -205,6 +221,7 @@ class Trace:
     control: np.ndarray
     segments: tuple[tuple[int, int], ...]  # knots where any input differs
     sd: float
+    held: bool = False  # the inputs stay at one level from the onset to the end
 
     @property
     def onset(self) -> int:
@@ -484,11 +501,18 @@ def misfit(c: Component, t: Trace) -> str:
         least = _search_end(t, o) if c.measure == "decline_under_hold" else t.onset + 1
         if first < least:
             return f"its last {o['tail_knots']} knots start before knot {least}"
-    if c.measure in HELD and t.segments[-1][1] != end:
-        return "the input does not stay changed to the end of the run"
-    if c.measure == "rise_after_release" and t.segments[-1][1] >= end:
-        return "the input never returns"
+    if c.measure in HELD and not (t.held and t.segments[-1][1] == end):
+        return "the input is not held at one level to the end of the run"
+    if c.measure in QUIET:
+        start, stop = t.quiet(o.get("segment", -1))
+        if stop - start < QUIET_KNOTS:
+            return "the input does not return, or not for long enough"
     return ""
+
+
+def is_held(inputs: np.ndarray, onset: int) -> bool:
+    """Do all inputs, one per row, keep the level that they have at the onset?"""
+    return bool(np.all(inputs[:, onset:] == inputs[:, onset : onset + 1]))
 
 
 # ----------------------------------------------------------- reference and forecast
@@ -497,12 +521,15 @@ def reference_trace(
 ) -> Trace:
     """Trace from clean simulated arrays; ``values`` maps event ids to the output."""
     lookup = {e.event_id: e for e in rows}
+    event, control = lookup[claim.event], lookup[claim.control]
+    changed = tuple(segments(system, event, control))
     return Trace(
         np.asarray(time, float),
         np.asarray(values[claim.event], float),
         np.asarray(values[claim.control], float),
-        tuple(segments(system, lookup[claim.event], lookup[claim.control])),
+        changed,
         sd,
+        bool(changed) and is_held(event_knots(system, event), changed[0][0]),
     )
 
 

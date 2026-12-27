@@ -16,7 +16,8 @@ from autoformalism.benchmarks.expansion.candidates import NAMINGS, tier_outputs
 from autoformalism.benchmarks.expansion.observe import STRIDES
 from autoformalism.benchmarks.expansion.systems import LAWS, SYSTEMS
 
-GRID = Path("configs/phase_c_expansion_run_grid.csv")
+PROJECT = Path(__file__).resolve().parents[4]  # not the current folder
+GRID = PROJECT / "configs/phase_c_expansion_run_grid.csv"
 GRID_SHA256 = "81b97d1a77ce30056066ed9ac2807bb81cee43df4bfd090a5f9424f40d0cc43c"
 CLEAN, CONDITIONS = 37, 136
 

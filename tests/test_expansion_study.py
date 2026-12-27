@@ -5,12 +5,13 @@ import json
 import os
 import shutil
 from contextlib import suppress
+from hashlib import sha256
 
 import numpy as np
 import pytest
 
 from autoformalism.benchmarks.audited_release import read_seal, seal
-from autoformalism.benchmarks.expansion import consequences, scoring
+from autoformalism.benchmarks.expansion import consequences, holdout, scoring
 from autoformalism.benchmarks.expansion.answer_key import KeyFault
 from autoformalism.benchmarks.expansion.submission import FORMAT
 from autoformalism.benchmarks.expansion.systems import SYSTEMS
@@ -37,6 +38,7 @@ def example(tmp_path_factory):
 def root(example, tmp_path):
     shutil.copytree(example, tmp_path / "study")
     shutil.rmtree(tmp_path / "study" / "results")
+    (tmp_path / "study" / evaluate.SCORED).unlink()
     return tmp_path / "study"
 
 
@@ -99,6 +101,7 @@ def _entry(**values):
         (_entry(upper_bounds={"depth": 1.0}), "an upper bound belongs to no target"),
         (_entry(upper_bounds={"level": True}), "an upper bound is a finite number"),
         (_entry(upper_bounds={"level": "1"}), "an upper bound is a finite number"),
+        (_entry(upper_bounds={"level": 10**400}), "malformed custodian file"),
         (lambda d: d.popitem(), "does not hold exactly the listed packets"),
     ],
 )
@@ -133,6 +136,13 @@ def test_no_type_in_the_design_file_escapes_the_check(root, field, wrong):
         return
     with pytest.raises(KeyFault):
         study.load(root)
+
+
+@pytest.mark.parametrize("name", ["design.json", "protocol.json", "received.json"])
+def test_a_file_with_endless_brackets_is_a_fault_and_no_crash(root, tmp_path, name):
+    (root / name).write_text("[" * 50_000 + "]" * 50_000)
+    with pytest.raises(KeyFault, match="unreadable"):
+        evaluate.score(root, tmp_path / "out")
 
 
 def test_malformed_custodian_files_never_raise_anything_else(root):
@@ -214,6 +224,15 @@ def _claim(root, system, change):
         (lambda c: c.update(control="test_inside"), "with a control"),
         (lambda c: c.update(output="depth"), "faulty: 'depth'"),
         (lambda c: c["yardstick"].pop(), "not a complete curve"),
+        (
+            lambda c: c.update(yardstick=[str(v) for v in c["yardstick"]]),
+            "not a complete curve",
+        ),
+        (lambda c: c["yardstick"].__setitem__(3, True), "not a complete curve"),
+        (
+            lambda c: c["components"][0].update(requires=None),
+            "a name has to be a text",
+        ),
         (lambda c: c["components"][0].update(measure="best"), "unknown measure 'best'"),
         (lambda c: c["components"][0].update(rule="shares"), "unknown rule 'shares'"),
         (lambda c: c["components"][0].update(unit="sd"), "unknown unit 'sd'"),
@@ -248,6 +267,8 @@ def _claim(root, system, change):
         (lambda c: c.update(claim=None), "needs a name"),
         (lambda c: c["components"][0].update(negligible=-1.0), "negligible size"),
         (lambda c: c["components"][0].update(negligible=True), "negligible size"),
+        (lambda c: c["components"][0].update(negligible=10**400), "negligible size"),
+        (lambda c: c["components"][0].update(negligible=30.0), "negligible size"),
         (
             lambda c: c["components"][1].update(component="fall"),
             "its components need distinct names",
@@ -431,7 +452,8 @@ def test_a_hand_in_that_is_no_file_fails_alone(root, tmp_path):
             for r in _rows(tmp_path / "out", "coverage")
         }[method, "tank", "all requests"]
         assert counts[status] == "5"
-        assert study_["submissions"][method]["sha256"][name] is None
+        digest = study_["submissions"][method]["sha256"][name]
+        assert digest == (evaluate.UNREADABLE if status == "invalid" else None)
     assert study_["submissions"]["upper"]["unrecognized"] == [f"{name}.json".upper()]
 
 
@@ -511,9 +533,18 @@ def test_the_published_digest_covers_the_roster(root):
         (lambda v: v.update(methods=[None]), "is no method name"),
         (lambda v: v.update(methods=None), "no usable roster"),
         (lambda v: v["methods"].reverse(), "not in their order"),
-        (lambda v: v.pop("source"), "holds the methods and the source"),
+        (lambda v: v.pop("source"), "the protocol file holds exactly"),
         (lambda v: v.update(source={}), "does not say which code"),
-        (lambda v: v.update(note=1), "holds the methods and the source"),
+        (lambda v: v.update(note=1), "the protocol file holds exactly"),
+        (lambda v: v.update(purpose="test"), "the purpose of a study is one of"),
+        (lambda v: v.update(purpose=None), "the purpose of a study is one of"),
+        (lambda v: v.update(purpose=study.PRIVATE), "names their commitment"),
+        (lambda v: v.update(commitment_sha256="0" * 64), "no schedule was locked"),
+        (lambda v: v.update(commitment_sha256=[]), "no schedule was locked"),
+        (
+            lambda v: v.update(purpose=study.REHEARSAL, commitment_sha256="x" * 64),
+            "names their commitment",
+        ),
     ],
 )
 def test_a_protocol_file_that_is_not_usable_is_refused(root, change, words):
@@ -538,12 +569,121 @@ def test_a_method_needs_a_plain_folder_name(name, tmp_path):
 
 
 # --------------------------------------------------------------- nothing changes later
+def test_a_receipt_waits_until_every_hand_in_is_usable(root):
+    """A file under a wrong name used to be sealed as missing, without a word."""
+    name, other = _named(root, "tank"), _named(root, "rod")
+    folder = root / "submissions"
+    model, oracle = (folder / k / f"{name}.json" for k in ("model", "oracle"))
+    text, notes = model.read_text(), folder / "notes.txt"
+
+    def refused(*words):
+        with pytest.raises(ValueError, match="hand-ins are not settled yet") as stop:
+            evaluate.receive(root)
+        assert all(w in str(stop.value) for w in words) and "--final" in str(stop.value)
+        assert not (root / evaluate.RECEIVED).exists()
+
+    notes.write_text("x")
+    refused("submissions/notes.txt belongs to no method")
+    notes.unlink()
+    model.rename(model.with_name("tank.json"))
+    refused(
+        "submissions/model/tank.json is no packet of this study",
+        f"submissions/model has no file for {name}",
+    )
+    model.with_name("tank.json").unlink()
+    for content, words in (
+        (oracle.read_text(), "says that it comes from 'oracle'"),
+        (model.with_name(f"{other}.json").read_text(), "another format or packet"),
+        (text[: len(text) // 2], "unreadable submission"),  # a broken download
+        ("", "unreadable submission"),
+    ):
+        model.write_text(content)
+        refused(f"submissions/model/{name}.json: ", words)
+    model.unlink()
+    model.mkdir()
+    refused(f"submissions/model/{name}.json: the submission is not a readable file")
+    model.rmdir()
+    shutil.move(folder / "constant", root / "aside")
+    (folder / "constant").write_text("a zip file")
+    refused("submissions/constant is a file and not a folder")
+    (folder / "constant").unlink()
+    shutil.move(root / "aside", folder / "constant")
+    unnamed = json.loads(oracle.read_text())
+    del unnamed["method"]  # a file need not name its method
+    model.write_text(json.dumps(unnamed))
+    assert evaluate.receive(root)
+
+
+def test_a_link_is_no_hand_in(root):
+    name = f"{_named(root, 'tank')}.json"
+    folder = root / "submissions"
+    (folder / "model" / name).unlink()
+    (folder / "model" / name).symlink_to(folder / "oracle" / name)
+    for final in (False, True):
+        with pytest.raises(KeyFault, match="is a link and not a hand-in"):
+            evaluate.receive(root, final=final)
+
+
+def test_what_cannot_be_settled_is_sealed_as_it_is(root, tmp_path):
+    """A method that names itself wrongly must not block the others for ever."""
+    name, folder = _named(root, "tank"), root / "submissions"
+    document = json.loads((folder / "model" / f"{name}.json").read_text())
+    document["method"] = "My Model"
+    (folder / "model" / f"{name}.json").write_text(json.dumps(document))
+    (folder / "constant" / f"{name}.json").unlink()
+    receipt = evaluate.receive(root, final=True)
+    rows = evaluate.score(root, tmp_path / "out", receipt=receipt)
+    valid = {r["method"]: r["valid"] for r in rows if r["system"] == "tank"}
+    assert (valid["model"], valid["constant"], valid["oracle"]) == (0, 0, 4)
+    sealed = json.loads((root / evaluate.RECEIVED).read_text())["files"]
+    assert sealed["constant"][name] is None and len(sealed["model"][name]) == 64
+    counts = {
+        r["method"]: (r["invalid"], r["missing"])
+        for r in _rows(tmp_path / "out", "coverage")
+        if (r["system"], r["events"]) == ("tank", "all requests")
+    }
+    assert counts["model"] == ("5", "0") and counts["constant"] == ("0", "5")
+
+
+def test_exchanged_folders_are_noticed(root):
+    folder = root / "submissions"
+    (folder / "model").rename(folder / "x")
+    (folder / "oracle").rename(folder / "model")
+    (folder / "x").rename(folder / "oracle")
+    with pytest.raises(ValueError, match="says that it comes from 'oracle'"):
+        evaluate.receive(root)
+
+
+def test_the_first_score_fixes_what_was_handed_in(root, tmp_path):
+    """Sealing after a look at the scores used to give a formal result."""
+    evaluate.score(root, tmp_path / "early", development=True)
+    with pytest.raises(KeyFault, match="was computed before the hand-ins were"):
+        evaluate.receive(root)
+    (root / evaluate.SCORED).unlink()  # a second study with an honest order
+    receipt = evaluate.receive(root)
+    evaluate.score(root, tmp_path / "first", receipt=receipt)
+    path = root / "submissions" / "model" / f"{_named(root, 'tank')}.json"
+    path.write_text(path.read_text() + " ")
+    (root / evaluate.RECEIVED).unlink()
+    with pytest.raises(KeyFault, match="other hand-ins were scored before"):
+        evaluate.receive(root)
+
+
+def test_a_score_can_be_tied_to_the_published_receipt(root, tmp_path):
+    receipt = evaluate.receive(root)
+    with pytest.raises(KeyFault, match="differ from their published digest"):
+        evaluate.score(root, tmp_path / "out", receipt="0" * 64)
+    assert not (tmp_path / "out").exists()
+    assert not (root / evaluate.SCORED).exists()
+    assert evaluate.score(root, tmp_path / "out", receipt=receipt)
+
+
 def test_a_hand_in_cannot_be_exchanged_after_its_receipt(root, tmp_path):
     _, design = study.load(root)
     name = _named(root, "tank")
     (root / "submissions" / "constant" / f"{name}.json").unlink()  # it never came
-    digest = evaluate.receive(root, design)
-    assert evaluate.receive(root, design) == digest  # a repeat changes nothing
+    digest = evaluate.receive(root, design, final=True)
+    assert evaluate.receive(root, design, True) == digest  # a repeat changes nothing
     evaluate.score(root, tmp_path / "out", design)
     record = json.loads((tmp_path / "out" / "scores.json").read_text())["study"]
     assert record["received_sha256"] == digest
@@ -556,8 +696,8 @@ def test_a_hand_in_cannot_be_exchanged_after_its_receipt(root, tmp_path):
     ):
         with pytest.raises(KeyFault, match=rf"model/{name}.json changed after receipt"):
             step()
-    with pytest.raises(ValueError, match="already holds something else"):
-        evaluate.receive(root, design)
+    with pytest.raises(KeyFault, match="other hand-ins were scored before"):
+        evaluate.receive(root, design, final=True)
     path.write_text(before)
     late = root / "submissions" / "constant" / f"{name}.json"
     late.write_text(before)
@@ -591,8 +731,8 @@ def test_a_study_is_scored_by_the_code_that_built_it(root, tmp_path):
     for change, words in (
         (lambda s: s["files"].update({path: "0"}), f"{path} has changed"),
         (lambda s: s["files"].pop(path), f"{path} has changed"),
-        (lambda s: s["environment"].update(numpy="1.0"), "numpy: 1.0 is now"),
-        (lambda s: s.update(commit="0" * 40), "commit 0000"),
+        (lambda s: s["environment"].update(numpy="1.0"), "numpy was 1.0 and is"),
+        (lambda s: s["trees"].update(src="0"), "src at commit"),
     ):
         shutil.copytree(root, tmp_path / "copy")
         _restudy(tmp_path / "copy", lambda v, c=change: c(v["source"]))
@@ -603,65 +743,168 @@ def test_a_study_is_scored_by_the_code_that_built_it(root, tmp_path):
         record = json.loads((tmp_path / "out" / "scores.json").read_text())["study"]
         assert record["formal"] is False
         assert words in record["changes_since_the_study_was_built"][0]
-        assert "the code that built the study" in record["missing_for_a_formal_score"]
+        assert "the code that built the study" in record["missing_conditions"]
+        assert record["scored_by"] == provenance.record()
         shutil.rmtree(tmp_path / "copy")
         shutil.rmtree(tmp_path / "out")
 
 
-def test_a_formal_score_needs_every_condition(root, tmp_path, monkeypatch, capsys):
-    """The command names what is missing. It never claims to have checked a date."""
-    _, digest = study.load(root)
+@pytest.fixture
+def private(root, monkeypatch):
+    """The invented study as if it were a private test, built from a clean checkout."""
+    halves = {
+        v["system"]: {"packet": k} for k, v in _design(root).items()
+    }  # the invented packets stand in for the registered ones
+    path = root.parent / "halves.json"
+    path.write_text(json.dumps({"halves": halves}))
+    monkeypatch.setattr(study, "REGISTERED", path)
+    monkeypatch.setattr(study, "_as_registered", lambda *_: None)
     clean = provenance.record() | {"commit": "a" * 40, "clean": True}
-    base = ["x", "score", "--study", f"{root}", "--output", f"{tmp_path}/out"]
+    monkeypatch.setattr(provenance, "record", lambda: json.loads(json.dumps(clean)))
+    as_private = {"purpose": study.PRIVATE, "commitment_sha256": "c" * 64}
+    _restudy(root, lambda v: v.update(source=provenance.record(), **as_private))
+    return root
 
-    def run(*more):
-        monkeypatch.setattr("sys.argv", [*base, *more])
-        evaluate.main()
 
+def _command(monkeypatch, *words):
+    monkeypatch.setattr("sys.argv", ["x", *words])
+    evaluate.main()
+
+
+def test_a_formal_score_needs_every_condition(private, tmp_path, monkeypatch, capsys):
+    """The command names what is missing. It never claims to have checked a date."""
+    _, digest = study.load(private)
+    base = ["score", "--study", f"{private}", "--output", f"{tmp_path}/out"]
     with pytest.raises(SystemExit) as stop:
-        run()
+        _command(monkeypatch, *base)
     said = str(stop.value)
-    for words in ("nothing was scored", "--design-sha256", "--published", "receive"):
+    for words in ("nothing was done", "--design-sha256", "--published", "receive"):
         assert words in said
-    monkeypatch.setattr(provenance, "record", lambda: dict(clean))
-    _restudy(root, lambda v: v.update(source=dict(clean)))
-    _, digest = study.load(root)
-    given = ["--design-sha256", digest, "--published", "tag x, 1 January"]
-    with pytest.raises(SystemExit, match="needs sealed hand-ins"):
-        run(*given)
-    evaluate.receive(root, digest)
-    with pytest.raises(SystemExit, match="needs where and when it was published"):
-        run(*given[:2])
+    seal_it = ["receive", "--study", f"{private}", "--design-sha256", digest]
+    _command(monkeypatch, *seal_it)
+    printed = capsys.readouterr().out
+    assert "model: 2 of 2 files" in printed
+    receipt = printed.split()[-1]
+    assert len(receipt) == 64 and receipt == evaluate.receive(private, digest)
+    given = {
+        "--design-sha256": digest,
+        "--received-sha256": receipt,
+        "--published": "tag x, 1 January 2027",
+    }
+    for left_out in given:
+        words = [w for k, v in given.items() if k != left_out for w in (k, v)]
+        with pytest.raises(SystemExit, match=f"this score still needs.*{left_out}"):
+            _command(monkeypatch, *base, *words)
+    for option, wrong, words in (
+        ("--design-sha256", "THE DIGEST FROM STEP 2", "needs the 64 characters"),
+        ("--received-sha256", "0" * 64, "differ from their published digest"),
+        ("--design-sha256", "0" * 64, "differs from its published digest"),
+        ("--published", "WHERE, AND THE DATE", "the place and date"),
+    ):
+        whole = [w for k, v in (given | {option: wrong}).items() for w in (k, v)]
+        with pytest.raises(SystemExit, match=words):
+            _command(monkeypatch, *base, *whole)
     assert not (tmp_path / "out").exists()
-    run(*given)
+    whole = [w for pair in given.items() for w in pair]
+    _command(monkeypatch, *base, *whole)
+    assert capsys.readouterr().out.splitlines()[-1] == "private test: formal result"
     record = json.loads((tmp_path / "out" / "scores.json").read_text())["study"]
-    assert record["formal"] is True and record["missing_for_a_formal_score"] == []
-    assert record["publication_as_stated_by_the_custodian"] == "tag x, 1 January"
+    assert record["formal"] is True and record["missing_conditions"] == []
+    assert record["publication_as_stated_by_the_custodian"] == "tag x, 1 January 2027"
     assert not any("before" in k for k in record)
-    base[-1] = f"{tmp_path}/informal"
-    run("--development")
-    record = json.loads((tmp_path / "informal" / "scores.json").read_text())["study"]
-    assert record["formal"] is False
-    monkeypatch.setattr(provenance, "record", lambda: clean | {"clean": False})
+    now = provenance.record() | {"clean": False}
+    monkeypatch.setattr(provenance, "record", lambda: now)
     base[-1] = f"{tmp_path}/dirty"
     with pytest.raises(SystemExit, match="needs a clean checkout of the agreed commit"):
-        run(*given)
-    assert "oracle" in capsys.readouterr().out
+        _command(monkeypatch, *base, *whole)
+
+
+def test_the_tables_travel_with_their_standing(private, tmp_path):
+    """The digests and the purpose used to stay in the file that is not sent."""
+    _, digest = study.load(private)
+    receipt = evaluate.receive(private, digest)
+    out = tmp_path / "out"
+    evaluate.score(private, out, digest, "commit x, 27 December 2026", receipt)
+    result = json.loads((out / "result.json").read_text())
+    assert result["purpose"] == study.PRIVATE and result["formal"] is True
+    assert result["design_sha256"] == digest and result["received_sha256"] == receipt
+    assert result["commitment_sha256"] == "c" * 64
+    tables = {p.name: p for p in out.glob("*.csv")}
+    assert tables.keys() == {
+        "scores.csv",
+        "coverage.csv",
+        "consequences.csv",
+        "paired.csv",
+    }
+    assert result["tables_sha256"] == {
+        k: sha256(p.read_bytes()).hexdigest() for k, p in tables.items()
+    }
+    private_names = {e for v in _design(private).values() for e in v["roles"]}
+    for path in (*tables.values(), out / "result.json"):
+        assert not any(e in path.read_text() for e in private_names)
+    assert out.stat().st_mode & 0o777 == 0o700
+
+
+@pytest.mark.parametrize("purpose", [study.REHEARSAL, study.DEVELOPMENT, study.EXAMPLE])
+def test_only_a_private_test_can_be_formal(private, tmp_path, purpose):
+    """All other conditions hold. The word would still mean something else."""
+    named = "c" * 64 if purpose == study.REHEARSAL else None
+    _restudy(private, lambda v: v.update(purpose=purpose, commitment_sha256=named))
+    _, digest = study.load(private)
+    receipt = evaluate.receive(private, digest)
+    out = tmp_path / "out"
+    evaluate.score(private, out, digest, "commit x, 27 December 2026", receipt)
+    result = json.loads((out / "result.json").read_text())
+    assert result["missing_conditions"] == []
+    assert (result["purpose"], result["formal"]) == (purpose, False)
+
+
+def test_a_private_test_covers_every_registered_packet(private):
+    _redesign(private, lambda d: d.pop(_named(private, "rod")))
+    with pytest.raises(KeyFault, match="covers all registered packets"):
+        study.load(private)
+
+
+def test_the_error_table_holds_the_tail_and_the_pairs(example):
+    """Mean, median and worst event of a system; median system and family mean."""
+    result = json.loads((example / "results" / "scores.json").read_text())
+    rows = {(r["method"], r["system"]): r for r in _rows(example / "results", "scores")}
+    rod = [
+        r["nmse"]
+        for r in result["events"]["model"]
+        if r["system"] == "rod" and r["role"] == "forecast"
+    ]
+    row = rows["model", "rod"]
+    assert float(row["median_event_nmse"]) == pytest.approx(np.median(rod))
+    assert float(row["worst_event_nmse"]) == pytest.approx(max(rod))
+    whole, tank = rows["model", evaluate.EVERY], rows["model", "tank"]
+    both = [float(row["nmse"]), float(tank["nmse"])]
+    assert float(whole["median_system_nmse"]) == pytest.approx(np.median(both))
+    assert float(whole["mean_over_families_nmse"]) == pytest.approx(np.mean(both))
+    assert float(whole["worst_event_nmse"]) >= float(row["worst_event_nmse"])
+    pairs = {(r["first"], r["second"]): r for r in _rows(example / "results", "paired")}
+    assert len(pairs) == 15  # six methods
+    one = pairs["model", "oracle"]
+    assert (one["requested"], one["pairs"], one["first_better"]) == ("8", "8", "0")
+    assert float(one["first_mean_by_system_nmse"]) == pytest.approx(np.mean(both))
+    assert float(one["second_mean_by_system_nmse"]) == 0.0
 
 
 def test_the_custodian_reads_sentences_and_no_tracebacks(root, tmp_path, monkeypatch):
     def run(*words):
-        monkeypatch.setattr("sys.argv", ["x", *words])
-        evaluate.main()
+        _command(monkeypatch, *words)
 
     place = ["--study", f"{root}", "--output", f"{tmp_path}/out", "--development"]
     run("score", *place)
     (tmp_path / "out" / "scores.csv").write_text("other")
-    with pytest.raises(SystemExit, match=r"nothing was scored: .*something else"):
+    with pytest.raises(SystemExit, match=r"nothing was done: .*something else"):
         run("score", *place)
+    (root / evaluate.SCORED).unlink()
     shutil.rmtree(root / "submissions")
     with pytest.raises(SystemExit, match="holds no submission"):
         run("receive", "--study", f"{root}")
+    with pytest.raises(SystemExit, match=r"nothing was done.*unreadable design file"):
+        run("receive", "--study", f"{root}/elsewhere")
 
 
 # -------------------------------------------------------------- largest possible values
@@ -744,15 +987,16 @@ def test_the_record_names_all_code_that_decides_a_score(example):
         *(f"{package}/{n}.py" for n in ("answer_key", "ranges", "scoring", "systems")),
         "configs/phase_c_expansion_grouped_halves.json",
         "configs/phase_c_expansion_run_grid.csv",
-    } <= set(record["scored_by"]["files"])
-    assert record["scored_by"]["files"] == evaluate.scorer_identity()
+    } <= set(record["built_by"]["files"])
+    assert record["built_by"]["files"] == evaluate.scorer_identity()
+    assert record["scored_by"] == "the same code"
 
 
 def test_the_command_reports_a_custodian_fault_as_such(root, tmp_path, monkeypatch):
     _redesign(root, _entry(primary=["depth"]))
     command = ["x", "score", "--study", f"{root}", "--output", f"{tmp_path}/out"]
     monkeypatch.setattr("sys.argv", command)
-    with pytest.raises(SystemExit, match="nothing was scored, custodian-side fault"):
+    with pytest.raises(SystemExit, match="nothing was done, custodian-side fault"):
         evaluate.main()
     assert not (tmp_path / "out").exists()
 
@@ -773,11 +1017,116 @@ def test_the_rehearsal_covers_both_scores_a_lost_control_and_a_repeat(rehearsal)
     assert said[-1].endswith("files unchanged")
     kinds = {r["kind"] for r in _rows(folder / "results", "consequences")}
     assert kinds == set(evaluate.KINDS)
-    record = json.loads((folder / "results" / "scores.json").read_text())["study"]
-    assert record["formal"] is False and record["received_sha256"]
-    assert any("published" in m for m in record["missing_for_a_formal_score"])
+    record = json.loads((folder / "results" / "result.json").read_text())
+    assert record["purpose"] == study.REHEARSAL and record["formal"] is False
+    assert record["received_sha256"] and record["commitment_sha256"] == content_sha256(
+        json.loads((folder / "commitment.json").read_text())
+    )
+    assert any("published" in m for m in record["missing_conditions"])
     with pytest.raises(ValueError, match="new folder"):
         custodian.rehearse(folder)
+
+
+@pytest.fixture
+def copied(rehearsal, tmp_path):
+    """A study of the builder, before anything was sealed or scored."""
+    shutil.copytree(rehearsal[0] / "study", tmp_path / "study")
+    for name in (evaluate.RECEIVED, evaluate.SCORED):
+        (tmp_path / "study" / name).unlink()
+    return tmp_path / "study"
+
+
+@pytest.mark.parametrize(
+    ("change", "words"),
+    [
+        ({"family": "another"}, "its family is not the registered one"),
+        ({"upper_bounds": {}}, "its upper_bounds is not the registered one"),
+        ({"upper_bounds": {"infectious_fraction": 1000.0}}, "its upper_bounds is not"),
+        ({"system": "A7"}, "its system is not the registered one"),
+    ],
+)
+def test_a_design_of_the_builder_has_to_be_the_registered_one(copied, change, words):
+    """The digests are honest. The file is wrong all the same."""
+    name = _named(copied, "A8")
+    _redesign(copied, lambda d: d[name].update(change))
+    with pytest.raises(KeyFault, match=words):
+        study.load(copied)
+
+
+def test_a_challenge_cannot_be_declared_a_forecast(copied):
+    name = _named(copied, "A8")
+    path = copied / "answers" / f"{name}.json"
+    assert "role" not in path.read_text()  # the role stands in the design only
+    event = next(
+        e for e, r in _design(copied)[name]["roles"].items() if r == "challenge"
+    )
+    _redesign(copied, lambda d: d[name]["roles"].update({event: "forecast"}))
+    with pytest.raises(KeyFault, match="its roles is not the registered one"):
+        study.load(copied)
+
+
+@pytest.mark.parametrize(
+    ("change", "words"),
+    [
+        (lambda v: v.update(time_scale=2.0), "its time scale is not the registered"),
+        (lambda v: v["claims"].pop(), "its claims are not the registered ones"),
+        (
+            lambda v: v["claims"][0].update(sentence="It is so."),
+            "differs from its definition",
+        ),
+        (
+            lambda v: v["claims"][0]["components"][0].update(rule="sign"),
+            "differs from its definition",
+        ),
+        (
+            lambda v: v["claims"][0]["components"][0].update(negligible=0.5),
+            "differs from its definition",
+        ),
+    ],
+)
+def test_a_claim_of_the_builder_has_to_be_the_registered_one(copied, change, words):
+    _claim(copied, "A8", change)
+    with pytest.raises(KeyFault, match=words):
+        study.load(copied)
+
+
+def test_an_invented_packet_cannot_pass_as_registered(root):
+    named = {"purpose": study.REHEARSAL, "commitment_sha256": "c" * 64}
+    _restudy(root, lambda v: v.update(named))
+    with pytest.raises(KeyFault, match="this is no registered packet"):
+        study.load(root)
+
+
+def test_a_control_keeps_its_inputs_still(root):
+    _redesign(
+        root, lambda d: d[_named(root, "tank")]["roles"].update(test_low="control")
+    )
+    with pytest.raises(KeyFault, match="the control test_low has a changing input"):
+        study.load(root)
+
+
+def test_the_builder_compares_every_event_with_its_schedule(copied, rehearsal):
+    """Two names exchanged that no claim uses: the loader cannot see it."""
+    name, (folder, _, systems) = _named(copied, "A8"), rehearsal
+    digests = json.loads((folder / "commitment.json").read_text())["schedule_sha256"]
+    path = folder / "private" / "schedules" / "A8.json"
+    rows = holdout.load(systems["A8"], path, digests["A8"])
+    (case,) = (c for c in study.load(copied)[0] if c.system == "A8")
+    custodian._agrees(systems["A8"], "canonical", case, rows)
+    path = copied / "answers" / f"{name}.json"
+    value = read_seal(path)
+    kinds = _design(copied)[name]["roles"]
+    claims = read_seal(copied / "claims" / f"{name}.json")["claims"]
+    free = {e for e, r in kinds.items() if r == "forecast"}
+    free -= {c["event"] for c in claims}
+    a, b = [r for r in value["answers"] if r["event"] in free][:2]
+    a["event"], b["event"] = b["event"], a["event"]
+    path.unlink()
+    seal(path, value)
+    _redesign(copied, lambda d: d[name]["sha256"].update(answers=content_sha256(value)))
+    (case,) = (c for c in study.load(copied)[0] if c.system == "A8")
+    with pytest.raises(RuntimeError, match="is not the event of that name"):
+        custodian._agrees(systems["A8"], "canonical", case, rows)
 
 
 def test_the_handout_holds_packets_and_requests_only(rehearsal):
@@ -806,7 +1155,8 @@ def test_a_study_is_built_only_from_what_was_locked(rehearsal, tmp_path):
         path.write_text(json.dumps(locked | change))
         root = places.get("root", tmp_path / "study")
         handout = places.get("handout", tmp_path / "handout")
-        return custodian.build(private, path, root, handout, ["model"], systems)
+        given = private, path, root, handout, ["model"], systems
+        return custodian.build(*given, study.REHEARSAL)
 
     changed = "src/autoformalism/benchmarks/expansion/systems.py"
     files = locked["source"]["files"] | {changed: "0"}
@@ -814,6 +1164,8 @@ def test_a_study_is_built_only_from_what_was_locked(rehearsal, tmp_path):
         build({"source": locked["source"] | {"files": files}})
     with pytest.raises(ValueError, match="earlier record of the code is not complete"):
         build({"source": None})
+    with pytest.raises(ValueError, match="is no commitment"):
+        build({"note": "x"})
     swapped = dict(
         zip(systems, reversed(locked["schedule_sha256"].values()), strict=True)
     )
@@ -909,8 +1261,9 @@ def test_the_development_study_holds_the_public_validation_events_only(tmp_path)
     path = root / "submissions" / "truth" / f"{case.packet}.json"
     document = {"format": FORMAT, "packet": case.packet, "events": events}
     path.write_text(json.dumps(document))
-    evaluate.receive(root, digest)
+    evaluate.receive(root, digest, final=True)
     rows = evaluate.score(root, tmp_path / "out", digest)
+    assert study.protocol(root)["purpose"] == study.DEVELOPMENT
     whole = {r["method"]: r for r in rows if r["system"] == "all systems"}
     assert (whole["truth"]["nmse"], whole["truth"]["valid"]) == (0.0, 4)
     assert (whole["silent"]["nmse"], whole["silent"]["valid"]) == (None, 0)

@@ -1,8 +1,8 @@
 # Plan for a development comparison on the public validation events
 
-27 December 2026 · **Draft for agreement. Nothing has been built, forecast or scored.** The
-review of 27 December agrees to this comparison once every method, model, rule, budget
-and failure policy is fixed. This page proposes all of them. Items marked ☐ are open.
+27 December 2026 · **Draft for agreement. Nothing has been scored.** The review of 27
+December agrees to this comparison once every method, model, rule, budget and failure
+policy is fixed. This page proposes all of them. Items marked ☐ are open.
 
 **Question.** On schedules that no fit has seen, do discovered models forecast better than
 a strong predictor that was trained without the mechanism clauses?
@@ -17,23 +17,33 @@ a strong predictor that was trained without the mechanism clauses?
   command. The state-space model will probably be almost exact on six systems again. Those
   systems can then only show that a method is not worse.
 - There are no withheld consequences. Their events belong to the test.
-- **These events are not untouched.** The qualification of the benchmark simulated them
-  and scored one simple linear input–output model on them. The numbers were part of the
-  package of 25 December, so both developers could have seen them. The state-space
-  baseline has never been fitted to, chosen on or scored on them, and its settings come
-  from invented data. ☐ Orion: please state the same, or what differs, for every arm of
-  the pipeline.
+
+**What has been seen of these events so far:**
+
+- The qualification of the benchmark simulated them and scored one simple linear
+  input–output model on them. The numbers were part of the package of 25 December, so both
+  developers could have seen them.
+- **A test of the tools went too far.** On 27 December it built the study of these events
+  and let the sealed baseline forecast them. The output showed how many forecasts were
+  valid: 36 of 36 for the state-space model and for persistence, 33 of 36 for the linear
+  model. No curve, error or comparison was printed or opened, nothing was scored, and the
+  files were deleted. The models had been sealed on 26 December and are unchanged. The
+  coverage of the baseline is therefore no longer a blind result.
+- Apart from that, the state-space baseline has never been fitted to, chosen on or scored
+  on them, and its settings come from invented data.
+- ☐ Orion: please state the same, or what differs, for every arm of the pipeline.
 
 ## Methods, fixed before the study is built
 
 | Registered name | Model | Fixed by |
 |---|---|---|
-| `state_space` | the fit that was issued on 26 December for all 16 training events, unchanged | nine digests in `SEALED_MODELS.csv` |
-| `linear` | the same for the linear model | nine digests in `SEALED_MODELS.csv` |
+| `state_space` | the fit that was issued on 26 December for all 16 training events, unchanged | nine digests in `configs/phase_c_expansion_state_space_models.csv` |
+| `linear` | the same for the linear model | nine digests in the same file |
 | `persistence` | the declared start | no model |
 | ☐ pipeline arms | one model per system, fitted on all 16 events | ☐ digests from Orion |
 
-Every registered method stays in all tables, also if it hands in nothing.
+Every registered method stays in all tables, also if it hands in nothing. The program that
+issues the baseline's forecasts stops if a fit is not the one on the list.
 
 ## Rules
 
@@ -41,10 +51,12 @@ Every registered method stays in all tables, also if it hands in nothing.
    repaired or replaced by another model.
 2. **Error.** Mean squared error after time zero over the variance of all 16 clean fitting
    events with their starts. Equal weight per event, then per system.
-3. **Report** the error of every system, its median and worst event, the median system,
-   the mean over systems and over the seven equation families. A mean over an incomplete
-   system is withheld. Paired differences use the events that both methods forecast.
-4. **Beside the score:** valid forecasts beyond the largest possible value of an output.
+3. **Report** the error of every system, its median and worst event, the median system and
+   the means over systems and over the seven equation families (`scores.csv`). A mean over
+   an incomplete system is withheld. `paired.csv` compares two methods on the events that
+   both forecast validly.
+4. **Beside the score:** valid forecasts beyond the largest possible value of an output
+   (`coverage.csv`).
 5. **No pooling** with the 135 omitted events of the grouped halves or with the earlier
    144 events of the alternating halves.
 6. One score, after all forecasts are sealed. No method is changed afterwards under the
@@ -59,9 +71,15 @@ set per system. With the grouped halves there are 27 sets, at most 11.25 hours p
 - The limit covers everything that leads to the model: warm starts, model search, failed
   and rejected fits, internal folds and numerical checks.
 - **The list of work is fixed before it starts and is done to the end.** The limit is used
-  to size that list. An overrun is reported and nothing is cut. The reason is in the
-  records of the baseline: a repeat of identical fits took between 3% and 28% longer per
-  set, so a limit that stops a fit would make results depend on the load of the computer.
+  to size that list. An overrun is reported and nothing is cut. The reason is that
+  processor time is no fixed amount of work on this computer, which has three kinds of
+  cores. A repeat of identical fits took between 3% and 28% longer per set, and one fixed
+  fit took 16 to 22 seconds in normal use and 33 to 66 seconds as a background job. A limit
+  that stops a fit would make results depend on the load.
+- **Every method also reports the time of one reference job**, measured at the same
+  priority and beside the same other work as its own run
+  (`python -m scripts.state_space_baseline.reference_job`, an invented fit of about 20
+  seconds). Minutes are compared only together with it.
 - Language-model calls, tokens, accelerator time and wall time are listed apart, for every
   method.
 
@@ -71,8 +89,10 @@ set per system. With the grouped halves there are 27 sets, at most 11.25 hours p
 | State-space model, mean of 27 sets | 14.4 | 16.0 |
 | Linear model, largest set | 3.6 | 3.9 |
 
-☐ Agree on 25 minutes. ☐ Agree that a method that was already fitted states what it used
-instead of being fitted again.
+The baseline ran six fits at a time at low priority. Its reference time was not measured.
+
+☐ Agree on 25 minutes, fixed work and the reference job. ☐ Agree that a method that was
+already fitted states what it used instead of being fitted again.
 
 ## Failures
 
@@ -90,9 +110,10 @@ instead of being fitted again.
 | 3 | one person | build the study | digest of the study |
 | 4 | each developer | forecast from the handout only | – |
 | 5 | the same person | seal all hand-ins | digest of the hand-ins |
-| 6 | the same person | score once | the three tables |
+| 6 | the same person | score once | `result.json` and the tables |
 
-The tools exist and are tested on invented data. After step 2, in the agreed commit:
+The tools exist. After step 2, in the agreed commit and with the first line of
+`docs/PHASE_C_CUSTODIAN.md`:
 
 ```bash
 V="$HOME/custodian/validation-1"
@@ -100,4 +121,5 @@ python -m scripts.benchmark_expansion.custodian develop --study "$V/study" --han
 python -m scripts.state_space_baseline.issue forecast --run output/state-space-qualification-1 --handout "$V/handout" --output "$V/baseline"
 ```
 
-Steps 5 and 6 are steps 3 and 4 of `docs/PHASE_C_CUSTODIAN.md`.
+Steps 5 and 6 are steps 3 and 4 of the same guide. The result calls itself a development
+comparison and cannot be formal.

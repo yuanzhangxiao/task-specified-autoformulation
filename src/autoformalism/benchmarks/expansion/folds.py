@@ -35,7 +35,8 @@ from autoformalism.benchmarks.expansion.events import (
 from autoformalism.benchmarks.expansion.systems import System
 
 PROTOCOL = "expansion-grouped-halves-1"
-REGISTERED = Path("configs/phase_c_expansion_grouped_halves.json")
+PROJECT = Path(__file__).resolve().parents[4]  # not the current folder
+REGISTERED = PROJECT / "configs/phase_c_expansion_grouped_halves.json"
 ANCHOR = "train_zero"
 RETURN_KNOTS = 2  # inputs that agree on at least this many final knots have returned
 FIRST_HALF = {  # design names without "train_"; the second half takes the rest

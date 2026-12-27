@@ -17,7 +17,15 @@ from autoformalism.benchmarks.expansion.submission import Contract, check_file
 from autoformalism.benchmarks.expansion.systems import SYSTEMS
 from scripts.benchmark_expansion import invented_example, package
 from scripts.benchmark_expansion.study import load
-from scripts.state_space_baseline import diagnose, issue, model, run, training
+from scripts.state_space_baseline import (
+    diagnose,
+    issue,
+    model,
+    reference_job,
+    run,
+    sealed,
+    training,
+)
 from scripts.state_space_baseline.model import Layout, simulate
 from scripts.state_space_baseline.training import Events, Scaling, Settings, fit
 from tests.expansion_runs import trained
@@ -196,6 +204,22 @@ def test_the_same_seed_gives_the_same_fit():
     assert np.array_equal(a.parameters, b.parameters)
     assert not np.array_equal(a.parameters, c.parameters)
     assert a.effort.sensitivity_passes >= a.effort.iterations > 0
+
+
+def test_the_reference_job_is_the_same_work_every_time(monkeypatch):
+    """Only its time may differ, which is what it measures."""
+    a, b = (reference_job.measure(2, QUICK) for _ in range(2))
+    assert a["work"] == b["work"] and a["sensitivity_passes"] == b["sensitivity_passes"]
+    assert len(a["repeats"]) == 2 and a["processor_seconds"] > 0
+    states = iter((0, 1))
+    other = replace(QUICK, seed=1)
+
+    def changing(events, latent, start, settings):
+        return fit(events, latent, start, (settings, other)[next(states)])
+
+    monkeypatch.setattr(reference_job, "fit", changing)
+    with pytest.raises(RuntimeError, match="gave different parameters"):
+        reference_job.measure(2, QUICK)
 
 
 def test_thinned_or_mixed_clocks_are_refused():
@@ -385,10 +409,9 @@ def test_the_tables_change_nothing_in_the_run(finished, tmp_path):
 
 def test_the_refined_objective_is_the_recorded_one_at_the_step_of_the_fit(finished):
     root, halves = finished
-    known = run._halves(halves)
-    found = diagnose.Finished(root / "packets", root / "out", known, next(iter(known)))
-    settings = diagnose.settings(root / "out")
-    for r in diagnose.objective_rows(found, settings, fine=settings.refine):
+    done = sealed.Run(root / "packets", root / "out", halves)
+    found = diagnose.Finished(done, next(iter(done.halves)))
+    for r in diagnose.objective_rows(found, fine=done.settings.refine):
         assert r["objective_refined"] == pytest.approx(r["objective_as_fitted"], 1e-9)
 
 
@@ -420,6 +443,8 @@ def test_a_curve_that_breaks_its_constraint_earns_nothing(finished, tmp_path):
     linear = found["behaviour"]["linear, replay"]
     assert (linear["agrees"], linear["unavailable"]) == (1, 3)
     assert linear["own level"] == {"unavailable": 2, "agrees": 1}
+    marks = {(r["method"], r["invalid_runs"]) for r in _table(out, "behaviour")}
+    assert ("state_space", "") in marks and len(marks) > 2
     rows = [r for r in _table(out, "behaviour") if r["method"] == "linear"]
     broken = {r["contrast"]: r["invalid_runs"] for r in rows if r["events"] == "replay"}
     assert broken["return"] == names["train_step_100"] and broken["rebound"] == ""
@@ -432,6 +457,78 @@ def test_a_curve_that_breaks_its_constraint_earns_nothing(finished, tmp_path):
     assert (one["event"], one["samples"]) == (names["train_sine_nu0p01"], "1")
     assert one["valid_under_the_stated_constraint"] == "True"
     assert errors["linear"]["replay"]["valid_beyond_range"] == 1
+
+
+# -------------------------------------------------------------- the right sealed files
+def _changed_seal(path, change):
+    """Another content under an honest digest."""
+    value = read_seal(path)
+    change(value)
+    path.unlink()
+    seal(path, value)
+
+
+def test_a_run_with_other_packets_halves_code_or_settings_is_refused(whole, tmp_path):
+    root, halves, _ = whole
+    assert sealed.Run(root / "packets", root / "out", halves).settings == QUICK
+    out = tmp_path / "out"
+    shutil.copytree(root / "out", out)
+    record = json.loads(halves.read_text())
+    record["halves"]["tank"]["A"]["fit"].pop()
+    other = tmp_path / "halves.json"
+    other.write_text(json.dumps(record))
+    with pytest.raises(ValueError, match="another run: its halves_sha256 differs"):
+        sealed.Run(root / "packets", out, other)
+    for part, value in (
+        ("source_sha256", {"model.py": "0"}),
+        ("settings", {"ridge": 1.0}),
+        ("numpy", "1.0"),
+        ("note", "x"),
+    ):
+        shutil.copy(root / "out" / "plan.json", out / "plan.json")
+        _changed_seal(out / "plan.json", lambda v, p=part, x=value: v.update({p: x}))
+        with pytest.raises((TypeError, ValueError), match=f"{part} differs|{part}"):
+            sealed.Run(root / "packets", out, halves)
+
+
+@pytest.mark.parametrize("wrong", ["another start", "another fit", "another file"])
+def test_forecasts_are_used_only_with_the_fit_they_came_from(whole, tmp_path, wrong):
+    """Seals agree in all three cases, but the parts do not belong together."""
+    root, halves, _ = whole
+    out = tmp_path / "out"
+    shutil.copytree(root / "out", out)
+    packet = json.loads(halves.read_text())["halves"]["tank"]["packet"]
+    path = out / "forecasts" / "linear" / "all" / f"{packet}.json"
+    job = run.Job(**read_seal(path)["fit"])
+    if wrong == "another start":
+        start = (job.start + 1) % run.REFITS
+        _changed_seal(path, lambda v: v["fit"].update(start=start))
+        words = "was not made with the chosen fit"
+    elif wrong == "another fit":  # it would win with its smaller loss
+        start = replace(job, start=(job.start + 1) % run.REFITS)
+        _changed_seal(out / start.path, lambda v: v.update(loss=0.0))
+        words = "was not made with the chosen fit"
+    else:
+        other = replace(job, start=(job.start + 1) % run.REFITS)
+        (out / job.path).unlink()
+        shutil.copy(out / other.path, out / job.path)
+        words = "holds another fit"
+    done = sealed.Run(root / "packets", out, halves)
+    with pytest.raises(ValueError, match=words):
+        done.issued(packet, "all", "linear")
+
+
+def test_the_committed_list_names_one_fit_for_every_packet_and_model():
+    """It fixes what the baseline may hand in for a study that is built later."""
+    known, rows = run._halves(folds.REGISTERED), sealed.published()
+    assert [(r["packet"], r["method"]) for r in rows] == [
+        (p, m) for p in known for m in run.ARMS
+    ]
+    for r in rows:
+        assert r["system"] == known[r["packet"]]["system"]
+        folder = f"fits/{r['packet']}/all/{r['method']}"
+        assert r["fit"].startswith(f"{folder}/z{r['latent']}_refit_start")
+        assert len(r["sha256"]) == 64
 
 
 def test_an_omitted_contrast_needs_every_run_but_the_undisturbed_one():
@@ -496,7 +593,7 @@ def test_the_sealed_fits_forecast_new_requests_without_a_fit(whole, tmp_path):
     study = tmp_path / "study"
     invented_example.build(study)
     before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
-    listed = issue.models(root / "out", halves)
+    listed = sealed.models(sealed.Run(root / "packets", root / "out", halves))
     assert {(r["system"], r["method"]) for r in listed} == {
         (s, m) for s in ("tank", "rod") for m in run.ARMS
     }
@@ -505,16 +602,22 @@ def test_the_sealed_fits_forecast_new_requests_without_a_fit(whole, tmp_path):
         assert fit["job"]["fold"] is None and fit["job"]["subset"] == "all"
         assert r["sha256"] == release.file_sha256(root / "out" / r["fit"])
         assert len(fit["fitting_events"]) == 4  # all training events of the packet
-    rows = issue.forecast(study, root / "out", tmp_path / "hand-ins")
+    models = tmp_path / "models.csv"
+    issue._csv(models, listed)
+    places = study, root / "out", tmp_path / "hand-ins", halves
+    with pytest.raises(ValueError, match="lists another fit of state_space for tank"):
+        issue.forecast(*places)  # the committed list belongs to another run
+    assert not (tmp_path / "hand-ins").exists()
+    rows = issue.forecast(*places, models)
     assert len(rows) == 2 * 3 and all(r["valid"] == r["requested"] for r in rows)
     assert {p: p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
-    assert issue.forecast(study, root / "out", tmp_path / "hand-ins") == rows
+    assert issue.forecast(*places, models) == rows
     cases, _ = load(study)
     for case in cases:
         errors = {}
         for method in issue.METHODS:
             path = tmp_path / "hand-ins" / method / f"{case.packet}.json"
-            found = check_file(case.key.contract, path, case.packet)
+            found = check_file(case.key.contract, path, case.packet, method)
             scored = accuracy.system_records(
                 case.system, case.key, found, case.fitting, case.primary
             )
@@ -527,11 +630,20 @@ def test_the_adapter_sees_starts_and_inputs_only(tmp_path):
     invented_example.build(tmp_path)
     path = next((tmp_path / "requests").glob("*.json"))
     request = read_seal(path)
+    fitted, _ = run._packet(tmp_path / "packets", path.stem)
     task = release.read_learner(tmp_path / "packets" / path.stem).task
-    events = issue._events(request, Contract.from_request(request, task))
+    contract = Contract.from_request(request, task)
+    events = issue._events(request, contract, fitted)
     assert np.array_equal(
         events.outputs, np.broadcast_to(events.outputs[:, :, :1], events.outputs.shape)
     )
+    # The model knows time as a share of the run, so a longer run would be stretched.
+    late = replace(contract, clocks={k: v * 1.5 for k, v in contract.clocks.items()})
+    with pytest.raises(ValueError, match="another clock than the training runs"):
+        issue._events(request, late, fitted)
+    with pytest.raises(ValueError, match="other outputs than the model has"):
+        other = replace(fitted, domains=("x",) * len(fitted.domains))
+        issue._events(request, contract, other)
     source = Path(issue.__file__).read_text()
     assert "answers" not in source and "holdout" not in source
 
