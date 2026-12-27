@@ -108,3 +108,26 @@ def test_anchored_report_input(tmp_path):
     p.write_text("b")
     with pytest.raises(ValueError, match="Unrecognized"):
         sources.verified(p, digest)
+
+
+def test_label_audit_uses_identical_coverage_rules():
+    q = {
+        "source": "p",
+        "target": "r",
+        "kind": "path",
+        "role": "required",
+        "status": "consistent",
+    }
+    item = {"grade": "supported", "checks": [q], "covered": False}
+    for view in ("declared", "complete"):
+        grades = outcomes.reading_grades(item, item, False)
+        expected = "supported" if view == "declared" else "interpretation_gap"
+        assert grades["qwen_" + view] == grades["independent_" + view] == expected
+    empty = item | {"checks": [q | {"kind": "formal_paths"}]}
+    assert set(outcomes.reading_grades(empty, empty, False).values()) == {
+        "interpretation_gap"
+    }
+    assert outcomes.common_checks(item, item) == {"consistent / consistent": 1}
+    assert not outcomes.common_checks(
+        item, item | {"checks": [q | {"role": "forbidden"}]}
+    )

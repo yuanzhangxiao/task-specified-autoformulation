@@ -169,11 +169,40 @@ def behavior(item: dict) -> dict:
     }
 
 
+def common_checks(previous: dict, supplied: dict) -> Counter:
+    """Compare only identical executable assertions, retaining the same modality."""
+
+    def by_key(item):
+        return {
+            (q["kind"], q["source"], q["target"], q["role"]): q["status"]
+            for q in item["checks"]
+            if q["kind"] != "formal_paths"
+        }
+
+    old = by_key(previous)
+    new = by_key(supplied)
+    return Counter((old[k] + " / " + new[k]) for k in old.keys() & new.keys())
+
+
+def reading_grades(before: dict, after: dict, complete: bool) -> dict:
+    """Use symmetric reporting gates. Empty readings never count as successes."""
+    result = {}
+    for reader, r, covered in (
+        ("qwen", before, before["covered"]),
+        ("independent", after, complete),
+    ):
+        present = any(q["kind"] != "formal_paths" for q in r["checks"])
+        for scope, ok in (("declared", present), ("complete", present and covered)):
+            result[f"{reader}_{scope}"] = r["grade"] if ok else "interpretation_gap"
+    return result
+
+
 def panel_score(s) -> dict:
     """Contrast grading, independent behavioral agreement and prior model readings."""
     rows, originals = {}, Counter()
     matrix = Counter()
-    labels = {k: Counter() for k in (*selection.MODES, "previous")}
+    labels = {f"{r}_{v}": Counter() for r in ("qwen", "independent") for v in VIEWS}
+    common = Counter()
     flags = Counter()
     for k, v in s.panel.items():
         row = assignment(v, s.context[k])
@@ -184,6 +213,9 @@ def panel_score(s) -> dict:
         scores = {}
         for slot, m in v["models"].items():
             item = behavior(s.behavior[k]["models"][slot])
+            before = old["models"][slot]["cases"][PRIMARY]
+            after = m["cases"][PRIMARY]
+            common.update(common_checks(before, after))
             scores[slot] = item
             grade = m["cases"][PRIMARY]["grade"]
             if slot == v["primary"]:
@@ -191,8 +223,10 @@ def panel_score(s) -> dict:
             outcome = (
                 "agrees"
                 if item["all_agree"]
-                else "discrepancy"
-                if item["discrepancy"]
+                else "fails"
+                if item["tally"].get("fails")
+                else "differs"
+                if item["tally"].get("differs")
                 else "open"
             )
             matrix[grade + " / " + outcome] += 1
@@ -201,16 +235,10 @@ def panel_score(s) -> dict:
                 flags[reason + " / " + grade] += 1
             earlier = s.labels[k].get(slot, {}).get("review")
             if earlier:
-                before = old["models"][slot]["cases"][PRIMARY]
-                labels["previous"][
-                    earlier["verdict"]
-                    + " / "
-                    + (before["grade"] if before["covered"] else "interpretation_gap")
-                ] += 1
-                for mode in selection.MODES:
-                    labels[mode][
-                        earlier["verdict"] + " / " + m["cases"][mode]["grade"]
-                    ] += 1
+                for which, value in reading_grades(
+                    before, after, not row["incomplete"]
+                ).items():
+                    labels[which][earlier["verdict"] + " / " + value] += 1
         row["behavior"] = scores
     return {
         "rows": rows,
@@ -218,6 +246,7 @@ def panel_score(s) -> dict:
         "original_behavior": dict(originals),
         "behavior_by_grade": dict(matrix),
         "comparison": {m: dict(c) for m, c in labels.items()},
+        "common": dict(common),
         "orientation": dict(flags),
     }
 
