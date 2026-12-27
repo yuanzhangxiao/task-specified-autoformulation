@@ -22,6 +22,8 @@ def common_loss(r: Realization, q: Claim) -> dict:
     """One rate occurrence, two sinks and nontrivial dependence on the actor."""
     if r.model is None or r.endpoint != "rate":
         return verdict("unresolved", "no_process_ledger")
+    if not any(graph.paths(r.profile.declared, a, q.target) for a in r.participants(q)):
+        return verdict("conflict", "no_possible_participant_influence")
     for j, (f, g) in enumerate(zip(r.model.flows, r.gains, strict=True)):
         if (
             not g

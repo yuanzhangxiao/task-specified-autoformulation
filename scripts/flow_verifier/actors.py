@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fractions import Fraction
 from itertools import pairwise
 
 import numpy as np
@@ -169,6 +170,45 @@ def via(r: Realization, q: Claim) -> dict:
     )
 
 
+def cooperative(r: Realization, driver: str, target: str) -> dict | None:
+    """Prove every driven off-diagonal walk reinforces the direct action.
+
+    For an affine realization, propagate signs from the driver. If consistent,
+    a diagonal reflection makes the driven subsystem Metzler with nonnegative
+    input column. Variation of constants then excludes an opposing return,
+    regardless of the diagonal dynamics and the duration of the intervention.
+    """
+    if r.model is None or r.endpoint != "rate":
+        return None
+    coefficients: dict[Edge, Fraction] = {}
+    for f, g in zip(r.model.flows, r.gains, strict=True):
+        if not g or not f.factors:
+            continue
+        if len(f.factors) != 1 or f.shape != "level":
+            return None
+        for e in f.effects:
+            edge = f.factors[0], e[1:]
+            v = Fraction(g) if e.startswith("+") else -Fraction(g)
+            coefficients[edge] = coefficients.get(edge, Fraction()) + v
+    if not coefficients.get((driver, target)):
+        return None
+    orientation = {driver: 1}
+    todo = [driver]
+    while todo:
+        x = todo.pop()
+        for (a, b), v in coefficients.items():
+            if a != x or b == a or not v:
+                continue
+            sign = orientation[a] * (1 if v > 0 else -1)
+            if b in orientation:
+                if orientation[b] != sign:
+                    return None
+            else:
+                orientation[b] = sign
+                todo.append(b)
+    return orientation
+
+
 def opposition(r: Realization, q: Claim) -> dict:
     """Sufficient local witness using the accumulator's own feedback term.
 
@@ -180,6 +220,9 @@ def opposition(r: Realization, q: Claim) -> dict:
     if m is None or r.endpoint != "rate":
         return verdict("unresolved", "no_explicit_rate")
     s, t = q.source, q.target
+    proof = cooperative(r, s, t)
+    if proof:
+        return verdict("conflict", "all_walks_reinforce", orientation=proof)
     evidence_rows = []
     for actor in r.participants(q):
         inputs = [

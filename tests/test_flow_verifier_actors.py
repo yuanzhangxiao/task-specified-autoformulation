@@ -101,6 +101,33 @@ def test_two_separate_removals_are_not_one_process():
     r = realization(flow(features, "-y1"), flow(features, "-y2"), outputs=("y1", "y2"))
     assert common_loss(r, q)["status"] == "unresolved"
     r = realization(flow("y1 z1", "-y1", "-z1"), outputs=("y1", "y2"))
+    assert common_loss(r, q)["status"] == "conflict"
+
+
+def test_sign_certificate_includes_longer_walks_and_both_driver_signs():
+    q = Claim("accumulated_opposition", "u1", "y1", "internal")
+    r = realization(
+        flow("u1", "-y1"),
+        flow("y1", "-z1"),
+        flow("z1", "-z2"),
+        flow("z2", "+y1"),
+        flow("z1", "-z1"),
+        hidden=("signed", "signed"),
+    )
+    proof = actors.opposition(r, q)
+    assert proof["status"] == "conflict" and proof["orientation"]["z2"] == -1
+    different = realization(*r.model.flows, flow("z1", "+y1"), hidden=r.model.hidden)
+    assert actors.cooperative(different, "u1", "y1") is None
+    nonlinear = realization(*r.model.flows, flow("y1 z1", "+y1"), hidden=r.model.hidden)
+    assert actors.cooperative(nonlinear, "u1", "y1") is None
+
+
+def test_unconnected_stock_and_explicit_rate_with_no_variation():
+    q = Claim("common_loss", "y1", "y1", "internal")
+    r = realization(flow("y1", "-y1"), flow("z1", "-z1"))
+    assert common_loss(r, q)["status"] == "conflict"
+    r = realization(flow("y1 z1", "-y1", "-z1"))
+    r.activity.points["z1"][:] = 1.0
     assert common_loss(r, q)["status"] == "unresolved"
 
 
