@@ -42,6 +42,8 @@ The 89.9% error reduction from refitting to full revision reproduces the earlier
 
 The table reports whole-event development validation NMSE. For each output we averaged squared errors after the observed initial point and divided by the variance of that output over the training observations. We averaged equally over outputs, events and finally systems. Differences near numerical zero have no practical ranking significance. The large change in the average comes from a few specific interventions.
 
+Compared with extra refitting, the full search improved all four validation schedules for iodide, all four for chemotaxis and three of four for respiration. The positive nutrient pulse was the exception. Its error rose from 0.002189 to 0.006405. On the faster sinusoidal nutrient schedule the error fell from 0.484576 to 0.091480. These are paired descriptions of the development events, with no independence assumption across schedules.
+
 ## One equation form, two different obligations
 
 A fitted term in two independently selected models has the form
@@ -54,7 +56,7 @@ A fitted term in two independently selected models has the form
 
 In **iodide**, the statement requires a hidden stock responding to iodide and removing it. That stock could regulate removal without also being consumed. Joint consumption is an additional hypothesis. The two-question reader left it open. The direct reader was inconsistent. Allowing the edit reduced validation NMSE from 0.010566 to approximately zero. This shows the practical value of the candidate in this search. It does not identify a unique physical law.
 
-In **respiration**, the statement also says that consumption depletes the oxygen stock. Joint consumption is required under the independent reading. The two-question reader could not establish it, while the direct reader required it. Withholding the edit raised the error from 0.027711 to 0.155888. Thus 0.014242 of the two-question mean gap of 0.015416 came from uncertainty on respiration. Only about 0.001174 came from excluding unambiguously optional triggers as classified by that reader. Across both experiments this latter numerical effect comes essentially entirely from iodide. In the direct arm only the 20 disputed iodide slots changed. No gain can be assigned to excluding *only* explicitly optional triggers there.
+In **respiration**, the statement also says that consumption depletes the oxygen stock. Joint consumption is required under the independent reading. The two-question reader could not establish it, while the direct reader required it. Withholding the edit raised the error from 0.027711 to 0.155888. Thus 0.014242 of the two-question mean gap of 0.015416 came from replacing the 20 disputed respiration slots. About 0.001174 came from replacing 44 slots triggered solely by hypotheses the reader considered optional. Essentially all of that smaller difference came from iodide. The direct reader classified the iodide trigger as disputed and replaced just those 20 slots. Its ablation gives no isolated estimate for optional triggers.
 
 [Shared search budget and precise ablation](PHASE_C_MECHANISM_SCOPE_METHOD.md) · [Why an effect does not determine a unique wiring](PHASE_C_MECHANISM_SCOPE_LOGIC.md)
 
