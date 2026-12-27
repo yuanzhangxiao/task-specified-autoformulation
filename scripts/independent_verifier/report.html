@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>Which equations can we recommend? · Scientific verification</title>
+<style>@@STYLE@@</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="kicker"><span>Autoformalism</span> Scientific verification &nbsp; / &nbsp; 27 December 2026</div>
+<h1>Which equations can we recommend?</h1>
+<p class="lead">Each of the nine original choices passed the requirements we could test. For seven of them, a part of the scientific statement still had no faithful test.</p>
+<div class="snapshot">
+<div><b>9 / 9</b>Original choices passed<br>the executable checks</div>
+<div><b>2 / 9</b>Also covered the full<br>mechanism wording</div>
+<div><b>24 / 136</b>Fresh pools with a supported<br>choice under full coverage</div>
+<div><b>19 / 24</b>Correct control decisions<br>Five withheld · zero wrong</div>
+</div>
+<p class="small">Training data only · Expansion v2.3 · Nine systems from seven equation families · Dependent conditions</p>
+</div></header>
+<nav><div class="wrap"><a href="#decision">Selection</a><a href="#models">Nine originals</a><a href="#expansion">136 conditions</a><a href="#roles">Measured variables</a><a href="#controls">Controls</a><a href="#method">Evidence</a></div></nav>
+<main class="wrap">
+<noscript>Use a browser with JavaScript enabled to explore fitted equations and curves. The embedded plot data stay on this device.</noscript>
+<div id="problem" role="alert" hidden></div>
+<section id="decision">
+<p class="index">01 &nbsp; / &nbsp; Scientific choice and forecast</p>
+<h2>Reject conflicts before ranking hypotheses</h2>
+<div class="cols two">
+<div><h3>For the scientific recommendation</h3>
+<p>Check that the mechanism statement is covered. Exclude every model with a conflict. Keep those with the fewest unresolved requirements. Within that group, take a simple model near the lowest training error.</p>
+<p><b>Binding</b> means explicitly required or forbidden. An unresolved test lacks enough evidence to establish either outcome. An optional hypothesis never counts. A provisional choice is a lead to investigate.</p></div>
+<div><h3>For the numerical forecast</h3>
+<p>Use the near-best band across <em>all</em> eligible fits. Prefer a supported model inside that band. Otherwise retain the numerical choice, showing its scientific limitations and any supported alternative separately.</p>
+<p>Both rules found the same supported model whenever one existed. Seven provisional choices fell outside the forecast band. Replacing a forecast in those cases would sacrifice training accuracy without settling the mechanism.</p></div>
+</div>
+<div class="callout">
+<h3>What happened in the 136 fresh pools?</h3>
+<div id="breakdown"></div>
+<p class="small">Of 24 supported choices, 14 were inside the forecast band and 10 outside. Two were sensitive to the sign of a hidden coordinate. These are verifier decisions about fitted equations. They do not identify the true mechanism.</p>
+</div>
+<details><summary>Why the two policies can choose different equations</summary>
+<p>Let <i>B(P)</i> include fits with loss at most <i>m</i> + max(0.0001, 0.05<i>m</i>), where <i>m</i> is the lowest loss in pool <i>P</i>. Let <i>S</i> be fully supported fits. The prior policy first looks in <i>S</i> ∩ <i>B(P)</i> and otherwise reports a separate choice from <i>B(S)</i>. The science-first policy goes straight to <i>B(S)</i> when <i>S</i> is nonempty. Both must agree on the existence of a supported fit. Agreement on its identity is empirical.</p>
+<p>Consider a conflicting fit at 0.0200 and two supported ones at 0.0209 and 0.0215. If the last is simpler, the new rule chooses it. The original global band ends at 0.0210 and admits only the first supported fit. Within each band the inherited parent has priority, followed by lower complexity, loss and stable identifier. This is a mathematical example.</p>
+</details>
+</section>
+<section id="models">
+<p class="index">02 &nbsp; / &nbsp; Archived equations</p>
+<h2>The original choices survived rechecking</h2>
+<p>The same 873 fits and 760 original selection slots were assessed again. No coefficients changed. All nine choices also matched the 25 training contrasts scored by the benchmark authors’ reader. Each row opens its fitted equations and data.</p>
+<div id="primaryTable" class="scroll"></div>
+<p class="small">“Passed” counts fits in the selection pool passing the executable portion. “Open text” means the independent reader could not translate every obligation faithfully. NMSE is the training rollout error.</p>
+<div class="feature">
+<h3>How two different mechanisms can reproduce the same observations</h3>
+<p>In the trimolecular reaction, the selected model puts the supply <i>u</i> into an upstream state <i>Z</i>. A competing model sends the supply straight to <i>X</i> and drives <i>Z</i> from <i>X</i>. Both reproduce the rise and the reversal of the trajectories’ order. Only the first has the requested upstream path.</p>
+<div class="cols two equation"><div><span class="pill yes">Upstream route</span>
+<div class="formula">dZ/dt = u − X²Z<br>dX/dt = X²Z − X + 0.24</div><small>j15 · Fitted coefficients rounded</small></div>
+<div><span class="pill no">Missing upstream route</span>
+<div class="formula">dZ/dt ≈ 0.565X − 1.488Z<br>dX/dt ≈ 0.185 + 0.772u − 2.035Z</div><small>refit-07-1 · Negligible X coefficient omitted</small></div></div>
+<p>Identifying <i>Z</i> physically as the Y pool would require further evidence. The executable graph claim concerns the role it plays in the model.</p>
+<button data-case="reaction">Compare these equations</button>
+<button data-case="incubation">Inspect the incubation requirement</button>
+<button data-case="mesh">See an unresolved test</button>
+</div>
+<div class="viewer" id="archive"></div>
+<div id="behavior"></div>
+</section>
+<section id="expansion">
+<p class="index">03 &nbsp; / &nbsp; Fresh probes</p>
+<h2>What changes across measurement conditions?</h2>
+<p>Each condition received ten deterministic graph proposals with two starts each and up to 36 numerical trials per start. Of 2,720 slots, 10 exceeded the constructor’s capacity, 176 failed numerical or pathway admission and 2,534 could be assessed. These smaller pools test the verifier on fresh equations. The nine originals above came from a broader search.</p>
+<div class="cols two"><div>
+<h3>Executable requirements only</h3>
+<p>At least one fit passed in <b>88</b> pools. In 37 more, the best conflict-free model still had an unresolved test. Every fit conflicted in 11 pools.</p></div>
+<div><h3>Require complete mechanism wording</h3>
+<p>In <b>97</b> pools, at least one obligation lacked a faithful formal test. Of the remaining 39, 24 gave a supported choice, 10 gave a provisional hypothesis and five had only conflicting fits.</p></div></div>
+<div class="scroll" id="cohorts"></div>
+<p class="small">Each noise level has three draws per system. Training inputs and starts remain exact. A change of wording can change what the reader is able to express. Repeated fits and measurements are dependent.</p>
+<div class="feature">
+<h3>Where the recommendation differs from the prediction</h3>
+<p>On the sparsely observed rivalry task, the numerical forecast had mixed evidence about whether each percept weakened itself. The scientific choice reproduced the two required effects. It paid a higher training error. A noisy chemotaxis example shows why a provisional alternative needs a different label.</p>
+<button data-case="rivalry">Supported alternative</button>
+<button data-case="provisional">Provisional alternative</button>
+<button data-case="orientation">Sign-sensitive alternative</button>
+</div>
+<div class="filters">
+<label>System<select id="bySystem"></select></label>
+<label>Condition<select id="byGroup"></select></label>
+<label>Full scientific decision<select id="byResult"></select></label>
+<label class="check"><input id="changed" type="checkbox">Different from forecast</label>
+</div>
+<p class="small" id="matches" aria-live="polite"></p>
+<div id="poolTable" class="scroll compact"></div>
+<div class="viewer" id="probes"></div>
+<details><summary>How changing the names affected the assessment</summary><div id="names"></div></details>
+</section>
+<section id="roles">
+<p class="index">04 &nbsp; / &nbsp; Supplementary diagnostic</p>
+<h2>When a measured state needs to drive another</h2>
+<p>In six richer-measurement tasks the independent reader required an added measured state to influence a previously measured target. In the first library, every added state could only receive signals. All six were impossible in that library, before a single coefficient was estimated.</p>
+<p>We then tested the same change on <b>all nine</b> applicable packets. Add missing linear links in both directions between original and additional measurements wherever the complete change fits the same process cap. Keep the original slots and trial limits. The coefficients are free to take either sign. An additional term can increase cost per trial.</p>
+<div class="scroll" id="links"></div>
+<p class="small">A route is a necessary structural condition. A signed, ordered witness requires the stated intermediates in the stated order on one simple path or cycle. A repeated visit to a state can fall outside this test. A dash means no such test was supplied.</p>
+<div id="diagnosis"></div>
+<div class="viewer" id="participant"></div>
+</section>
+<section id="controls">
+<p class="index">05 &nbsp; / &nbsp; Independent mathematical controls</p>
+<h2>A path can give the wrong answer about the net effect</h2>
+<p>Twelve matched pairs of linear ODEs came with independently derived answers. Each pair has one satisfying and one violating model. The earlier check gave 18 correct, one wrong and five unresolved decisions. Adding interventions gave 19 correct and five unresolved. No incorrect decision remained on these examples.</p>
+<div class="callout">
+<h3>Example · Net reinforcement is forbidden</h3>
+<div class="formula">ẏ = −y + z₁ − z₂ + u &nbsp; &nbsp; ż₁ = y − 4z₁ &nbsp; &nbsp; ż₂ = 2y − 4z₂</div>
+<p>Hold the change in <i>y</i> at +1 starting from zero. The hidden contribution is <i>z</i>₁ − <i>z</i>₂ = −(1 − e<sup>−4t</sup>)/4. It is strictly negative for positive time. The positive branch alone led to a false rejection. The stronger verifier withheld judgment because its rule for certifying absence was more conservative than this calculation.</p></div>
+<div id="controlList"></div>
+<p class="small">These are targeted controls with exact answers. The counts describe these cases only. The same agent supplied the scientific readings and the analytic controls separately, before seeing model outcomes.</p>
+</section>
+<section id="method">
+<p class="index">06 &nbsp; / &nbsp; Interpretation and evidence</p>
+<h2>What the results establish</h2>
+<div class="cols two">
+<div><h3>What was independent</h3><p>The benchmark authors supplied the formal channels and pathways. A second AI reader, Orion, received the public specification and aliases. The reading was fixed before seeing fits or data for this study. Prior familiarity with the domains remains a limitation.</p>
+<p>Across 26 distinct specifications, 29 mechanism statements yielded 51 required predicates. The reader marked 40 as exact and 11 as partial. Only nine specifications covered every mechanism statement. The controls also examine explicit prohibitions.</p></div>
+<div><h3>What remains uncertain</h3><p>A supported decision concerns the current fitted equations under a fixed reading. It can use analytic arguments, active graph structure, matched training responses or stable numerical interventions. It does not assign a posterior probability. Agreement on training examples cannot establish the true physical mechanism.</p>
+<p>If changing the sign convention of an unconstrained hidden state changes the answer, the interpretation needs an orientation. The two affected full selections have alternatives without that flag. No registered choice was replaced retrospectively.</p></div>
+</div>
+<h3>Where the extra checks matter</h3><div id="ablation" class="scroll"></div>
+<h3>Same reading rule for both interpreters</h3><div id="comparison" class="scroll"></div>
+<p>Agreement here concerns 24 earlier AI assessments of familiar fitted equations. The earlier reviews and the new coding share a reader. The rows use the same rule for excluding empty or incomplete readings, but the actual lists of requirements may differ. They do not estimate interpreter accuracy.</p>
+<p class="small">Only public training events were used. No new LLM proposals or held-out scores entered the fits. Displayed plots preserve each sampled time and quantize levels within half of one part in 65,535 of each trace’s span. Reported errors and checks use unrounded data. The independent formal readings and complete decision tables accompany this report.</p>
+</section>
+</main>
+<footer><div class="wrap">Autoformalism · Independent specification study · Development evidence</div></footer>
+<script type="application/json" id="studyData">@@DATA@@</script>
+<script>@@CODE@@</script></body></html>
