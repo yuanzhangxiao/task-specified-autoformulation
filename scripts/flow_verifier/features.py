@@ -128,6 +128,21 @@ def assess(time, observed, predicted, radius: float, bound: Bound) -> dict:
     }
 
 
+def separation(x: tuple[float, ...], y: tuple[float, ...]) -> float | None:
+    """Minimum separation of peaks in two ordered sets, in linear time."""
+    if not x or not y:
+        return None
+    i = j = 0
+    gap = math.inf
+    while i < len(x) and j < len(y):
+        gap = min(gap, abs(x[i] - y[j]))
+        if x[i] < y[j]:
+            i += 1
+        else:
+            j += 1
+    return gap
+
+
 def point_errors(time, observed, predicted, radius: float) -> dict:
     """Compare predictions with the joint measurement envelope, without a cutoff."""
     sample = bounds(time, observed, radius)
@@ -136,11 +151,7 @@ def point_errors(time, observed, predicted, radius: float) -> dict:
     peak = p.peak[0]
     return {
         "peak_error": abs(peak - observed_peak),
-        "time_error": min(
-            abs(a - b) for a in p.times for b in bounds(time, observed, 0.0).times
-        )
-        if observed_peak > 0 and peak > 0
-        else None,
+        "time_error": separation(p.times, bounds(time, observed, 0.0).times),
         "recovery_error": abs(
             p.recovery[0] - (1.0 - abs(float(observed[-1])) / observed_peak)
         )
