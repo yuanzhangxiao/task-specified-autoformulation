@@ -1,0 +1,21 @@
+# Do the fitted equations satisfy the stated mechanism?
+
+27 December 2026 · Prospective integration on the [previously examined systems](PHASE_C_MECHANISM_EFFECTS_RESULTS.md)
+
+## Scope and decisions
+
+Keep the public programs, training schedules, candidate graphs, parameter vectors, original anonymous panel and comparison rosters fixed. No refitting, validation, test, simulator, model-specific hint or manual recoding of answers. The original nine selections and 24 reviewed equations are familiar development cases. Study all 873 eligible training fits. Compare the original process grades, the two subsequent readers and the new verifier. Report the same nine decisions with the original choices fixed first. Separately rerun the existing selector on the exact same full-search pools. Never promote a change to the earlier official result. Compare decisions on the identical equations and include conflicts, unsupported proposals and abstentions.
+
+Keep the exact existing selection loss, near-optimal band, priority for retaining the parent and tie breaks. Require full coverage of the mechanism bullets and no conflicting or unresolved obligation for scientific endorsement. A forecast can be unendorsed. An optional hypothesis can neither grant endorsement nor block it. Show supported alternatives outside the band separately. Do not use the number of partial successes to displace the numerical reference.
+
+## Additional review, sealed before seeing new outcomes
+
+Orion is a repeat AI reviewer, familiar with these systems and the method. Use the original frozen requirement units and protocol. Hold the new judgments outside the verification and selection code. Sample distinct remaining structures with no access to any scientific grades. Within each system consider all eligible non-parent realizations in the fixed study. Remove every structural signature already represented in the initial blind review, including other parameter starts. Supply at most one fit per remaining signature, minimizing training loss then slot ID. Take the best two such groups, then two more in ascending order of the deterministic digest of the signature with a fixed salt. Report the two strata separately. Reject repeated equation and coefficient identities. The structural key respects latent permutations and term ordering in the differential grammar, but does not imply mathematical inequivalence.
+
+Use opaque content identifiers and provide only equations, scaling and training evidence to the reviewer. Do not disclose the link table, scientific grades, losses or sampling strata. Lock the automatic procedures and decisions before opening any new verdicts. Count how many represented models are supported, how many conflicting models are supported, and how many unresolved cases are supported. A withheld decision is not a finding of conflict. This panel probes new parameterized structures on familiar tasks. It cannot estimate human agreement or prevalence in arbitrary models.
+
+## Fixed scientific policy
+
+Interpret each public requirement independently of any equations, scores, scientific reviews and simulator. Check formal public constraints in every trial. Keep explicit structural prohibitions distinct from effects. Quantities that must be removed together require a shared process witness. Effects come with an intervention, an endpoint, a direction or relationship, and a scope. Do not generalize a grid observation to a theorem. An absent sufficient witness alone never proves impossibility. Record optional and disputed mechanisms and evaluate them for explanation. Missing authoritative text, an unsupported construct, an ungrounded obligation or an unresolved explicit exclusion withholds endorsement.
+
+Use the [controlled effects study](PHASE_C_MECHANISM_EFFECTS_THEORY.md) and its existing numerical resolution conventions. Check bypasses on the original graph. Distinguish one active path, net internal action, and freely evolving levels. An opposing effect alone does not prove recovery. Keep sufficient process evidence and behavior tests in addition to signs. Compare the integrated method against a graph/process-only treatment of the same reading and a stricter evidence policy. Test the mathematical decision layer again after stripping natural names. These development comparisons set no target number of endorsements.
