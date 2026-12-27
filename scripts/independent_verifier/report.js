@@ -128,17 +128,28 @@
     ["Whole event",0,1],["First 10%",0,.1],["First half",0,.5],
     ["Middle half",.25,.75],["Second half",.5,1],["Last 10%",.9,1]
   ];
-  function draw(block,which,event,target,both,interval){
+  function draw(block,which,event,target,both,interval,response=null){
     const c=block.curves, [_,left,right]=intervals[interval];
-    const begin=Math.round((c.time.length-1)*left),end=Math.round((c.time.length-1)*right);
+    const begin=response?.first??Math.round((c.time.length-1)*left);
+    const end=response?.last??Math.round((c.time.length-1)*right);
     const t=c.time.slice(begin,end+1);
     const width=Math.max(250,Math.floor(which.clientWidth||600));
     const h=width>510?286:245, L=width>=460?76:60, R=18,T=17,B=40;
     const first=c.index.findIndex(i=>i>=begin),last=c.index.findLastIndex(i=>i<=end);
-    const observed=series(c.recorded,event,target).slice(first,last+1);
+    function trace(values,start,stop,observed){
+      const seq=series(values,event,target);
+      if(!response)return seq.slice(start,stop+1);
+      const k=observed?c.index.indexOf(response.base):response.base;
+      if(k<0)throw Error("Missing reference");
+      const off=response.controlled?series(values,response.off,target):null;
+      return seq.slice(start,stop+1).map((v,i)=>v-seq[k]-(off?off[i+start]-off[k]:0));
+    }
+    const observed=trace(c.recorded,first,last,true);
     const indices=c.index.slice(first,last+1).map(i=>i-begin);
-    const models=which.dataset.keys.split("|").filter(Boolean).map(q=>series(c.predicted[q],event,target).slice(begin,end+1));
+    const models=which.dataset.keys.split("|").filter(Boolean).map(q=>trace(c.predicted[q],begin,end,false));
     const values=observed.concat(...models);
+    const radius=response?.radius||0;
+    if(response)values.push(0,Math.min(...observed)-radius,Math.max(...observed)+radius);
     let a=Math.min(...values),b=Math.max(...values);
     const pad=(b-a || Math.max(1e-9,Math.abs(b)))*.095;
     a-=pad;b+=pad;
@@ -146,6 +157,13 @@
     const y=v=>T+(h-B-T)*(b-v)/(b-a);
     const pt=(i,v)=>x(i).toFixed(2)+","+y(v).toFixed(2);
     let s='<svg role="img" aria-label="'+safe(c.targets[target]+" · "+c.events[event])+'" viewBox="0 0 '+width+' '+h+'" width="'+width+'" height="'+h+'">';
+    if(response){
+      if(radius){
+        const band=sign=>observed.map((v,j)=>pt(indices[j],v+sign*radius));
+        s+='<polygon fill="#d7e4ee" points="'+band(1).concat(band(-1).reverse()).join(" ")+'"/>';
+      }
+      s+='<path fill="none" stroke-dasharray="3 3" stroke="#6f807e" d="M'+L+','+y(0)+'H'+(width-R)+'"/>';
+    }
     for(let i=0;i<=4;i++){
       const v=a+(b-a)*i/4, yy=y(v);
       s+='<path fill="none" stroke="#e4eaec" d="M'+L+','+yy+'H'+(width-R)+'"/><text text-anchor="end" x="'+(L-8)+'" y="'+(yy+4)+'">'+num(v,3)+'</text>';
@@ -171,7 +189,7 @@
       const u=t[0]+(xx-L)/(width-L-R)*(t.at(-1)-t[0]);
       const i=t.findIndex(v=>v>=u);
       const j=i<0?t.length-1:(i>0 && u-t[i-1]<t[i]-u?i-1:i), pos=indices.indexOf(j);
-      which.lastElementChild.textContent="t = "+num(t[j],6)+"   ·   Observed "+(pos<0?"unsampled":num(observed[pos],6))+"   ·   First "+num(models[0][j],6)+(both?"   ·   Second "+num(models[1][j],6):"");
+      which.lastElementChild.textContent="t = "+num(t[j],6)+"   ·   Observed "+(pos<0?"unsampled":num(observed[pos],6)+(radius?" ± "+num(radius):""))+(response?"   ·   Model ":"   ·   First ")+num(models[0][j],6)+(both?"   ·   Second "+num(models[1][j],6):"");
     });
   }
   function modelText(m){
@@ -187,6 +205,13 @@
     positive_path:"Positive path",positive_relay:"Positive mediated effect",upstream:"Upstream state before target",
     opposition:"Opposes the input effect",accumulation:"Accumulating internal quantity",inhibitory_return:"Inhibitory return",
     adaptation:"Return toward baseline",shared_loss:"Loss shared by two states",formal_paths:"Public channels and pathways"};
+  el("gaps").innerHTML=table(["System","What the verifier can ask","What remains open"],
+    data.primary.filter(p=>p.incomplete.length).map(p=>{
+      const bullets=Object.values(data.readings[p.key].bullets);
+      const questions=bullets.flatMap(b=>b.answer.items.map(z=>z.property.split("/").at(-1)));
+      return [rowlink("archive",p.key,p.name),questions.map(v=>safe(words[v]||v.replaceAll("_"," "))).join("<br>"),
+        bullets.flatMap(b=>b.unencoded).map(safe).join("<br>")];
+    }));
   function card(t,k,row,label){
     const m=t.models[k],reading=data.readings[t.program];
     const c=m.binding.map(q=>{
@@ -307,6 +332,45 @@
     targetEvent(area);
     if(scroll)pane.scrollIntoView({block:"start"});
   }
+  const contrasts=data.sampling.cases;
+  let sample,serial=0;
+  function replot(){
+    if(!sample)return;
+    const {row,block,target}=sample;
+    const index=Number(el("samplingPair").value),p=row.observations[index],key=el("samplingFit").value;
+    const controlled=el("samplingMode").value==="controlled";
+    const radius=data.sampling.q*row.sigma*Math.sqrt((controlled?2:1)*(p.base?2:1));
+    const plot=el("samplingPlot");
+    plot.dataset.keys=key;
+    draw(block,plot,p.on,target,false,0,{...p,controlled,radius});
+    const t=block.curves.time;
+    const fit=row.responses[key];
+    const verdict=!p.established?"Data inconclusive":fit[index]===p.established?"Direction and some return reproduced":fit[index]===0?"No clear simulated return":"Simulated return in the opposite direction";
+    const view=controlled?"controlled":"absolute", measured=row.size.observed[index][view];
+    const pct=v=>v==null?"undetermined":(v*100).toFixed(1)+"%";
+    const bound=radius?(measured.lower===null?" · fraction uncertain":" · bounds "+pct(measured.lower)+" to "+pct(measured.upper)):"";
+    el("sampleExtent").innerHTML="<b>Measured return "+pct(measured.fraction)+bound+"</b><b>Model return "+pct(row.size.simulations[key][index][view])+"</b>";
+    el("samplingCaption").textContent=verdict+" in the joint test of both views. Displaying "+block.curves.targets[target]+" during the held input. Reference t = "+num(t[p.base],5)+", step starts at "+num(t[p.start],5)+", last measurement at "+num(t[p.last],5)+". "+(radius?"Band ±"+num(radius,4)+" at sampled times.":"Measurements are exact.");
+    el("samplingJump").onclick=()=>show("probes",row.packet,true,{event:p.on,first:key,second:""}).catch(fail);
+  }
+  async function sampleCase(){
+    const id=++serial;
+    const row=contrasts[Number(el("samplingCase").value)];
+    const block=await unpack("fresh",row.packet);
+    if(id!==serial)return;
+    const c=block.curves,names=data.readings[block.program].aliases;
+    const keys=Object.keys(c.predicted);
+    const lead=row.choice||block.result.complete.forecast;
+    const title=k=>k+(k===row.choice?" · Scientific lead":"")+(k===block.result.complete.forecast?" · Forecast":"");
+    options("samplingFit",keys.map(k=>[k,title(k)]),lead);
+    options("samplingPair",row.observations.map((p,i)=>[i,c.events[p.on]+" / "+c.events[p.off]+(p.established?"":" · Inconclusive")]),0);
+    sample={row,block,target:c.targets.indexOf(names[row.target])};
+    replot();
+  }
+  const start=contrasts.findIndex(r=>r.choice&&r.sigma>0&&r.established===r.pairs);
+  options("samplingCase",contrasts.map((r,i)=>[i,r.condition]),Math.max(start,0));
+  el("samplingCase").onchange=()=>sampleCase().catch(fail);
+  for(const id of ["samplingMode","samplingFit","samplingPair"])el(id).onchange=replot;
   const chosen=(id)=>data.primary.find(x=>x.system===id).key;
   const freshId=(name)=>data.fresh.find(x=>x.name===name).token;
   // These are reporting links to post-decision examples. They cannot score or select.
@@ -340,9 +404,9 @@
   let timer;
   window.addEventListener("resize",()=>{
     clearTimeout(timer);
-    timer=setTimeout(()=>{for(const a of Object.keys(current))if(!el(a).hidden)update(a);},110);
+    timer=setTimeout(()=>{for(const a of Object.keys(current))if(!el(a).hidden)update(a);replot();},110);
   });
-  Promise.all(["reaction","rivalry","junction"].map(x=>example(x,false))).then(()=>{
+  Promise.all([sampleCase(),...["reaction","rivalry","junction"].map(x=>example(x,false))]).then(()=>{
     document.body.dataset.ready="yes";
   }).catch(fail);
 })();

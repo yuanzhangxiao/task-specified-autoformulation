@@ -51,6 +51,9 @@
 <p>The same 873 fits and 760 original selection slots were assessed again. No coefficients changed. All nine choices also matched the 25 training contrasts scored by the benchmark authors’ reader. Each row opens its fitted equations and data.</p>
 <div id="primaryTable" class="scroll"></div>
 <p class="small">“Passed” counts fits in the selection pool passing the executable portion. “Open text” means the independent reader could not translate every obligation faithfully. NMSE is the training rollout error.</p>
+<details><summary>Which parts of the seven statements remain untested?</summary>
+<p>These limits apply to every fit under the corresponding reading. The scientific question can be more specific than the mathematical test. The linked equations show the individual findings.</p>
+<div class="scroll" id="gaps"></div></details>
 <div class="feature">
 <h3>How two different mechanisms can reproduce the same observations</h3>
 <p>In the trimolecular reaction, the selected model puts the supply <i>u</i> into an upstream state <i>Z</i>. A competing model sends the supply straight to <i>X</i> and drives <i>Z</i> from <i>X</i>. Both reproduce the rise and the reversal of the trajectories’ order. Only the first has the requested upstream path.</p>
@@ -93,6 +96,42 @@
 <p class="small" id="matches" aria-live="polite"></p>
 <div id="poolTable" class="scroll compact"></div>
 <div class="viewer" id="probes"></div>
+<div class="feature" id="sampling">
+<h3>Did the model miss a return, or was the measurement inconclusive?</h3>
+<p>We followed up on the nine provisional choices with open recovery tests. The same diagnostic applied to every required recovery statement. Only the 16 chemotaxis conditions had one. Their 192 matched comparisons share data.</p>
+<p>The earlier test expected measured histories to coincide to rounding precision before the input changed. It also withheld a comparison if target sampling omitted a change in the input. Keeping the full input schedule and accounting for declared measurement error revealed <strong>170 clear returns</strong>, up from 60 usable comparisons. All 192 histories were compatible with a shared start and pre-intervention response.</p>
+<div class="scroll"><table>
+<thead><tr><th>Measurements</th><th>Matched steps</th><th>Usable before</th><th>Return established</th><th>Fits matching every step</th></tr></thead>
+<tbody>
+<tr><td>Full, clean</td><td>60</td><td>60</td><td>60</td><td>12 / 84</td></tr>
+<tr><td>1% noise</td><td>36</td><td>0</td><td>36</td><td>5 / 53</td></tr>
+<tr><td>5% noise</td><td>36</td><td>0</td><td>30</td><td>0 / 50</td></tr>
+<tr><td>10% noise</td><td>36</td><td>0</td><td>20</td><td>0 / 51</td></tr>
+<tr><td>Every second sample</td><td>12</td><td>0</td><td>12</td><td>0 / 19</td></tr>
+<tr><td>Every fourth sample</td><td>12</td><td>0</td><td>12</td><td>0 / 20</td></tr>
+</tbody></table></div>
+<p>Five additional fits showed some return on every step under 1% noise. All five still lacked evidence that an internal process opposed the input. With sparse observations the provisional leads reproduced only 4/12 and 7/12 returns. We left every registered decision unchanged.</p>
+<div class="callout"><h3>Moving toward baseline can still leave a large error</h3>
+<p>In the first example below, the measured change after subtracting the control fell from 0.333 to 0.0035 in magnitude. The fit fell from 0.107 to 0.100. Both count as a return. The model recovered only <b>6.3%</b> of its departure, compared with <b>98.9%</b> observed.</p>
+<p>We checked the size of this effect after seeing the plot. Across the five additional fits, the model recovered 4–13% and the simultaneous lower bounds exceeded 54% for every corresponding measurement. Even among all 53 eligible fits at 1% noise, the best reproduced the control-adjusted fraction within bounds on only 2/12 matched steps. This calculation did not affect selection.</p></div>
+<p class="small">Across the 53 fits and 12 steps at 1% noise, seven size comparisons were within the control-adjusted bounds and six within the unadjusted bounds. None matched both views at the same step. The 636 comparisons are dependent. A missing qualitative return is distinct from a model returning in the opposite direction.</p>
+<details><summary>How we measured a return</summary>
+<p>At each measured plateau time, subtract the last reading at or before the step. In a second view, also subtract the same change in the matched control. Require the largest departure to point in the same direction in both views and to exceed the remaining departure at the end. These are sampled statements. We cannot see a peak that lies entirely between observations.</p>
+<p>Each observed change has a band from the supplied independent Gaussian errors, with initial values and inputs exact. A simultaneous 95% rule covers 75,492 noisy scalar comparisons across prehistories and both views. The limit uses 4.9721 standard deviations and includes the uncertainty in the reference measurement. A return requires the same dominant direction and some decrease for every value allowed by those bands. A wide band can leave the answer open. These bounds concern measured changes, without assigning probabilities to models.</p>
+</details>
+<div class="viewOptions">
+<label>Condition<select id="samplingCase"></select></label>
+<label>Intervention / control<select id="samplingPair"></select></label>
+<label>Displayed response<select id="samplingMode"><option value="controlled">Change minus control change</option><option value="absolute">Change in intervention alone</option></select></label>
+<label>Fitted model<select id="samplingFit"></select></label>
+</div>
+<div id="samplingCaption" class="small"></div>
+<div id="sampleExtent" class="tags"></div>
+<p class="small">Fraction recovered = 1 − (absolute final departure / largest absolute departure). Each fraction uses that curve’s own peak. The band concerns the underlying observations. The two-view test only checks direction and some return.</p>
+<div class="legend"><span><i class="key" style="background:#182f42"></i>Measured change</span><span><i class="key" style="background:#00816d"></i>Simulated change</span><span><i class="key" style="background:#c3d6e7"></i>Measurement bounds when noisy</span></div>
+<div class="plot" id="samplingPlot"></div>
+<button id="samplingJump">Inspect the equations for this condition</button>
+</div>
 <details><summary>How changing the names affected the assessment</summary><div id="names"></div></details>
 </section>
 <section id="roles">

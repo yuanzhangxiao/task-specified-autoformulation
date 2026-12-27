@@ -41,6 +41,8 @@
     }
     for(const area of ["archive","probes","participant"])inspect(area);
     ensure(el("primaryTable").querySelectorAll("tbody tr").length===9,"Primary count");
+    ensure(el("gaps").querySelectorAll("tbody tr").length===7,"Coverage gaps");
+    ensure([...el("gaps").querySelectorAll("tbody tr")].every(r=>r.cells[2].textContent.length>20),"Unexplained gap");
     ensure(el("poolTable").querySelectorAll("tbody tr").length===136,"Training count");
     ensure(el("controlList").querySelectorAll("details").length===12,"Control count");
     ensure(el("links").querySelectorAll("tbody tr").length===9,"Supplement count");
@@ -75,6 +77,25 @@
         inspect(area);
       }
     }
+    let steps=0,clear=0;
+    for(const choice of el("samplingCase").options){
+      const old=el("samplingPair").firstChild;
+      select("samplingCase",choice.value);
+      await spin(()=>el("samplingPair").firstChild!==old);
+      for(const pair of el("samplingPair").options){
+        select("samplingPair",pair.value);
+        steps++;
+        for(const view of ["absolute","controlled"]){
+          select("samplingMode",view);
+          ensure(!/NaN|undefined|Infinity/.test(el("samplingPlot").innerHTML+el("samplingCaption").textContent),"Broken contrast");
+          ensure(el("sampleExtent").textContent.includes("Model return")&&!/NaN/.test(el("sampleExtent").textContent),"Missing return size");
+          ensure(el("samplingPlot").querySelectorAll("circle").length>1,"Missing observations");
+          ensure(el("samplingPlot").querySelector("polyline").points.length>1,"Missing simulation");
+        }
+        if(!el("samplingCaption").textContent.includes("Data inconclusive"))clear++;
+      }
+    }
+    ensure(steps===192&&clear===170,"Wrong recovery sample");
     select("byResult","supported");
     await spin(()=>el("poolTable").querySelectorAll("tbody tr").length===24);
     el("changed").click();

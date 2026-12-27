@@ -53,6 +53,18 @@ We replayed 873 fitted vectors, including repeated structures and initialization
 | Chemotaxis | extend-05-0 | 0.04793 | 11 / 95 | Complete |
 | Respiration | extend-00-1 | 0.04028 | 20 / 92 | Partial |
 
+The seven incomplete readings differ in what a new test would need to establish.
+
+| System | Expressed requirement | Still open |
+| --- | --- | --- |
+| Glycolysis | Supply contributes through an intermediate before ADP | The intermediate represents the F6P pool. |
+| Trimolecular reaction | Supply acts through an upstream intermediate | The intermediate represents the Y pool. |
+| Iodide reaction | An inhibitory return acts on iodide | The returning state has the chlorite role in iodide removal. |
+| Respiration | Two quantities participate in a common loss process | The depleted stock has the oxygen role. |
+| Josephson junction | Accumulation and opposition to the bias effect | The same phase and supercurrent pathway implements both. |
+| Pumped laser | Positive effect through an intermediate | Pumping raises the excited population and that same population amplifies photons. Two inhibitory legs could also give a positive net sign. |
+| Incubation | Upstream state and a limit on production | Every transmission-derived entry passes through incubation. The external contact signal and the transmission flow are distinct. |
+
 The next comparison includes all 873 fitted vectors. A pass here refers only to the expressed obligations.
 
 | Evidence available | Supported | Conflicting | Unresolved |
@@ -125,6 +137,43 @@ Orion separately supplied twelve pairs of linear ODEs, each containing a satisfi
 
 The stronger verifier confirmed 8/12 satisfied controls and identified 11/12 violations. Five abstentions are part of the denominator. In pair 08 a positive branch coexists with a stronger negative branch. Under a unit sustained displacement, the net internal contribution is \(-(1-e^{-4t})/4\). The earlier check rejected the equation because a positive route exists. The stronger test withheld the rejection. A numerical response on a finite window did not certify the global prohibition either. Zero observed wrong decisions on these targeted controls is not an error-rate guarantee or a posterior probability.
 
+## Follow-up on the unresolved tests
+
+The ten provisional leads under complete readings left 16 binding checks open. Nine involved a return toward baseline, five involved opposition to an input and two involved weakening. In seven cases the histories before a step differed under measurement noise. In two cases taking only the observation times would have lost a change in the supplied input.
+
+We kept the decisions fixed and registered a [separate measurement analysis](PHASE_C_RECOVERY_MEASUREMENT_PLAN.md). It covers every required recovery statement in the grid. Only the 16 chemotaxis conditions contained one. We matched on exact initial values, preparation and supplied input histories. We kept the full input timing, used only actual observations and required a return both in the stimulated trajectory and after subtracting the control's change. We used the last shared observation at or before the input change. The sparse reference preceded the true start in all 24 sparse comparisons. Their endpoint moved earlier in nine. The analysis describes sampled returns only.
+
+| Acquisition | Matched steps | Originally usable | Return established | Fits reproducing all matched returns |
+| --- | ---: | ---: | ---: | ---: |
+| Clean, full clock | 60 | 60 | 60 | 12 / 84 |
+| 1% noise | 36 | 0 | 36 | 5 / 53 |
+| 5% noise | 36 | 0 | 30 | 0 / 50 |
+| 10% noise | 36 | 0 | 20 | 0 / 51 |
+| Every second point | 12 | 0 | 12 | 0 / 19 |
+| Every fourth point | 12 | 0 | 12 | 0 / 20 |
+
+Under the stated Gaussian error model, the simultaneous 95% bands used 4.9721 standard deviations over 75,492 noisy scalar contrasts. This is a union bound for measurement uncertainty under the assumed scales, without a probability interpretation for a fitted mechanism. The 192 comparisons are dependent. All prehistories were compatible with equality. We found 170 sampled returns, including 110 among the previously unusable cases. The other 22 remain inconclusive. The last column requires a clear return and reproduction on every step. An unclear measurement can therefore prevent a fit from counting.
+
+All five additional fits reproducing every matched return still had an unresolved opposition check. In the two sparse conditions, the provisional fits reproduced only 4/12 and 7/12 despite informative observations. Even the best counts among their fitted candidates were 5/12 and 8/12. Thus both measurement rules and fitted response errors contributed. This exercise does not establish how to assign the internal mechanism. It changes neither the 24 endorsements nor any original forecast.
+
+Across 277 fits and 12 matched steps each, 507 model-step comparisons reproduced the qualitative return. In 371 the data were inconclusive. The remaining 2,446 did not establish the required simulated return. **None showed a return with the opposite direction.** The original diagnostic receipt grouped missed returns under `contrary`. The CSV separates `no_clear_simulated_return` from `opposite_direction`. These classifications concern the paired response alone.
+
+### A small return can pass the qualitative test
+
+After inspecting the first 1% noise comparison we asked how much of the response had subsided. This is an exploratory size check. In the measured change after subtracting the control, the magnitude fell from 0.33314 to 0.00351 on training events `train_02` and `train_05` in draw zero. The fitted `r11` fell from 0.10659 to 0.09983. Both moved toward baseline. The observed return was 98.9% (measurement bounds 94.4–100%). The model returned only 6.3%.
+
+For the same measured times, let \(M\) be the maximum absolute departure, \(T\) the absolute final departure and \(h\) the radius of the simultaneous band. The fraction recovered is \(1-T/M\). On the same coverage event, when \(M>h\), a conservative interval for the underlying sampled fraction is
+
+\[
+\left[\max\{0,1-(T+h)/(M-h)\},\quad 1-\max\{0,T-h\}/(M+h)\right].
+\]
+
+Both the absolute value and the maximum can change by at most \(h\) under the band, which proves the enclosure. Each simulated curve uses its own peak over the same times. No new significance threshold is applied. The bounds address measurement uncertainty at those times. They do not account for different experimental preparations, numerical model error or an unknown noise scale.
+
+Across the five qualitatively successful fits at 1% noise, all fractions ranged from 4.05% to 13.28%. Each corresponding lower bound exceeded 54%. Across **all** 53 eligible fits at that noise level, the best numbers within the control-adjusted bounds in each draw were 2/12, 1/12 and 2/12. Thus selecting a different fit from those pools could not repair the size of recovery across all steps. The public statement asked for a return toward baseline, without a quantitative threshold. This discrepancy diagnoses the fitted candidates and cannot refute that statement.
+
+Orion independently checked these calculations. Among the 636 fit-step comparisons at 1% noise, seven were inside the control-adjusted bounds, six inside the unadjusted bounds, and **zero inside both**. Forty-eight of 53 fits missed all 12 control-adjusted intervals. These counts describe dependent measurements and repeated structures. The 636 rows are not independent experiments.
+
 ## Reproduction and inspection
 
 Open `REPORT.html` in a modern browser for the interactive equations and training curves. In the companion archive, `tables/nine_systems.csv` and `tables/conditions.csv` contain both policies. The columns prefixed `declared_` concern expressed obligations and `complete_` require full interpretation. `requirements.csv` includes every decision and evidence type for archived and fresh fits. The linked experiment is separate. `catalog.json` holds archived equations. `readings/` holds the independent codes and control definitions. `SHA256SUMS.txt` covers every other member. Displayed curves are compressed for inspection. Scoring used the unrounded values.
@@ -154,7 +203,13 @@ python -m "$module.fit_panel" "$out" --workers 4
 fits=2ddddbce839a73ff6e9f57a668417363121ea706d38e8726849a07ab02905d0f
 python -m "$module.transfer" "$out" "$fits" --workers 4
 python -m "$module.link" "$out" --workers 3
+python -m "$module.recovery" "$out" --verify
+python -m "$module.extent" "$out" --verify
 python -m "$module.report" "$out" --check-page --zip
 ```
 
 The fresh grade digest was `426f60e29dc50d349fb508b78e76b9fd0967505a6a13be12fe5314c2080f6f5b` on initial evaluation, normal resume and the explicit recomputation. The sealed summary identifier is `f2b9f7954d81c91b9c51434f53855ea79ba327d9cd7b5526de68a92f7a640ee9`.
+
+The separate `measurement/` folder contains the diagnostic plan receipt, matched step records and results for all 277 eligible fits. The follow-up digest was `978a1d9463646c63ff26be6de7f2c106d89a5eca03d4a2f7f4dfc8bc6867b9e7` on both the initial run and independent recomputation.
+
+In `measurement/extent.json`, entries follow the same task order as `measurement/results.json`. Each uses the shared measured plateau indices for each pair with at least two observations. The size check digest was `69b7b646889805b9c2a0c3743b5e18f9a5b6b7af8e2fd08d84db0ac47fe9ed95`. In `measurement/fits.csv`, size counts cover the steps with established returns in the unadjusted, control-adjusted and joint comparisons. For exact observations we omit interval counts because a roundoff-only equality is not a meaningful accuracy criterion.
