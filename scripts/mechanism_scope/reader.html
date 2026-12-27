@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Which mechanisms does the text require? | Autoformalism</title>
+<style>
+:root{color-scheme:light;--navy:#172e43;--text:#193851;--muted:#4d6474;--wash:#f3f7f9;--rule:#d4dfe5;--blue:#125da1;--teal:#016451;--orange:#a7470c;--purple:#78418d;--paper:#fff}
+*{box-sizing:border-box}html{scroll-padding-top:20px}body{font:16px/1.52 system-ui,-apple-system,sans-serif;color:var(--text);background:var(--paper);margin:0}h1,h2,h3,p{margin:0 0 .78rem}h1,h2,h3{line-height:1.17;color:var(--navy);letter-spacing:-.028em}h1{font-size:clamp(2rem,4vw,3.08rem);margin-top:22px;max-width:960px;color:white}h2{font-size:1.79rem}h3{font-size:1.21rem}p{max-width:920px}header{background:var(--navy);color:#dfecf4;padding:30px 0 34px}header p{font-size:1.06rem;max-width:940px;margin-bottom:0}main,.wrap{max-width:1260px;width:93%;margin:auto}nav,.spread,.controls,.pair,.summary{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}nav,.spread{justify-content:space-between}nav{font-size:.86rem}nav a{color:#d7e7f4;text-underline-offset:4px}nav a:hover{color:#fff}.tag{font-size:.77rem;letter-spacing:.1em;font-weight:760;text-transform:uppercase;color:var(--teal)}header .tag{color:#8ee5cd}section{padding:33px 0;border-bottom:1px solid var(--rule)}section .tag{margin-bottom:7px}.summary{display:grid;grid-template-columns:repeat(3,1fr);margin:23px 0 17px;align-items:stretch;gap:16px}.box{border-top:3px solid var(--teal);padding:15px 19px;background:var(--wash);color:var(--muted);font-size:.91rem}.box b{display:block;color:var(--navy);font:650 1.76rem/1.25 system-ui;letter-spacing:-.015em;margin:5px 0}.box span{display:block}.box strong{color:var(--teal)}.controls{align-items:end;gap:9px 18px;margin:12px 0 16px}button,select{max-width:100%;font:inherit;font-weight:550;color:var(--navy);border:1px solid #a9bcc9;border-radius:.32rem;background:white;cursor:pointer;padding:7px 10px}select{min-height:38px;font-size:.92rem}button:hover,select:hover{border-color:var(--blue);background:var(--wash)}button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #459fcb;outline-offset:2px}button.link{margin:0;padding:2px 2px 2px 0;background:none;border:0;border-radius:0;color:var(--blue);text-align:left;white-space:nowrap;text-decoration:underline;text-decoration-color:#bfd5ea;text-underline-offset:3px}label{display:flex;flex-direction:column;gap:4px;font-size:.78rem;font-weight:670;color:var(--muted);min-width:0}.scroll{overflow:auto;margin:14px 0}.scroll:last-child{margin-bottom:0}table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;font-size:.887rem}th{font-size:.8rem;font-weight:620;color:var(--muted);background:var(--wash);line-height:1.27}th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--rule);vertical-align:middle}tbody tr:hover,tbody tr.selected{background:#f0f8fb}td:not(:first-child){overflow-wrap:anywhere}table.num td:not(:first-child),table.num th:not(:first-child){text-align:right;white-space:nowrap}.num tr.total{background:var(--wash);font-weight:650}.num tr.selected{box-shadow:inset 3px 0 var(--blue)}.dim{color:var(--muted);font-size:.885rem}.note{padding:12px 18px;background:#f1f8f5;border-left:3px solid #5eaa96;margin:14px 0;font-size:.946rem;max-width:none}.flag{display:inline-block;font-size:.78rem;font-weight:630;padding:2px 7px;border-radius:4px;color:#4c6176;background:#e9eff5;white-space:nowrap}.ok{background:#dcf2e8;color:#075c46}.bad{background:#fce9e0;color:#923b17}.unc{background:#fff3cf;color:#784d01}.info{background:#eee9fc;color:#5f4084}.ink{color:var(--navy)}.pair{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:16px}.pair>*{min-width:0}details{border:1px solid var(--rule);border-radius:5px;margin:12px 0}summary{font-size:.942rem;font-weight:635;padding:12px 15px;cursor:pointer;color:var(--navy);background:#f6f9fb}details>div{padding:14px 15px}details details>div{padding:10px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font: .86rem/1.65 ui-monospace,"SFMono-Regular",Consolas,monospace;margin:8px 0;color:#193b52}#equations>div{background:var(--wash);padding:16px 17px 8px;border-radius:5px;border-top:3px solid var(--blue)}#equations>div:nth-child(2){border-color:var(--orange)}.accent{color:var(--blue)}.alt{color:var(--orange)}.bullets{display:grid;gap:8px}blockquote{border-left:3px solid #85aabc;padding:7px 13px;margin:3px 0 5px;font:1.09rem/1.42 Georgia,serif;color:#203d50}blockquote b{font:600 .81rem system-ui;color:var(--blue);margin-right:12px}.legend{display:flex;gap:12px 24px;flex-wrap:wrap;font-weight:600;font-size:.87rem;margin:13px 0}.plot{padding:10px 12px 5px 6px;border:1px solid var(--rule);border-radius:5px;break-inside:avoid}.plot b{display:block;margin:0 5px 0 12px;font-size:.92rem}.plot p{font-variant-numeric:tabular-nums;margin:2px 5px 0 12px}.plot svg{width:100%;height:auto;display:block;overflow:visible}.plot text{font:12px system-ui;font-variant-numeric:tabular-nums;fill:var(--muted)}.mt{margin-top:20px}footer{font-size:.87rem;color:var(--muted);padding:18px 0 35px}li{margin:7px 0}code{font-size:.92em}#error{color:#a00}.prose td:nth-child(2){min-width:240px}.prose td{vertical-align:top}.tally{font-size:1rem;color:var(--teal);font-weight:640}a{color:var(--blue)}
+@media(max-width:840px){.summary,.pair{grid-template-columns:1fr}.summary{gap:10px}.box{padding:10px 13px}.box b{font-size:1.5rem}h2{font-size:1.46rem}section{padding:22px 0}.controls label{flex:1 1 220px}td,th{padding:8px 9px}main,.wrap{width:92%}header{padding:22px 0}nav .tag{width:100%}.scroll table{min-width:580px}}@media print{nav,.controls{display:none}.wrap,main{width:100%}header,h1,header .tag{color:var(--navy);background:white}body{font-size:12px}section{padding:20px 0}.pair{grid-template-columns:1fr 1fr}.scroll{overflow:visible}.scroll table{min-width:0;font-size:10px}th,td{padding:5px}h2,h3{break-after:avoid}*{print-color-adjust:exact}}
+</style></head>
+<body>
+<header><div class="wrap"><nav><span class="tag">Autoformalism &nbsp; / &nbsp; Development validation</span>
+<div class="pair" style="display:flex"><a href="#compare">Comparison</a><a href="#case">Equations &amp; curves</a><a href="#audit">Independent review</a><a href="#words">Wording controls</a></div></nav>
+<h1>Which mechanisms does the text require?</h1>
+<p>A model can use an idea that the scientist never required. We tested whether keeping such ideas available for construction improves forecasts, and whether the automatic checker can tell the difference.</p></div></header>
+<main>
+<noscript>This offline report needs JavaScript. The accompanying tables contain the complete results.</noscript>
+<div id="error" role="alert"></div>
+<section id="compare"><div class="tag">01 &nbsp; / &nbsp; Same training data and fitting budgets</div>
+<h2>Forecasts and scientific judgments</h2>
+<div id="cards" class="summary"></div>
+<p id="takeaway" class="note"></p>
+<div class="spread"><p class="dim">Select a system for the public text, decisions, equations and trajectories. Lower validation NMSE is better.</p>
+<label>Reading used for revisions<select id="reader"><option value="paired">Two questions · first experiment</option><option value="direct">Direct reading · follow-up</option></select></label></div>
+<div class="scroll" id="performance"></div>
+<p class="dim">A refit uses the existing structures. Required only allows a revision if at least one of its original motivations was judged mandatory. Full search keeps every proposed revision available. All three arms start with the same retained pool. The last three columns show the automatic judgment on each reader’s full search. Review means the interpretation itself was incomplete.</p>
+<details><summary>What changed when some revisions were withheld?</summary><div id="ablation"></div></details>
+<details><summary>How were candidates proposed, selected and checked?</summary><div>
+<ol><li>Start with the earlier public nominations and retained candidate graphs. Ask Qwen about each proposed property and weaker versions using the public statements and channel roles. The first version asks whether models with and without it can satisfy the text. The follow-up asks directly what the text commits to. It was developed after seeing errors on the nine systems and before opening independent reviews.</li>
+<li>The program checks the text citations and three votes, preserves formal inputs, public graph obligations and previously protected exclusive paths, and removes redundant tests by logical implication. It distinguishes a mechanism being required from a particular equation realizing it.</li>
+<li>Build bounded revisions for nominated processes. Refit every slot on all training events. Compare each revision with a refit having the same start index and objective. Each arm has the same number of fitting attempts. Actual solver calls can differ. The restricted arm substitutes the paired refit for each withheld revision. Earlier proposals stay available in every arm.</li>
+<li>Within the training loss band of the best fit plus max(0.0001, 5% of its loss), favor the simplest fully supported model if one exists. Otherwise retain the numerical choice and withhold scientific endorsement. A supported alternative outside the band is listed separately.</li>
+<li>Freeze before validation. Use only supplied schedules and measured initial values to forecast each trajectory. Reproduce choices and curves in reverse order, then score and reintegrate independently. Average squared post-start errors divided by training variance within each output, then average outputs, events and systems equally.</li></ol>
+<div class="scroll" id="allArms"></div><p class="dim" id="budget"></p>
+</div></details></section>
+<section id="case"><div class="tag">02 &nbsp; / &nbsp; Follow one decision</div>
+<div class="spread"><h2 id="systemName"></h2><div class="controls"><label>System<select id="system"></select></label><label>Reader<select id="caseReader"></select></label></div></div>
+<div class="bullets" id="statements"></div><p id="formal" class="dim mt"></p>
+<p id="decision" class="note"></p>
+<div class="controls"><label>Inspect equation<select id="focus"></select></label><label>Compare with<select id="other"></select></label></div>
+<div id="equations" class="pair"></div>
+<h3 class="mt">What did the checker find?</h3><p id="pool" class="dim"></p>
+<div class="scroll" id="requirements"></div>
+<p class="dim">The evidence column tests whether the selected equation contains the property. A prohibition requires its absence. A failed sufficient test can leave a property unresolved. An implementation that the prompt leaves open can still help the fit.</p>
+<details><summary>Evidence for individual checks and blinded review</summary><div id="reason"></div></details>
+<div class="spread mt"><h3>Whole trajectories</h3><div class="controls"><label>Output<select id="signal"></select></label><label>Set<select id="split"><option value="validation">Validation</option><option value="training">Training</option></select></label></div></div>
+<div class="legend"><span>● Observed</span><span class="accent" id="blue"></span><span class="alt" id="rust"></span></div>
+<p id="same" class="dim"></p><div class="pair" id="plots"></div>
+<p class="dim mt">Dots sample measurements for display. Scores include every post-start measurement. Each plot uses its own vertical scale. Time is in task units.</p>
+</section>
+<section id="audit"><div class="tag">03 &nbsp; / &nbsp; Fixed equations</div>
+<h2>Independent scientific review</h2><p>Orion reviewed anonymous equations and training trajectories against the public requirements before seeing the selections or scores. This is an independent AI judgment. It cannot establish physical truth.</p>
+<div id="reviewTable" class="scroll"></div><p id="auditText" class="dim"></p>
+<details><summary>Every independently reviewed equation</summary><div class="scroll" id="reviewRows"></div></details>
+<details><summary>What changed on identical fitted candidates?</summary><div id="transitions" class="scroll"></div></details>
+<details><summary>Independent reading of individual scientific statements</summary><div id="directClaims"></div></details></section>
+<section id="words"><div class="tag">04 &nbsp; / &nbsp; Separate language test</div>
+<h2>Can the reader distinguish a requirement, a prohibition and a choice?</h2>
+<p>Orion wrote paired statements and sealed the labels before inference. Every unresolved decision remains in the denominator. These are small controls on wording. They do not measure performance in new scientific domains.</p>
+<div id="language" class="scroll"></div><p id="wordsNote" class="dim"></p>
+<details><summary>Each independent statement, proposed property and judgment</summary><div id="pairs" class="scroll"></div></details>
+<details><summary>Same binary question with two earlier prompts</summary><div id="oldQuestions"></div></details>
+<details><summary>Logical and reproducibility checks</summary><div id="replay"></div></details>
+</section>
+<section id="logic"><div class="tag">05 &nbsp; / &nbsp; Logical examples</div>
+<h2>Does one requirement force another?</h2>
+<p>Select one required property, then a second one to test. Both examples must honor the first. If the second can be present or absent, the first alone leaves it optional.</p>
+<div class="controls"><label>Require<select id="given"></select></label><label>Test<select id="query"></select></label></div>
+<p class="note" id="logicResult"></p>
+<div class="pair" id="examples"></div>
+<p class="dim mt" id="logicCounts"></p>
+<details><summary>What can the example equations establish?</summary><div>
+<p>The input is u1, the observed output is y1, and z1 and z2 designate hidden states. The sign of a path is the product of its edge signs. A mediated path goes through an internal variable before reaching the output. Exclusive mediation also excludes every bypass. For a return, the sign refers to the last leg. For a loop, it refers to the whole cycle.</p>
+<p>Self-decay exceeds the sum of the absolute coefficients of other states in each equation. The systems are stable. A pair of valid counterexamples establishes a logical distinction. If we find only one side, the result is relative to this finite family. Counts describe the enumeration and have no probabilistic interpretation.</p>
+<p>These are illustrative equations. They do not enter any training, selection or scientific grades.</p>
+</div></details>
+</section>
+<footer>All material for the charts is embedded in this file. The evidence package contains the numeric tables and an independent score verifier. No official test results enter this study.</footer>
+</main>
+<script type="application/json" id="data">/*DATA*/</script>
+<script>/*READER*/</script>
+</body></html>
