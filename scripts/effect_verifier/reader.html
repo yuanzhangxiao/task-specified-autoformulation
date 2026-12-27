@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>What the equations actually do · Scientific verification</title>
+<style>
+:root{--bg:#f4f6f4;--ink:#152c3c;--sub:#46606b;--line:#d6e1df;--paper:white;--teal:#026f70;--navy:#163448;--sky:#d1f1ed;--sand:#f8ecd2;--red:#a33929;--amber:#83540b}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:16px/1.53 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+header{background:var(--navy);color:#fff;padding:37px 0 68px;border-top:6px solid #48c7b4}header p{color:#d9e9ed;font-size:17px;max-width:780px;margin:9px 0}header .kicker{color:#7cdecf}.kicker{text-transform:uppercase;letter-spacing:.14em;font-size:12px;font-weight:740;color:var(--teal)}
+.wrap{width:min(1190px,94vw);margin:0 auto}h1,h2,h3,h4,p{margin:0}h1,h2,.big{font-family:Charter,Georgia,serif;line-height:1.11;font-weight:500}h1{font-size:clamp(33px,4.3vw,56px);letter-spacing:-.02em;margin:9px 0}h2{font-size:clamp(26px,3vw,33px);letter-spacing:-.012em;margin:6px 0 13px}h3{font-size:19px;line-height:1.28;margin-bottom:7px}h4{font-size:15px;margin:0 0 4px}a{color:var(--teal);text-underline-offset:3px}strong,b{font-weight:660}p+p{margin-top:8px}.minor,small{color:var(--sub);font-size:14px;line-height:1.5}.big{font-size:39px;color:var(--navy)}
+#headline{margin:-47px auto 14px;display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:0 3px 15px #2349560b}#headline>div{padding:19px 22px}#headline>div+div{border-left:1px solid var(--line)}#headline strong{display:block;line-height:1.35;margin-top:6px;font-size:15px}#headline p{font-size:13px;color:var(--sub);margin-top:5px}
+nav{display:flex;gap:10px 25px;flex-wrap:wrap;padding:9px 0 3px;font-size:14px;font-weight:630}
+section{margin:20px auto 24px;background:white;border-radius:13px;padding:27px 28px 30px;border:1px solid var(--line);scroll-margin-top:8px}
+.lead{max-width:930px;color:var(--sub)}.tablebox{overflow-x:auto;margin:16px 0 9px}table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.39}th,td{vertical-align:top;border-bottom:1px solid #e0e7e9;text-align:left;padding:9px 9px}th{color:#456073;background:#eef3f3;font-size:12px;letter-spacing:.015em;white-space:nowrap}td.num,th.num{text-align:right;white-space:nowrap}tbody tr:last-child td{border:none}tr.on{background:#edf9f6}tr.hl{background:#f4f8fa}td small{display:block;font-size:12px;margin-top:3px}code,pre,.mono{font:13px/1.56 ui-monospace,Menlo,Consolas,monospace}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#183b52;margin:5px 0}code{overflow-wrap:anywhere}button,select{font:inherit;color:inherit;background:#fff;border:1px solid #9ab1b4;border-radius:6px;padding:8px 9px;min-height:39px;max-width:100%;cursor:pointer}button:hover,select:hover{background:#edf9f6}button.jump{border:0;background:none;color:var(--teal);text-align:left;padding:0;min-height:unset;font-weight:690;text-decoration:underline;text-underline-offset:4px}button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #cf821b;outline-offset:3px}select{display:block;width:100%;font-size:15px;margin-top:4px;font-weight:450}label{font-size:13px;font-weight:680;display:block;min-width:0}.pill{display:inline-block;font-weight:650;white-space:nowrap;font-size:12px;padding:3px 9px;line-height:1.55;border-radius:12px;color:#4b626d;background:#e8eff2}
+.good{color:#005c58;background:#d8f3e9}.maybe{color:var(--amber);background:var(--sand)}.bad{color:var(--red);background:#fce8df}.cols,.trip,.filters,.plots{display:grid;gap:15px;margin:17px 0 8px;grid-template-columns:repeat(2,minmax(0,1fr))}.cols>*,.trip>*{min-width:0}.trip{grid-template-columns:repeat(3,minmax(0,1fr))}.filters{grid-template-columns:1fr 1.15fr 1.08fr 1.7fr;background:#f2f6f7;border-radius:8px;padding:15px}.tile{margin:0;background:#f4f7f8;border:1px solid #e1eaec;padding:17px;border-radius:8px}.note{background:#edf7f5;padding:14px 17px;border-radius:0 6px 6px 0;border-left:4px solid #108477;margin-top:15px;line-height:1.52}.note strong{color:#095959}.clause{padding:10px 0;border-bottom:1px solid var(--line)}.clause:last-child{border:0}.caption{font-size:14px;color:var(--sub);line-height:1.47;margin:4px 0 8px}.inline{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}.inline h3{margin-bottom:0}.eq{margin:7px 0 9px;padding:12px 15px;border:1px solid var(--line);background:#fff;border-radius:5px}.line{border-top:1px solid var(--line);padding-top:16px;margin-top:17px}.bar{display:flex;height:13px;border-radius:5px;overflow:hidden;background:#e4eef0}.bar span{display:block}.plot{border:1px solid var(--line);padding:12px;border-radius:8px;min-width:0}.plot svg{display:block;width:100%;height:auto}.plot text{font:12px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:#42606b}.legend{display:flex;gap:5px 16px;font-size:12px;flex-wrap:wrap}.legend i{display:inline-block;width:17px;vertical-align:middle;border-top:3px solid;margin-right:6px}details{padding:12px 0;margin-top:10px;border-top:1px solid var(--line);font-size:14px}summary{cursor:pointer;font-weight:680;color:var(--teal);margin-bottom:7px}.summary{margin:13px 0 8px;font-size:17px}
+#probeExplain{max-width:950px;margin-top:10px}footer{padding:0 4px 36px;max-width:890px}ul{margin:6px auto;padding-left:20px}.knum{font-size:23px;color:var(--teal);display:inline-block;margin-right:8px;font-family:Georgia,serif}.break{overflow-wrap:anywhere}
+@media(max-width:940px){.filters,.trip{grid-template-columns:1fr 1fr}#headline{grid-template-columns:1fr 1fr}#headline>div:nth-child(3){border-left:0}#headline>div+div+div{border-top:1px solid var(--line)}section{padding:19px 17px}}
+@media(max-width:690px){.cols,.trip,.plots,.filters{grid-template-columns:1fr}#headline>div{padding:15px 11px}#headline .big{font-size:29px}#headline strong{font-size:14px}#headline p{font-size:12px}header{padding-top:23px}section{padding:17px 12px}.filters{gap:8px}th,td{padding:7px 6px}nav{gap:8px 14px}.tile{padding:12px}pre{font-size:12px}}
+@media print{body{background:white}header{color:var(--navy);background:white}header p{color:var(--sub)}.wrap{width:100%}nav{display:none}.tablebox{overflow:visible}table{font-size:10px}th{white-space:normal}td,th{padding:4px}section{padding:8px;border:none}.tile,.plot,table{break-inside:avoid}h2,h3{break-after:avoid}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="kicker">Autoformalism &nbsp; / &nbsp; Scientific verification &nbsp; / &nbsp; 27 Dec 2026</div>
+<h1>What do the fitted equations actually do?</h1>
+<p>One graph can support several mechanisms. We checked the paths, the effect of changing a signal’s history and the response when the whole system moves.</p>
+</div></header>
+<main class="wrap">
+<div id="headline"></div>
+<nav aria-label="Report sections">
+<a href="#systems">Nine decisions</a><a href="#examples">Examples</a><a href="#inspect">Equations &amp; plots</a><a href="#method">How it works</a><a href="#audit">Controls</a><a href="#check">Reader sensitivity</a>
+</nav>
+<noscript>Enable JavaScript locally to explore the audit. No network access is used.</noscript>
+<section id="systems">
+<div class="kicker">01 &nbsp; Decisions on training data</div>
+<h2>Forecasts and scientific endorsements</h2>
+<p class="lead">Every row keeps the original fitted equation and coefficients. We also repeated model selection from the full original pool. Choose a system to see exactly which statements were checked.</p>
+<div id="board"></div>
+<div id="summaryNote"></div>
+</section>
+<section id="examples">
+<div class="kicker">Inside the checks</div>
+<h2>When two tests give different answers</h2>
+<p class="lead">These examples illustrate mathematical distinctions after model selection. The buttons open the specific equations and intervention curves below.</p>
+<div id="guide" class="trip"></div>
+</section>
+<section id="inspect">
+<div class="kicker">02 &nbsp; Inspect the evidence</div>
+<h2>From public text to equations</h2>
+<p class="lead">Compare the selected fit with alternatives on the same schedule. The additional equations below belong to the earlier blind review. Some were fit controls outside the selection pool.</p>
+<div class="filters">
+<label>System<select id="case"></select></label>
+<label>Fitted equation<select id="fit"></select></label>
+<label>Training schedule<select id="event"></select></label>
+<label>Change to examine<select id="pair"></select></label>
+</div>
+<div id="public"></div>
+<div id="outcome" aria-live="polite"></div>
+<div id="math"></div>
+<div id="plotHead" class="line"></div>
+<div id="plots" class="plots"></div>
+<div id="probeExplain"></div>
+<div id="probe"></div>
+</section>
+<section id="method">
+<div class="kicker">03 &nbsp; How it works</div>
+<h2>Three questions about the same model</h2>
+<div class="trip">
+<div class="tile"><h3><span class="knum">1</span>Structure</h3><p>Can a change get there through the stipulated route? If every route must go through a hidden stage, a second, direct route violates that requirement. A common loss needs evidence of a shared process.</p></div>
+<div class="tile"><h3><span class="knum">2</span>Internal contribution</h3><p>Hold the measured paths fixed except for a small sustained change to one signal. Restore its current value. Does the changed hidden state still affect the target’s rate or readout?</p></div>
+<div class="tile"><h3><span class="knum">3</span>Free response</h3><p>Change an external input and allow every state to evolve. Does the output rise, fall or return toward its previous level? An opposing contribution can slow a rise without reversing it.</p></div>
+</div>
+<div id="mathNote"></div>
+<h3 class="line">Which model is delivered?</h3>
+<div id="selector"></div>
+<details><summary>Vocabulary and numerical conventions</summary><div id="terms"></div></details>
+</section>
+<section id="audit">
+<div class="kicker">04 &nbsp; Separate the evidence</div>
+<h2>What changed, and why?</h2>
+<div id="policies"></div>
+<div id="panel"></div>
+<div id="hypothetical"></div>
+</section>
+<section id="check">
+<div class="kicker">05 &nbsp; Scope</div>
+<h2>Where the system still needs help</h2>
+<div id="extra"></div>
+<div id="auditNote"></div>
+</section>
+<footer class="minor">Local research record · Fixed training equations and initial conditions · No validation, test, refitting or independent evidence for biological identity. Curves use the original time grid and rounded display values. Grades use full precision.</footer>
+</main>
+<script id="payload" type="application/json">%%DATA%%</script>
+<script>%%SCRIPT%%</script>
+</body>
+</html>

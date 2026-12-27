@@ -1,0 +1,263 @@
+"""Subset authenticated training evidence for an offline scientific audit."""
+
+from __future__ import annotations
+
+import base64
+import json
+from pathlib import Path
+
+import numpy as np
+
+from scripts.formal_evaluation import identity as ids
+from scripts.mechanism_effects import report as original_report
+
+from . import language, metrics, study, supplement, sweep
+
+CURVES = "8d5b5e2e26ea43b7bff4188a0676a3fd1c5b30a1c96c5e44a9a5996c180ae959"
+MODELS = "b7f50f28648b0ea5d95df6ce3eb694cb5b734e6a0449fe615ca4652110fd02e7"
+NAMES = Path(original_report.__file__).with_name("exhibits.json")
+
+
+def archive(path: Path, digest: str) -> dict:
+    if ids.sha(path) != digest:
+        raise ValueError("Training display artifact changed")
+    return json.loads(path.read_bytes())
+
+
+def series(seq: list, n: int) -> str:
+    """Encode full time grids in portable little-endian binary32 for display only."""
+    a = np.asarray(seq, dtype="<f4")
+    if n < 1 or a.shape != (n,) or not np.isfinite(a).all():
+        raise ValueError("Bad time-series length or range")
+    return base64.b64encode(a.tobytes()).decode("ascii")
+
+
+def training(c: dict) -> list[dict]:
+    """Preserve the order that was used to reset each intervention."""
+    result = []
+    for e in c["events"]:
+        t = e["time"]
+        if len(t) < 2 or not np.all(np.diff(t) > 0) or not np.isfinite(t).all():
+            raise ValueError("Invalid plotting grid")
+        result.append(
+            {
+                "name": e["trajectory_id"],
+                "time": t,
+                "data": {
+                    key: series(a, len(t))
+                    for key, a in (e["inputs"] | e["targets"]).items()
+                },
+            }
+        )
+    if len({a["name"] for a in result}) != len(result):
+        raise ValueError("Repeated schedule")
+    return result
+
+
+def traces(item: dict, plots: list, pairs: list) -> dict:
+    """Transmit sensitivities separately from predictions in observed units."""
+    trace = item["trace"]
+    n = [len(r["time"]) for r in plots]
+    slots = [(r["source"], r["target"]) for r in trace["rows"]]
+    if (
+        trace["sizes"] != n
+        or len(slots) != len(set(slots))
+        or set(slots) != {(r["source"], r["target"]) for r in pairs}
+    ):
+        raise ValueError("Mismatched probes or training events")
+    indices = [0, *np.cumsum(n).tolist()]
+    return {
+        "forecasts": [
+            {k: series(v, count) for k, v in row.items()}
+            for row, count in zip(item["predicted"], n, strict=True)
+        ],
+        "answers": {
+            r["source"] + "/" + r["target"]: {
+                k: series(v, indices[-1])
+                for k, v in r["series"].items()
+                if k in {"direct", "via", "free", "frozen", "contrast"}
+            }
+            for r in trace["rows"]
+        },
+        "start": indices,
+    }
+
+
+def panel_model(slot, entry, summary, probe, record, chart, events, secondary):
+    if (
+        entry["slot"] != slot
+        or not np.isclose(entry["training"], record["loss"], rtol=1e-14, atol=0.0)
+        or bool(entry["selected"]) != summary["selected"]
+        or entry["endpoint"] != probe["endpoint"]
+    ):
+        raise ValueError("Different reviewed realization")
+    return {
+        "display": entry["review"]["render"],
+        "review": summary["review"],
+        "loss": record["loss"],
+        "winner": summary["selected"],
+        "endpoint": entry["endpoint"],
+        "original": record["cases"]["effects"],
+        "earlier": metrics.verdict(record, "process"),
+        "routes": metrics.verdict(record, "routes"),
+        "verdict": metrics.verdict(record, "effects"),
+        "proof": metrics.verdict(record, "analytic"),
+        "secondary": secondary["cases"]["effects"] if secondary else None,
+        "probe": probe["questions"],
+        "pairs": probe["pairs"],
+        "plot": traces(chart, events, probe["pairs"]),
+    }
+
+
+def describe(d: dict, scope: dict) -> dict:
+    """Keep coverage gaps distinct from model-level unresolved findings."""
+    select = d["selection"]["effects"]
+    selected = select["primary"]
+    slot = selected["key"]
+    if not slot or slot not in select["band"]:
+        raise ValueError("Missing in-band decision")
+    cf = d["counterfactual"]
+    return {
+        "clauses": scope["checks"],
+        "formal": scope["formal"],
+        "inputs": scope["inputs"],
+        "readings": scope["readings"],
+        "issues": scope["issues"],
+        "complete": scope["counts"],
+        "coverage": scope["coverage"],
+        "earlier": d["earlier"]["process"]["primary"],
+        "primary": selected,
+        "decision": select["decision"],
+        "counter": {k: cf[k] for k in ("min_unresolved", "choice", "feasible")},
+        "science": select["scientific"],
+        "minimum": min(d["models"][s]["loss"] for s in select["qualified"]),
+        "count": {
+            name: len(select[name])
+            for name in ("qualified", "band", "supported", "checklist_in_band")
+        },
+        "result": d["models"][slot]["cases"]["effects"],
+    }
+
+
+def cases(
+    items,
+    readings,
+    scored,
+    hypothetical,
+    curves,
+    reports,
+    names,
+    secondary,
+    other_readings,
+):
+    """Join reviewed fits after grading. Keep the supplement roster private."""
+    if not items.keys() == curves.keys() == reports.keys() == names.keys():
+        raise ValueError("Different set of systems")
+    output = []
+    for k, label in names.items():
+        initial = {
+            slot: r
+            for slot, r in scored["roster"][k].items()
+            if r["group"] == "initial"
+        }
+        rep, c, studyrow = reports[k], curves[k], items[k]
+        if initial.keys() != c["models"].keys() or studyrow["original"] not in initial:
+            raise ValueError("Training plots and review roster differ")
+        events = training(c)
+        part = k.split("/")[0]
+        originals = {
+            s: panel_model(
+                s,
+                rep["models"][s],
+                r,
+                hypothetical[k][s],
+                studyrow["models"][s],
+                c["models"][s],
+                events,
+                secondary[k]["models"][s] if secondary else None,
+            )
+            for s, r in initial.items()
+        }
+        output.append(
+            {
+                "name": label,
+                "main": describe(studyrow, readings["arms"]["main"][part]),
+                "second": describe(secondary[k], other_readings["rules"][part])
+                if secondary
+                else None,
+                "models": originals,
+                "original": studyrow["original"],
+                "aliases": rep["names"],
+                "statements": rep["claims"],
+                "events": events,
+            }
+        )
+    return output
+
+
+def view(s):
+    return {
+        "stats": {k: v for k, v in s["stats"].items() if k not in {"tasks", "changes"}},
+        "classes": s["panel"]["classes"],
+        "roles": {k: v for k, v in s["controls"].items() if k != "rows"},
+        "usage": s["usage"],
+        "changes": len(s["changed"]),
+    }
+
+
+def gather(
+    folder: Path,
+    effects: Path,
+    score: str,
+    contrasts: str,
+    neutral: str,
+    extra: str | None,
+):
+    s = ids.read(folder / "score.json", score)
+    q = ids.read(folder / "sweep" / "score.json", contrasts)
+    if q["assessment"] != s["assessment"]:
+        raise ValueError("Mismatched verification runs")
+    data, readings, _ = study.restore(folder, s["assessment"])
+    independent = study.validate_witnesses(folder / "neutral", data, neutral)
+    if metrics.summarize(data) != s["stats"]:
+        raise ValueError("Inconsistent primary totals")
+    probes = sweep.read(folder, s["assessment"], q["manifest"], data)
+    extra_score = second = answers = None
+    if extra:
+        extra_score = ids.read(folder / "sentence" / "score.json", extra)
+        second, answers, _ = supplement.read(
+            folder, s["assessment"], extra_score["assessment"], data
+        )
+        if metrics.summarize(second) != extra_score["stats"]:
+            raise ValueError("Inconsistent supplementary totals")
+    names = json.loads(NAMES.read_bytes())["names"]
+    sheet = cases(
+        data,
+        readings,
+        s,
+        probes,
+        archive(effects / "curves.json", CURVES),
+        archive(effects / "evidence.json", MODELS)["cases"],
+        names,
+        second,
+        answers,
+    )
+    return (
+        {
+            "systems": sheet,
+            "primary": view(s),
+            "secondary": view(extra_score) if extra_score else None,
+            "sweep": q["counts"],
+            "neutral": independent,
+            "vocabulary": language.KINDS,
+            "seals": {
+                "primary": score,
+                "questions": contrasts,
+                "replay": neutral,
+                "secondary": extra,
+            },
+        },
+        data,
+        second,
+        names,
+    )
