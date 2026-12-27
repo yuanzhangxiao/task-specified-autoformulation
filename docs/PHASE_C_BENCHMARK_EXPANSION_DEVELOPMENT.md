@@ -114,13 +114,22 @@ Every error is measured against the key, so a faulty key still gives a plausible
 
 - The truth has to pass the check that a forecast passes: channels, number of samples,
   number types, starts and value constraints. Its starts agree with the request exactly.
+  The clean training curves that set the error scale have to pass it too.
 - There is one answer per requested slot, one private name and one declared role per
-  event. The packet and the phase agree with the request, and every slot is the digest of
-  its own schedule.
+  event. The packet agrees with the request and the phase with the design file. A request
+  holds schedules and nothing else, and every slot is the digest of its own schedule.
 - The error scales come from the clean version of exactly the fitting events that the
   learner received. Clean readings have to be equal. For noisy readings the declared
   noise SD has to be the declared percentage of the clean SD; without that, the other law
   of the same system would pass.
+- **The answers fit the packet and each other.** The systems are deterministic and share
+  one hidden preparation. Two clean runs with equal starts and equal inputs up to a knot
+  therefore have equal outputs up to it. Answers of another law, exchanged curves, a
+  second truth for one schedule and a request on another clock are found this way.
+- Every claim names a known measurement, rule, unit and options. A misspelled word would
+  otherwise be ignored and change an outcome. No claim or component occurs twice.
+- A name that occurs twice in one JSON object makes a file ambiguous. It is refused, as it
+  is for a method.
 - `design.json` binds all of it: roster, outputs, roles, clean packets and the digests of
   requests, answers and claims. Its own digest covers the whole study and is published
   before any forecast.
@@ -133,7 +142,8 @@ booked as a method's failure.
 The error covers the six test events of a system. Challenges and the undisturbed controls
 belong to the withheld consequences. **Coverage is therefore reported for all requests
 and apart for forecast events, challenges and mandatory controls**: a submission can have
-a complete error and still lack a control.
+a complete error and still lack a control. Each of the three also has an error of its own.
+Only that of the forecast events is a score.
 
 `accuracy.py` divides the mean squared error after time zero by the population variance
 of that output over the clean fitting events with their starts. Outputs, events and
@@ -165,7 +175,8 @@ states, `clauses.py` keeps three findings apart. There is no combined verdict.
 | Unresolved | What neither can settle, such as the identity of a hidden quantity | |
 
 Counts are given once per contrast (25) and separately for the 18 stated conditions that
-have one, because conditions share contrasts and contrasts share runs.
+have one, because conditions share contrasts and contrasts share runs. A label speaks
+about its one reading and not about the rest of the curve; the replay error covers that.
 
 - **Signs are given for each route on its own.** Products of partial derivatives along
   routes with different numbers of links have different time units and are not added. For
@@ -255,7 +266,8 @@ measurements and rules.
   and outcome are separate fields.
 - Size, timing, recovery, the contrast with the control, peak delay, rise after release
   and settling are scored separately. Sizes below 0.05 SD are negligible, and that test
-  comes before the ratio test.
+  comes before the ratio test. A size within 10% of the reference always matches, so a
+  reference just above the limit does not fail a nearly exact forecast.
 - Values within 0.01 SD of an extreme are tied with it. Its time is the middle of the
   tied stretch, so rounding cannot move it along a plateau. An extreme reached at
   separate times has a size but no time.
@@ -264,9 +276,11 @@ measurements and rules.
   excursion, so a second excursion postpones it whether or not it is exactly as deep.
 - A peak needs a visible rise; the first value of a falling output is none. A returned
   share must lie within 0.5 of the true share, so an output that overshoots by most of
-  its response has not returned.
-- Features are read from the run's own level before the input changed. The error of
-  that level is reported beside them, and the forecast error always contains it.
+  its response has not returned. What has returned or declined is the least that holds
+  throughout the last readings; a mean would accept an output that swings to the end.
+- Features are read from the run's own level before the input changed. The error of that
+  level is reported beside them. It is part of the forecast error for test events only,
+  so `coverage.csv` lists a separate error for challenges and controls.
 - Own-level readings and the contrast with the control are different components, so a
   drifting predicted control cannot create or hide an effect. A3 is judged on the
   absolute voltage.
@@ -316,9 +330,9 @@ particular hidden state.
 | DOP853 against LSODA | within 9e-8 SD |
 | Development and 540 throwaway private panels | every event in its domain, no censored reference |
 | Revision 2.2 against 2.1 | 136 of 136 packet identities unchanged. No reference changes its status, among 288 on the development schedules and 6,300 on 540 new throwaway panels. Extreme times of informative references move by at most 10%, because they are now the middle of the tied stretch |
-| Revision 2.3 against 2.2 | 136 of 136 packet identities and all 288 reference values and outcomes of the simple control unchanged |
+| Revision 2.3 against 2.2 | 136 of 136 packet identities, all 288 reference statuses and all outcomes of the simple control unchanged. Four references of stated behaviours move by less than 0.01%, because a return or decline now has to hold throughout the last readings |
 | 864 forecast records of a separate development pilot | validity, start flags and errors agree with an independently written checker (errors within 1e-15 relative) |
-| Rehearsal of the custodian's workflow on a throwaway schedule, nine systems | the truth matches all 113 informative components without error and a constant output none; a lost control fails its 18 components and no forecast event; a repeat leaves all 162 files unchanged |
+| Rehearsal of the custodian's workflow on a throwaway schedule, nine systems | the truth matches all informative components (116 in this draw) without error and a constant output none; a lost control fails its 19 components and no forecast event; a repeat leaves all 162 files unchanged |
 
 One fixed RK4 step per sample gives errors up to 2.2 SD on A4 even with the exact
 law, and four steps still 0.13 SD. Methods that integrate that way need smaller steps
@@ -352,8 +366,10 @@ python -m scripts.benchmark_expansion.evaluate check --packet PACKET_FOLDER \
 A prospective comparison has four steps. The custodian runs the first, second and fourth.
 The first draws schedules from a random private key and publishes only digests. The second
 builds the study, checks it as the scorer will and writes a handout with packets and
-requests. Private folders inside a Git repository are refused. All commands can be
-repeated after an interruption, and files that exist have to be identical.
+requests. Private folders inside a Git repository are refused, and so is a handout that
+would hold the study or the key. The generator is public, so the private key also decides
+the order of the requests. All commands can be repeated after an interruption, and files
+that exist have to be identical. `docs/PHASE_C_CUSTODIAN.md` is a guide for the person.
 
 ```bash
 C="$HOME/custodian/expansion-1"

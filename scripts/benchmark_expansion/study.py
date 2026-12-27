@@ -32,12 +32,25 @@ from autoformalism.benchmarks.expansion.answer_key import (
     Key,
     KeyFault,
     clean_rows,
+    one_system,
+    training_faults,
     verify,
 )
 from autoformalism.benchmarks.expansion.events import differing
+from autoformalism.benchmarks.expansion.release import publish
+from autoformalism.benchmarks.expansion.submission import unique
 from autoformalism.fitting.public_fitting import content_sha256
 
 SEALED = ("requests", "answers", "claims")
+FAULTS = (  # what a malformed file can raise while it is read
+    OSError,
+    LookupError,
+    TypeError,
+    ValueError,
+    AttributeError,
+    ArithmeticError,
+    RecursionError,
+)
 ENTRY = {
     "system",
     "family",
@@ -73,18 +86,6 @@ class Case:
 
 
 # --------------------------------------------------------------------------- writing
-def publish(path: Path, text: str) -> None:
-    """Write a file once. An identical repeat is a resume; anything else is refused."""
-    if path.exists():
-        if path.read_text() != text:
-            raise ValueError(f"{path} already holds something else")
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text)
-    temporary.replace(path)
-
-
 def claim_record(
     claim: scoring.Claim,
     output: str,
@@ -148,10 +149,17 @@ def register(root: Path, design: Mapping[str, Mapping]) -> str:
 
 
 # --------------------------------------------------------------------------- reading
+def _json(path: Path) -> object:
+    """Read a file whose objects name every field once."""
+    return json.loads(path.read_text(), object_pairs_hook=unique)
+
+
 def _sealed(root: Path, kind: str, name: str, digest: str) -> dict:
     try:
-        value = read_seal(root / kind / f"{name}.json")
-    except (OSError, KeyError, TypeError, ValueError) as error:
+        path = root / kind / f"{name}.json"
+        _json(path)
+        value = read_seal(path)
+    except FAULTS as error:
         raise KeyFault(f"{name}: unreadable {kind} file: {error}") from error
     if content_sha256(value) != digest:
         raise KeyFault(f"{name}: the {kind} file is not the one in the design file")
@@ -159,10 +167,41 @@ def _sealed(root: Path, kind: str, name: str, digest: str) -> dict:
 
 
 def _packet(root: Path, name: str) -> release.Packet:
+    """A learner packet whose training rows are complete and whose names are unique."""
+    folder = root / "packets" / name
     try:
-        return release.read_learner(root / "packets" / name)
-    except (OSError, KeyError, TypeError, ValueError) as error:
+        for path in folder.glob("*.json"):
+            _json(path)
+        packet = release.read_learner(folder)
+        release.training_data(packet)
+        return packet
+    except FAULTS as error:
         raise KeyFault(f"{name}: unusable packet: {error}") from error
+
+
+def _entry(name: str, entry: object) -> None:
+    """The types of one design entry. Later steps can then rely on them."""
+
+    def words(*values):
+        return all(isinstance(v, str) and v.strip() for v in values)
+
+    if not isinstance(entry, dict) or entry.keys() != ENTRY:
+        raise KeyFault(f"{name}: a design entry holds exactly {sorted(ENTRY)}")
+    primary, roles, digests = (entry[k] for k in ("primary", "roles", "sha256"))
+    if not words(*(entry[k] for k in ("system", "family", "phase", "clean_packet"))):
+        raise KeyFault(f"{name}: system, family, phase and clean packet need names")
+    if not isinstance(primary, list) or not primary or not words(*primary):
+        raise KeyFault(f"{name}: the shared outputs are not its targets")
+    if len(set(primary)) != len(primary):
+        raise KeyFault(f"{name}: a shared output is listed twice")
+    if not isinstance(roles, dict) or not words(*roles, *roles.values()):
+        raise KeyFault(f"{name}: every event needs a name and a role")
+    if (
+        not isinstance(digests, dict)
+        or digests.keys() != set(SEALED)
+        or not words(*digests.values())
+    ):
+        raise KeyFault(f"{name}: the design file needs a digest of {SEALED}")
 
 
 def _question(record: Mapping, key: Key, fitting: Fitting, scale: float) -> Question:
@@ -197,8 +236,6 @@ def _question(record: Mapping, key: Key, fitting: Fitting, scale: float) -> Ques
 
 
 def _case(root: Path, name: str, entry: Mapping) -> Case:
-    if entry["sha256"].keys() != set(SEALED):
-        raise KeyFault(f"{name}: the design file needs a digest of {SEALED}")
     request, answers, claims = (
         _sealed(root, kind, name, entry["sha256"][kind]) for kind in SEALED
     )
@@ -212,17 +249,27 @@ def _case(root: Path, name: str, entry: Mapping) -> Case:
         roles=entry["roles"],
     )
     primary = tuple(entry["primary"])
-    if not primary or not set(primary) <= set(key.contract.domains):
+    if not set(primary) <= set(key.contract.domains):
         raise KeyFault(f"{name}: the shared outputs are not its targets")
-    fitting, questions = Fitting.from_rows(clean_rows(packet, clean)), []
-    scale = claims.get("time_scale")
-    if claims.get("packet") != name or not (isinstance(scale, float) and scale > 0):
+    rows = clean_rows(packet, clean)
+    if faults := training_faults(rows, key.contract.domains):
+        raise KeyFault(f"{name}: its clean training event {faults[0]}")
+    fitting, questions = Fitting.from_rows(rows), []
+    one_system(key, rows, fitting.scales)
+    if claims.keys() != {"packet", "time_scale", "claims"}:
+        raise KeyFault(f"{name}: a claims file holds a packet, a time scale and claims")
+    scale = claims["time_scale"]
+    if claims["packet"] != name or not (isinstance(scale, float) and scale > 0):
         raise KeyFault(f"{name}: the claims file needs its packet and a time scale")
+    if not isinstance(claims["claims"], list):
+        raise KeyFault(f"{name}: the claims file needs a list of claims")
     for i, record in enumerate(claims["claims"]):
         try:
             questions.append(_question(record, key, fitting, scale))
-        except (KeyError, TypeError, ValueError) as error:
+        except FAULTS as error:
             raise KeyFault(f"{name}: claim {i + 1} is faulty: {error}") from error
+    if len({q.claim.key for q in questions}) != len(questions):
+        raise KeyFault(f"{name}: a claim is listed twice")
     return Case(
         name,
         entry["system"],
@@ -241,8 +288,8 @@ def load(root: Path, expected: str | None = None) -> tuple[list[Case], str]:
     ``expected`` is the digest that the custodian published before any forecast.
     """
     try:
-        design = json.loads((root / "design.json").read_text())
-    except (OSError, ValueError) as error:
+        design = _json(root / "design.json")
+    except FAULTS as error:
         raise KeyFault(f"unreadable design file: {error}") from error
     if not isinstance(design, dict) or not design:
         raise KeyFault("the design file lists no packet")
@@ -250,8 +297,7 @@ def load(root: Path, expected: str | None = None) -> tuple[list[Case], str]:
     if expected is not None and digest != expected:
         raise KeyFault("the design file differs from its published digest")
     for name, entry in design.items():
-        if not isinstance(entry, dict) or entry.keys() != ENTRY:
-            raise KeyFault(f"{name}: a design entry holds exactly {sorted(ENTRY)}")
+        _entry(name, entry)
     if len({v["system"] for v in design.values()}) != len(design):
         raise KeyFault("a study holds one packet per system")
     if len({v["phase"] for v in design.values()}) != 1:
@@ -263,4 +309,12 @@ def load(root: Path, expected: str | None = None) -> tuple[list[Case], str]:
         if found != needed:
             odd = ", ".join(sorted(found ^ needed))
             raise KeyFault(f"{kind}/ does not hold exactly the listed packets: {odd}")
-    return [_case(root, name, design[name]) for name in sorted(design)], digest
+    cases = []
+    for name in sorted(design):
+        try:
+            cases.append(_case(root, name, design[name]))
+        except KeyFault:
+            raise
+        except FAULTS as error:  # no check foresaw it, but it is still our mistake
+            raise KeyFault(f"{name}: malformed file: {error!r}") from error
+    return cases, digest

@@ -118,15 +118,17 @@ def future_requests(
     tier: str,
     naming: str,
     packet_id: str,
+    salt: str = "",
 ) -> tuple[dict, dict]:
     """Blind requests and the custodian's answers in the shared evaluation format.
 
     A request holds starts, clocks and commanded inputs. Event names, targets, the
-    split and the role of each run stay in the answers.
+    split and the role of each run stay in the answers. The generator is public, so the
+    order of the requests would give the names away; a private ``salt`` hides it.
     """
     names = rendering(system, tier, naming)
     chosen = [e for e in rows if e.split in FUTURE[phase]]
-    chosen.sort(key=lambda e: sha256(e.event_id.encode()).hexdigest())
+    chosen.sort(key=lambda e: sha256(f"{salt}{e.event_id}".encode()).hexdigest())
     events = []
     for r in release.event_rows(system, run, chosen, tier):
         events.append(

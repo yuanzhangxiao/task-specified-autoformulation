@@ -1,6 +1,7 @@
 """The submission check: public, complete, literal, and before any score."""
 
 import json
+import os
 
 import numpy as np
 import pytest
@@ -247,6 +248,19 @@ def test_a_file_names_its_format_and_packet_once(tmp_path):
     one = judged(text)
     assert [f.status for f in one.events.values()] == ["invalid", "valid"]
     assert "not finite" in one.events["e"].reason
+
+
+def test_what_is_no_readable_file_is_a_refused_submission(tmp_path):
+    folder, closed = tmp_path / "folder.json", tmp_path / "closed.json"
+    folder.mkdir()
+    closed.write_text("{}")
+    closed.chmod(0)
+    pipe = tmp_path / "pipe.json"
+    os.mkfifo(pipe)  # reading it would wait for ever
+    for path in (folder, closed, pipe, tmp_path / "none.json"):
+        found = check_file(_contract(), path, "packet_a")
+        assert found.problems and found.coverage()["invalid"] == 2
+    closed.chmod(0o600)
 
 
 def test_a_start_that_differs_late_is_shown_with_enough_digits():

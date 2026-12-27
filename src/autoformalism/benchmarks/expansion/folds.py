@@ -189,8 +189,12 @@ def readable(system: System, fit: Collection[str]) -> list[Reading]:
       undisturbed one, which has the same inputs. This is another and smaller contrast,
       so it has its own name and never counts as the named one.
     * ``missing``: none of these.
+
+    ``fit`` holds design names; public names of the packet are refused.
     """
-    out = []
+    out, known = [], {e.event_id for e in training(system)}
+    if not set(fit) <= known:
+        raise ValueError("the fitting events need their design names")
     for c in CONTRASTS[system.key]:
         if (held := _held(system, c, fit)) is not None:
             status = "complete" if held == c else "same history"

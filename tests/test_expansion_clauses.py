@@ -10,7 +10,7 @@ from scipy.integrate import solve_ivp
 from autoformalism.benchmarks.expansion import clauses, consequences, release
 from autoformalism.benchmarks.expansion.events import event_knots, training
 from autoformalism.benchmarks.expansion.simulate import initial_state, solve
-from autoformalism.benchmarks.expansion.systems import LAWS, SYSTEMS
+from autoformalism.benchmarks.expansion.systems import LAWS, SYSTEMS, Rivalry
 from scripts.benchmark_expansion import describe
 from scripts.graph_release.topology import Fact, Graph
 from tests.expansion_runs import trained
@@ -393,6 +393,55 @@ def test_a_reading_that_the_window_cuts_off_is_left_open():
     assert (found["size"], clauses.behaviour(found)) == ("censored", "cut off")
 
 
+def test_an_output_that_swings_to_the_end_has_not_returned():
+    """A junction without damping rings for ever; its late mean is the old voltage."""
+    run, system = trained("A3"), SYSTEMS["A3"]
+    lookup = {e.event_id: e for e in training(system)}
+
+    def undamped(x, u, law):
+        return np.array([x[1], u[0] - 0.3 - 1.579 * x[0]])
+
+    fake, start = SimpleNamespace(key="model", rhs=undamped), {}
+    for name in ("train_step_p1", "train_zero"):
+        y0 = run.output("voltage", name)[0]
+        knots = event_knots(system, lookup[name])
+        start[name] = solve(fake, "", run.time, knots, [0.0, y0], LOOSE)[1]
+    found = _replay("A3", lambda event, _: start.get(event))["full_return"]
+    assert abs(found["replay"]) > 1 and found["size"] == "miss"
+
+    down = {"direction": -1}
+    ringing = _chemo(lambda t: np.where(t < 90, -np.exp(-t / 30), np.sin(t / 4)))
+    value, _ = clauses.returned(ringing, down)
+    assert not 0.5 < value < 1.5
+
+
+def test_a_nearly_exact_model_agrees_beside_the_limit():
+    """A7 with an adaptation rate of 0.095 for 0.1 crosses by 0.0498 for 0.0511 SD."""
+    system, run = SYSTEMS["A7"], trained("A7")
+    other, lookup = Rivalry(rate=0.095), {e.event_id: e for e in training(system)}
+    curves = {}
+    for name in ("train_initial_output_b", "train_zero"):
+        start = initial_state(system, "canonical", lookup[name])
+        knots = event_knots(system, lookup[name])
+        states = solve(other, "canonical", run.time, knots, start, LOOSE)
+        curves[name] = dict(zip([q.key for q in system.states], states, strict=True))
+    found = _replay("A7", lambda e, k: curves[e][k] if e in curves else None)
+    assert abs(found["right_own"]["replay"]) < clauses.NEGLIGIBLE_SD
+    assert clauses.behaviour(found["right_own"]) == "agrees"
+
+
+def test_conditions_without_any_evidence_are_counted():
+    system = SYSTEMS["A2"]
+    found = _replay("A2", lambda event, output: None)
+    stated = clauses.evidence(system, list(found.values()))
+    counts = clauses.tally(found.values(), stated)
+    assert counts["conditions_with_a_failed_check"] == 0
+    assert counts["conditions_without_evidence"] == counts["conditions_with_a_check"]
+    assert counts["conditions_with_a_check"] == 2
+    unread = clauses.evidence(system, [])  # what a half without the pair can say
+    assert unread[0]["behaviour"] == {"order": "not read"}
+
+
 def test_no_finding_is_derived_from_another():
     """A failed check leaves the equations as they were judged, and the reverse."""
     run, system = trained("A6"), SYSTEMS["A6"]
@@ -413,6 +462,13 @@ def test_no_finding_is_derived_from_another():
     assert "contradicted" not in words and "verdict" not in words
     with pytest.raises(ValueError, match="no stated condition"):
         clauses.evidence(system, compared, {9: "present"})
+    with pytest.raises(ValueError, match="is one of"):
+        clauses.evidence(system, compared, {1: "proved"})
+    with pytest.raises(ValueError, match="belong to another system"):
+        clauses.evidence(SYSTEMS["A5"], compared)
+    truth = _truth("A6")
+    with pytest.raises(ValueError, match="are not those of A6 rise"):
+        clauses.compare(system, truth, truth[::-1])
 
 
 def test_the_two_eyes_and_the_two_directions_stay_apart():

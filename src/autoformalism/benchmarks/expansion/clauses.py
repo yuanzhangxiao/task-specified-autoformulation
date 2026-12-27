@@ -42,6 +42,7 @@ from autoformalism.benchmarks.expansion.scoring import (
     RECOVERY_BAND_SD,
     RECOVERY_DWELL_KNOTS,
     TIE_SD,
+    farthest,
     size_outcome,
 )
 from autoformalism.benchmarks.expansion.systems import System
@@ -589,11 +590,12 @@ def _answers_early(p: Pair, o: Mapping) -> bool:
 
 
 def _late(p: Pair) -> float:
-    return float(p.difference[-LATE_KNOTS:].mean())
+    """Largest difference that still occurs at the end of the run."""
+    return farthest(p.difference[-LATE_KNOTS:])
 
 
 def remainder(p: Pair, o: Mapping) -> Reading:
-    """Mean difference over the last knots, while the input is still changed.
+    """Largest difference over the last knots, while the input is still changed.
 
     Nothing has returned if there was no response, so a constant output has no value.
     """
@@ -601,7 +603,7 @@ def remainder(p: Pair, o: Mapping) -> Reading:
 
 
 def returned(p: Pair, o: Mapping) -> Reading:
-    """Share of the largest response that is undone at the end of a held input."""
+    """Share of the largest response that stays undone at the end of a held input."""
     late = remainder(p, o)[0]
     return (None if late is None else 1.0 - late / extreme(p, o)[0]), None
 
@@ -769,6 +771,9 @@ def compare(
     named = CONTRASTS[system.key] if contrasts is None else contrasts
     pairs = zip(named, truth, replay, strict=True)
     for c, a, b in pairs:
+        expected = (system.key, c.key)
+        if any((r["system"], r["contrast"]) != expected for r in (a, b)):
+            raise ValueError(f"the readings are not those of {system.key} {c.key}")
         m, size, timing = MEASURES[c.measure], None, None
         p, r = b["value"], a["value"]
         if not informative(c, a):
@@ -806,6 +811,7 @@ def compare(
     return out
 
 
+JUDGED = ("present", "absent", "unclear")  # results of a check on the equations
 BEHAVIOUR = {  # what one contrast says about a replay, by the outcome of its reading
     "match": "agrees",
     "sign_only": "differs",  # right direction, but a size or a time is clearly off
@@ -830,7 +836,9 @@ def evidence(
     ``equations`` holds the results of an equation check that was made elsewhere, by
     position of the condition in the returned list: present, absent or unclear. The
     behaviour lists each contrast on its own, so the two eyes and the two directions of
-    A7 stay apart. No field is derived from another, and there is no common verdict.
+    A7 stay apart. A contrast that was not compared, for example because a fitting half
+    cannot read it, is "not read". No field is derived from another, and there is no
+    common verdict.
     """
     found, equations = {r["contrast"]: r for r in compared}, equations or {}
     out: list[dict] = []
@@ -844,26 +852,37 @@ def evidence(
                     "says": x.says,
                     "look_for": x.equations,
                     "equations": equations.get(len(out), "not checked"),
-                    "behaviour": {k: behaviour(found[k]) for k in x.contrasts},
+                    "behaviour": {
+                        k: behaviour(found[k]) if k in found else "not read"
+                        for k in x.contrasts
+                    },
                     "unresolved": c.unresolved,
                 }
             )
     if set(equations) - set(range(len(out))):
         raise ValueError("an equation result refers to no stated condition")
+    if set(equations.values()) - set(JUDGED):
+        raise ValueError(f"an equation result is one of {JUDGED}")
+    if any(r["system"] != system.key for r in compared):
+        raise ValueError("the contrasts belong to another system")
     return out
 
 
 def tally(compared: Iterable[Mapping], stated: Iterable[Mapping]) -> dict:
     """Failed behaviour checks, once per contrast and once per associated condition.
 
-    The second count repeats a contrast for every condition that it belongs to.
+    The condition counts repeat a contrast for every condition that it belongs to. A
+    condition without any evidence is counted as such, since zero failures mean little
+    where nothing could be read.
     """
     checks = Counter(behaviour(r) for r in compared)
-    labels = [list(r["behaviour"].values()) for r in stated]
+    labels = [set(r["behaviour"].values()) for r in stated if r["behaviour"]]
+    judged = {"agrees", "differs", "fails"}
     return {
         "checks": {k: checks[k] for k in dict.fromkeys(BEHAVIOUR.values())},
-        "conditions_with_a_check": sum(bool(x) for x in labels),
+        "conditions_with_a_check": len(labels),
         "conditions_with_a_failed_check": sum("fails" in x for x in labels),
+        "conditions_without_evidence": sum(not x & judged for x in labels),
     }
 
 

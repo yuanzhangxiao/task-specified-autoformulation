@@ -12,12 +12,19 @@ import numpy as np
 import pytest
 
 from autoformalism.benchmarks.audited_release import read_seal, seal
-from autoformalism.benchmarks.expansion import accuracy, answer_key, grid, release
+from autoformalism.benchmarks.expansion import (
+    accuracy,
+    answer_key,
+    grid,
+    holdout,
+    release,
+)
 from autoformalism.benchmarks.expansion.answer_key import KeyFault, clean_rows
+from autoformalism.benchmarks.expansion.systems import SYSTEMS
 from autoformalism.fitting.public_fitting import content_sha256
 from autoformalism.staged_topology import content_hash
 from scripts.benchmark_expansion import evaluate, invented_example, package, study
-from tests.expansion_runs import trained
+from tests.expansion_runs import held, trained
 
 CONDITIONS = {c.name: c for c in grid.load()}
 
@@ -200,7 +207,7 @@ def _bind(root, system, kind, change):
 def test_a_change_without_a_new_digest_is_noticed_as_such(built, tmp_path):
     root = _copied(built, tmp_path)
     before = (root / "design.json").read_text()
-    _bind(root, "tank", "answers", lambda key: _set(9, 1.23)({"key": key}))
+    _bind(root, "tank", "answers", lambda key: _set(25, 1.23)({"key": key}))
     assert evaluate.study_records(root)  # a well-formed key with an honest digest
     (root / "design.json").write_text(before)
     with pytest.raises(KeyFault, match="answers file is not the one in the design"):
@@ -242,15 +249,38 @@ def test_a_request_is_bound_to_its_schedules(tank):
         (lambda s: s["inputs"]["inflow"].pop(), "inflow has 40 values for 41 times"),
         (lambda s: s["inputs"]["inflow"].__setitem__(3, "1"), "holds a str"),
         (lambda s: s["auxiliaries"].update(x=[1.0] * 41), "other auxiliaries"),
+        (lambda s: s["covariates"].update(weight=1.0), "other covariates"),
         (lambda s: s["initial"].update(level=-1.0), "start of level is not valid"),
         (lambda s: s["time"].__setitem__(3, 0.0), "must increase"),
-        (lambda s: s.pop("inputs"), "the request is faulty"),
+        (lambda s: s.pop("inputs"), "holds other fields than a schedule"),
+        (lambda s: s.update(event="test_low"), "holds other fields than a schedule"),
+        (lambda s: s.update(time=[str(t) for t in s["time"]]), "clock holds a str"),
+        (lambda s: s["time"].__setitem__(0, False), "the clock holds a bool"),
+        (lambda s: s["initial"].update(level=True), "a start holds a bool"),
+        (lambda s: s["initial"].update(level="2.0"), "a start holds a str"),
+        (lambda s: s.update(time=[10 * t for t in s["time"]]), None),
     ],
 )
 def test_a_faulty_request_is_the_custodians_mistake(tank, change, words):
     change(tank["request"]["batch"][0]["schedule"])
     _slots(tank)
+    if words is None:  # well formed on its own; the packet has another clock
+        assert _verify(tank)
+        return
     with pytest.raises(KeyFault, match=words):
+        _verify(tank)
+
+
+@pytest.mark.parametrize(
+    "extra", [{"phase": "test"}, {"roles": {}}, {"answers": []}, {"note": ""}]
+)
+def test_a_request_holds_nothing_private(tank, extra):
+    tank["request"].update(extra)
+    with pytest.raises(KeyFault, match="holds exactly a packet and a batch"):
+        _verify(tank)
+    tank["request"] = {k: tank["request"][k] for k in ("packet", "batch")}
+    tank["request"]["batch"][0]["event"] = "test_low"
+    with pytest.raises(KeyFault, match="other fields than a schedule"):
         _verify(tank)
 
 
@@ -346,6 +376,160 @@ def test_other_fitting_events_or_starts_are_no_clean_source():
     ):
         with pytest.raises(KeyFault, match=words):
             clean_rows(clean, edited(change))
+
+
+# ------------------------------------------------------- the packet that sets the scale
+def _packet_with(monkeypatch, tmp_path, change):
+    """An invented study whose generator wrote a faulty but honestly sealed packet."""
+    real = invented_example.packet
+
+    def faulty(system):
+        packet = real(system)
+        if "level" in system["outputs"]:
+            change(packet.train["rows"])
+            packet.train["fingerprint"] = content_sha256(packet.train["rows"])
+        return packet
+
+    monkeypatch.setattr(invented_example, "packet", faulty)
+    invented_example.build(tmp_path)
+    return tmp_path
+
+
+def _reading(value):
+    return lambda rows: rows[1]["targets"]["level"].__setitem__(20, value)
+
+
+@pytest.mark.parametrize(
+    ("change", "words"),
+    [
+        (lambda rows: rows[1]["targets"].update(level=[2.0, 3.0]), "unusable packet"),
+        (lambda rows: rows.append(copy.deepcopy(rows[1])), "unusable packet"),
+        (_reading(-50.0), "clean training event train_02: level is not positive"),
+        (_reading(1e200), "no finite scale"),
+    ],
+)
+def test_faulty_training_rows_stop_the_score(monkeypatch, tmp_path, change, words):
+    """Every primary packet is its own clean source, so nothing else would notice."""
+    if words == "no finite scale":  # the builder itself refuses it already
+        with pytest.raises(ValueError, match=words):
+            _packet_with(monkeypatch, tmp_path, change)
+        return
+    root = _packet_with(monkeypatch, tmp_path, change)
+    with pytest.raises(KeyFault, match=words):
+        study.load(root)
+
+
+# --------------------------------------------------------- answers of one system only
+def _swapped(a, b):
+    def change(key):
+        x, y = (next(r for r in key["answers"] if r["event"] == e) for e in (a, b))
+        x["targets"], y["targets"] = y["targets"], x["targets"]
+
+    return change
+
+
+@pytest.mark.parametrize(
+    "pair", [("test_low", "test_new_command"), ("test_new_command", "control_rest")]
+)
+def test_exchanged_curves_are_noticed_although_both_are_plausible(
+    built, tmp_path, pair
+):
+    root = _copied(built, tmp_path)
+    _bind(root, "tank", "answers", _swapped(*pair))
+    with pytest.raises(KeyFault, match="have the same history up to knot"):
+        study.load(root)
+
+
+def _own_study(tmp_path, answers_of):
+    """A8 with the packet of the canonical law and the answers of any law."""
+    system, rows = SYSTEMS["A8"], holdout.development(SYSTEMS["A8"])
+    packet = _packet("A8_canonical_named_hard", "A8")
+    folder = release.write_learner(tmp_path / "packets", packet)
+    ask, key = package.future_requests(
+        system, held("A8", answers_of), rows, "test", "hard", "named", folder.name
+    )
+    entry = study.enter(
+        tmp_path,
+        system="A8",
+        family=system.family,
+        primary=system.hard,
+        clean_packet=folder.name,
+        roles=package.roles(rows, "test"),
+        request=ask,
+        answers=key,
+    )
+    study.register(tmp_path, {folder.name: entry})
+    return tmp_path
+
+
+def test_answers_of_the_other_law_do_not_fit_the_packet(tmp_path):
+    """The exact canonical law would have scored 0.40 against them."""
+    assert study.load(_own_study(tmp_path / "a", "canonical"))
+    with pytest.raises(KeyFault, match=r"training event .* have the same history"):
+        study.load(_own_study(tmp_path / "b", "changed"))
+
+
+def test_one_schedule_cannot_have_two_truths_and_the_clock_is_the_packets(tank):
+    found, rows = _verify(tank), _packet_rows("tank")
+    scales = {"level": 1.0}
+    answer_key.one_system(found, rows, scales)
+    slot = _answer(tank, "test_inside")["slot"]
+    again = replace(
+        found.answers[slot],
+        event="test_again",
+        targets={"level": found.answers[slot].targets["level"] * 1.01},
+    )
+    shifted = again.targets["level"]
+    shifted[0] = found.answers[slot].targets["level"][0]
+    twice = replace(found, answers=dict(found.answers) | {"another": again})
+    with pytest.raises(KeyFault, match=r"test_again and .* have the same history"):
+        answer_key.one_system(twice, rows, scales)
+    late = [r | {"time": [10 * t for t in r["time"]]} for r in rows]
+    with pytest.raises(KeyFault, match="another clock than its packet"):
+        answer_key.one_system(found, late, scales)
+
+
+@pytest.mark.parametrize("change", [lambda y: 1000 * y, lambda y: y + 1e200])
+def test_an_answer_in_other_units_is_noticed(tank, change):
+    """After the shared history ends, nothing else compares it with the packet."""
+    found, rows = _verify(tank), _packet_rows("tank")
+    slot = _answer(tank, "test_low")["slot"]
+    y = found.answers[slot].targets["level"]
+    late = np.arange(len(y)) > 20
+    broken = replace(
+        found.answers[slot], targets={"level": np.where(late, change(y), y)}
+    )
+    with pytest.raises(KeyFault, match="test_low is implausible in level"):
+        answer_key.one_system(
+            replace(found, answers=dict(found.answers) | {slot: broken}),
+            rows,
+            accuracy.Fitting.from_rows(rows).scales,
+        )
+
+
+def _packet_rows(name):
+    return invented_example.packet(invented_example.SYSTEMS[name]).train["rows"]
+
+
+# --------------------------------------------------------------- names that occur twice
+def test_a_name_that_occurs_twice_is_refused_in_every_custodian_file(built, tmp_path):
+    root = _copied(built, tmp_path)
+    design = json.loads((root / "design.json").read_text())
+    name = next(k for k, v in design.items() if v["system"] == "tank")
+    for path, words in (
+        (root / "design.json", "unreadable design file"),
+        (root / "answers" / f"{name}.json", "unreadable answers file"),
+        (root / "requests" / f"{name}.json", "unreadable requests file"),
+        (root / "claims" / f"{name}.json", "unreadable claims file"),
+        (root / "packets" / name / "task.json", "unusable packet"),
+    ):
+        before = path.read_text()
+        first = next(iter(json.loads(before)))
+        path.write_text(before.rstrip()[:-1] + f', "{first}": 1, "{first}": 2}}')
+        with pytest.raises(KeyFault, match=f"{words}: a name occurs twice"):
+            study.load(root)
+        path.write_text(before)
+    assert study.load(root)
 
 
 # --------------------------------------------------------------- the scorer's own door

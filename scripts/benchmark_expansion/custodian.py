@@ -25,12 +25,14 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
+from itertools import permutations
 from pathlib import Path
 
 from autoformalism.benchmarks.audited_release import read_seal, seal
 from autoformalism.benchmarks.expansion import (
     consequences,
+    folds,
     grid,
     holdout,
     release,
@@ -74,7 +76,14 @@ def _unchanged(claims: list[dict], locked: Mapping[str, str], law: str) -> bool:
     return found == {k: v for k, v in locked.items() if k.startswith(f"{law}/")}
 
 
-def _enter(c: grid.Condition, rows, locked: Mapping, root: Path, handout: Path):
+def _registered(system: str) -> str:
+    """Identity of the primary training packet that was published for a system."""
+    return json.loads(folds.REGISTERED.read_text())["halves"][system]["packet"]
+
+
+def _enter(
+    c: grid.Condition, rows, locked: Mapping, salt: str, root: Path, handout: Path
+):
     """Write one packet with its request, answers and claims, and its public copy."""
     system = SYSTEMS[c.system]
     train = integrate(system, c.law, training(system))
@@ -82,9 +91,11 @@ def _enter(c: grid.Condition, rows, locked: Mapping, root: Path, handout: Path):
     if not system.valid(held.states).all():
         raise RuntimeError(f"{system.key}: a locked event leaves the domain")
     public = package.learner_packet(c, train, 0)
+    if public.packet_id != _registered(system.key):
+        raise RuntimeError(f"{system.key}: this is not the published training packet")
     folder = release.write_learner(root / "packets", public)
     request, answers = package.future_requests(
-        system, held, rows, PHASE, c.tier, c.naming, folder.name
+        system, held, rows, PHASE, c.tier, c.naming, folder.name, salt
     )
     scales = Fitting.from_rows(public.train["rows"]).scales
     claims = _claims(system, c, train, held, rows, scales)
@@ -108,6 +119,26 @@ def _enter(c: grid.Condition, rows, locked: Mapping, root: Path, handout: Path):
     return folder.name, entry
 
 
+def _apart(**places: Path) -> None:
+    """Refuse folders of which one holds another: the handout would leak."""
+    found = {name: path.expanduser().resolve() for name, path in places.items()}
+    for a, b in permutations(found, 2):
+        if found[a] == found[b] or found[a] in found[b].parents:
+            raise ValueError(f"the {b} folder must not lie inside the {a} folder")
+
+
+def _handout_faults(handout: Path, names: Iterable[str]) -> list[str]:
+    """Files in the handout that do not belong there, or that are missing."""
+    needed = {"study.json", *(f"requests/{n}.json" for n in names)}
+    needed |= {f"packets/{n}/{f}" for n in names for f in release.LEARNER_FILES}
+    found = {
+        p.relative_to(handout).as_posix()
+        for p in handout.rglob("*")
+        if not p.is_dir() and p.name != ".DS_Store"
+    }
+    return sorted(found ^ needed)
+
+
 def build(
     private: Path,
     commitment: Path,
@@ -122,11 +153,7 @@ def build(
     """
     if in_repository(root) or in_repository(private):
         raise ValueError("keep the private folders outside every Git repository")
-    if (
-        root.resolve() == handout.resolve()
-        or root.resolve() in handout.resolve().parents
-    ):
-        raise ValueError("the handout must not lie inside the study")
+    _apart(private=private, study=root, handout=handout)
     public = json.loads(commitment.read_text())
     if public["generator_source_sha256"] != release.source_identity():
         raise ValueError("the generator changed since the schedules were locked")
@@ -137,19 +164,22 @@ def build(
         k: holdout.load(s, folder / f"{k}.json", digests[k]) for k, s in systems.items()
     }
     statuses = json.loads((private / "reference_statuses.json").read_text())
+    salt = json.loads((private / "key.json").read_text())["key"]
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     root.chmod(0o700)
     design = {}
     for c in grid.load():
         if c.primary and c.system in systems:
             name, entry = _enter(
-                c, schedules[c.system], statuses[c.system], root, handout
+                c, schedules[c.system], statuses[c.system], salt, root, handout
             )
             design[name] = entry
     digest = study.register(root, design)
     study.load(root, digest)  # the scorer will accept every file as it is on disk
     text = json.dumps({"design_sha256": digest, "packets": sorted(design)}, indent=1)
-    study.publish(handout / "study.json", text + "\n")
+    release.publish(handout / "study.json", text + "\n")
+    if faults := _handout_faults(handout, design):
+        raise ValueError(f"the handout holds something else as well: {faults[0]}")
     return digest
 
 
@@ -157,7 +187,7 @@ def build(
 def _write(root: Path, method: str, packet: str, events: Mapping) -> None:
     document = {"format": FORMAT, "packet": packet, "events": events}
     path = root / "submissions" / method / f"{packet}.json"
-    study.publish(path, json.dumps(document) + "\n")
+    release.publish(path, json.dumps(document) + "\n")
 
 
 def invented_submissions(root: Path, handout: Path) -> tuple[str, str]:

@@ -181,6 +181,13 @@ def test_named_contrasts_and_planned_comparisons_are_two_counts():
     assert grouped["A8", "scaling"] == {"A": "missing", "B": "same history"}
 
 
+def test_the_statuses_need_design_names():
+    """Public names would match nothing, and everything would look missing."""
+    public = describe.public_halves(SYSTEMS["A8"])["A"]["fit"]
+    with pytest.raises(ValueError, match="need their design names"):
+        folds.readable(SYSTEMS["A8"], public)
+
+
 @pytest.mark.parametrize("key", ONE_INPUT)
 def test_each_half_can_compare_its_shifted_start_with_the_undisturbed_run(key):
     """A separate contrast under its own name, visible in all twelve halves."""

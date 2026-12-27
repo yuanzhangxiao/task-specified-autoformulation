@@ -100,8 +100,11 @@ class Fitting:
         scales = {}
         for k in rows[0]["targets"]:
             values = np.concatenate([np.asarray(r["targets"][k], float) for r in rows])
-            varies = np.ptp(values) > 1e-12 * np.abs(values).max()  # beyond rounding
-            scales[k] = float(values.std()) if varies else 0.0
+            with np.errstate(over="ignore", invalid="ignore"):
+                varies = np.ptp(values) > 1e-12 * np.abs(values).max()  # not rounding
+                scales[k] = float(values.std()) if varies else 0.0
+            if not isfinite(scales[k]):  # it would turn every error into zero
+                raise ValueError(f"the readings of {k} have no finite scale")
         return cls(scales, Reach.from_rows(rows))
 
 

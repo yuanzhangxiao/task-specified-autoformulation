@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from math import isfinite
 
 import numpy as np
 
@@ -25,6 +26,7 @@ from autoformalism.benchmarks.expansion.systems import System
 NEGLIGIBLE_SD = 0.05  # one measurement SD at the 5% noise level
 TIE_SD = 0.01  # values this close to an extreme count as tied with it
 RATIO = (0.5, 2.0)
+CLOSE = (0.9, 1.1)  # a ratio in this range matches, also where both sizes are small
 SHARE_GAP = 0.5  # largest gap between two returned shares that still agree
 LEAST_GAIN = 0.9  # an error above this part of the yardstick is no improvement
 RECOVERY_BAND_SD = 0.05
@@ -39,10 +41,14 @@ RULE = (
     f"below {NEGLIGIBLE_SD} SD is negligible. A reference is informative only if it is "
     "complete and not negligible; weak, censored and absent references are listed and "
     "not scored. For an informative reference: an absent, negligible or oppositely "
-    "signed feature is a miss; a feature cut off by the window is sign only; otherwise "
+    f"signed feature is a miss, unless it lies within {CLOSE[1] - 1:.0%} of the "
+    "reference; a feature cut off by the window is sign only, or a match where only "
+    "the sign is asked; otherwise "
     f"the ratio must lie in [{RATIO[0]}, {RATIO[1]}] for a match and is sign only "
     f"outside it. A returned share must also lie within {SHARE_GAP} of the true share; "
-    "ending as far beyond the old level as the output was displaced is a miss. Values "
+    "ending as far beyond the old level as the output was displaced is a miss. What "
+    "has returned or declined at the end of a run is the least that holds throughout "
+    "its last readings, so an output that keeps swinging has not returned. Values "
     f"within {TIE_SD} SD of an extreme tie with it, and its time is the middle of the "
     "tied stretch; an extreme reached at separate times has a size but no time. "
     f"Recovery is the last entry into the band of {RECOVERY_BAND_SD} SD after the "
@@ -55,6 +61,50 @@ RULE = (
     f"is below {NEGLIGIBLE_SD} SD."
 )
 RESPONSE = "response_vs_simple_control"
+UNITS = ("output", "time", "fraction")
+RULES = ("factor", "share", "sign", "holds")
+AFTER = {"baseline", "direction", "segment"}
+OPTIONS = {  # everything that a measurement reads; a misspelled option is an error
+    "aftereffect_size": AFTER,
+    "aftereffect_time": AFTER,
+    "recovery_time": AFTER | {"band_sd", "dwell_knots"},
+    "peak_delay": set(),
+    "rise_after_release": set(),
+    "initial_drop": {"knots"},
+    "window_mean": {"window_knots", "baseline"},
+    "unsteadiness": {"window_knots", "baseline", "drift_sd", "scatter_sd"},
+    "second_peak_change": set(),
+    "returned_fraction": {"knots", "tail_knots"},
+    "decline_under_hold": {"knots", "tail_knots"},
+}
+
+
+def _whole(value: object, least: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= least
+
+
+def _positive(value: object) -> bool:
+    number = isinstance(value, int | float) and not isinstance(value, bool)
+    return number and isfinite(value) and value > 0
+
+
+def _range(value: object) -> bool:
+    pair = isinstance(value, list | tuple) and len(value) == 2
+    return pair and all(_whole(v, 0) for v in value) and value[0] < value[1]
+
+
+VALUES = {  # what each option may be
+    "baseline": lambda v: v in ("pre_pulse", "zero", "control"),
+    "direction": lambda v: v in ("below", "above"),
+    "segment": lambda v: _whole(v, -1),
+    "knots": lambda v: _whole(v, 1),
+    "tail_knots": lambda v: _whole(v, 1),
+    "dwell_knots": lambda v: _whole(v, 1),
+    "window_knots": _range,
+    "band_sd": _positive,
+    "drift_sd": _positive,
+    "scatter_sd": _positive,
+}
 
 
 @dataclass(frozen=True)
@@ -67,11 +117,28 @@ class Component:
 
     key: str
     measure: str
-    rule: str = "factor"  # factor | share | sign | holds
-    unit: str = "output"  # output | time | fraction
+    rule: str = "factor"  # one of RULES
+    unit: str = "output"  # one of UNITS
     negligible: float = NEGLIGIBLE_SD
     options: Mapping = field(default_factory=dict)
     requires: str = ""
+
+    def __post_init__(self):
+        """An unknown word would otherwise be ignored and change an outcome."""
+        for name, value, known in (
+            ("measure", self.measure, OPTIONS),
+            ("rule", self.rule, RULES),
+            ("unit", self.unit, UNITS),
+        ):
+            if value not in known:
+                raise ValueError(f"component {self.key}: unknown {name} {value!r}")
+        if unknown := sorted(set(self.options) - OPTIONS[self.measure]):
+            raise ValueError(f"component {self.key}: unknown option {unknown[0]!r}")
+        for name, value in self.options.items():
+            if not VALUES[name](value):
+                raise ValueError(f"component {self.key}: {name} cannot be {value!r}")
+        if not _positive(self.negligible):
+            raise ValueError(f"component {self.key}: its negligible size is not usable")
 
 
 @dataclass(frozen=True)
@@ -87,6 +154,20 @@ class Claim:
     withheld: bool = True
     control: str = REST  # controls travel with the request
     note: str = ""
+
+    def __post_init__(self):
+        """Every component keeps its own name, so that none can hide another."""
+        words = (self.key, self.sentence, self.event, self.output, self.control)
+        if not all(isinstance(w, str) and w.strip() for w in words):
+            raise ValueError("a claim needs a name, a sentence, two runs and an output")
+        names = [c.key for c in self.components]
+        if not names or len({*names, RESPONSE}) != len(names) + 1:
+            raise ValueError(f"claim {self.key}: its components need distinct names")
+        for i, c in enumerate(self.components):
+            if c.requires and c.requires not in names[:i]:
+                raise ValueError(f"claim {self.key}: {c.key} requires no earlier part")
+        if not isinstance(self.withheld, bool):
+            raise ValueError(f"claim {self.key}: withheld is either true or false")
 
 
 @dataclass(frozen=True)
@@ -304,22 +385,31 @@ def second_peak_change(t: Trace, o: Mapping) -> Reading:
     return Reading(second - first)
 
 
+def farthest(values: np.ndarray) -> float:
+    """The value of the largest size.
+
+    At the end of a run it is the least favourable reading of a return. A mean would
+    call an output that swings around its old level returned.
+    """
+    return float(values[int(np.argmax(np.abs(values)))])
+
+
 def returned_fraction(t: Trace, o: Mapping) -> Reading:
-    """Share of the initial drop that is undone by the end of a held input."""
+    """Share of the initial drop that stays undone through the end of a held input."""
     drop = initial_drop(t, o)
     if drop.value is None or drop.value >= -NEGLIGIBLE_SD * t.sd:
         return Reading(None, "absent", "no initial response to return from")
-    late = float((t.event - t.before)[-o["tail_knots"] :].mean())
+    late = farthest((t.event - t.before)[-o["tail_knots"] :])
     return Reading(1.0 - late / drop.value)
 
 
 def decline_under_hold(t: Trace, o: Mapping) -> Reading:
-    """Fall from the early maximum to the late mean while the input is held."""
+    """Fall from the early maximum to the highest late value of a held input."""
     y = t.event - t.before
     crest = _crest(y, t.onset, t.onset + o["knots"], t.sd)
     if crest is None:
         return Reading(None, "absent", "no rise to decline from")
-    return Reading(crest - float(y[-o["tail_knots"] :].mean()))
+    return Reading(crest - float(y[-o["tail_knots"] :].max()))
 
 
 MEASURES = {
@@ -417,8 +507,11 @@ def size_outcome(value: float, reference: float, limit: float, share: bool) -> s
     """Compare two sizes, or two returned shares, of which the second is not weak.
 
     A share of one is a full return and a share of two ends as far beyond the old
-    level as the output was displaced. A factor of two alone would accept that.
+    level as the output was displaced. A factor of two alone would accept that. A
+    reference just above the limit must not turn a nearly exact value into a miss.
     """
+    if CLOSE[0] <= value / reference <= CLOSE[1]:
+        return "match"
     if abs(value) < limit or np.sign(value) != np.sign(reference):
         return "miss"
     if share and value > 2 - limit:

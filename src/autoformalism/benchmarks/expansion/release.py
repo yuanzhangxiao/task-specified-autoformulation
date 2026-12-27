@@ -62,6 +62,25 @@ def file_sha256(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def publish(path: Path, text: str) -> None:
+    """Write a file once. An identical repeat is a resume; anything else is refused."""
+    if not unpublished(path, text):
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_bytes(text.encode("utf-8", "backslashreplace"))
+    temporary.replace(path)
+
+
+def unpublished(path: Path, text: str) -> bool:
+    """Is the file still to be written? Another content is refused, byte for byte."""
+    if not path.exists():
+        return True
+    if path.read_bytes() != text.encode("utf-8", "backslashreplace"):
+        raise ValueError(f"{path} already holds something else")
+    return False
+
+
 def source_identity() -> dict[str, str]:
     """Digest of every generator source file, recorded in private records."""
     return {p.name: file_sha256(p) for p in sorted(PACKAGE.glob("*.py"))}
@@ -181,10 +200,7 @@ def write_learner(root: Path, packet: Packet) -> Path:
     seal(folder / "task.json", packet.task)
     seal(folder / "observation.json", packet.observation)
     seal(folder / "train.json", packet.train)
-    path = folder / "proposer_prompt.txt"
-    if path.exists() and path.read_text() != packet.prompt:
-        raise ValueError(f"published prompt differs: {path}")
-    path.write_text(packet.prompt)
+    publish(folder / "proposer_prompt.txt", packet.prompt)
     read_learner(folder)
     return folder
 

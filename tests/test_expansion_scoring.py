@@ -447,6 +447,43 @@ def test_a_share_must_lie_near_the_true_share():
         assert row["outcome"] == expected
 
 
+def test_an_output_that_keeps_swinging_has_neither_returned_nor_declined():
+    """Its mean over the last readings is the old level, and used to count."""
+    options, after = {"knots": KNOTS, "tail_knots": 50}, np.arange(KNOTS) - 80
+    after = np.maximum(after, 0)
+    pulse = np.minimum(after / 10, 1) * np.exp(-after / 25)  # up at once, then back
+    wave = 0.9 * pulse.max() * np.sin(2 * np.pi * after / 25) * (after > 60)
+
+    def read(measure, y):
+        trace = Trace(T, y, np.ones(KNOTS), ((80, KNOTS),), 1.0)
+        return measure(trace, options).value
+
+    assert read(scoring.returned_fraction, 1 - pulse) == pytest.approx(1, abs=0.01)
+    assert not 0.5 < read(scoring.returned_fraction, 1 - pulse + wave) < 1.5
+    whole = read(scoring.decline_under_hold, 1 + pulse)
+    assert whole == pytest.approx(pulse.max(), abs=0.01)
+    assert read(scoring.decline_under_hold, 1 + pulse + wave) < 0.2 * whole
+
+
+def test_a_nearly_exact_size_matches_also_beside_the_limit():
+    """A reference just above 0.05 SD used to fail a forecast just below it."""
+    limit = scoring.NEGLIGIBLE_SD
+    assert scoring.size_outcome(0.0498, 0.0511, limit, False) == "match"
+    assert scoring.size_outcome(0.040, 0.0511, limit, False) == "miss"
+    assert scoring.size_outcome(-0.0498, 0.0511, limit, False) == "miss"
+    assert scoring.size_outcome(0.04, 0.08, limit, False) == "miss"
+
+
+def test_unknown_words_in_a_claim_are_errors():
+    with pytest.raises(ValueError, match="unknown option 'dwell'"):
+        Component("r", "recovery_time", options={"dwell": 5})
+    with pytest.raises(ValueError, match="unknown rule"):
+        Component("r", "recovery_time", rule="ratio")
+    with pytest.raises(ValueError, match="distinct names"):
+        _claim(Component("a", "peak_delay"), Component("a", "peak_delay"))
+    assert set(scoring.OPTIONS) == set(scoring.MEASURES)
+
+
 @pytest.mark.parametrize("law", LAWS)
 @pytest.mark.parametrize("key", SYSTEMS)
 def test_a_constant_output_never_earns_credit(key, law):

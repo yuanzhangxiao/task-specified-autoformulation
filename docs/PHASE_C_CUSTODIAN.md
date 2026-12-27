@@ -34,8 +34,8 @@ python -m scripts.benchmark_expansion.lock_schedules --private "$C/private" --co
 ```
 
 Send `commitment.json` to everybody. It holds digests only. The schedules are drawn from a
-random key that nobody has seen. Lock once: a drawn test is never replaced because it
-looks easy, hard or odd.
+random key that nobody has seen. A drawn test is never replaced because it looks easy,
+hard or odd. Repeating the command keeps the same key and changes nothing.
 
 ## 2. Build
 

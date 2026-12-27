@@ -8,7 +8,8 @@ repository, and publishes only the commitment file. Nothing private is printed.
         --private "$HOME/custodian/expansion-1" --commitment commitment.json
 
 A drawn panel is never replaced because its references look weak. The status of
-every reference is written to the private folder for the later report.
+every reference is written to the private folder for the later report. The command can
+be repeated, also after an interruption: it keeps the first key and changes nothing.
 """
 
 from __future__ import annotations
@@ -17,11 +18,12 @@ import argparse
 import json
 import secrets
 from collections.abc import Mapping
+from hashlib import sha256
 from pathlib import Path
 
 from autoformalism.benchmarks.expansion import consequences, holdout, scoring
 from autoformalism.benchmarks.expansion.events import Event, training
-from autoformalism.benchmarks.expansion.release import source_identity
+from autoformalism.benchmarks.expansion.release import publish, source_identity
 from autoformalism.benchmarks.expansion.simple_controls import forecast
 from autoformalism.benchmarks.expansion.simulate import integrate
 from autoformalism.benchmarks.expansion.systems import LAWS, SYSTEMS, System
@@ -34,10 +36,19 @@ def in_repository(path: Path) -> bool:
     return any((p / ".git").exists() for p in (path, *path.parents))
 
 
-def _private(path: Path, value: dict) -> None:
+def _private(path: Path, value: dict) -> dict:
+    """Write a private file once and return it as read back."""
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    path.touch(mode=0o600, exist_ok=False)
-    path.write_text(json.dumps(value, indent=1, sort_keys=True))
+    if not path.exists():
+        temporary = path.with_name(path.name + ".tmp")
+        temporary.unlink(missing_ok=True)
+        temporary.touch(mode=0o600)
+        temporary.write_text(json.dumps(value, indent=1, sort_keys=True))
+        temporary.replace(path)
+    found = json.loads(path.read_text())
+    if found != json.loads(json.dumps(value)):
+        raise ValueError(f"{path} already holds something else")
+    return found
 
 
 def reference_statuses(system: System, rows: list[Event]) -> dict:
@@ -64,35 +75,46 @@ def reference_statuses(system: System, rows: list[Event]) -> dict:
 def lock(
     private: Path, commitment: Path, systems: Mapping[str, System] | None = None
 ) -> dict:
-    """Write private schedules once and return their public commitment."""
+    """Lock private schedules once and return their public commitment.
+
+    The key is drawn first and everything follows from it. A repeat, also after an
+    interruption, therefore continues with the same key and never draws another test.
+    """
     systems = SYSTEMS if systems is None else systems
+    path = private / "key.json"
     if in_repository(private):
         raise ValueError("keep the private folder outside every Git repository")
-    if private.exists() and any(private.iterdir()):
-        raise ValueError("the private folder must be new")
-    if commitment.exists():
-        raise ValueError("a commitment was already published at this path")
-    private.mkdir(parents=True, exist_ok=True)
-    private.chmod(0o700)
-    key, digests, statuses = secrets.token_hex(32), {}, {}
+    if path.exists():
+        key = json.loads(path.read_text())["key"]
+    else:
+        if any(p.suffix != ".tmp" for p in private.glob("[!.]*")):
+            raise ValueError("the private folder must be new")
+        if commitment.exists():
+            raise ValueError("a commitment was already published at this path")
+        private.mkdir(parents=True, exist_ok=True)
+        private.chmod(0o700)
+        key = _private(path, {"key": secrets.token_hex(32)})["key"]
+    digests, statuses = {}, {}
     for name, system in systems.items():
         rows = holdout.draw(system, key)
-        data = holdout.record(system, rows, secrets.token_hex(32))
-        path = private / "schedules" / f"{name}.json"
-        _private(path, data)
+        nonce = sha256(f"nonce|{name}|{key}".encode()).hexdigest()
+        data = _private(
+            private / "schedules" / f"{name}.json", holdout.record(system, rows, nonce)
+        )
         digests[name] = content_sha256(data)
-        if holdout.load(system, path, digests[name]) != rows:
+        found = holdout.load(
+            system, private / "schedules" / f"{name}.json", digests[name]
+        )
+        if found != rows:
             raise RuntimeError(f"{name}: the locked schedule did not round trip")
         statuses[name] = reference_statuses(system, rows)
-    _private(private / "key.json", {"key": key})
     _private(private / "reference_statuses.json", statuses)
     public = {
         "protocol": holdout.PROTOCOL,
         "schedule_sha256": digests,
         "generator_source_sha256": source_identity(),
     }
-    commitment.parent.mkdir(parents=True, exist_ok=True)
-    commitment.write_text(json.dumps(public, indent=2, sort_keys=True) + "\n")
+    publish(commitment, json.dumps(public, indent=2, sort_keys=True) + "\n")
     return public
 
 

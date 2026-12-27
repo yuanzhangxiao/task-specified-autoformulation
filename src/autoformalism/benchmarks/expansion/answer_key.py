@@ -3,8 +3,13 @@
 Every error is measured against the answer key, so a faulty key still gives a plausible
 score. The truth therefore has to pass the check that a forecast passes, and the files
 of a study have to belong together: one answer per requested slot, one private name and
-one role per event, the packet and the phase of the request, and error scales from the
-clean version of exactly the fitting events that the learner received.
+one role per event, the packet of the request, and error scales from the clean version
+of exactly the fitting events that the learner received.
+
+One property of the benchmark links the numbers themselves. The systems are
+deterministic, and every run starts from the same hidden preparation. Two clean runs
+with equal starts and equal inputs up to a knot therefore have equal outputs up to it.
+Answers of another law, exchanged curves and two truths for one schedule break this.
 
 A fault found here is the custodian's, never a method's. It stops the scoring and says
 what is wrong; no partial score is returned.
@@ -26,6 +31,10 @@ if TYPE_CHECKING:
     from autoformalism.benchmarks.expansion.release import Packet
 
 ROLES = ("forecast", "challenge", "control")
+AGREE_SD = 1e-6  # allowed difference of two clean runs while their histories agree
+FAR_SD = (
+    100.0  # an answer this far from the fitting events has other units or is broken
+)
 SAME = ("trajectory_id", "time", "external_inputs", "auxiliaries", "fixed_covariates")
 
 
@@ -151,6 +160,62 @@ def verify(
             for slot, schedule in schedules.items()
         },
     )
+
+
+def training_faults(rows: Iterable[Mapping], domains: Mapping[str, str]) -> list[str]:
+    """Faults of clean training curves, judged like a forecast of the same events."""
+    rows = list(rows)
+    starts = {
+        r["trajectory_id"]: {k: v[0] for k, v in r["targets"].items()} for r in rows
+    }
+    contract = Contract(
+        {r["trajectory_id"]: np.asarray(r["time"], float) for r in rows},
+        starts,
+        domains,
+    )
+    curves = {
+        r["trajectory_id"]: {"time": r["time"], "targets": r["targets"]} for r in rows
+    }
+    found = check(contract, curves).events
+    return [f"{k}: {f.reason}" for k, f in found.items() if not f.valid]
+
+
+def one_system(key: Key, rows: Iterable[Mapping], scales: Mapping[str, float]) -> None:
+    """Refuse answers that no deterministic system with one preparation can give.
+
+    ``rows`` are the clean fitting events. Every answer is compared with them and with
+    the other answers for as long as both runs have had the same starts and inputs. An
+    answer that is far from all fitting events is refused as well.
+    """
+    rows = list(rows)
+    middle = {k: np.mean([np.mean(r["targets"][k]) for r in rows]) for k in scales}
+    runs = [
+        (f"training event {r['trajectory_id']}", r["external_inputs"], r["targets"])
+        for r in rows
+    ]
+    clock = np.asarray(rows[0]["time"], float)
+    for answer in key.answers.values():
+        schedule, name = answer.schedule, f"event {answer.event}"
+        if not np.array_equal(np.asarray(schedule["time"], float), clock):
+            raise KeyFault(f"{key.packet}: {name} has another clock than its packet")
+        for k, y in answer.targets.items():
+            if scales[k] > 0 and np.abs(y - middle[k]).max() > FAR_SD * scales[k]:
+                raise KeyFault(f"{key.packet}: {name} is implausible in {k}")
+        for other, inputs, targets in runs:
+            if any(answer.targets[k][0] != targets[k][0] for k in answer.targets):
+                continue
+            equal = [np.equal(schedule["inputs"][k], inputs[k]) for k in sorted(inputs)]
+            same = np.logical_and.reduce(equal)
+            end = len(same) if same.all() else int(np.argmin(same))
+            for k, y in answer.targets.items():
+                gap = np.abs(y[:end] - np.asarray(targets[k], float)[:end])
+                if end and gap.max() > AGREE_SD * scales[k]:
+                    at = int(np.argmax(gap > AGREE_SD * scales[k]))
+                    raise KeyFault(
+                        f"{key.packet}: {name} and {other} have the same history up to "
+                        f"knot {end - 1} but differ in {k} at knot {at}"
+                    )
+        runs.append((name, schedule["inputs"], answer.targets))
 
 
 def clean_rows(packet: Packet, clean: Packet) -> list[dict]:

@@ -2,7 +2,9 @@
 
 import csv
 import json
+import os
 import shutil
+from contextlib import suppress
 
 import numpy as np
 import pytest
@@ -97,6 +99,56 @@ def test_the_published_digest_covers_roles_sources_and_answers(root):
         (root / "design.json").write_text(before)
 
 
+@pytest.mark.parametrize("wrong", [None, [], {}, "", 0, 1.5, True, [None], {"a": 1}])
+@pytest.mark.parametrize("field", sorted(study.ENTRY))
+def test_no_type_in_the_design_file_escapes_the_check(root, field, wrong):
+    """Nothing but a fault of ours may come out, whatever the file holds."""
+    _redesign(root, _entry(**{field: wrong}))
+    with pytest.raises(KeyFault):
+        study.load(root)
+
+
+def test_malformed_custodian_files_never_raise_anything_else(root):
+    """A small fuzz: every field of the sealed files replaced by odd values."""
+    name = _named(root, "rod")
+
+    def places(value, path=()):
+        yield path
+        items = value.items() if isinstance(value, dict) else ()
+        if isinstance(value, list):
+            items = list(enumerate(value))[:2]
+        for k, v in items:
+            yield from places(v, (*path, k))
+
+    odd, tried = (None, [], {}, "x", True, -1), 0
+    for kind in study.SEALED:
+        file = root / kind / f"{name}.json"
+        before, design = file.read_text(), (root / "design.json").read_text()
+        found = list(places(read_seal(file)))[1:]
+        for i, path in enumerate(found):
+            value = json.loads(before)["value"]
+            at = value
+            for k in path[:-1]:
+                at = at[k]
+            if at[path[-1]] == odd[i % len(odd)]:
+                continue
+            at[path[-1]] = odd[i % len(odd)]
+            file.unlink()
+            seal(file, value)
+            _redesign(
+                root,
+                lambda d, k=kind, v=value: d[name]["sha256"].update(
+                    {k: content_sha256(v)}
+                ),
+            )
+            tried += 1
+            with suppress(KeyFault):
+                study.load(root)
+        file.write_text(before)
+        (root / "design.json").write_text(design)
+    assert tried > 100 and study.load(root)
+
+
 @pytest.mark.parametrize("kind", ["requests", "answers", "claims", "packets"])
 def test_unlisted_files_are_refused_and_system_files_ignored(root, kind):
     (root / kind / ".DS_Store").write_text("x")
@@ -135,7 +187,43 @@ def _claim(root, system, change):
         (lambda c: c.update(control="test_inside"), "with a control"),
         (lambda c: c.update(output="depth"), "faulty: 'depth'"),
         (lambda c: c["yardstick"].pop(), "not a complete curve"),
-        (lambda c: c["components"][0].update(measure="best"), "faulty: 'best'"),
+        (lambda c: c["components"][0].update(measure="best"), "unknown measure 'best'"),
+        (lambda c: c["components"][0].update(rule="shares"), "unknown rule 'shares'"),
+        (lambda c: c["components"][0].update(unit="sd"), "unknown unit 'sd'"),
+        (
+            lambda c: c["components"][1]["options"].update(base_line="control"),
+            "unknown option 'base_line'",
+        ),
+        (
+            lambda c: c["components"][0]["options"].update(window_knots=[None, 30]),
+            "window_knots cannot be",
+        ),
+        (
+            lambda c: c["components"][0]["options"].update(window_knots=[30, 24]),
+            "window_knots cannot be",
+        ),
+        (
+            lambda c: c["components"][0]["options"].update(baseline="old"),
+            "baseline cannot be 'old'",
+        ),
+        (lambda c: c.update(claim=None), "needs a name"),
+        (lambda c: c["components"][0].update(negligible=-1.0), "negligible size"),
+        (lambda c: c["components"][0].update(negligible=True), "negligible size"),
+        (
+            lambda c: c["components"][1].update(component="fall"),
+            "its components need distinct names",
+        ),
+        (
+            lambda c: c["components"][0].update(component=scoring.RESPONSE),
+            "its components need distinct names",
+        ),
+        (
+            lambda c: c["components"][0].update(requires="contrast_with_control"),
+            "requires no earlier part",
+        ),
+        (lambda c: c.update(components=[]), "its components need distinct names"),
+        (lambda c: c.update(withheld=None), "withheld is either true or false"),
+        (lambda c: c.update(withheld="false"), "withheld is either true or false"),
         (lambda c: c.pop("components"), "faulty: 'components'"),
         (lambda c: c["reference_status"].update(fall="weak"), "changed their status"),
         (lambda c: c.update(event="test_new_start"), "differ in their clock or start"),
@@ -148,6 +236,19 @@ def test_a_faulty_claim_stops_the_score(root, change, words):
         assert study.load(root)
         return
     with pytest.raises(KeyFault, match=words):
+        study.load(root)
+
+
+def test_a_claim_that_is_listed_twice_does_not_count_twice(root):
+    _claim(root, "tank", lambda value: value["claims"].append(value["claims"][0]))
+    with pytest.raises(KeyFault, match="a claim is listed twice"):
+        study.load(root)
+
+
+@pytest.mark.parametrize("claims", ["", {}, None])
+def test_the_claims_are_a_list(root, claims):
+    _claim(root, "tank", lambda value: value.update(claims=claims))
+    with pytest.raises(KeyFault, match="needs a list of claims"):
         study.load(root)
 
 
@@ -229,6 +330,70 @@ def test_huge_numbers_fail_and_do_not_stop_the_other_methods(root, tmp_path):
     assert {r["outcome"] for r in result["consequences"]["wild"]} == {"miss"}
 
 
+def test_a_challenge_at_the_wrong_level_is_visible_in_the_tables(root, tmp_path):
+    """Claims read the response from the run's own level, so they do not see it."""
+    name = _named(root, "rod")
+    folder = root / "submissions" / "model"
+    document = json.loads((folder / f"{name}.json").read_text())
+    slots = {
+        a["event"]: a["slot"]
+        for a in read_seal(root / "answers" / f"{name}.json")["answers"]
+    }
+    for event in ("challenge_two_pulses", "control_rest"):
+        targets = document["events"][slots[event]]["targets"]
+        for k, y in targets.items():
+            targets[k] = [y[0], *(v + 5 for v in y[1:])]
+    (folder / f"{name}.json").write_text(json.dumps(document))
+    rows = evaluate.score(root, tmp_path / "out")
+    row = next(r for r in rows if (r["method"], r["system"]) == ("model", "rod"))
+    assert row["nmse"] == pytest.approx(0.0124529574606)  # unchanged
+    found = {
+        (r["method"], r["system"], r["events"]): r
+        for r in _rows(tmp_path / "out", "coverage")
+    }
+    for group in ("challenges", "mandatory controls"):
+        assert float(found["model", "rod", group]["nmse"]) > 50
+        assert float(found["model_with_failure", "rod", group]["nmse"]) < 0.1
+    assert found["model", "rod", "all requests"]["nmse"] == ""
+    levels = {
+        (r["method"], r["system"], r["kind"]): r["largest_level_error_sd"]
+        for r in _rows(tmp_path / "out", "consequences")
+    }
+    assert float(levels["model", "rod", "withheld feature"]) > 5
+    assert float(levels["model_with_failure", "rod", "withheld feature"]) < 0.1
+
+
+def test_a_hand_in_that_is_no_file_fails_alone(root, tmp_path):
+    name = _named(root, "tank")
+    for method, make in (
+        ("folder", lambda p: p.mkdir()),
+        ("closed", lambda p: (p.write_text("{}"), p.chmod(0))),
+        ("pipe", os.mkfifo),
+        ("upper", lambda p: p.with_name(p.name.upper()).write_text("{}")),
+    ):
+        path = root / "submissions" / method / f"{name}.json"
+        path.parent.mkdir()
+        make(path)
+    rows = evaluate.score(root, tmp_path / "out")
+    row = {(r["method"], r["system"]): r for r in rows}
+    assert row["model", "tank"]["all_valid"] == 5
+    study_ = json.loads((tmp_path / "out" / "scores.json").read_text())["study"]
+    for method, status in (
+        ("folder", "invalid"),
+        ("closed", "invalid"),
+        ("pipe", "invalid"),
+        ("upper", "missing"),
+    ):
+        assert row[method, "tank"]["all_valid"] == 0
+        counts = {
+            (r["method"], r["system"], r["events"]): r
+            for r in _rows(tmp_path / "out", "coverage")
+        }[method, "tank", "all requests"]
+        assert counts[status] == "5"
+        assert study_["submissions"][method]["sha256"][name] is None
+    assert study_["submissions"]["upper"]["unrecognized"] == [f"{name}.json".upper()]
+
+
 def test_an_error_that_is_no_number_is_no_improvement():
     assert scoring.response_outcome(float("nan"), 1.0) == "miss"
     assert scoring.response_outcome(float("inf"), 1.0) == "miss"
@@ -257,11 +422,37 @@ def test_a_repeat_changes_nothing_and_other_results_are_refused(root, tmp_path):
     (out / "coverage.csv").unlink()  # as if the first run had been interrupted
     evaluate.score(root, out)
     assert {p.name: p.read_bytes() for p in out.iterdir()} == before
-    path = next((root / "submissions" / "model").iterdir())
-    path.write_text(path.read_text() + " ")
+    path = root / "submissions" / "model" / f"{_named(root, 'tank')}.json"
+    text = path.read_text()
+    path.write_text(text + " ")  # the same forecast in another file
+    with pytest.raises(ValueError, match="already holds something else"):
+        evaluate.score(root, out)
+    document = json.loads(text)
+    for event in document["events"].values():
+        event["targets"]["level"][7] *= 1.1
+    path.write_text(json.dumps(document))
     with pytest.raises(ValueError, match="already holds something else"):
         evaluate.score(root, out)
     assert {p.name: p.read_bytes() for p in out.iterdir()} == before
+    (out / "scores.json").unlink()  # a new one must not appear beside the old tables
+    with pytest.raises(ValueError, match="already holds something else"):
+        evaluate.score(root, out)
+    assert not (out / "scores.json").exists()
+
+
+def test_an_odd_method_name_does_not_break_a_repeat(root, tmp_path):
+    for name in ("one\rtwo", "one\ntwo", 'a "b", c'):
+        shutil.copytree(root / "submissions" / "model", root / "submissions" / name)
+    first = evaluate.score(root, tmp_path / "out")
+    assert evaluate.score(root, tmp_path / "out") == first
+    assert len({r["method"] for r in first}) == 5 + 3
+
+
+def test_the_record_names_all_code_that_decides_a_score(example):
+    record = json.loads((example / "results" / "scores.json").read_text())["study"]
+    assert {"evaluate.py", "study.py", "scoring.py", "answer_key.py"} <= set(
+        record["scorer_source_sha256"]
+    )
 
 
 def test_the_command_reports_a_custodian_fault_as_such(root, tmp_path, monkeypatch):
@@ -327,9 +518,34 @@ def test_a_study_is_built_only_from_what_was_locked(rehearsal, tmp_path):
         build({"schedule_sha256": swapped})
     with pytest.raises(ValueError, match="covers other systems"):
         build({"schedule_sha256": {}})
-    with pytest.raises(ValueError, match="must not lie inside the study"):
-        build({}, handout=tmp_path / "study" / "handout")
+    for place in (
+        {"handout": tmp_path / "study" / "handout"},
+        {"handout": tmp_path},  # would hold the study
+        {"handout": private},
+        {"handout": private.parent},  # would hold the key and the answers
+        {"handout": tmp_path / "study"},
+        {"root": private / "study"},
+    ):
+        with pytest.raises(ValueError, match="must not lie inside the"):
+            build({}, **place)
     inside = lock_schedules.Path(study.__file__).parent / "study-x"
     with pytest.raises(ValueError, match="outside every Git repository"):
         build({}, root=inside)
     assert not inside.exists() and not (tmp_path / "study").exists()
+    (tmp_path / "handout").mkdir()
+    (tmp_path / "handout" / "notes.txt").write_text("x")
+    with pytest.raises(ValueError, match=r"something else as well: notes\.txt"):
+        build({})
+
+
+def test_the_builder_refuses_another_training_packet(rehearsal, tmp_path, monkeypatch):
+    folder, _, systems = rehearsal
+    monkeypatch.setattr(custodian, "_registered", lambda system: "packet_0")
+    with pytest.raises(RuntimeError, match="not the published training packet"):
+        custodian.build(
+            folder / "private",
+            folder / "commitment.json",
+            tmp_path / "study",
+            tmp_path / "handout",
+            systems,
+        )

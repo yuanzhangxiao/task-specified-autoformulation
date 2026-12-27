@@ -457,12 +457,68 @@ def test_locking_keeps_private_files_out_of_reach(tmp_path, monkeypatch, capsys)
     key = json.loads((tmp_path / "p" / "key.json").read_text())["key"]
     said = capsys.readouterr().out + json.dumps(public)
     assert key not in said and not any(e.event_id in said for e in rows)
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    lock_schedules.main()  # a repeat keeps the key and draws nothing new
+    assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
+    (tmp_path / "p" / "key.json").unlink()
     with pytest.raises(SystemExit, match="must be new"):
         lock_schedules.main()
     inside = release.PACKAGE / "private"
     with pytest.raises(ValueError, match="outside every Git repository"):
         lock_schedules.lock(inside, tmp_path / "d.json")
     assert not inside.exists()
+
+
+def test_a_lock_that_was_interrupted_continues_with_its_key(tmp_path, monkeypatch):
+    systems, places = {"A8": SYSTEMS["A8"]}, (tmp_path / "p", tmp_path / "c.json")
+
+    def stop(*_):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as now:
+        now.setattr(lock_schedules, "reference_statuses", stop)
+        with pytest.raises(KeyboardInterrupt):
+            lock_schedules.lock(*places, systems)
+    assert not places[1].exists()
+    key = (tmp_path / "p" / "key.json").read_text()
+    first = (tmp_path / "p" / "schedules" / "A8.json").read_bytes()
+    public = lock_schedules.lock(*places, systems)
+    assert (tmp_path / "p" / "key.json").read_text() == key
+    assert (tmp_path / "p" / "schedules" / "A8.json").read_bytes() == first
+    assert json.loads(places[1].read_text()) == public
+    monkeypatch.setattr(lock_schedules, "source_identity", lambda: {"x.py": "0"})
+    with pytest.raises(ValueError, match="already holds something else"):
+        lock_schedules.lock(*places, systems)  # the generator changed meanwhile
+
+
+def test_a_packet_that_was_interrupted_can_be_written_again(tmp_path, monkeypatch):
+    packet, write = _packet("A1_canonical_named_hard"), type(tmp_path).write_bytes
+
+    def half(self, data):
+        write(self, data[:100])
+        raise KeyboardInterrupt
+
+    release.write_learner(tmp_path, packet)
+    with monkeypatch.context() as now:
+        now.setattr(type(tmp_path), "write_bytes", half)
+        assert release.write_learner(tmp_path, packet)  # nothing is written again
+        with pytest.raises(KeyboardInterrupt):
+            release.write_learner(tmp_path / "new", packet)
+    assert release.write_learner(tmp_path / "new", packet).name == packet.packet_id
+
+
+def test_the_order_of_a_private_request_does_not_give_the_events_away():
+    """The generator is public, so an unsalted order could be looked up."""
+    system, rows = SYSTEMS["A7"], holdout.development(SYSTEMS["A7"])
+
+    def order(salt):
+        _, answers = package.future_requests(
+            system, held("A7"), rows, "test", "hard", "named", "packet_x", salt
+        )
+        return [a["event"] for a in answers["answers"]]
+
+    assert order("") == order("") and sorted(order("a")) == sorted(order(""))
+    assert len({tuple(order(s)) for s in ("", "a", "b", "c")}) == 4
 
 
 def test_public_split_type_is_unchanged():

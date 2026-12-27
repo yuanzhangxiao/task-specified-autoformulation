@@ -16,9 +16,11 @@ one packet per system, since the mean gives systems equal weight; other conditio
 such as a noise level, are studies of their own.
 
 The mean error covers the forecast events. Coverage is reported for all requests and
-apart for forecast events, challenges and mandatory controls. A claim needs both of its
-runs, so one missing control fails every claim that uses it and leaves the error of the
-other events as it is.
+apart for forecast events, challenges and mandatory controls, with a separate error for
+each of the three. Claims read a response from the run's own level, so an error of that
+level shows only there and in the column ``largest_level_error_sd``. A claim needs both
+of its runs: one missing control fails every claim that uses it and leaves the error of
+the other events as it is.
 
 The same command on the same files repeats its results exactly. An output folder with
 other results is refused and never overwritten.
@@ -43,6 +45,7 @@ from autoformalism.benchmarks.expansion.submission import (
     check,
     check_file,
 )
+from scripts.benchmark_expansion import study
 from scripts.benchmark_expansion.study import Case, load, publish
 
 KINDS = {  # kind of a consequence component: (withheld, response against yardstick)
@@ -69,8 +72,19 @@ def judge(packet: Path, request: dict, path: Path) -> Submission:
 
 
 # --------------------------------------------------------------------- one study
+def _digest(path: Path) -> str | None:
+    """Digest of a hand-in, or None if it is no file that can be read."""
+    try:
+        return release.file_sha256(path) if path.is_file() else None
+    except OSError:
+        return None
+
+
 def read_submissions(root: Path, cases: Iterable[Case]) -> tuple[dict, dict]:
-    """Verdicts of every method on every packet, and what each method handed in."""
+    """Verdicts of every method on every packet, and what each method handed in.
+
+    A file counts under its exact name, also on a disk that ignores upper case.
+    """
     folder, cases = root / "submissions", list(cases)
     methods = sorted(p.name for p in folder.glob("[!.]*") if p.is_dir())
     if not methods:
@@ -78,28 +92,32 @@ def read_submissions(root: Path, cases: Iterable[Case]) -> tuple[dict, dict]:
     verdicts, files = {}, {}
     for method in methods:
         verdicts[method], digests = {}, {}
+        found = {p.name for p in (folder / method).glob("[!.]*")}
         for case in cases:
             path, needed = folder / method / f"{case.packet}.json", case.key.contract
-            there = path.exists()
+            there = path.name in found
             verdicts[method][case.packet] = (
                 check_file(needed, path, case.packet) if there else check(needed, {})
             )
-            digests[case.packet] = release.file_sha256(path) if there else None
-        found = {p.name for p in (folder / method).glob("[!.]*")}
+            digests[case.packet] = _digest(path) if there else None
         extra = sorted(found - {f"{c.packet}.json" for c in cases})
         files[method] = {"sha256": digests, "unrecognized": extra}
     return verdicts, files
 
 
-def forecast_records(cases: Iterable[Case], verdicts: Verdicts) -> list[dict]:
-    """Error records of one method. Challenges and controls do not enter."""
+def event_records(cases: Iterable[Case], verdicts: Verdicts) -> list[dict]:
+    """Error records of one method for every requested event."""
     out = []
     for c in cases:
-        rows = accuracy.system_records(
+        out += accuracy.system_records(
             c.system, c.key, verdicts[c.packet], c.fitting, c.primary
         )
-        out += [r for r in rows if r["role"] == "forecast"]
     return out
+
+
+def forecast_records(records: Iterable[Mapping]) -> list[Mapping]:
+    """The events that enter the error of a method. Challenges and controls do not."""
+    return [r for r in records if r["role"] == "forecast"]
 
 
 def consequence_records(cases: Iterable[Case], verdicts: Verdicts) -> list[dict]:
@@ -118,13 +136,24 @@ def study_records(root: Path) -> tuple[dict[str, list[dict]], dict[str, str]]:
     """Scored forecast events of every method, with the equation family of a system."""
     cases, _ = load(root)
     verdicts, _ = read_submissions(root, cases)
-    records = {m: forecast_records(cases, v) for m, v in verdicts.items()}
+    records = {
+        m: forecast_records(event_records(cases, v)) for m, v in verdicts.items()
+    }
     return records, {c.system: c.family for c in cases}
 
 
 # --------------------------------------------------------------------- the tables
-def coverage_table(cases: Iterable[Case], verdicts: Mapping[str, Verdicts]) -> list:
-    """Requested and valid events by role, for every system and for all of them."""
+def coverage_table(
+    cases: Iterable[Case],
+    verdicts: Mapping[str, Verdicts],
+    records: Mapping[str, list[dict]],
+) -> list[dict]:
+    """Requested and valid events by role, for every system and for all of them.
+
+    Each role has its own mean error, with equal weight per event and then per system.
+    Only the one of the forecast events is a score. The others show what the claims do
+    not, for example a challenge with the right shape at the wrong level.
+    """
     rows, cases = [], list(cases)
     for method, found in verdicts.items():
         counts = {c.system: accuracy.coverage(c.key, found[c.packet]) for c in cases}
@@ -133,10 +162,20 @@ def coverage_table(cases: Iterable[Case], verdicts: Mapping[str, Verdicts]) -> l
             for group, part in counts[cases[0].system].items()
         }
         for system, groups in (*counts.items(), (EVERY, total)):
-            rows += [
-                {"method": method, "system": system, "events": group} | part
-                for group, part in groups.items()
-            ]
+            for group, part in groups.items():
+                row = {"method": method, "system": system, "events": group} | part
+                error = {"nmse": None, "raw_nmse": None}
+                if group != "all requests" and part["requested"]:
+                    chosen = [
+                        r
+                        for r in records[method]
+                        if system in (r["system"], EVERY)
+                        and r["role"] in accuracy.GROUPS[group]
+                    ]
+                    families = dict.fromkeys((r["system"] for r in chosen), "")
+                    whole = accuracy.suite(chosen, families)["suite"]["all"]
+                    error = {k: whole[k] for k in error}
+                rows.append(row | error)
     return rows
 
 
@@ -162,6 +201,16 @@ def table(scores: Mapping[str, dict], coverage: Iterable[Mapping]) -> list[dict]
     return rows
 
 
+def _largest_level_error(rows: Iterable[Mapping]) -> float | None:
+    """Largest error of the level from which a response was read, in training SDs."""
+    found = [
+        abs(r["forecast_level_error_sd"])
+        for r in rows
+        if r["forecast_level_error_sd"] is not None
+    ]
+    return max(found, default=None)
+
+
 def consequence_table(records: Mapping[str, list[dict]]) -> list[dict]:
     """Outcomes by kind of component. Failures stay in the planned number."""
     rows = []
@@ -178,7 +227,8 @@ def consequence_table(records: Mapping[str, list[dict]]) -> list[dict]:
                 ]
                 if part:
                     row = {"method": method, "system": system, "kind": kind}
-                    rows.append(row | scoring.tally(part))
+                    level = {"largest_level_error_sd": _largest_level_error(part)}
+                    rows.append(row | scoring.tally(part) | level)
     return rows
 
 
@@ -205,15 +255,30 @@ def _csv(rows: list[dict]) -> str:
     return stream.getvalue()
 
 
+def _publish_all(files: Mapping[Path, str]) -> None:
+    """Write several files, or none if one of them exists with another content."""
+    for path, text in files.items():
+        release.unpublished(path, text)
+    for path, text in files.items():
+        publish(path, text)
+
+
+def scorer_identity() -> dict[str, str]:
+    """Digests of all code that decides a score."""
+    own = (Path(__file__), Path(study.__file__))
+    return release.source_identity() | {p.name: release.file_sha256(p) for p in own}
+
+
 def score(root: Path, output: Path, expected: str | None = None) -> list[dict]:
     """Write every event, mean, paired comparison and consequence of a study."""
     cases, digest = load(root, expected)
     verdicts, files = read_submissions(root, cases)
     families = {c.system: c.family for c in cases}
-    events = {m: forecast_records(cases, v) for m, v in verdicts.items()}
+    records = {m: event_records(cases, v) for m, v in verdicts.items()}
+    events = {m: forecast_records(r) for m, r in records.items()}
     claims = {m: consequence_records(cases, v) for m, v in verdicts.items()}
     scores = {m: accuracy.suite(r, families) for m, r in events.items()}
-    coverage, names = coverage_table(cases, verdicts), list(events)
+    coverage, names = coverage_table(cases, verdicts, records), list(events)
     outcomes = consequence_table(claims)
     result = {
         "study": {
@@ -221,10 +286,10 @@ def score(root: Path, output: Path, expected: str | None = None) -> list[dict]:
             "digest_was_published_before": expected is not None,
             "phase": cases[0].key.phase,
             "submissions": files,
-            "scorer_source_sha256": release.source_identity(),
+            "scorer_source_sha256": scorer_identity(),
         },
         "coverage": coverage,
-        "events": events,
+        "events": records,
         "scores": scores,
         "paired": {
             f"{a} against {b}": accuracy.paired(events[a], events[b])
@@ -236,10 +301,14 @@ def score(root: Path, output: Path, expected: str | None = None) -> list[dict]:
     }
     rows = table(scores, coverage)
     text = json.dumps(_plain(result), indent=1, allow_nan=False)
-    publish(output / "scores.json", text + "\n")
-    publish(output / "scores.csv", _csv(rows))
-    publish(output / "coverage.csv", _csv(coverage))
-    publish(output / "consequences.csv", _csv(outcomes))
+    _publish_all(
+        {
+            output / "scores.json": text + "\n",
+            output / "scores.csv": _csv(rows),
+            output / "coverage.csv": _csv(coverage),
+            output / "consequences.csv": _csv(outcomes),
+        }
+    )
     return rows
 
 

@@ -32,6 +32,7 @@ FORMAT = "expansion-forecast-1"
 STATUS = ("valid", "invalid", "failed", "missing")
 START_ROUNDING = {"rel_tol": 1e-9, "abs_tol": 1e-12}  # for starts only
 HISTORIES = {"inputs": "external_inputs", "auxiliaries": "auxiliaries"}
+SCHEDULE = {"initial", "time", "inputs", "auxiliaries", "covariates"}
 BREAKS = {  # literal constraints at the sampled times, without a tolerance
     "positive": lambda y: y <= 0,
     "nonnegative": lambda y: y < 0,
@@ -80,15 +81,28 @@ class Contract:
         """Contract of one packet, from its request file and its task file.
 
         A slot is the digest of the packet, of the position in the request and of the
-        schedule, so a repeated, reordered or edited schedule is noticed here.
+        schedule, so a repeated, reordered or edited schedule is noticed here. A request
+        holds nothing beyond that, so an event name, a role or an outcome is refused.
+        Numbers are read as strictly as those of a method.
         """
         public, batch = Task.model_validate(task), {}
+        if request.keys() != {"packet", "batch"}:
+            raise ValueError("a request holds exactly a packet and a batch")
         for i, r in enumerate(request["batch"]):
+            if r.keys() != {"slot", "schedule"} or r["schedule"].keys() != SCHEDULE:
+                raise ValueError(f"slot {i} holds other fields than a schedule")
             slot, schedule = r["slot"], r["schedule"]
             if slot in batch:
                 raise ValueError("a slot was requested twice")
             if slot != content_hash([request["packet"], i, schedule]):
                 raise ValueError(f"slot {i} does not belong to its schedule")
+            time, starts = schedule["time"], list(schedule["initial"].values())
+            for what, values in (("the clock", time), ("a start", starts)):
+                _, problem = _numbers(values, len(values))
+                if problem:
+                    raise ValueError(f"slot {i}: {what} {problem}")
+            if set(schedule["covariates"]) != set(public.names("fixed_covariates")):
+                raise ValueError(f"slot {i} has other covariates than the task")
             for supplied, role in HISTORIES.items():
                 if set(schedule[supplied]) != set(public.names(role)):
                     raise ValueError(f"slot {i} has other {supplied} than the task")
@@ -278,7 +292,8 @@ def refuse(contract: Contract, *problems: str) -> Submission:
 
 
 # -------------------------------------------------------------------------- files
-def _unique(pairs: list) -> dict:
+def unique(pairs: list) -> dict:
+    """An object without repeated names; Python would keep the last one silently."""
     if len(dict(pairs)) != len(pairs):
         raise ValueError("a name occurs twice in one object")
     return dict(pairs)
@@ -294,11 +309,14 @@ def check_file(contract: Contract, path: Path, packet: str) -> Submission:
 
     The file holds ``{"format", "packet", "events"}``. A repeated name or a wrong
     packet makes the file ambiguous, so it is refused as a whole. Python writes NaN
-    without complaint; such an event fails on its own.
+    without complaint; such an event fails on its own. A folder, a pipe or a file that
+    cannot be opened is a refused submission like any other.
     """
+    if not path.is_file():
+        return refuse(contract, "the submission is not a readable file")
     try:
         document = json.loads(
-            path.read_text(), object_pairs_hook=_unique, parse_int=_integer
+            path.read_text(), object_pairs_hook=unique, parse_int=_integer
         )
     except (OSError, ValueError, RecursionError) as error:
         return refuse(contract, f"unreadable submission: {error}")

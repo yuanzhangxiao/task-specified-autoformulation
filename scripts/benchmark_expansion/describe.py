@@ -47,8 +47,9 @@ findings. None replaces another, and there is no combined verdict.
   comes within 0.01 SD of its extreme. A model that fails a contrast gives a wrong
   response. That refutes the fitted prediction. It does not refute the mechanism, and
   it does not show that the mechanism is absent from the equations. A model that agrees
-  is not thereby identified. A run without a valid replay is no evidence. Conditions
-  share contrasts and contrasts share runs, so counts are not independent trials.
+  is not thereby identified. A label speaks about its one reading and not about the rest
+  of the curve. A run without a valid replay is no evidence. Conditions share contrasts
+  and contrasts share runs, so counts are not independent trials.
 - **Unresolved.** What neither can settle.
 
 **Order of two runs (A1 to A6).** The runs have equal inputs and different measured
