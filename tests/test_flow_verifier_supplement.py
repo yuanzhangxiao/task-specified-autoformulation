@@ -78,3 +78,18 @@ def test_reselection_cannot_modify_comparison_pool():
     for k, v in [("qualified", ["a", "b"]), ("reference", {"key": "a", "loss": 0})]:
         with pytest.raises(ValueError, match="Different"):
             supplement.unchanged(x, x | {"declared": scope | {k: v}})
+
+
+def test_public_readout_loader_roundtrips_sealed_source(tmp_path, monkeypatch):
+    from scripts.formal_evaluation import identity as ids
+
+    monkeypatch.setattr(supplement.run, "load", lambda *_: ({}, {}))
+    folder = tmp_path / supplement.FOLDER
+    folder.mkdir()
+    manifest = ids.write(folder / "method.json", supplement.method())[ids.DIGEST]
+    pin = ids.write(folder / "index.json", {"method": manifest, "jobs": {}})[ids.DIGEST]
+    ids.write(folder / "repeated.json", {"repeat": pin, "masked": 0, "reversed": True})
+    assert supplement.load(tmp_path, pin) == ({}, {}, {})
+    monkeypatch.setattr(supplement, "method", lambda: {"wrong": 1})
+    with pytest.raises(ValueError, match="method"):
+        supplement.load(tmp_path, pin)

@@ -16,6 +16,7 @@ from scripts.mechanism_effects import system
 from . import corpus, observation, readout, replay, run, verify
 
 PROTOCOL = ids.PROJECT / "docs/PHASE_C_FLOW_READOUT_ADDENDUM.md"
+FOLDER = "observations"
 FIRST = "2908096e9086b14722fe318f4a7155a351999e2c5f2a6ff70312d841ce5e1463"
 
 
@@ -129,7 +130,7 @@ def recheck(
 def compare(base: Path, dest: Path, *, verify_again: bool = False) -> str:
     """Resume per original comparison pool. Replay with new aliases on request."""
     initial, rows = run.load(dest / "run2", FIRST)
-    pool = dest / "readout"
+    pool = dest / FOLDER
     with _lock(pool):
         inputs = corpus.Inputs.load(base)
         if (
@@ -195,11 +196,12 @@ def compare(base: Path, dest: Path, *, verify_again: bool = False) -> str:
 def load(dest: Path, pin: str, *, require_repeat: bool = True):
     """Return merged results with both earlier versions and the raw paired displays."""
     initial, pools = run.load(dest / "run2", FIRST)
-    root = dest / "readout"
+    root = dest / FOLDER
     index = ids.read(root / "index.json", pin)
-    if ids.read(root / "method.json", index["method"]) != method() or sorted(
-        index["jobs"]
-    ) != needed(pools):
+    ids.read(root / "method.json", index["method"])
+    if index["method"] != ids.content_hash(method()) or sorted(index["jobs"]) != needed(
+        pools
+    ):
         raise ValueError("Changed method or incomplete receipt")
     if require_repeat:
         ids.read(
@@ -235,4 +237,7 @@ if __name__ == "__main__":
     cli.add_argument("base", type=Path)
     cli.add_argument("dest", type=Path)
     cli.add_argument("--verify", dest="verify_again", action="store_true")
-    print(compare(**vars(cli.parse_args())), flush=True)
+    args = cli.parse_args()
+    receipt = compare(**vars(args))
+    load(args.dest, receipt, require_repeat=args.verify_again)
+    print(receipt, flush=True)
