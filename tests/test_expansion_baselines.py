@@ -843,7 +843,7 @@ def test_a_name_that_only_we_do_not_offer_is_not_the_programs_fault():
 
 def test_the_first_look_ends_with_the_first_program_that_has_no_obstacle():
     table = _table()
-    ends = "    return level + globals()['x' * 10**11]\n"  # the memory of the process
+    huge = "    return level + np.zeros(10**17)[: len(level)]\n"  # refused at once
     slow = "    while True:\n        pass\n"
     ahead, fine = AHEAD["a mean of everything"], FINE["a memory"]
 
@@ -854,7 +854,7 @@ def test_the_first_look_ends_with_the_first_program_that_has_no_obstacle():
     later = "it reads later rows"
     assert look(ahead, ahead, fine, ahead) == [later, later, None]
     assert look(ahead, slow, ahead) == [later, None]  # the fit and all rows will tell
-    assert look(ahead, ends, ahead) == [later, None]
+    assert look(ahead, huge, ahead) == [later, None]
 
 
 def test_programs_are_looked_at_alone_if_one_ends_their_process(monkeypatch):
