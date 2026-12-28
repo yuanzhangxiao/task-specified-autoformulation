@@ -6,7 +6,7 @@ import numpy as np
 
 from scripts.feedback_paths import integrate
 
-from . import channels, monotone
+from . import channels, comparisons, monotone
 
 
 def assignment(entry: dict, links: list[dict], available: set[str]) -> dict:
@@ -122,9 +122,17 @@ def resolution(t, entry: dict, panel: channels.Panel, parts: int, curves: dict) 
             "parts": parts,
         }
     sensors = {}
+    pairs = comparisons.design(t.brief, t.rows)
     for name, link in panel.matches.items():
         binding = assignment(entry, link, set(trace))
+        role = {k: trace[k] for k in binding["eligible"]}
+        y = panel.observations[name]
+        changes = comparisons.contrast(panel.events, y, trace, pairs)
         sensors[name] = {
+            "contrast": changes,
+            "role_contrast": changes
+            if role.keys() == trace.keys()
+            else comparisons.contrast(panel.events, y, role, pairs),
             "assignment": binding,
             **inspect(panel, name, trace, binding, curves[name]),
         }

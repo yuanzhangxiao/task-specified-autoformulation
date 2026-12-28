@@ -13,7 +13,18 @@ from scripts.graph_release import locks
 from scripts.graph_release.release import read_json
 from scripts.verification_feedback import revise
 
-from . import describe, forecast, inputs, interaction, mechanism, scale, witnesses
+from . import (
+    channels,
+    comparisons,
+    describe,
+    forecast,
+    inputs,
+    interaction,
+    mechanism,
+    scale,
+    transmission,
+    witnesses,
+)
 
 
 def hypotheses(problem: inputs.Problem, trial: dict) -> list[dict]:
@@ -71,6 +82,7 @@ def entry(problem: inputs.Problem, row: dict) -> dict:
         "identity": "unestablished",
         "domain": domains.certified(checked.r),
         "scale": scale.audit(t, trial),
+        "transmission": transmission.assess(t, trial, checked),
     }
 
 
@@ -119,6 +131,9 @@ def source() -> dict:
             __file__,
             describe.__file__,
             mechanism.__file__,
+            channels.__file__,
+            comparisons.__file__,
+            transmission.__file__,
             witnesses.__file__,
             interaction.__file__,
             scale.__file__,

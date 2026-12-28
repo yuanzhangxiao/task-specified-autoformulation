@@ -9,7 +9,16 @@ from scripts.formal_evaluation import identity as ids
 from scripts.graph_release.release import read_json
 from scripts.verification_feedback import revise
 
-from . import calibrate, channels, explain, forecast, inputs, monotone, sensor_checks
+from . import (
+    calibrate,
+    channels,
+    comparisons,
+    explain,
+    forecast,
+    inputs,
+    monotone,
+    sensor_checks,
+)
 
 
 def sources() -> dict:
@@ -28,6 +37,8 @@ def sources() -> dict:
 def audit(t, report: dict, panel: channels.Panel, reverse: bool = False) -> dict:
     """Measure compatibility of pre-existing coordinates. Never feed scores back."""
     base = sensor_checks.references(panel)
+    for name, y in panel.observations.items():
+        base[name]["clock"] = comparisons.clock(panel.events, y, t.rows)
     curves = {
         k: monotone.Response.build(v, panel.events.lengths)
         for k, v in panel.observations.items()
