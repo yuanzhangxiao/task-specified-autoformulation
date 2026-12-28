@@ -8,6 +8,7 @@ Extract one ZIP into its own directory. Use pdfLaTeX with BibTeX. On Overleaf, s
 
 | Distribution | Root file | Contents |
 |---|---|---|
+| All three projects | `appendices.tex` | Problem Formulation (H) and Method (I) with only their cited references |
 | Author source | `tracked.tex` | Blue additions, red deletions, a linked change map and the earlier pages |
 | Author source | `main.tex` | Current paper from the same editable section files |
 | Clean source | `main.tex` | Current paper alone, with review markup and superseded pages removed |
@@ -19,11 +20,41 @@ Within the extracted author source, run
 ```sh
 latexmk -norc -pdf -interaction=nonstopmode -halt-on-error main.tex
 latexmk -norc -pdf -interaction=nonstopmode -halt-on-error tracked.tex
+latexmk -norc -pdf -interaction=nonstopmode -halt-on-error appendices.tex
 ```
 
 The build with `main.tex` in the clean distribution needs only the first command. The clean source is the appropriate starting point for a separate submission project.
 
-## Regenerate the two distributions from the checkout
+## Build the appendices and full paper from the existing author ZIP
+
+For a text-only revision the December 23 author archive supplies the style,
+figures and retired pages. The packager verifies its digest and reads all
+editable text from the checkout. Use a new destination directory.
+
+```sh
+tools=manuscript/icml/tools
+python "$tools/package.py" --from-author \
+  output/icml-revision/autoformalism-icml-2027-source.zip output/icml-method-projects
+python "$tools/check_tables.py" output/phase-c-paper-20261223/packet \
+  output/constructed-assessment-20261223 --appendices \
+  output/mechanism-reproduction-20261228 output/competing-hypotheses-20261225 \
+  output/physical-evidence-20261228
+pytest -q "$tools/test_manuscript.py"
+```
+
+The appendix project contains no earlier paper, figures or change markup.
+Use the same `sections/formulation.tex` and `sections/method.tex` when moving
+the drafts into the main text. Their labels and internal references travel
+together. Remove the full-page breaks when reflowing in two columns.
+The full editions use `multibib` for three additional references at the end
+of Appendix I to preserve the original pagination. Use `latexmk` or run
+BibTeX on both the selected root and `extra`, then run pdfLaTeX twice.
+Compile `tracked.tex` and `main.tex` sequentially in a shared directory.
+The standalone root needs only its own BibTeX pass. When integrating with a
+single bibliography, `\citepextra` and `\citetextra` default to `\citep` and
+`\citet` without the `\newcites` declaration.
+
+## Regenerate all three distributions from the original archives
 
 This section is for reproducing the revision. The scripts read existing evidence and never run the forecasting or search pipeline. They require the exact two source ZIPs and local research artifacts. Neither dataset nor a conference template is stored here.
 

@@ -25,7 +25,7 @@ def require(ok: bool, message: str) -> None:
         raise ValueError(message)
 
 
-def table(section: str, name: str) -> dict[str, list[str]]:
+def table(section: str, name: str, key_columns: int = 1) -> dict[str, list[str]]:
     """Read rows below the first midrule in one of the numeric tables."""
     text = (ROOT / f"{section}.tex").read_text(encoding="utf-8")
     body = text.split(r"\label{tab:" + name + "}", 1)[1].split(r"\bottomrule")[0]
@@ -34,9 +34,10 @@ def table(section: str, name: str) -> dict[str, list[str]]:
     for line in body.splitlines():
         if "&" in line:
             row = re.sub(r"\\textbf\{([^{}]+)\}", r"\1", line)
-            key, *fields = (x.strip(" $") for x in row.rstrip(" \\").split("&"))
+            columns = [x.strip(" $") for x in row.rstrip(" \\").split("&")]
+            key = " / ".join(columns[:key_columns])
             require(key not in result, f"{name} repeats {key}")
-            result[key] = fields
+            result[key] = columns[key_columns:]
     return result
 
 
@@ -367,10 +368,107 @@ def assessment(directory: Path) -> None:
     print("Verified 3,456 decisions, both paired intervals and reported probabilities.")
 
 
+def revision_panel(directory: Path) -> None:
+    """Verify six paired conditions and separate forecasts from both grades."""
+    scores = read(directory, "forecasts")
+    fits = read(directory, "decisions")
+    tab = table("method", "discovery-revise", key_columns=2)
+    work = {
+        "initial": "None",
+        "refit": "Refit selected graph",
+        "revision": "Revise graph",
+    }
+    common = {(r["system"], r["event"]) for r in scores}
+    require(len(tab) == 6 and len(common) == 36, "Expected six rows on 36 events")
+    for mode in ("Algorithm", "Hybrid"):
+        for stage, name in work.items():
+            policy = f"{mode.lower()}/{stage}"
+            rows = [r for r in scores if r["policy"] == policy]
+            models = [r for r in fits if r["policy"] == policy]
+            require(len(models) == len({r["system"] for r in models}) == 9, policy)
+            require(
+                len(rows) == 36 and {(r["system"], r["event"]) for r in rows} == common,
+                policy,
+            )
+            require(
+                Counter(r["system"] for r in rows) == {r["system"]: 4 for r in models},
+                policy,
+            )
+            checks = sum(r["status"] == "supported" for r in models)
+            whole = sum(r["full_reading_supported"] == "True" for r in models)
+            check_row(
+                tab,
+                f"{mode} / {name}",
+                [
+                    sum(
+                        int(r["initial_starts"]) + int(r["extra_starts"])
+                        for r in models
+                    ),
+                    f"{fmean(float(r['nmse']) for r in rows):.6f}",
+                    f"{checks}/9",
+                    f"{whole}/9",
+                ],
+            )
+
+
+def specification_controls(directory: Path) -> None:
+    """Check pooled decisions and the common subset for posterior scoring."""
+    tab = table("method", "discovery-spec")
+    records = read(directory, "known_truth")
+    by_arm = {r["arm"]: r for r in records}
+    require(len(records) == len(by_arm) == 3, "Expected three control arms")
+    rows = [by_arm[k] for k in ("deletion", "single", "complete")]
+    fields = {
+        "Any wrong decisive answer out of 32,768": ("any_error",),
+        "False support out of 24,634 false specifications": ("false_support",),
+        "False challenge out of 8,134 true specifications": ("false_challenge",),
+        "Correct support": ("support", "false_support"),
+        "Correct challenge": ("challenge", "false_challenge"),
+        "Unresolved": ("unresolved",),
+        "No surviving model": ("no_family_survives",),
+    }
+    for r in rows:
+        require(
+            (r["n"], r["true"], r["common"]) == ("32768", "8134", "28007"), r["arm"]
+        )
+    for key, (count, *subtract) in fields.items():
+        values = [int(r[count]) - sum(int(r[k]) for k in subtract) for r in rows]
+        check_row(tab, key, [f"{x:,}" for x in values])
+    check_row(
+        tab,
+        "Brier score on 28,007 common nonempty cases",
+        [f"{float(r['common_brier']):.5f}" for r in rows],
+    )
+
+
+def sensor_panel(directory: Path) -> None:
+    """Reconstruct the intersection as a set of sensors, never as a smaller count."""
+    tab = table("method", "discovery-sensors")
+    rows = read(directory, "SUPPORT")
+    linked = {
+        r["system"] for r in read(directory, "SUMMARY") if r["link_status"] == "linked"
+    }
+    levels = ("Tracks", "Linear", "Products or lag", "Rates")
+    require(len(tab) == len(levels) and len(linked) == 6, "Incomplete sensor panel")
+    previous = dict.fromkeys(("panel", "grid"), linked)
+    for name, level in zip(tab, levels, strict=True):
+        layer = [r for r in rows if r["required_exclusions_through"] == level]
+        require(len(layer) == 6 and {r["system"] for r in layer} == linked, level)
+        for key, allowed in previous.items():
+            current = {r["system"] for r in layer if r[key] == "within_and_separated"}
+            require(current <= allowed, f"Non-nested findings at {level}")
+            previous[key] = current
+        panel, grid = previous["panel"], previous["grid"]
+        check_row(tab, name, [len(panel), len(grid), len(panel & grid)])
+
+
 def main() -> None:
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("packet", type=Path)
     cli.add_argument("study", type=Path)
+    cli.add_argument(
+        "--appendices", type=Path, nargs=3, metavar=("REVISION", "CLAUSES", "SENSORS")
+    )
     args = cli.parse_args()
     forecasts(args.packet)
     comparison(args.packet)
@@ -380,6 +478,12 @@ def main() -> None:
     c = 1 - (1 - p) * math.comb(n, k) * p**k * (1 - p) ** (n - k)
     require(f"{(c + c * c) / 2:.2%}" == "82.23%", "Expected utility bound")
     print("Verified the numerical value of the utility bound.")
+    if args.appendices:
+        revision, clauses, sensors = args.appendices
+        revision_panel(revision)
+        specification_controls(clauses)
+        sensor_panel(sensors)
+        print("Verified the revision, specification and physical measurement tables.")
 
 
 if __name__ == "__main__":

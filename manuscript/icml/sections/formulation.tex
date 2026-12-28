@@ -1,0 +1,39 @@
+\pdfbookmark[0]{Problem Formulation}{nav-problem}
+\section{Problem Formulation}
+\label{app:discovery-problem}
+
+Suppose a scientist asks for a model in which respiration consumes a nutrient and depletes oxygen. We observe the nutrient and its supply. Can we predict nutrient levels under a new schedule? Do the equations use one process to deplete both stocks? Would oxygen measurements agree with the inferred stock? Each question calls for different evidence.
+
+\paragraph{Observations and deployment.}
+The context $\Req$ specifies channel roles and domains, information available at initialization, and scientific requirements. One event $e$ is a complete run with its own preparation and forcing schedule. Write $v_e(t)=(u_e(t),a_e(t),c_e)$ for the controlled inputs, auxiliary signals supplied throughout prediction, and fixed covariates. The training data $\D$ include $v_e$ and target measurements $y_e(t_{ei})$ at times $t_{e0},\ldots,t_{en_e}$. Let $\zeta_e$ denote the information permitted at the start of a new event. We seek a model $M=(\Gamma,f,h,g\,;\psi)$ with
+\begin{equation}
+  x_e(t_{e0})=g(\zeta_e;\psi),\qquad
+  \dot x_e(t)=f(x_e(t),v_e(t);\psi),\qquad
+  \widehat y_e(t)=h(x_e(t),v_e(t);\psi).
+  \label{eq:discovery-ivp}
+\end{equation}
+Here $x_e$ collects observed and latent differential states. The graph $\Gamma$ declares their domains and the dependencies of dynamics $f$, readout $h$ and initializer $g$. Both the number of latent states and their dynamics are unknown. Parameters $\psi$ are shared across events. A common hidden preparation permits an unknown shared initial value. Event-specific initialization must obey the same information rule at deployment. A measured state can drive another equation through its \emph{simulated} value. Future target measurements remain unavailable throughout the rollout.
+
+\paragraph{A specification has two uses.}
+A supplied formal reading cites the public text, distinguishes binding requirements and prohibitions from optional hypotheses, and records any obligations left in prose. For construction, a binding clause limits which models we can endorse. To assess the clause, we also admit alternatives that violate it. Deployment rules stay fixed. Which signals the user will supply is a design choice.
+
+\begin{table}[H]
+ \caption{Three outputs for the same discovery problem. Each conclusion has its own scope.}
+ \label{tab:discovery-questions}
+ \centering\smalltable
+ \begin{tabularx}{\linewidth}{@{}P{.21\linewidth}LL@{}}
+ \toprule
+ Question & Evidence available & Output\\
+ \midrule
+ How well can we forecast? & Rollouts under the permitted initial conditions and forcing schedules. &
+ Selected equations, fitted coefficients, forecasts and numerical warnings.\\
+ Which mechanisms are supported? & Mathematical checks on each fit. Independent observations, when available, of consequences on which competing models differ. &
+ A record for each clause. Under a measurement model, posterior probabilities for clauses and their conjunction.\\
+ What might a latent state represent? & A separately measured quantity linked in advance to a role, with rival explanations for agreement. &
+ A calibration error, evidence for a proposed interpretation and any unresolved alternatives.\\
+ \bottomrule
+ \end{tabularx}
+\end{table}
+
+\paragraph{Why the distinction matters.}
+An invertible smooth change $z^\star=\phi(z)$ with smooth inverse preserves forecasts if we transform the dynamics, readout and initial conditions accordingly. It can change whether $z^\star$ is proportional to oxygen. Our objective is a simple, accurate forecast model together with separate, qualified answers to the scientific questions.

@@ -25,9 +25,19 @@ FILES = (
     "icml2027.bst",
     "icml2027.sty",
 )
+PREVIOUS_AUTHOR = "d90ea6bc02db6faf7985ada4bb9872a1013763c6a5e7c35e9fe20ddc8f47a9a3"
+APPENDICES = (
+    "appendices.tex",
+    "preamble.tex",
+    "sections/formulation.tex",
+    "sections/method.tex",
+    "references.bib",
+)
 MARK = re.compile(r"\\(Add|Del|RevNote|BeginNew|EndNew|RevKey|OldArchive)\b")
 README = """Open main.tex for the clean manuscript or tracked.tex for the comparison.
-Compile with pdfLaTeX and BibTeX, or use latexmk -pdf.
+Open appendices.tex to read only the new Problem Formulation and Method.
+Compile one root at a time with latexmk -pdf. For manual builds, run BibTeX
+on the chosen root, and also on extra for the full editions with multibib.
 The link on the first page opens a change map after the revised paper.
 Edit the TeX files under sections. Both editions use the same sources.
 The appendix of earlier pages is a fixed comparison with the supplied ICLR file.
@@ -148,7 +158,7 @@ def emit(dest: Path, files: dict[str, bytes]) -> None:
     """Use a closed list of members and omit machine-specific file metadata."""
     with ZipFile(dest, "w") as z:
         for name, data in sorted(files.items()):
-            info = ZipInfo(name, (2026, 12, 23, 0, 0, 0))
+            info = ZipInfo(name, (2026, 12, 28, 0, 0, 0))
             info.external_attr = 0o100644 << 16
             z.writestr(info, data, compress_type=ZIP_DEFLATED, compresslevel=9)
     print(dest, len(files), "files")
@@ -162,17 +172,39 @@ def package(style: Path, earlier: Path, figures: Path, dest: Path) -> None:
         previous, case = earlier_assets(earlier, Path(tmp))
     with ZipFile(style) as z:
         base = {name: z.read(name) for name in FILES}
-    base["references.bib"] = (ROOT / "references.bib").read_bytes()
     base["figures/fig_case_study.pdf"] = case
     for fig in ["pulse", "insulin", "frequency", "training"]:
         base[f"figures/{fig}.pdf"] = (figures / f"{fig}.pdf").read_bytes()
+    editions(base, previous, dest)
+
+
+def refresh(archive: Path, dest: Path) -> None:
+    """Reuse only the template and PDFs from the pinned December 23 edition."""
+    guard(archive, PREVIOUS_AUTHOR)
+    if archive.resolve() == (dest / f"{STEM}-source.zip").resolve():
+        raise ValueError("Keep the input archive separate from the new editions")
+    figures = ("fig_case_study", "pulse", "insulin", "frequency", "training")
+    with ZipFile(archive) as z:
+        base = {name: z.read(name) for name in FILES}
+        for figure in figures:
+            name = f"figures/{figure}.pdf"
+            base[name] = z.read(name)
+        previous = z.read("review/previous.pdf")
+    editions(base, previous, dest)
+
+
+def editions(assets: dict[str, bytes], previous: bytes, dest: Path) -> None:
+    """Use the checkout for all editable text, including the standalone extract."""
+    dest.mkdir(exist_ok=True, parents=True)
+    base = {**assets, "references.bib": (ROOT / "references.bib").read_bytes()}
     author = dict(base)
     author["README.txt"] = README.encode()
     author["review/previous.pdf"] = previous
     for name in ["revision.tex", "tracked.tex", "review/index.tex"]:
         author[name] = (ROOT / name).read_bytes()
     clean = dict(base)
-    for path in [ROOT / "main.tex", *sorted((ROOT / "sections").glob("*.tex"))]:
+    roots = [ROOT / name for name in ("main.tex", "appendices.tex", "preamble.tex")]
+    for path in [*roots, *sorted((ROOT / "sections").glob("*.tex"))]:
         key = path.relative_to(ROOT).as_posix()
         author[key] = path.read_bytes()
         src = clean_tex(author[key].decode())
@@ -186,11 +218,21 @@ def package(style: Path, earlier: Path, figures: Path, dest: Path) -> None:
         clean[key] = src.encode()
     emit(dest / f"{STEM}-source.zip", author)
     emit(dest / f"{STEM}-clean-source.zip", clean)
+    standalone = {name: clean[name] for name in (*FILES, *APPENDICES)}
+    emit(dest / f"{STEM}-appendices-source.zip", standalone)
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    for arg in ("icml_zip", "iclr_zip", "figures", "destination"):
-        cli.add_argument(arg, type=Path)
+    cli.add_argument("--from-author", type=Path, help="Pinned December 23 author ZIP")
+    for arg in ("icml_zip", "iclr_zip", "figures"):
+        cli.add_argument(arg, type=Path, nargs="?")
+    cli.add_argument("destination", type=Path)
     args = cli.parse_args()
-    package(args.icml_zip, args.iclr_zip, args.figures, args.destination)
+    sources = args.icml_zip, args.iclr_zip, args.figures
+    if args.from_author and not any(sources):
+        refresh(args.from_author, args.destination)
+    elif not args.from_author and all(sources):
+        package(*sources, args.destination)
+    else:
+        cli.error("supply the style ZIP, earlier ZIP and figures, or --from-author ZIP")

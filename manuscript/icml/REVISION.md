@@ -1,6 +1,27 @@
 # Reading the ICML revision
 
-This note is for the authors. It is excluded from both LaTeX packages.
+This note is for the authors. It is excluded from the LaTeX packages.
+
+## December 28 draft for integration
+
+Read [Problem Formulation](sections/formulation.tex) and [Method](sections/method.tex)
+in `appendices.tex`. The original ICML main text and Appendices A--G are
+preserved. The two drafts are meant to be integrated after review. They
+overlap parts of Sections 3--5 intentionally.
+
+| Draft | Where it belongs | Evidence and scope |
+|---|---|---|
+| H and I.1 | Problem statement and representation | Separate the deployment contract, mathematical checks and scientific claims. Keep the finite graph guarantee in Appendix A. |
+| I.2--I.4 | Construction, selection and revision | [Frozen revision](../../docs/PHASE_C_VERIFICATION_REVISION_FREEZE.md) and [nine-system development comparison](../../docs/PHASE_C_MECHANISM_INTEGRATION.md). The older 28-variant results belong to the earlier procedure. The revised hybrid reuses public graph proposals and a supplied formal reading. |
+| I.5--I.6 | Assessment of individual and joint requirements | [Competing explanations](../../docs/PHASE_C_COMPETING_HYPOTHESES.md) and [posterior and confidence set](../../docs/PHASE_C_PATHWAY_EVIDENCE.md). The joint guarantee requires coverage. Preserve the existing, different guarantee for the matched input contrasts. |
+| I.7--I.10 | Physical interpretations, evidence and design | [Measurement theory](../../docs/PHASE_C_PHYSICAL_EVIDENCE_THEORY.md) and [controls](../../docs/PHASE_C_PHYSICAL_EVIDENCE.md). Distinguish retrospective clean channels, simulations with a noise law and the three-model intervention example. |
+
+The forecast, joint specification and sensor studies have different data,
+units of replication and assumptions. Combining the sections should preserve
+these distinctions. In particular the nine-system study does not assign a
+causal probability to a hidden state. The final algorithm describes how to
+use the assessments where the requisite evidence exists. Each comparison
+has its own evaluation.
 
 **Start with the marked copy.** The link on its first page opens a change map. Blue marks additions and substantial revisions. Short deletions have a red strike. When several pages changed together, links take you to the marked ICLR pages after the map. Their footers return to the relevant ICML section. The comparison operates at passage level. The clean copy contains the current argument only.
 

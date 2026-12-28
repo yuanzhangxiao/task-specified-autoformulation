@@ -1,0 +1,476 @@
+\providecommand{\citepextra}{\citep}
+\providecommand{\citetextra}{\citet}
+\pdfbookmark[0]{Method}{nav-method}
+\section{Method}
+\label{app:discovery-method}
+
+We use the same graph in three ways. During construction, a missing process suggests an edit. During specification assessment, a graph that omits the process becomes a competing explanation. During physical assessment, the graph identifies which latent trajectory to compare with an independent measurement. We freeze a forecast before either assessment can use additional observations.
+
+\pdfbookmark[1]{Constructing equations from a graph}{nav-graph}
+\subsection{Constructing equations from a graph}
+\label{app:discovery-graph}
+
+\paragraph{Represent processes explicitly.}
+Let $w=(x,v)$. A process node $r$ reads a tuple of quantities $w_{S_r}$, computes a scalar rate $p_r$, and contributes to the state equations through a signed column $\nu_r$. Thus
+\begin{equation}
+  \dot x = \sum_{r=1}^{R}\nu_r\,p_r(w_{S_r};\psi_r).
+  \label{eq:discovery-flow}
+\end{equation}
+Initializers and algebraic readouts have their own argument lists. Algebraic dependencies must admit an evaluation order. Differential feedback is allowed. A single process with $\nu_r=(-1,-1)^\top$ removes the \emph{same} amount from two stocks in the chosen coordinates. Two separately parameterized losses can induce the same arrows between quantities yet obey no such equality. Keeping process nodes lets the verifier distinguish these graphs.
+
+\paragraph{Where latent states enter.}
+A clause may require a common participant in several processes. Bind its occurrences to the same variable, using a compatible observed quantity or introducing an internal state with an equation and an admissible initializer. For example, a driver $u$ can act through a stock $z$ via $\dot z=k_1u-k_2z$. If $z$ drives $y$, adding $y$ to the equation for $z$ closes a feedback loop. A role such as ``oxygen'' can motivate the choice of participating rates, but the equations alone assign no physical name to $z$.
+
+\paragraph{Eliminate impossible explanations before fitting.}
+For each pair of events and target time, list the initial values and supplied signals that could distinguish their responses. Include an earlier input difference only if a differential state can retain it. A purely algebraic path can transmit a current difference. Let $B$ contain these possible routes and $F(G)$ those available in the candidate graph $G$. If the measured gap is $d$, then
+\begin{equation}
+ F(G)\cap B=\varnothing
+ \quad\Longrightarrow\quad
+ \max_{j=1,2}\abs{\widehat y_j-y_j}\ \geq\ d/2 .
+ \label{eq:discovery-gap}
+\end{equation}
+Indeed, if the list is complete, the upstream dynamics have identical starts and forcing. Uniqueness gives identical predicted values, so the triangle inequality gives the bound. A tolerance below $d/2$ requires \emph{at least one} route in $B$. An unknown event-specific start must remain a possibility whenever the task permits it. Neither the route nor the function is generally unique.
+
+\paragraph{Search and its limits.}
+For a finite menu, precompute which routes each edit can complete. When coverage is additive, the cheapest set hitting all necessary disjunctions is a weighted set cover. When two edits must cooperate to complete a path, recompute reachability on the partial graph. For each unmet clause $j$, find a set $J_j$ of edits that every completion must hit. For a path, consider the last missing edge before the portion already connected to the target. Include every edit that could supply this edge. Take the union over alternative paths. An empty $J_j$ rules out the branch.
+
+For nonnegative additive costs $c_i$ and any collection $P$ with pairwise disjoint $J_j$, we have
+\begin{equation}
+  \operatorname{cost}(\text{completion})\ \geq\
+  \operatorname{cost}(\text{partial graph})+\sum_{j\in P}\min_{i\in J_j}c_i .
+  \label{eq:discovery-pack}
+\end{equation}
+Each set requires a distinct edit, which proves the bound. For additive graph edits, branch on the first selected edit in a smallest $J_j$ and discard branches whose bound exceeds a known feasible cost. This partitions the feasible completions and preserves an optimum in the finite menu. The worst case still visits $2^m$ subsets of $m$ edits. The nonlinear study below caps the fits and makes no optimality claim.
+
+\clearpage
+\pdfbookmark[1]{Choosing structures and fitting the nominated equations}{nav-fit}
+\subsection{Choosing structures and fitting the nominated equations}
+\label{app:discovery-fit}
+
+\paragraph{A bounded implementation.}
+The algorithm for coupled equations in our nine-system study takes one or two measured outputs and introduces one or two internal states. It builds up to twelve processes from levels, products and scalar transformations. A typical rate is $k\,\phi(a)\,b\,c$ where $a,b,c$ may be repeated, set to one, or drawn from the supplied signals and simulated states. A sign can be assigned at each destination. With fitted scale $w>0$, the scalar choices are
+\begin{equation}
+ a,\quad \frac{a}{w+\abs a},\quad \frac{a^2}{w^2+a^2},\quad
+ \frac{w^2}{w^2+a^2},\quad \tanh(a/w),\quad \sin(a/w),\quad
+ \operatorname{asinh}(a/w).
+ \label{eq:discovery-library}
+\end{equation}
+A shared initial level can be signed or constrained to be nonnegative. A deviation can start at zero. These bounds and choices specify a reproducible search budget and function family. Other families can generate the same observations.
+
+\paragraph{Use trajectory changes to rank arguments.}
+For a target, let $d$ stack the observed changes between consecutive samples within each training event. Give priority to drivers mentioned for this target, then rank by squared correlation with $d$, using the better of each signal's midpoint level and a provisional exponentially filtered version. The filter restarts at each event. For the leading driver, project away a constant, the target midpoint, the driver and its filtered value. Write $Q$ for the orthogonal projection onto the complement of their span. For a proposed nonlinear or product column $b$, compute
+\begin{equation}
+ A(b)=\frac{\langle Qd,Qb\rangle^2}{\norm{Qd}^2\norm{Qb}^2},
+ \qquad A(b)=0\ \text{if either residual vanishes}.
+ \label{eq:discovery-rank}
+\end{equation}
+Minimizing $\norm{Qd-\gamma Qb}^2$ over one unconstrained coefficient shows that $A(b)$ is the fraction of residual sum of squares removed in this linear approximation. It helps nominate terms for simulation. It cannot identify a hidden driver, and a high score need not imply a good rollout.
+
+\paragraph{Two sources of graphs.}
+The algorithm constructs up to ten graphs by assigning inputs and states to filters, cascades, feedback loops and shared processes. It also nominates up to ten graphs by jointly changing state equations and connections. For these it first orders groups by the number of missing structural witnesses, then cycles through families within a group to keep several distinct mechanisms in play. In the hybrid condition a language model proposes a role and a process graph for each of four slots. We parse the proposals in the same grammar, check their arguments and initializers, and remove duplicates under latent permutations and commutative reorderings. Accepted proposals replace up to four of the first ten graphs and can seed joint edits. The algorithm fits all surviving proposals. A physical name confers no selection advantage.
+
+\paragraph{Checks and fitting.}
+The joint search uses additional screens on clean data. For a derivative of fixed sign, least squares over monotone sequences gives a lower bound on rollout error. For a single observed state with identical forcing and common hidden starts, an order reversal from different observed starts requires feedback through a hidden state. Otherwise the hidden path is common and scalar uniqueness prevents crossing. Excluding an exact match does not preclude an accurate approximation. For $p$ targets and $N$ training events we compare eligible fits by the normalized mean squared error (NMSE)
+\begin{equation}
+ L(M)=\frac{1}{Np}\sum_{e=1}^N\sum_{j=1}^p
+ \frac{1}{n_e}\sum_{i=1}^{n_e}
+ \left(\frac{\widehat y_{ej}(t_{ei})-y_{ej}(t_{ei})}{s_j}\right)^2 ,
+ \label{eq:discovery-loss}
+\end{equation}
+where $s_j>0$ is the training standard deviation of target $j$. Bounded least squares uses two starts per structure. We check the fitted trajectories for numerical accuracy, state domains and active dependencies before selection.
+
+\paragraph{What the budget controls.}
+Each start allows at most 108 objective calls, including any warm start. Changing the initial point, the equations or the suggested interpretation cannot confer extra starts. For process graphs, we order complexity lexicographically by the number of hidden states, number of processes, then number of nonlinear transformations and extra multiplicative factors combined. This makes a simpler explanation preferable when its training error is close to the best available one.
+
+\clearpage
+\pdfbookmark[1]{Verification and revision with protected findings}{nav-revise}
+\subsection{Verification and revision with protected findings}
+\label{app:discovery-revise}
+
+\paragraph{A witness must refer to the same participant.}
+For a fitted model $M$ let $S(M)$ and $C(M)$ contain the binding clauses supported and contradicted by the verifier. All other binding clauses remain unresolved. An unresolved clause cannot count as compliance. Support is relative to the specified check and its domain. For instance, a path must carry an active dependence in the fitted equations. If a clause binds a single intermediate on both legs, verifying each leg on a different state is insufficient. Optional hypotheses are reported separately.
+
+\begin{table}[H]
+ \caption{From a scientific requirement to an executable check and a possible revision.}
+ \label{tab:discovery-witness}
+ \centering\smalltable
+ \begin{tabularx}{\linewidth}{@{}P{.2\linewidth}P{.415\linewidth}L@{}}
+ \toprule
+ Requirement & Evidence sought & If the equations fall short\\
+ \midrule
+ Shared depletion & One active rate depends on the internal stock and consumes both stocks. &
+ Replace separate sinks with one process having two destinations.\\
+ Exclusive production & A required stage lies on every relevant production route. A single active bypass suffices for a conflict. &
+ Reroute the bypass through the stage. Recheck all entries, allowing independent removal.\\
+ Opposing feedback & An evolving participant accumulates a signal and acts back with the opposing sign. &
+ Join the two legs on one state or revise their signs.\\
+ Return after a step & Replacing the participant by its control trajectory weakens the fitted recovery across matched steps at fixed coefficients. &
+ Change feedback or readout. If only solver agreement is missing, repeat the numerical check.\\
+ \bottomrule
+ \end{tabularx}
+\end{table}
+
+\noindent For example, let $v=uD$ transfer stock from $D$ to $z$, and let $z$ feed a target $y$. Adding a transfer $v/4$ directly from $D$ to $y$ bypasses the required stage. Adding a removal $-uy/4$ to $\dot y$ instead leaves production mediated. Both edits add $u\to y$. Process signs and destination lists distinguish them.
+
+\paragraph{Select within an accuracy band.}
+For the eligible pool $P$, define $L_*=\min_{M\in P}L(M)$ and
+\begin{equation}
+ \mathcal B(P)=\{M\in P:L(M)\le L_*+\max(10^{-4},0.05L_*)\}.
+ \label{eq:discovery-band}
+\end{equation}
+When the reading covers every obligation and at least one member of the band passes every binding check, choose among the passing members. Otherwise select from the entire band and identify the shortfall. In either case order by complexity, loss and a fixed tie-break. Retain a supported alternative outside the band separately. The slack is a design tolerance, with no probabilistic interpretation.
+
+\begin{algorithm}[H]
+ \caption{Construct, verify and revise once on training events}
+ \label{alg:discovery-revise}
+ \begin{algorithmic}[1]
+ \REQUIRE Public channels, initial information, cited clauses, training events, optional graph sketches.
+ \STATE Rank drivers and terms. Build up to ten graphs including sketches, then up to ten joint alternatives.
+ \STATE Screen, fit from two starts and verify. Let $P$ contain the eligible fits. Stop and report failure if $P$ is empty.
+ \STATE Select $M_0$ in $\mathcal B(P)$ by the rule above. Record each finding and its witness.
+ \IF{an unmet binding clause of $M_0$ admits a structural remedy}
+   \STATE Order edits from the clauses, fitted graph and training evidence. Fix the order before refitting.
+   \FOR{two batches of up to five structures each}
+     \STATE Fit each structure from two starts. Recheck each eligible child $M$ against $M_0$ and its parent.
+     \STATE Add $M$ to $P$ only if $S(A)\subseteq S(M)$ and $C(M)\subseteq C(A)$ for both ancestors $A$.
+   \ENDFOR
+ \ENDIF
+ \STATE Recompute $\mathcal B(P)$. Within it, apply the same protection against $M_0$ to \emph{every} switch.
+ \RETURN Selected fit, alternative if available, and findings, including unmet obligations.
+ \end{algorithmic}
+\end{algorithm}
+
+\noindent The final band always contains a protected choice. If its minimum loss is unchanged, $M_0$ remains in the band. If the minimum decreases, a protected addition attained it. This argument protects findings, without guaranteeing improvement on every event. Missing measurements or an unformalized physical identity alone do not trigger another fit.
+
+\clearpage
+\pdfbookmark[1]{A revision that improves prediction and leaves the interpretation open}{nav-example}
+\subsection{A revision that improves prediction and leaves the interpretation open}
+\label{app:discovery-example}
+
+\paragraph{What changes in the equations?}
+Consider the nutrient example from \app{app:discovery-problem}. In the hybrid search, the initially selected graph contained the following fitted dynamics. Primes denote derivatives with respect to $t/2$, $y$ is nutrient concentration divided by $29.39006$, and $u$ is the supply divided by $35$. We round the displayed coefficients.
+\begin{equation}
+ \begin{aligned}
+ y'&=-0.69273-0.53696y+2.29192u-0.15451z,\\
+ z'&=1.65047y-0.17502z,\qquad z(0)=6.04715 .
+ \end{aligned}
+ \label{eq:discovery-nutrient-before}
+\end{equation}
+For positive $z$, the term $-0.15451z$ lowers the nutrient derivative. Which process also depletes the internal stock? There is no common loss in these equations. The verifier returned this missing witness to construction. The selected replacement has
+\begin{equation}
+ \begin{aligned}
+ r(y,z)&=2.44641\,yz\,\frac{K^2}{y^2+K^2},\qquad K=0.0945578,\\
+ y'&=3.12212u-2.66882y-r(y,z),\\
+ z'&=0.0687584-0.135427z+7.27769y-r(y,z),\qquad z(0)=29.64656 .
+ \end{aligned}
+ \label{eq:discovery-nutrient-after}
+\end{equation}
+Both equations now subtract $r$. Mean validation NMSE fell from $0.179479$ to $0.027711$. Yet the interpretation of $z$ as oxygen remains a separate empirical claim.
+
+\paragraph{A two-measurement check.}
+After freezing the model, we compared two of its training predictions with oxygen values withheld from construction. In different events, $z$ took values $18.38167$ and $18.42406$, while oxygen fell from $58.44404$ to $27.89540$ across these two samples. For these rounded values, every nondecreasing calibration must err by at least $(58.44404-27.89540)/2=15.27432$ at one sample. This rules out an exact increasing conversion of this fitted coordinate. It leaves room for a different coordinate, a different calibration class or a different fit.
+
+\begin{table}[H]
+ \caption{Nine driven development systems, each with 16 training and four validation events. We lock the choices before forecasting the same 36 events in each row. The last two columns count systems passing every executable check and those for which the reading also covers the full scientific requirement.}
+ \label{tab:discovery-revise}
+ \centering\smalltable
+ \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}
+ \toprule
+ Proposals & Additional work & Starts & Validation NMSE & Executable & Full reading\\
+ \midrule
+ Algorithm & None & 360 & 0.071808 & 5/9 & 1/9\\
+ Algorithm & Refit selected graph & 440 & 0.069804 & 5/9 & 1/9\\
+ Algorithm & Revise graph & 440 & 0.007246 & 9/9 & 2/9\\
+ \midrule
+ Hybrid & None & 360 & 0.075663 & 5/9 & 1/9\\
+ Hybrid & Refit selected graph & 440 & 0.073660 & 5/9 & 1/9\\
+ Hybrid & Revise graph & 440 & 0.008992 & 9/9 & 2/9\\
+ \bottomrule
+ \end{tabular*}
+\end{table}
+
+\paragraph{What did the extra search buy?}
+The hybrid reused four archived Qwen3.8-27B proposals per system from the public task and channel roles. Of 36 proposals, 24 entered the search, ten failed admission and two were duplicates. Revision improved all 16 events on the four systems that triggered it relative to the initial fit. The other 20 forecasts stayed unchanged. Two systems accounted for $97.9\%$ of the absolute gain over refitting. Equal start budgets allowed different work, with 5,718 additional objective calls for hybrid revision and 3,826 for refitting. Both proposal sources benefited from revision. This comparison isolates the value of revising structure under a common start budget. It leaves the relative merits of the two proposal sources on new systems open.
+
+\paragraph{Scope of the comparison.}
+The nine-system study evaluates the bounded procedure in \alg{alg:discovery-revise}. It uses all training events, a separately supplied interpretation of the public text and clean, densely sampled trajectories. Each validation loss uses training scales and averages first over targets and events, then over systems. The separate 28-variant forecast study used an earlier procedure. The following experiments instead examine when an observation can distinguish two scientific claims. They use their own controls and do not alter the selected forecasts.
+
+\clearpage
+\pdfbookmark[1]{Bayesian assessment of a specification}{nav-spec}
+\subsection{Bayesian assessment of a specification}
+\label{app:discovery-spec}
+
+\paragraph{Construct a comparison for each clause.}
+Consider $m$ scientific clauses. Conditional on construction data $\D_A$, define a finite collection of hypotheses $g$, each specifying equations, initialization, a law for assessment measurements and an answer vector $R(g)\in\{0,1\}^m$. A zero means that the hypothesis violates the stated property. If the answer depends on a coefficient, split the parameter domain or leave the clause open. An unresolved verification result supplies neither binary label. We restrict the assessment to questions with defined answers and disclose any part of the specification left outside it. Assessing the whole specification requires a joint label for every clause.
+
+Remove the queried restriction and its equivalent formulations from proposal screening. Replace, reroute and delete processes, crossing these edits with unrelated choices. Recompute all clause answers. For a clause $j$, seek violating rivals $g$ minimizing the number of other violations $\abs{V(g)\setminus\{j\}}$, where $V(g)=\{i:R_i(g)=0\}$. Report when the clause cannot be varied in isolation. For the conjunction retain \emph{all} patterns of violations. A menu of $a_i$ choices at each of $k$ sites has $\prod_{i=1}^k a_i$ combinations. Each model can serve every question. A missing opposing answer in a bounded search leaves a comparison unavailable.
+
+\paragraph{Why deletion can be misleading.}
+For zero initial deviations and $a,b>0$ with $a\ne b$, consider a serial response $z$ and a parallel explanation $q$,
+\begin{equation}
+  \dot r=f-ar+h,\quad \dot z=r-bz,\quad \dot v=f-bv,\quad
+  q=\frac{r-v}{b-a}.
+  \label{eq:discovery-alias}
+\end{equation}
+Subtraction gives $\frac{d}{dt}(q-z)=-b(q-z)+h/(b-a)$. Under a shared drive $f$ with $h=0$, $q=z$ for \emph{every} forcing history. Deleting $z$ can damage prediction even though replacing it by $q$ has no observable effect. An additional drive $h$ acting only on $r$ breaks this equivalence.
+
+\paragraph{Compute a joint probability.}
+Freeze the models, observation design and prior weights $\pi_g$ before seeing independent assessment outcomes $\D_B$. Conditional on $\D_A$, stack each new reading once. With a known Gaussian error covariance, whiten the observations, means and coefficient contributions together. In the affine case
+\begin{equation}
+ Y=\mu_g+X_g\theta_g+\epsilon,\qquad
+ \theta_g\sim\Normal(0,I),\quad\epsilon\sim\Normal(0,I),\quad\theta_g\perp\epsilon .
+ \label{eq:discovery-observations}
+\end{equation}
+Fitting on $\D_A$ fixes the baseline rollout $\mu_g$. The equations determine which observations share coefficients in $X_g$. Integrating $\theta_g$ gives the density $p_g(Y)=\Normal(Y\,;\mu_g,I+X_g X_g^\top)$. Posterior odds between two graphs equal their prior odds times $p_g(Y)/p_{g'}(Y)$ \citep{kass1995}. Summing over models with a common property \citepextra{penny2010} gives
+\begin{equation}
+ w_g=\frac{\pi_g p_g(Y)}{\sum_{g'}\pi_{g'}p_{g'}(Y)},\qquad
+ \Prob(R_j=1\given Y)=\sum_g w_g R_j(g),\qquad
+ \Prob(\text{all}\given Y)=\sum_g w_g\prod_{j=1}^{m} R_j(g).
+ \label{eq:discovery-joint}
+\end{equation}
+The product stays \emph{inside} the sum because clauses share graphs and observations. We give each attainable answer vector equal mass and split it equally among its graphs in the controls below. A fixed nonlinear prediction has no columns in $X_g$. Nonlinear parameter uncertainty or priors truncated to enforce a sign require separate integration or a declared mixture of predictions. The closed form above assumes unrestricted Gaussian coefficients.
+
+\paragraph{What the data cannot update.}
+Group hypotheses with identical predictive densities into classes $H$ of mass $W_H=\sum_{g\in H}w_g$. Their internal odds remain at their prior values. For any binary claim $R$, varying only the allocation within classes gives the sharp range
+\begin{equation}
+ \sum_H W_H\min_{g\in H}R(g)\ \leq\ \Prob(R=1\given Y)\
+ \leq\ \sum_H W_H\max_{g\in H}R(g).
+ \label{eq:discovery-range}
+\end{equation}
+To see sharpness, assign each class's prior mass to a minimizing or maximizing member. Neither its predictive density nor $W_H$ changes. A wide interval therefore identifies an ambiguity that more repetitions of the same design cannot resolve.
+
+\clearpage
+\pdfbookmark[1]{When to support, challenge or leave a requirement unresolved}{nav-confidence}
+\subsection{When to support, challenge or leave a requirement unresolved}
+\label{app:discovery-confidence}
+
+Posterior weights quantify the consequences of the assumed priors and predictive families. We use a separate confidence set to decide when to issue a categorical conclusion. A graph can have low posterior weight and still provide an adequate explanation at some fixed coefficient value.
+
+\begin{proposition}[Simultaneous decisions for a finite set of labeled models]
+\label{prop:discovery-confidence}
+Condition on the construction data and design. Suppose the true labels occur in a tested hypothesis $g_0$ whose affine mean space contains the true mean, and the whitened errors are standard Gaussian. Under the rule below, the probability of \emph{any} wrong decisive answer among the clauses and their conjunction is at most $\alpha$.
+\end{proposition}
+
+\noindent Write $A_g=\mu_g+\operatorname{col}(X_g)$ and let $A$ be the affine hull of the union of these spaces. Write $\Pi$ for Euclidean projection, $k=\dim A$, $k_g=\dim A_g$ and $n=\dim Y$. For each $g$ compute
+\begin{equation}
+ T_{\rm out}=\norm{Y-\Pi_A Y}^2,\qquad
+ T_g=\norm{\Pi_A Y-\Pi_{A_g} Y}^2 .
+ \label{eq:discovery-affine}
+\end{equation}
+Keep $g$ if both statistics fall at or below their respective $1-\alpha/2$ quantiles under $\chi^2_{n-k}$ and $\chi^2_{k-k_g}$. A zero-dimensional residual passes. For a claim with both answers represented before testing, support it if every survivor answers yes, challenge it if every survivor answers no, and report disagreement as unresolved. With no survivors, withhold the probability and flag the predictive family or observation assumptions for review.
+
+\begin{proof}
+Under $g_0$, both residuals are squared norms of orthogonal projections of standard Gaussian error, with the indicated ranks. A union bound gives probability at most $\alpha$ of discarding $g_0$. While it survives, every unanimous conclusion agrees with its labels, including their conjunction.
+\end{proof}
+
+\begin{table}[H]
+ \caption{Effect of admitting competing explanations. Four controlled designs contribute 8,192 noisy realizations each, paired across searches ($\alpha=0.025$). The first row covers all questions. The remaining rows concern the conjunction.}
+ \label{tab:discovery-spec}
+ \centering\smalltable
+ \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+ \toprule
+ Outcome & Deletion only & Partial replacement & All combinations\\
+ \midrule
+ Any wrong decisive answer out of 32,768 & 3,908 & 1,707 & 110\\
+ \midrule
+ False support out of 24,634 false specifications & 1,823 & 810 & 14\\
+ False challenge out of 8,134 true specifications & 6 & 11 & 19\\
+ Correct support & 5,256 & 3,047 & 1,345\\
+ Correct challenge & 132 & 2,403 & 4,404\\
+ Unresolved & 20,790 & 24,012 & 26,510\\
+ No surviving model & 4,761 & 2,485 & 476\\
+ Brier score on 28,007 common nonempty cases & 0.12610 & 0.11052 & 0.10080\\
+ \bottomrule
+ \end{tabular*}
+\end{table}
+
+\paragraph{Coverage matters.}
+The full search crosses a current effect, a slow response and a separate stock input. The partial search allows the slow rival only in the absence of the extra current effect. The Brier score averages the squared difference between posterior probability and binary truth \citep{brier1950}. The larger family reduced false support while increasing false challenges and unresolved cases. The generating prior favors the full comparison. With fixed coefficients and truth already in the smaller family, the raw score instead rose from $0.01127$ to $0.03696$. These searches differ in size. The proposition gives no protection when all hypotheses omit the true mechanism.
+
+\paragraph{A narrower question admits a stronger guarantee.}
+Under matched preparations and other input histories, known forcing and independent Gaussian noise of known scale, we can sometimes test a necessary observable consequence directly. If an input has no effect, differences between otherwise matched events have zero mean. If only the current input matters, the same holds when histories differ but the current values coincide. Orthogonal standardized contrasts then have a known Gaussian null law. Frozen graph predictions can rank those contrasts against null draws. The null calibration in this case survives misspecification of every fitted graph. It addresses dependence on a signal or its history, leaving the identity of the intervening state open.
+
+\clearpage
+\pdfbookmark[1]{Bayesian assessment of a latent state's physical interpretation}{nav-physical}
+\subsection{Bayesian assessment of a latent state's physical interpretation}
+\label{app:discovery-physical}
+
+\paragraph{State the measurement claim before seeing the answer.}
+Fix the fitted equations and the participant $z$ that supplies the mathematical witness. Require independent documentation linking the proposed quantity to a sensor. Choose the measurement positions, calibration family, rivals and tolerance before opening the assessment readings. If the role or link is ambiguous, retain the mathematical result and leave the interpretation unresolved.
+
+At $n$ positions across events, let $\mu\in\R^n$ be the mean sensor trace and $T=\operatorname{span}\{\mathbf 1,z\}$ the proposed calibration space. A single offset and gain apply across all events. We allow either sign. For a linear space $S$, let $Q_S$ project onto its orthogonal complement, $k_S=n-\dim S$ and $d_S(x)=\norm{Q_Sx}/\sqrt n$. Thus $d_T$ is the least root mean squared error of a common affine calibration. For rival spaces $\mathcal R$, tolerance $\tau>0$ and a bound $0\le B<\tau$ on persistent calibration error, define
+\begin{equation}
+ E=\{\mu:d_T(\mu)<\ell,\quad d_R(\mu)>h\ \text{for all } R\in\mathcal R\},
+ \qquad \ell=\tau-B,\quad h=\tau+B.
+ \label{eq:discovery-event}
+\end{equation}
+A trace within RMS distance $B$ of any $\mu\in E$ meets both requirements at tolerance $\tau$, by the triangle inequality. If $T\subseteq R$ for some rival, $E$ is empty. For inference we require positive residual dimensions. A derived feature of an existing signal supplies a competing space, with no independent likelihood of its own.
+
+\paragraph{Condition on the pilot.}
+Let $Y\mid\mu\sim\Normal(\mu,s^2 I_n)$ be the vector of averaged new readings. With per-reading standard deviation $\sigma$ and common correlation $\rho$ among $r$ repeats at a position, independent across positions, $s^2=\sigma^2[\rho+(1-\rho)/r]$. We use a mixture prior $\sum_i w_i\Normal(a_i,v_i^2 I_n)$ on the sensor mean. The centers $a_i$ include pilot predictions from the candidate and rivals, with a broad component for discrepancies. The pilot never enters the new likelihood.
+
+Completing the square, put $H_i^2=s^2+v_i^2$, $b_i=v_i^2/H_i^2$, $m_i=(1-b_i)a_i+b_iY$ and $t_i^2=s^2b_i$. Relative to a mean equal to $Y$, the evidence and updated weights are
+\begin{equation}
+ L_i=\left(\frac{s}{H_i}\right)^n
+ \exp\left(-\frac{\norm{Y-a_i}^2}{2H_i^2}\right),\qquad
+ Z=\sum_i w_iL_i,\qquad \widetilde w_i=w_iL_i/Z .
+ \label{eq:discovery-sensor}
+\end{equation}
+Within component $i$ the posterior of $\mu$ is $\Normal(m_i,t_i^2 I_n)$. Projection gives an exact marginal law,
+\begin{equation}
+ \frac{n\,d_S(\mu)^2}{t_i^2}\ \bigg|\ Y,i
+ \ \sim\ \chi^2_{k_S}\!\left(\frac{n\,d_S(m_i)^2}{t_i^2}\right).
+ \label{eq:discovery-ncx}
+\end{equation}
+Let $p_{iS}$ be the probability of the required inequality for $S$ from this law, and let
+$g(x)=\min\{\ell-d_T(x),\min_{R\in\mathcal R}d_R(x)-h\}$. For $p_i=\Prob(E\given Y,i)$,
+\begin{equation}
+ \max\!\left\{0,1-\sum_S(1-p_{iS}),\,F_{\chi^2_n}\!\left(n[g(m_i)]_+^2/t_i^2\right)\right\}
+ \ \le p_i\le\ \min_S p_{iS}.
+ \label{eq:discovery-prob}
+\end{equation}
+The lower bounds follow from a union bound and the ball around $m_i$ contained in $E$ up to its boundary. Average with $\widetilde w_i$ to bound $p=\Prob(E\given Y)$. This is a probability of the measurement inequalities. The prior weight assigned to a model component answers a different question.
+
+\paragraph{Sensitivity to the pilot.}
+Let $S_0$ denote the pilot standard deviation. For each proposed and rival prediction we mix spreads $0.05S_0$ and $0.20S_0$ equally. The proposed prediction receives total mass $0.1$, $0.5$ or $0.9$. Divide the rest equally between the group of rivals and a broad component centered at the pilot mean with spread $S_0$. We require the lower probability to clear the threshold at every weighting. This covers their convex hull because a mixture prior yields an evidence-weighted average of the component posteriors. The next result allows arbitrary additional means.
+
+\paragraph{Updating the odds.}
+To quantify the information in the measurements alone, compute prior bounds by replacing $m_i,t_i,\widetilde w_i$ with $a_i,v_i,w_i$ in \eqref{eq:discovery-prob}. For interior probabilities the Bayes factor is $[p/(1-p)]/[p_0/(1-p_0)]$, where $p_0$ is the prior probability of $E$. Thus an event judged probable before measurement can remain probable with little new evidence. Report intervals when the bounds leave more than one possible value.
+
+\clearpage
+\pdfbookmark[1]{How much physical evidence is enough?}{nav-design}
+\subsection{How much physical evidence is enough?}
+\label{app:discovery-design}
+
+\begin{proposition}[Sensitivity to unlisted sensor means]
+\label{prop:discovery-robust}
+Let $D$ be the greatest relative likelihood attained outside $E$. For the Gaussian measurement model $D=\exp(-n[g(Y)]_+^2/(2s^2))$. In the prior class of \citetextra{bergerberliner1986}, the lowest posterior probability of \eqref{eq:discovery-event} over additional priors $G$ is
+\begin{equation}
+ \inf_G \Prob_{(1-\varepsilon)\Pi+\varepsilon G}(E\given Y)
+ =\frac{(1-\varepsilon)Zp}{(1-\varepsilon)Z+\varepsilon D},
+ \qquad 0\le\varepsilon<1,
+ \label{eq:discovery-robust}
+\end{equation}
+where $\Pi$ is the original prior, $p$ its posterior event probability and $Z$ its relative evidence.
+\end{proposition}
+
+\begin{proof}
+If $Y\in E$, the nearest violating mean is at Euclidean distance $\sqrt n\,g(Y)$. Each constraint requires at least its margin by the reverse triangle inequality. Move the residual of a closest constraint radially to its boundary to attain equality, using any residual direction if that residual vanishes. Outside $E$ the distance is zero. Thus $D$ is the largest relative likelihood of a violating mean. Extra mass in $E$ can only increase the posterior fraction. Placing all added mass on a closest violating mean attains the infimum.
+\end{proof}
+
+\noindent Substituting the lower bound from \eqref{eq:discovery-prob} is conservative. This perturbation protects against unlisted mean traces under the stated noise model. Adding a new rival calibration changes the event itself and requires a new calculation.
+
+\paragraph{Controlling false endorsements.}
+For $W_S=nd_S(Y)^2/s^2$, write $F_{k,\lambda}$ for the noncentral chi-squared CDF. Use the lower tail for tracking and the upper tail for each rival,
+\begin{equation}
+ p_T^{\rm test}=F_{k_T,n\ell^2/s^2}(W_T),\qquad
+ p_R^{\rm test}=1-F_{k_R,nh^2/s^2}(W_R).
+ \label{eq:discovery-guard}
+\end{equation}
+Endorse $E$ only if the posterior lower bound reaches $q$ and the largest of these $p$-values is at most $\alpha$. The same data enter both calculations. We never multiply their evidence.
+
+\begin{proposition}[False endorsement for a fixed design]
+\label{prop:discovery-nested}
+For every mean outside $E$, the chance of endorsement is at most $\alpha$. For nested claims obtained by adding rivals, stopping at the first failure controls the probability of any false endorsement at the same level.
+\end{proposition}
+
+\begin{proof}
+At least one required inequality fails. Its tail probability is valid at the boundary and conservative farther into its null by stochastic ordering in the noncentrality. Endorsement requires rejecting that true null, an intersection--union test \citepextra{bergerhsu1996}. For a nested sequence, any false endorsement requires passing the first false claim. Neither argument requires independent tests or a correct prior.
+\end{proof}
+
+\paragraph{A necessary budget.}
+For a planning mean $\mu\in E$, even the most powerful test against a nearest violating mean has power $\Phi(\sqrt n\,g(\mu)/s-z_{1-\alpha})$, by projection onto the line between the two means. Here $z_a=\Phi^{-1}(a)$. Thus power $\eta>\alpha$ requires
+\begin{equation}
+ \frac{n\,g(\mu)^2}{\sigma^2[\rho+(1-\rho)/r]}
+ \ \ge\ (z_{1-\alpha}+z_\eta)^2 .
+ \label{eq:discovery-necessary}
+\end{equation}
+This is necessary for any level-controlled decision allowing that null mean. It need not suffice for our two criteria. Positive correlation can prevent even infinitely many repeats from reaching the desired power.
+
+\paragraph{Choosing a design.}
+To check sufficiency at a proposed mean, evaluate the probability of passing each tail test from its noncentral chi-squared law under that mean. The smallest marginal power bounds joint power above. For a lower bound, subtract the sum of marginal failure probabilities and a bound on the chance of failing the posterior criterion from one. The latter can be obtained by bounding the projected Gaussian norms in \eqref{eq:discovery-prob} and $\norm{Y-a_i}$ simultaneously, then substituting their adverse endpoints. When the bounds leave several possible repeat counts, report a range. Choosing the most favorable result after repeatedly inspecting data invalidates the fixed-design guarantee.
+
+\clearpage
+\pdfbookmark[1]{Measurement evidence on the selected graphs}{nav-results}
+\subsection{Measurement evidence on the selected graphs}
+\label{app:discovery-results}
+
+\paragraph{Retrospective check on clean data.}
+All nine hybrid models passed the executable mathematical checks. Six had both an identifiable participant in the checked graph and a documented link to an additional simulator channel withheld from discovery. Among the remaining three, one lacked a unique participant and two lacked an independent link. We left those three interpretations open.
+
+For each of the six, we took three pilot readings on each of four training schedules. On the other twelve schedules, we selected two times per schedule using separation from competing predictions before using their sensor readings. We also examined all 601 times on each of the same schedules. The full grid contains the selected positions. It checks sensitivity to time sampling and provides no independent replication. We set $\tau=0.10S_0$ and $B=0$ for illustration and allowed a separate common calibration at each resolution.
+
+\begin{table}[H]
+ \caption{Counts among the six linked states satisfying \eqref{eq:discovery-event} on clean measurements. Every row retains the earlier rivals. The final column counts states meeting the same claim at both resolutions.}
+ \label{tab:discovery-sensors}
+ \centering\smalltable
+ \begin{tabularx}{\linewidth}{@{}Lrrr@{}}
+ \toprule
+ Claim about the calibrated state & 24 positions & 7,212 positions & Both\\
+ \midrule
+ Tracks the measurement and rules out a constant & 5 & 4 & 4\\
+ Also rules out the other states and linear functions of current observations and time & 5 & 4 & 4\\
+ Also rules out quadratic functions and a linear model with one lag & 2 & 3 & 1\\
+ Also rules out backward rates of change and eligible log rates & 1 & 2 & 0\\
+ \bottomrule
+ \end{tabularx}
+\end{table}
+
+\paragraph{A poor match and a good match can both be informative.}
+In the nutrient example the best affine oxygen calibration missed by $0.3826S_0$ at the selected positions and $0.3325S_0$ on the grid. Even allowing a negative gain could not rescue the proposed coordinate. In contrast, the laser state tracked population inversion on the grid to within $10^{-5}S_0$. Its fitted equation was $\dot y=(a+bz)y$ in solver units. For $y>0$ and $b\ne0$,
+\begin{equation}
+ z=\frac{1}{b}\left(\frac{d}{dt}\log y-a\right).
+ \label{eq:discovery-laser}
+\end{equation}
+A backward log difference of measured photon counts also met tolerance, with grid error $0.08325S_0$. This rival needs photon counts throughout the event. The ODE can forecast from the start. With the calibration fixed using the pilot alone, the rival's grid error rose to $0.15742S_0$ while the state remained within $10^{-5}S_0$. A state can be useful for prediction even when a second representation explains the sensor.
+
+\paragraph{What more repeats buy.}
+In a separate planning calculation, suppose future readings have independent Gaussian noise with $\sigma=0.10S_0$. For each of nine fixed questions use $\alpha=0.05/9$, $q=0.95$ and target power $0.90$ at the archived mean. For the intermediate $Y$ pool in a trimolecular reaction, tracking against a constant required two repeats at the 24 positions, or 60 readings including the pilot. Adding the linear rivals raised this to nine repeats, or 228 readings. A quadratic rival already fits to $0.0248S_0$, within tolerance. At these positions, no number of repeats can make its exclusion true. The added comparisons arose during development. The prospective guarantee of Proposition~\ref{prop:discovery-nested} applies to a fixed sequence and budget.
+
+\paragraph{Why require both criteria?}
+In a separate simulation let $x=\sqrt{2}\cos t$ and $v=0.6x+0.8\sqrt{2}\sin t$ at 24 equally spaced phases over one period. Use their affine calibration spaces, tolerance $0.1$ and mean trace $0.125x$. The rival distance is exactly $0.1$, so the strict exclusion fails. With 16 independent repeats of standard deviation $0.1$, the posterior threshold alone passed in 4,444 of 16,384 trials. Requiring both criteria reduced that count to 90. With correlation $0.25$ among repeats, this count was 55 when the analysis modeled the correlation and 6,244 when it ignored it. The measurement assumptions are consequential even with a known marginal noise scale.
+
+\paragraph{Checking the probability calculation.}
+In 32,768 draws from the specified mixture with mass $0.5$ on the proposal, the same two calibration spaces and one independent reading per position, the mean posterior midpoint was $0.24693$ and the event frequency was $0.24673$. The Brier score fell from $0.18587$ using the prior midpoint to $0.00340$ after measurement. This checks the calculation when the assumed prior generates the data. A real sensor requires its own check of that assumption.
+
+\clearpage
+\pdfbookmark[1]{What would distinguish a driver from a correlated state?}{nav-cause}
+\subsection{What would distinguish a driver from a correlated state?}
+\label{app:discovery-cause}
+
+Agreement with a sensor does not establish causal participation. Consider three zero-start systems with a common input $u$. In each, the named sensor observes $z$.
+\begin{equation}
+ \begin{array}{lll}
+ \text{Driver} & \dot z=u-z & \dot y=z-2y\\
+ \text{Exchanged rates} & \dot z=u-2z & \dot y=z-y\\
+ \text{Passive copy} & \dot z=u-z,\quad\dot c=u-c & \dot y=c-2y .
+ \end{array}
+ \label{eq:discovery-copy}
+\end{equation}
+All three give $\ddot y+3\dot y+2y=u$ with the same initial conditions. Observing $z$ can distinguish the first two. In the third, uniqueness forces $z=c$ under every passive schedule. The driver and the copy therefore make identical predictions for $(y,z)$ and retain their prior odds. Under equal priors the posterior probability of the driver cannot exceed $1/2$, even with arbitrarily precise passive observations.
+
+\paragraph{Choose measurements on which the predictions differ.}
+Apply a selective unit jump to $z$ with the other states unchanged. After time $t$, the first two models predict a change $e^{-t}-e^{-2t}$ in $y$. The copy predicts zero. At $t=\log 2$ the gap is $1/4$. For known calibration and independent Gaussian errors of standard deviation $1/4$, compare two equally costly actions. A passive pair measures $z$ at $\log 2$ and $\log 4$ after a unit input step. An intervention pair measures the difference of treated and control $y$ at $\log 2$ after the jump.
+
+\paragraph{Plan for all competitors jointly.}
+Let $L_1,L_2$ denote the log likelihood ratios for the driver against the exchanged rates and the copy. Under the driver they are independent in this design because each rival differs from it on only one action. If $d_j$ is the Euclidean distance between the corresponding whitened mean vectors, $L_j\sim\Normal(d_j^2/2,d_j^2)$. For $n_1$ passive and $n_2$ intervention pairs, $d_1^2=1.515625n_1$ and $d_2^2=0.5n_2$. With equal priors the success criterion is
+\begin{equation}
+ \Prob_{\rm driver}\!\left\{\frac{1}{1+\exp(-L_1)+\exp(-L_2)}\ge 0.95\right\}\ge 0.90.
+ \label{eq:discovery-causal-design}
+\end{equation}
+Evaluating this Gaussian probability over integer allocations gives 54 pairs, with 17 passive and 37 intervention pairs attaining $90.44\%$ power. The best 53-pair allocation reaches $89.90\%$. Combining the separate binary designs, 11 and 33 pairs, gives only $81.56\%$. This calculation assumes ideal selectivity and the three specified models. It illustrates which additional data would be informative. We assigned no causal verdict to the nine development systems.
+
+\begin{algorithm}[H]
+ \caption{Report a forecast and assess its scientific claims}
+ \label{alg:discovery-assess}
+ \begin{algorithmic}[1]
+ \REQUIRE Frozen forecast, findings, candidate claims, measurement design and error assumptions.
+ \STATE Report the forecast with its unresolved and contradicted clauses.
+ \STATE Reopen each scientific restriction. Generate opposing graphs and freeze their predictions before observing new outcomes.
+ \STATE With both answers and a valid measurement model, compute \eqref{eq:discovery-joint} and check \eqref{eq:discovery-affine} on new data.
+ \STATE Report prior sensitivity and disagreements. Withhold conclusions when the comparison is unavailable.
+ \STATE For a linked sensor, fix the calibration, rival sequence and budget independently of the new readings.
+ \STATE Stop at the first claim that fails the posterior or error criterion. Retain earlier successful claims.
+ \RETURN Separate conclusions on the equations, the measured quantity and any identified causal contrast.
+ \end{algorithmic}
+\end{algorithm}
