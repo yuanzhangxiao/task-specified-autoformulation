@@ -34,3 +34,15 @@ A sweep sorts upper and lower endpoints and retains the largest reading from all
 Apply the test first with point coordinates at the registered numerical resolution. Repeat with intervals spanning both registered numerical trajectories, extending by one additional absolute mesh difference on both sides and a roundoff margin of 128 machine epsilons times the maximum absolute coordinate. Report the extremal observations, their locations, and the smallest required maximum error in sensor units and fractions of the sensor range. Report both directions.
 
 The second choice is a **sensitivity analysis**. Two numerical integrations cannot supply a rigorous enclosure by themselves. If independently verified enclosures are available, the result gives a rigorous lower bound for any true trajectory they contain. The optimistic interval construction can vary the coordinate independently at every sample. An actual dynamical system has additional restrictions. Lack of a violation cannot certify a model. A small strictly positive radius is meaningful only relative to measurement and numerical accuracy. The fixed-trajectory result for least squares is reported separately.
+
+### Numerical boundary
+
+Each direction includes the exact rational radius. A positive error or fraction
+of the range too small to round to a positive floating point value is stored as
+null alongside its exact value. A constant sensor has no relative error.
+Finite endpoints can define an interval wider than the largest representable
+floating point number. In that case the width is unavailable and the order
+test still uses the endpoints. A nonfinite endpoint causes an explicit error.
+An independent review exposed these two extreme scales. Replaying the saved
+panel with those reporting safeguards left all 18 assessments and the
+interchangeable-stage control numerically unchanged.

@@ -1,5 +1,6 @@
 """Independent enumeration of weak levels and all bounded position choices."""
 
+import json
 from fractions import Fraction
 from itertools import product
 
@@ -67,3 +68,32 @@ def test_machine_spread_and_exact_ties():
         order_bound.radius([], [], [])
     with pytest.raises(ValueError, match="Mismatched"):
         order_bound.sensitivity(x, x[:-1], y)
+
+
+def test_positive_exact_violation_cannot_be_reported_as_zero():
+    # Both polarities must assign the same reading at duplicate coordinates.
+    tiny = float(np.nextafter(0.0, 1.0))
+    result = order_bound.radius([1, 1], [1, 1], [tiny, 0])
+    assert result["exact_link_excluded"]
+    for entry in [result, *result["directions"].values()]:
+        assert entry["error"] is None
+        assert Fraction(entry["exact_error"]) == Fraction(tiny) / 2
+        assert entry["fraction_of_range"] == 0.5
+    small = order_bound.radius([0, 1, 2], [0, 1, 2], [tiny, 0, 1e308])
+    assert small["fraction_of_range"] is None
+    assert Fraction(small["exact_fraction_of_range"]) > 0
+    assert small["directions"]["decreasing"]["error"] == 5e307
+    json.dumps([result, small], allow_nan=False)
+
+
+def test_finite_intervals_wider_than_a_float_have_no_float_width():
+    with np.errstate(over="raise"):
+        result = order_bound.sensitivity([4e307, 1], [-4e307, 1], [2, 1])
+    assert result["largest_width"] is None
+    assert result["width_status"] == "outside_float_range"
+    assert result["relaxed"]["status"] == "informative"
+    json.dumps(result, allow_nan=False)
+    with pytest.raises(ValueError, match="finite"):
+        order_bound.sensitivity([1e308], [-1e308], [0])
+    with pytest.raises(ValueError, match="finite"):
+        order_bound.sensitivity([float("inf")], [0], [0])

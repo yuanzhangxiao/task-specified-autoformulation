@@ -31,6 +31,22 @@ def _sweep(left: np.ndarray, right: np.ndarray, values: list[int]):
     return max_gap, example
 
 
+def _report(gap: int, unit: int, spread: int, *, exact: bool = False) -> dict:
+    """Avoid printing zero when a strictly positive rational underflows."""
+    loss = Fraction(gap, 2 * unit)
+    values = {"error": float(loss), "fraction_of_range": None}
+    if exact:
+        values["exact_error"] = str(loss)
+    if gap and not values["error"]:
+        values.update(error=None, exact_error=str(loss))
+    if spread:
+        fraction = Fraction(gap, 2 * spread)
+        values["fraction_of_range"] = float(fraction)
+        if gap and not values["fraction_of_range"]:
+            values.update(fraction_of_range=None, exact_fraction_of_range=str(fraction))
+    return values
+
+
 def radius(left, right, sensor) -> dict:
     """Return the exact rational radius and one witness per link orientation."""
     lo, hi, y = (np.array(x, dtype=float) for x in (left, right, sensor))
@@ -51,12 +67,9 @@ def radius(left, right, sensor) -> dict:
     cost = {}
     for label, values in (("increasing", v), ("decreasing", [-a for a in v])):
         gap, example = _sweep(lo, hi, values)
-        r = Fraction(gap, 2 * unit)
         cost[label] = gap
         directions[label] = {
-            "error": float(r),
-            "exact_error": str(r),
-            "fraction_of_range": float(Fraction(gap, 2 * spread)) if spread else None,
+            **_report(gap, unit, spread, exact=True),
             "pair": None
             if example is None
             else [
@@ -73,8 +86,7 @@ def radius(left, right, sensor) -> dict:
     return {
         "status": "informative" if spread else "constant_sensor",
         "orientations": [k for k, gap in cost.items() if gap == best],
-        "error": float(Fraction(best, 2 * unit)),
-        "fraction_of_range": float(Fraction(best, 2 * spread)) if spread else None,
+        **_report(best, unit, spread),
         "exact_link_excluded": bool(best),
         "directions": directions,
     }
@@ -85,11 +97,16 @@ def sensitivity(original, refined, sensor) -> dict:
     a, b = (np.asarray(v, dtype=float) for v in (original, refined))
     if a.shape != b.shape or not a.size or a.ndim != 1:
         raise ValueError("Mismatched trajectories")
+    if not np.isfinite([a, b]).all():
+        raise ValueError("Need finite coordinates")
     scale = float(np.max(np.abs([a, b])))
-    with np.errstate(over="raise", invalid="raise"):
+    with np.errstate(over="ignore", invalid="ignore", under="ignore"):
         padding = np.abs(a - b) + 128 * np.finfo(float).eps * scale
         low = np.nextafter(np.minimum(a, b) - padding, -np.inf)
         high = np.nextafter(np.maximum(a, b) + padding, np.inf)
+        width = float(np.max(high - low))
+    if not np.isfinite([low, high]).all():
+        raise ValueError("Need finite uncertainty interval endpoints")
     fixed = radius(a, a, sensor)
     relaxed = radius(low, high, sensor)
     for k, d in fixed["directions"].items():
@@ -97,8 +114,7 @@ def sensitivity(original, refined, sensor) -> dict:
             d["exact_error"]
         ):
             raise ValueError("Relaxation cannot increase the violation")
-    return {
-        "fixed": fixed,
-        "relaxed": relaxed,
-        "largest_width": float(np.max(high - low)),
-    }
+    result = {"fixed": fixed, "relaxed": relaxed, "largest_width": width}
+    if not np.isfinite(width):
+        result.update(largest_width=None, width_status="outside_float_range")
+    return result
