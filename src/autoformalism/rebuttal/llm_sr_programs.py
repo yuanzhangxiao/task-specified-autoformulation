@@ -125,7 +125,7 @@ bincount count_nonzero nonzero flatnonzero argwhere unique diff ediff1d
 gradient convolve correlate interp trapz trapezoid cross dot vdot inner outer
 matmul tensordot einsum kron polyval polyfit polyder polyint roots vectorize
 apply_along_axis isscalar ndim shape size result_type cov corrcoef unwrap
-fft linalg
+r_ union1d intersect1d setdiff1d iscomplexobj isrealobj fft linalg
 """
 _NUMPY_FFT = """
 ifft rfft irfft fftfreq rfftfreq fftshift ifftshift hfft ihfft fft2 ifft2
@@ -141,7 +141,7 @@ _OBJECTS = """
 T flat itemsize nbytes astype flatten tolist item fill eps tiny resolution
 smallest_normal epsneg precision bits get items keys values update setdefault
 extend pop count index clear remove reverse bit_length is_integer args y t
-success message status
+success message status format join
 """
 _MATH = """
 acos acosh asin asinh atan atan2 atanh ceil comb copysign cos cosh degrees
@@ -469,6 +469,95 @@ def training_outputs(
         "cuts_that_failed": failed[:5],
         "cuts_that_failed_count": len(failed),
     }
+
+
+# --- can a program be computed in a forecast? -------------------------------
+
+#: Coefficients for a first look, before any fit: the ones LLM-SR's fit starts from, and
+#: others without equal values, so that no difference of two coefficients vanishes.
+FIRST_LOOK = (
+    (1.0,) * MAX_NPARAMS,
+    tuple(0.31 + 0.17 * number for number in range(MAX_NPARAMS)),
+)
+
+
+def screen_programs(
+    programs: Sequence[CheckedProgram],
+    values: NDArray[np.float64],
+    rows_per_trajectory: Sequence[int],
+    look_at: Sequence[Sequence[int]],
+    *,
+    seconds: float = 30.0,
+) -> list[str | None]:
+    """Why programs cannot be computed in a forecast, as far as a first look says.
+
+    The list ends with the first program for which it is None: nothing was found, or
+    only ``forecast_obstacle`` can tell. There is no fit, only some rows of every run
+    are tried (``look_at``), and all programs share one process, so thousands of them
+    take minutes. If one of them ends that process, each is looked at alone.
+    """
+    request = {
+        "mode": "screen",
+        "sources": [program.source for program in programs],
+        "names": [program.name for program in programs],
+        "inputs": np.asarray(values, dtype=float).tolist(),
+        "rows": list(rows_per_trajectory),
+        "look_at": [list(rows) for rows in look_at],
+        "vectors": [list(vector) for vector in FIRST_LOOK],
+        "tolerance": LOOK_AHEAD_TOLERANCE,
+        "seconds_each": seconds,
+    }
+    try:
+        reply = run_worker(request, seconds=(seconds + 5.0) * len(programs) + 60.0)
+        return [None if item is None else _said(item) for item in reply["found"]]
+    except ProgramRefused:
+        if len(programs) == 1:
+            return [None]
+    found: list[str | None] = []
+    for program in programs:
+        found += screen_programs(
+            [program], values, rows_per_trajectory, look_at, seconds=seconds
+        )
+        if found[-1] is None:
+            break
+    return found
+
+
+def _said(item: dict) -> str:
+    """A worker's finding in words."""
+    if "ahead" in item:
+        return "it reads later rows"
+    return f"it does not run on the rows of a run so far: {item['stops']['reason']}"
+
+
+def forecast_obstacle(
+    program: CheckedProgram,
+    parameters: Sequence[float],
+    values: NDArray[np.float64],
+    rows_per_trajectory: Sequence[int],
+    *,
+    seconds: float = 3600.0,
+) -> str | None:
+    """Why a fitted program cannot be computed in a forecast, or None if it can.
+
+    It can if it gives a finite value at every row of every training run from the rows
+    of that run so far, and if the later rows of the run do not change that value.
+    """
+    if sum(rows_per_trajectory) != len(values):
+        raise ValueError("the trajectories' rows do not add up to the table")
+    reply = run_worker(
+        {
+            "mode": "causal",
+            "sources": [program.source],
+            "names": [program.name],
+            "parameters": list(parameters),
+            "inputs": np.asarray(values, dtype=float).tolist(),
+            "rows": list(rows_per_trajectory),
+            "tolerance": LOOK_AHEAD_TOLERANCE,
+        },
+        seconds=seconds,
+    )
+    return None if reply["found"] is None else _said(reply["found"])
 
 
 # --- rolling out along the observation grid --------------------------------

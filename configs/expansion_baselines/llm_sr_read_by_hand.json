@@ -1,0 +1,4 @@
+{
+  "purpose": "Programs of LLM-SR that our list of allowed names refuses, read by a person because each is better than the program that LLM-SR would keep otherwise. The key is the SHA-256 of the program's text, and 'obstacle' says why it cannot be computed in a forecast. A program that can be computed does not belong here: then the list of names has to grow.",
+  "programs": {}
+}

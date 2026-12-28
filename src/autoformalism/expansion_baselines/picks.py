@@ -4,7 +4,8 @@ A run is a folder with one campaign per method. Every campaign keeps its own fil
 and its own rule for choosing a model. This module only reads them. For a method, a
 packet and a seed there are two models:
 
-* ``published``: the method's own choice at the end of its published search;
+* ``published``: the method's own choice at the end of its published search. LLM-SR
+  keeps its best program that can be computed in a forecast (``samples``);
 * ``common``: the choice the same method would have made with the common budget. If the
   whole search stayed inside the budget, this is the same model. Otherwise the search is
   read up to the piece of work that ended inside the budget, together with the finishing
@@ -21,6 +22,7 @@ import json
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from math import prod
 from pathlib import Path
 from typing import Any
@@ -29,7 +31,7 @@ import numpy as np
 
 from autoformalism.baselines.d3_upstream import replay
 from autoformalism.data import SplitName
-from autoformalism.expansion_baselines import inputs, processor
+from autoformalism.expansion_baselines import inputs, processor, samples
 from autoformalism.expressions import (
     ModelValidationError,
     ValidationContext,
@@ -46,7 +48,6 @@ from autoformalism.rebuttal.llm_sr_programs import (
     observation_step,
     program_solutions,
 )
-from autoformalism.rebuttal.llm_sr_upstream import best_sample
 from autoformalism.rebuttal.phase_c_baselines import load_cell
 from autoformalism.rebuttal.prefit_replay import sealed_read
 
@@ -158,18 +159,15 @@ def _increments(payload: dict, context: ValidationContext, step: float) -> dict:
 
 def _programs(
     records: dict[str, dict],
-    channels: list[str],
+    table: samples.Table,
     context: ValidationContext,
     step: float,
-    values: np.ndarray,
-) -> Pick | dict:
+) -> dict:
     """Programs of LLM-SR, which can read the rows of a run so far.
 
     A program that gives every training row the same rate alone as within the table
     is a differential equation and is solved as one. The others run along the grid.
     """
-    if any(r["look_ahead"]["reads_later_rows"] for r in records.values()):
-        return Pick("failed", None, failure="the program reads later rows of the data")
     found = {
         k: (check_program(r["function"], tuple(r["variables"])), r["parameters"])
         for k, r in records.items()
@@ -177,10 +175,10 @@ def _programs(
     try:
         _, solved = program_solutions(
             found,
-            channels,
+            table.channels,
             context.targets,
             (),
-            values,
+            table.values,
             seconds=1.0,
             settings=FitConfig(),
         )
@@ -192,7 +190,7 @@ def _programs(
             k: {n: r[n] for n in ("function", "variables", "parameters")}
             for k, r in records.items()
         },
-        "channels": list(channels),
+        "channels": list(table.channels),
         "step": step,
         "reads_only_the_present": solved is not None,
         "context": context.model_dump(mode="json"),
@@ -201,7 +199,7 @@ def _programs(
 
 def _ready(model: dict | Pick, seconds: float, cut: dict | None = None) -> Pick:
     if isinstance(model, Pick):
-        return Pick(model.status, seconds, failure=model.failure, cut=cut)
+        return replace(model, seconds=seconds, cut=cut)
     return Pick("ready", seconds, model, cut=cut)
 
 
@@ -319,22 +317,23 @@ def stopped_by(result: dict) -> str | None:
 
 
 def _llm_sr(task: Task) -> Pick:
+    """LLM-SR's best program that can be computed in a forecast (``samples``)."""
     result = _sealed_result(task)
     if result is None or result["status"] == "endpoint_unavailable":
         return Pick("unfinished", None)
-    seconds = sum(_spent(task, k) for k in task.outputs)
-    # A failed rollout on the runs that serve reports only does not change the choice.
-    if programs := result.get("programs"):
-        t = _table(task)
-        model = _programs(programs, t.channels, t.context, _step(task), t.values)
-        return _ready(model, seconds)
-    if result.get("equations"):
-        return _ready(_equations(result["equations"], _context(task)), seconds)
-    if result["status"] == "no_candidates":
-        return Pick("failed", seconds, failure=result["error"][:500])
-    # The best program did run in LLM-SR's own evaluator. If it does not run here, our
-    # list of allowed names is too short, or something else of ours is wrong.
-    raise NeedsAttention(f"{task.directory}: {result['status']}: {result['error']}")
+    model, seconds = _best_programs(task, dict.fromkeys(task.outputs))
+    return _ready(model, seconds + sum(_spent(task, k) for k in task.outputs))
+
+
+def same_samples(task: Task, model: dict) -> bool:
+    """Whether a model of LLM-SR consists of the samples that its campaign rolled out.
+
+    The campaign takes the best sample of all, also if it cannot be computed in a
+    forecast, so its error can belong to another model.
+    """
+    result = json.loads((task.directory / "result.json").read_text())
+    chosen = result.get("selected_samples") or {}
+    return {k: v["sample_order"] for k, v in chosen.items()} == model["samples"]
 
 
 def recorded_error(task: Task) -> float | None:
@@ -374,7 +373,9 @@ def common(task: Task, limit: float) -> Pick:
         **dict.fromkeys(LLM_ODE, _iterations),
         **dict.fromkeys(LLM_SR, _samples),
     }[task.method]
-    return replace(read(task, limit), remark=whole.remark)
+    found = read(task, limit)
+    # What LLM-SR passed over is said for each moment, all else for the whole search.
+    return found if task.method in LLM_SR else replace(found, remark=whole.remark)
 
 
 def _passed(task: Task, limit: float) -> bool:
@@ -411,16 +412,16 @@ class State:
 def settle(
     limit: float,
     states: Sequence[State],
-    finish: Callable[[Any], Pick | dict],
+    finish: Callable[[Any], tuple[Pick | dict, float]],
     rate: float = 0.0,
     rounds: int = 8,
 ) -> tuple[Any, Pick | dict, float]:
     """The latest state that stays inside the limit together with its last step.
 
     The last step turns a state into a model, and its time is only known after it was
-    done. So states are tried between the latest one that fits and the earliest one that
-    does not. The time per ``size`` of the last try says which one is next, and
-    ``rate`` is a first guess.
+    done: ``finish`` returns both. So states are tried between the latest one that fits
+    and the earliest one that does not. The time per ``size`` of the last try says which
+    one is next, and ``rate`` is a first guess.
     """
     best: tuple[int, Pick | dict, float] | None = None
     high = sum(s.seconds <= limit for s in states)
@@ -433,9 +434,7 @@ def settle(
             i for i in between if states[i].seconds + rate * states[i].size <= limit
         ]
         number = fits[-1] if fits else (low + high) // 2
-        before = processor.used()
-        found = finish(states[number].done)
-        last = processor.used() - before
+        found, last = finish(states[number].done)
         if states[number].seconds + last <= limit:
             best = number, found, states[number].seconds + last
         else:
@@ -514,7 +513,12 @@ def _iterations(task: Task, limit: float) -> Pick:
         systems = prod(fronts[name][number] for name in names)
         states.append(State(number, spent, max(systems, 1)))
 
-    def finish(iterations: int) -> Pick | dict:
+    def finish(iterations: int) -> tuple[Pick | dict, float]:
+        before = processor.used()
+        model = choice(iterations)
+        return model, processor.used() - before
+
+    def choice(iterations: int) -> Pick | dict:
         chosen = []
         for name in names:
             front = [f for f in frontiers[name] if f["iteration"] == iterations]
@@ -550,19 +554,8 @@ def _comparison_rate(task: Task) -> float:
     return spent[-1] / systems if spent and systems else 0.0
 
 
-@dataclass(frozen=True)
-class _Table:
+def _table(task: Task) -> samples.Table:
     """What LLM-SR's searches of one task were given."""
-
-    channels: list[str]
-    context: ValidationContext
-    description: str
-    values: np.ndarray
-    labels: np.ndarray
-    rows: tuple[int, ...]
-
-
-def _table(task: Task) -> _Table:
     plan = sealed_read(task.root / "plan.json")
     row, cell = plan["rows"][task.index], load_cell(task.release, task.cell)
     train = cell.dataset.train
@@ -571,13 +564,13 @@ def _table(task: Task) -> _Table:
     values, labels = llm_sr_campaign.training_rows(
         plan["plan"], row, train, cell.context
     )
-    return _Table(
-        list(row["channels"]),
-        cell.context,
-        row["prompt"],
-        values,
-        labels,
-        tuple(t.number_of_rows for t in train.trajectories),
+    return samples.Table(
+        channels=tuple(row["channels"]),
+        targets=task.outputs,
+        description=row["prompt"],
+        values=values,
+        labels=labels,
+        rows=tuple(t.number_of_rows for t in train.trajectories),
     )
 
 
@@ -589,51 +582,73 @@ def _spent(task: Task, output: str) -> float:
     return processor.total(_search(task, output) / "processor.jsonl")
 
 
+@lru_cache(maxsize=1)
+def _searches(task: Task) -> dict[str, samples.Search]:
+    """The searches of one task. Both budgets read them, and each look is done once."""
+    table = _table(task)
+    return {k: samples.Search(_search(task, k), k, table) for k in task.outputs}
+
+
+def _best_programs(
+    task: Task, last: dict[str, int | None]
+) -> tuple[Pick | dict, float]:
+    """Each output's best program among its first samples, as one model.
+
+    The seconds are those of all looks and fits that were needed for it.
+    """
+    kept, seconds, searches = {}, 0.0, _searches(task)
+    for output, search in searches.items():
+        try:
+            one = search.best(last[output])
+        except samples.RefusedHere as refusal:
+            raise NeedsAttention(str(refusal)) from refusal
+        if one is None:
+            return Pick("failed", None, failure=f"no sample scored for {output}"), 0.0
+        kept[output], seconds = one, seconds + one.seconds
+    before, context = processor.used(), _context(task)
+    model, equations = None, {k: one.equation for k, one in kept.items()}
+    if all(equations.values()):
+        try:
+            compiled(equations, context)
+            model = _equations(equations, context)
+        except ModelValidationError:
+            pass  # the grammar refuses what the program computes, so it is run
+    if model is None:
+        records = {k: one.record for k, one in kept.items()}
+        table = searches[task.outputs[0]].table
+        model = _programs(records, table, context, _step(task))
+    model["samples"] = {k: one.sample for k, one in kept.items()}
+    remark = "; ".join(
+        f"{k}: passed over {one.passed_over} better programs that cannot be computed "
+        f"in a forecast (best score {one.best_score:.4g}, kept {one.score:.4g})"
+        for k, one in kept.items()
+        if one.passed_over
+    )
+    seconds += processor.used() - before
+    return Pick("ready", None, model, remark=remark), seconds
+
+
 def _samples(task: Task, limit: float) -> Pick:
-    """LLM-SR's best sample of every output, each with an equal share of the limit.
+    """LLM-SR's best samples at the limit; every output has an equal share of it.
 
     Every output is its own search. Line ``i`` of its log belongs to sample ``i + 1``,
     and the first line to the program of the specification, sample 0.
     """
-    table = _table(task)
-    logs = {
-        k: processor.read(_search(task, k) / "processor.jsonl") for k in task.outputs
+    spent = {
+        k: np.cumsum([x["seconds"] for x in processor.read(log)])
+        for k, log in (
+            (k, _search(task, k) / "processor.jsonl") for k in task.outputs
+        )
     }
 
     def after(reserve: float) -> State:
-        found = {
-            k: _inside(log, (limit - reserve) / len(logs)) for k, log in logs.items()
-        }
-        done = {k: count for k, (count, _) in found.items()}
-        return State(done, sum(seconds for _, seconds in found.values()))
+        share = (limit - reserve) / len(spent)
+        done = {k: int(np.searchsorted(s, share, "right")) for k, s in spent.items()}
+        return State(done, sum(float(spent[k][n - 1]) for k, n in done.items() if n))
 
-    # What is kept free for the last step, from ten minutes down to nothing.
-    states = [after(reserve) for reserve in range(min(600, int(limit)), -1, -2)]
-
-    def finish(last: dict[str, int]) -> Pick | dict:
-        picks = {k: best_sample(_search(task, k), last[k]) for k in task.outputs}
-        if lost := [k for k, pick in picks.items() if pick is None]:
-            return Pick("failed", None, failure=f"no sample scored for {lost[0]}")
-        found = llm_sr_driver.recover_picks(
-            picks=picks,
-            channels=tuple(table.channels),
-            targets=task.outputs,
-            description=table.description,
-            values=table.values,
-            labels=table.labels,
-            rows=table.rows,
-        )
-        if found.refused:  # they ran in LLM-SR's own evaluator, so this is ours
-            raise NeedsAttention(f"{task.directory}: {'; '.join(found.refused)}")
-        if len(found.equations) == len(task.outputs):
-            try:
-                compiled(found.equations, table.context)
-                return _equations(found.equations, table.context)
-            except ModelValidationError:
-                pass  # the grammar refuses what the program computes, so it is run
-        return _programs(
-            found.records, table.channels, table.context, _step(task), table.values
-        )
-
-    last, model, seconds = settle(limit, states, finish)
+    # What is kept free for the looks and fits after the search, from all to nothing.
+    states = [after(reserve) for reserve in np.linspace(limit, 0, 1001)]
+    last, model, seconds = settle(
+        limit, states, lambda done: _best_programs(task, done), rounds=20
+    )
     return _ready(model, seconds, {"samples": last})

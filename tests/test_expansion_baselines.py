@@ -6,7 +6,6 @@ import hashlib
 import json
 import sys
 import threading
-from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -22,13 +21,19 @@ from autoformalism.expansion_baselines import (
     picks,
     plans,
     processor,
+    samples,
     work,
 )
 from autoformalism.fitting.public_fitting import content_sha256
-from autoformalism.rebuttal import llm_ode_campaign, llm_sr_campaign
+from autoformalism.rebuttal import llm_ode_campaign, llm_sr_campaign, llm_sr_programs
 from autoformalism.rebuttal import phase_c_baselines as pcb
 from autoformalism.rebuttal.llm_ode_campaign import SELECTION_METRIC
-from autoformalism.rebuttal.llm_sr_upstream import build_specification
+from autoformalism.rebuttal.llm_sr_programs import (
+    ProgramRefused,
+    check_program,
+    forecast_obstacle,
+)
+from autoformalism.rebuttal.llm_sr_upstream import best_sample, build_specification
 from autoformalism.rebuttal.prefit_replay import sealed_write
 
 REPO = Path(__file__).resolve().parents[1]
@@ -480,16 +485,6 @@ def test_a_search_of_llm_ode_that_a_fault_stopped_is_repeated(release, tmp_path)
     assert len(list(task.directory.glob("result.fault-*.json"))) == 2
 
 
-def test_a_program_that_only_our_list_refuses_is_not_llm_srs_failure(release, tmp_path):
-    task = _task("llm_sr", tmp_path, release, ALL)
-    _outcome(task, status="no_candidates", error="no sample scored for target level")
-    assert picks.published(task).status == "failed"
-    said = "level: the attribute broadcast is not allowed: line 83"
-    _outcome(task, status="inexpressible", error=said)
-    with pytest.raises(picks.NeedsAttention, match="broadcast"):
-        picks.published(task)
-
-
 def test_the_latest_state_that_fits_is_found():
     """The last step costs a known time per size; the best answer is found by force."""
     rng = np.random.default_rng(3)
@@ -501,17 +496,14 @@ def test_the_latest_state_that_fits_is_found():
             picks.State(i, float(s), float(z))
             for i, (s, z) in enumerate(zip(spent, size, strict=True))
         ]
-        limit, clock, tries = 2500.0, [0.0], []
+        limit, tries = 2500.0, []
 
-        def finish(i, clock=clock, size=size, price=price, tries=tries):
-            clock[0] += price * size[i]
+        def finish(i, size=size, price=price, tries=tries):
             tries.append(i)
-            return {"state": i}
+            return {"state": i}, price * size[i]
 
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setattr(picks.processor, "used", lambda clock=clock: clock[0])
-            guess = price * float(rng.uniform(0.3, 3))
-            done, found, seconds = picks.settle(limit, states, finish, guess)
+        guess = price * float(rng.uniform(0.3, 3))
+        done, found, seconds = picks.settle(limit, states, finish, guess)
         whole = spent + price * size
         fits = np.flatnonzero(whole <= limit)
         assert len(tries) <= 8, case
@@ -723,29 +715,269 @@ def test_two_outputs_of_llm_sr_share_the_budget(release, tmp_path, monkeypatch):
         folder = task.directory / f"llmsr-{name}"
         _log(folder / "processor.jsonl", [{"seconds": 10.0}] * 9)
     assert picks.common(task, 200.0).status == "unfinished"  # 90 s each, below 100 s
-    table = picks._Table([], None, "", np.zeros(0), np.zeros(0), ())
-    monkeypatch.setattr(picks, "_table", lambda task: table)
-    monkeypatch.setattr(picks, "best_sample", lambda folder, last: None)
-    seen = []
-    monkeypatch.setattr(
-        picks,
-        "settle",
-        lambda limit, states, finish: (seen.append((limit, states)), (None, {}, 0.0))[
-            1
-        ],
+    asked = []
+
+    def best(task, last):
+        asked.append(dict(last))
+        return {"kind": "x"}, 25.0
+
+    monkeypatch.setattr(picks, "_best_programs", best)
+    found = picks.common(task, 100.0)  # 50 s each without the last step's 25 s
+    assert asked[0] == {"level": 5, "other": 5}
+    assert found.cut == {"samples": {"level": 3, "other": 3}} and found.seconds == 85.0
+
+
+def _table() -> samples.Table:
+    """The runs of the invented packet, as LLM-SR gets them."""
+    events = [_event(n) for n in range(1, 17)]
+    level = [np.array(e["targets"]["level"]) for e in events]
+    inflow = [np.array(e["external_inputs"]["inflow"]) for e in events]
+    return samples.Table(
+        channels=("level", "inflow"),
+        targets=("level",),
+        description="A tank is filled.",
+        values=np.column_stack([np.concatenate(level), np.concatenate(inflow)]),
+        labels=np.concatenate([np.gradient(y, TIME) for y in level])[:, None],
+        rows=(len(TIME),) * 16,
     )
-    picks.common(task, 100.0)
-    ((limit, states),) = seen
-    assert limit == 100.0 and states[-1].done == {"level": 5, "other": 5}
-    assert states[-1].seconds == 100.0 and states[0].done == {"level": 0, "other": 0}
-    assert all(a.seconds <= b.seconds for a, b in pairwise(states))
 
 
-def test_a_program_that_reads_later_rows_is_a_failure_of_the_method(release, tmp_path):
-    record = {"look_ahead": {"reads_later_rows": True}}
-    context = pcb.load_cell(release, ALL).context
-    found = picks._programs({"level": record}, ["level", "inflow"], context, 0.1, None)
-    assert found.status == "failed" and "later rows" in found.failure
+HEAD = "def equation(level, inflow, params):\n"
+AHEAD = {
+    "a central difference": "    return params[0] * np.gradient(level) + inflow\n",
+    "the next input, which is constant nearly everywhere": (
+        "    after = np.append(inflow[1:], inflow[-1])\n"
+        "    return params[0] * level + params[1] * after\n"
+    ),
+    "a guard for short runs hides nothing": (
+        "    if len(level) < 3:\n        return params[0] * level\n"
+        "    return params[0] * np.gradient(level, edge_order=2)\n"
+    ),
+    "a mean of everything": "    return params[0] * (level - level.mean())\n",
+    "a difference of two coefficients": (
+        "    return level + (params[0] - params[1]) * np.roll(level, -1)\n"
+    ),
+    "smoothing with a window around the row": (
+        "    window = np.ones(5) / 5\n"
+        "    smooth = np.convolve(np.pad(level, 2, mode='edge'), window, 'valid')\n"
+        "    return params[0] * smooth\n"
+    ),
+}
+STOPS = {
+    "two rows are needed": "    return params[0] * (level + level[1])\n",
+    "a shape that only a long run has": (
+        "    old = np.concatenate([np.zeros(2), level[:-2]])\n"
+        "    return params[0] * level + params[1] * old\n"
+    ),
+}
+FINE = {
+    "the present row": "    return params[0] * level + params[1] * inflow\n",
+    "a memory": (
+        "    out, memory = np.zeros_like(level), 0.0\n"
+        "    for i in range(len(level)):\n"
+        "        memory += params[2] * (inflow[i] - memory) / 10\n"
+        "        out[i] = params[0] * level[i] + params[1] * memory\n"
+        "    return out\n"
+    ),
+    "the row before": (
+        "    old = np.concatenate([level[:1], level[:-1]])\n"
+        "    return params[0] * level + params[1] * old\n"
+    ),
+    "differences and sums of the past": (
+        "    change = np.diff(inflow, prepend=inflow[0])\n"
+        "    return params[0] * change + params[1] * np.cumsum(inflow) / 1000\n"
+    ),
+    "a causal filter": (
+        "    kernel = np.exp(-np.arange(20) / 5)\n"
+        "    return params[0] * np.convolve(inflow, kernel)[: len(inflow)]\n"
+    ),
+}
+
+
+def _first_look(table: samples.Table, *programs, seconds=30.0) -> list[str | None]:
+    return samples.screen_programs(
+        programs, table.values, table.rows, table.look_at(), seconds=seconds
+    )
+
+
+@pytest.mark.parametrize("name", [*AHEAD, *STOPS, *FINE])
+def test_both_looks_know_what_can_be_computed_in_a_forecast(name):
+    """The quick look before the fit, and the look at every row with coefficients."""
+    table, body = _table(), {**AHEAD, **STOPS, **FINE}[name]
+    program = check_program(HEAD + body, ("level", "inflow"))
+    parameters = tuple(0.2 + 0.1 * i for i in range(10))
+    (first,) = _first_look(table, program)
+    full = forecast_obstacle(program, parameters, table.values, table.rows)
+    if name in FINE:
+        assert first is None and full is None
+    elif name in STOPS:
+        assert "does not run on the rows" in first and "does not run" in full
+    else:
+        assert "reads later rows" in first and "reads later rows" in full
+
+
+def test_the_look_at_every_row_finds_what_the_first_look_cannot():
+    """A look ahead at one row only, and a run that starts at an infinite value."""
+    table = _table()
+    once = (
+        "    after = np.append(level[1:], level[-1])\n"
+        "    return params[0] * np.where(np.arange(len(level)) == 12, after, level)\n"
+    )
+    infinite = "    return params[0] * level / (level[0] - 0.6)\n"
+    for body, reason in ((once, "reads later rows"), (infinite, "not finite")):
+        program = check_program(HEAD + body, ("level", "inflow"))
+        assert _first_look(table, program) == [None]
+        said = forecast_obstacle(program, (1.0,) * 10, table.values, table.rows)
+        assert reason in said
+
+
+def test_a_name_that_only_we_do_not_offer_is_not_the_programs_fault():
+    """LLM-SR's own evaluator offers ``type`` to a program, and our process does not."""
+    table = _table()
+    body = "    kind = type(level)\n    return params[0] * np.gradient(level)\n"
+    program = check_program(HEAD + body, ("level", "inflow"))
+    assert _first_look(table, program) == [None]
+    with pytest.raises(ProgramRefused, match="NameError"):
+        forecast_obstacle(program, (1.0,) * 10, table.values, table.rows)
+
+
+def test_the_first_look_ends_with_the_first_program_that_has_no_obstacle():
+    table = _table()
+    ends = "    return level + globals()['x' * 10**11]\n"  # the memory of the process
+    slow = "    while True:\n        pass\n"
+    ahead, fine = AHEAD["a mean of everything"], FINE["a memory"]
+
+    def look(*bodies):
+        programs = [check_program(HEAD + b, ("level", "inflow")) for b in bodies]
+        return _first_look(table, *programs, seconds=1.0)
+
+    later = "it reads later rows"
+    assert look(ahead, ahead, fine, ahead) == [later, later, None]
+    assert look(ahead, slow, ahead) == [later, None]  # the fit and all rows will tell
+    assert look(ahead, ends, ahead) == [later, None]
+
+
+def test_programs_are_looked_at_alone_if_one_ends_their_process(monkeypatch):
+    table, asked = _table(), []
+    real = llm_sr_programs.run_worker
+
+    def worker(request, *, seconds):
+        asked.append(len(request["sources"]))
+        if len(request["sources"]) > 1:
+            raise ProgramRefused("the program's process ended without a reply")
+        return real(request, seconds=seconds)
+
+    monkeypatch.setattr(llm_sr_programs, "run_worker", worker)
+    bodies = [AHEAD["a mean of everything"], FINE["a memory"], FINE["the row before"]]
+    programs = [check_program(HEAD + b, ("level", "inflow")) for b in bodies]
+    assert _first_look(table, *programs) == ["it reads later rows", None]
+    assert asked == [3, 1, 1]
+
+
+def _search(folder: Path, programs: list[tuple[float | None, str]]) -> samples.Search:
+    """A finished search with these scores and programs, numbered from 0."""
+    (folder / "samples").mkdir(parents=True)
+    for number, (score, body) in enumerate(programs):
+        record = {"sample_order": number, "score": score, "function": HEAD + body}
+        path = folder / "samples" / f"samples_{number}.json"
+        path.write_text(json.dumps(record))
+    return samples.Search(folder, "level", _table())
+
+
+def test_llm_sr_keeps_its_best_program_that_can_be_computed_in_a_forecast(tmp_path):
+    bodies = [
+        (-0.9, FINE["the present row"]),
+        (-0.1, AHEAD["a central difference"]),
+        (None, FINE["a memory"]),
+        (-0.3, FINE["a memory"]),
+        (-0.2, STOPS["a shape that only a long run has"]),
+        (-0.05, AHEAD["the next input, which is constant nearly everywhere"]),
+        (-0.3, FINE["the row before"]),
+    ]
+    search = _search(tmp_path / "s", bodies)
+    assert [s["sample_order"] for s in search.ranked()] == [5, 1, 4, 3, 6, 0]
+    assert search.ranked()[0]["sample_order"] == best_sample(tmp_path / "s")[
+        "sample_order"
+    ]
+    kept = search.best()
+    assert (kept.sample, kept.passed_over, kept.best_score) == (3, 3, -0.05)
+    assert kept.equation is None and kept.record["name"] == "equation"
+    assert [n for n, _ in search.obstacles()] == [5, 1, 4]
+    assert 0.1 < kept.seconds < 60
+    assert search.best() == kept  # looked at once, and charged again in full
+    early = search.best(last=2)
+    assert (early.sample, early.passed_over, early.best_score) == (0, 1, -0.1)
+    assert early.equation is not None and early.seconds < kept.seconds
+    assert _search(tmp_path / "none", [(None, FINE["a memory"])]).best() is None
+
+
+def test_a_better_program_that_our_list_refuses_is_read_by_a_person(
+    tmp_path, monkeypatch
+):
+    class_ = "    class Filter:\n        pass\n" + AHEAD["a central difference"]
+    bodies = [(-0.9, FINE["the present row"]), (-0.1, class_), (-1.0, class_ + "\n")]
+    search = _search(tmp_path / "s", bodies)
+    said = r"refuses 1 programs.*ClassDef"
+    with pytest.raises(samples.RefusedHere, match=said) as no:
+        search.best()
+    known = {"programs": {samples.digest(search.ranked()[0]): {"obstacle": "later"}}}
+    assert next(iter(known["programs"])) in str(no.value)
+    (tmp_path / "read.json").write_text(json.dumps(known))
+    monkeypatch.setattr(samples, "READ_BY_HAND", tmp_path / "read.json")
+    kept = _search(tmp_path / "again", bodies).best()
+    assert (kept.sample, kept.passed_over) == (0, 1)  # the worst one needs no reader
+
+
+def test_the_programs_read_by_hand_are_listed_with_a_reason():
+    known = json.loads(samples.READ_BY_HAND.read_text())["programs"]
+    assert all(len(k) == 64 and v["obstacle"].strip() for k, v in known.items())
+    assert samples.read_by_hand().keys() == known.keys()
+
+
+def test_a_model_of_llm_sr_says_what_was_passed_over(release, tmp_path):
+    task = _task("llm_sr", tmp_path, release, ALL)
+    _vendored("llm_sr", release, task.root, ALL)
+    folder = task.directory / "llmsr-level"
+    bodies = {
+        0: (-0.5, FINE["the present row"]),
+        2: (-0.4, FINE["a memory"]),
+        3: (-0.1, AHEAD["a central difference"]),
+    }
+    (folder / "samples").mkdir(parents=True)
+    for number, (score, body) in bodies.items():
+        record = {"sample_order": number, "score": score, "function": HEAD + body}
+        (folder / f"samples/samples_{number}.json").write_text(json.dumps(record))
+    _log(folder / "processor.jsonl", [{"seconds": s} for s in (5.0, 30.0, 40.0)])
+    (folder / work.SEARCH_RECORD).write_text("{}")
+    assert picks.published(task).status == "unfinished"  # not sealed yet
+    chosen = {"level": {"sample_order": 3}}
+    _outcome(task, status="rollout_failed", error="row 0", selected_samples=chosen)
+    whole = picks.published(task)
+    assert whole.status == "ready" and whole.model["samples"] == {"level": 2}
+    assert "passed over 1 better programs that cannot be computed" in whole.remark
+    assert "best score -0.1, kept -0.4" in whole.remark
+    assert whole.cut is None and 75.0 < whole.seconds < 200.0
+    same = picks.common(task, 1e4)
+    assert same.model == whole.model and same.cut is None
+    assert same.seconds == pytest.approx(whole.seconds, abs=0.5)
+    early = picks.common(task, 70.0)  # before the program that looks ahead was found
+    assert early.model["samples"] == {"level": 2} and early.remark == ""
+    assert early.cut == {"samples": {"level": 2}} and 35.0 < early.seconds < 70.0
+    forecast.freeze(task, tmp_path / "models", 1e4)
+    status = forecast.compare(task, tmp_path / "models")["status"]
+    assert status == "another program than in the campaign"
+
+
+def test_llm_srs_failure_is_a_search_without_a_scored_sample(release, tmp_path):
+    task = _task("llm_sr", tmp_path, release, ALL)
+    _vendored("llm_sr", release, task.root, ALL)
+    (task.directory / "llmsr-level" / "samples").mkdir(parents=True)
+    _outcome(task, status="no_candidates", error="no sample scored for target level")
+    found = picks.published(task)
+    assert found.status == "failed" and "no sample scored" in found.failure
+    outage = _task("llm_sr", tmp_path / "other", release, ALL)
+    _outcome(outage, status="endpoint_unavailable", error="x")
+    assert picks.published(outage).status == "unfinished"
 
 
 # ---------------------------------------------------------------------------- forecasts

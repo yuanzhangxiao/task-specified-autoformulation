@@ -44,6 +44,29 @@ C. A test compares each plan with its source (`tests/test_expansion_baselines.py
   and LLM-SR, fourth-order differences for LLM-ODE. D3 and HDTwinGen fit the change from one
   sample to the next.
 
+## LLM-SR keeps its best program that can be computed in a forecast
+
+LLM-SR gives a program all rows of all runs at once and scores it against rates that are
+central differences, so every label holds a piece of the next sample. A program that looks
+at later rows fits such labels better, and it is useless in a forecast. The project lead
+decided on 28 December, before the searches, that LLM-SR then keeps the best program that
+can be computed. Phase C had counted such a program as a failure.
+
+- The samples are taken in the order of LLM-SR's own scores. As in a forecast, a program
+  gets one training run, and of that run the rows up to some row. It is passed over if it
+  does not run there, if its value is not finite, or if later rows of the run change it.
+  Accuracy plays no part.
+- A first look at a few rows with fixed coefficients comes before the fit, because LLM-SR
+  throws its coefficients away. What passes it is fitted and tried at every row.
+- The time of these looks and fits counts at both budgets.
+- The list of models says how many better programs were passed over, and both scores.
+- A few programs use names that our list refuses. If one of them is better than the program
+  to keep, `freeze` stops, a person reads it, and `llm_sr_read_by_hand.json` in
+  `configs/expansion_baselines` says what they found.
+
+The search itself is untouched, so LLM-SR may spend many samples on programs that look
+ahead.
+
 ## Two budgets from one run
 
 Every search runs to its published end and writes down its processor time after each
@@ -71,11 +94,6 @@ run once more with the limit as its own time limit.
 - While SINDy and PySR choose a model, a rollout of more than 60 processor seconds has
   failed; for LLM-ODE it is 30 seconds. SINDy and PySR had no such limit before, and one
   stiff model could use up the whole run.
-- **LLM-SR keeps its best program that can forecast.** Its evaluator gives a program the
-  whole table at once, so a program may use values that a forecast does not have yet. Such a
-  program is passed over, and the next best one is tried. The project lead decided this on
-  28 December, before the searches; Phase C counted it as a failure. The rule reads finished
-  searches only. Its code comes after the start of the full run.
 - **Nothing else is booked as a failure of the method.**
   - Every search waits up to a week for the service to come back.
   - A search that an outage, a full disk or a broken reply ended is repeated.
@@ -124,4 +142,19 @@ launch continues an interrupted run. `run_expansion_baselines.sh --stop NAME` st
 LLM-SR and LLM-ODE cannot resume, so their unfinished searches start again afterwards.
 
 `check` runs every final model on the four held-out training runs and compares the error
-with the one that its campaign wrote down.
+with the one that its campaign wrote down. LLM-SR's campaign rolls out its best program of
+all, so there is nothing to compare if that one was passed over.
+
+## The full run
+
+It started on 28 December 2026 at 19:32 UTC on Jetstream2, as `expansion-baselines-v1` from
+commit `2ad2eed1`, with
+
+```bash
+bash scripts/jetstream/run_expansion_baselines.sh expansion-baselines-v1 configs/expansion_baselines/full 0-12:programs,short 13x15:expressions 14-15x3:short,expressions
+```
+
+The run writes models as soon as a search ends, with the code of its start, which does not
+yet know the rule for LLM-SR. Those are interim models. **The final models come from one
+later commit**, for all methods at once, into the folder `models-final` of the run, and the
+digests of that list are the ones to publish.

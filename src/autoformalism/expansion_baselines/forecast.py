@@ -383,6 +383,8 @@ def compare(task: picks.Task, models: Path) -> dict:
     record = read_seal(path) if path.is_file() else {"status": "unfinished"}
     if record["status"] != "ready":
         return line | {"status": record["status"]}
+    if task.method in picks.LLM_SR and not picks.same_samples(task, record["model"]):
+        return line | {"status": "another program than in the campaign"}
     data = load_cell(task.release, task.cell).dataset
     found = replay_error(
         record, data.validation.trajectories, target_scales(data.train, task.outputs)

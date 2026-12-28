@@ -25,6 +25,7 @@ import json
 import math
 import os
 import resource
+import signal
 import sys
 import time
 from itertools import pairwise
@@ -257,6 +258,107 @@ def _alone(function, inputs: np.ndarray, params: np.ndarray) -> float:
     return float(np.max(difference, initial=0.0)) / scale
 
 
+#: Errors that say something about this process and nothing about the program: a name
+#: or module that it is not offered, or its memory limit.
+OURS = (NameError, ImportError, AttributeError, MemoryError)
+
+
+class _TooLong(BaseException):
+    """One program of a screen used up its time; its own ``except`` cannot take this."""
+
+
+def _too_long(*_) -> None:
+    raise _TooLong
+
+
+def _runs(request: dict) -> list[np.ndarray]:
+    """The table cut into its runs."""
+    ends = np.cumsum(request["rows"])[:-1]
+    return np.split(np.asarray(request["inputs"], dtype=float), ends)
+
+
+def _obstacle(function, runs, params, rows, tolerance, fitted) -> dict | None:
+    """Why a program cannot be computed in a forecast, or None if nothing says so.
+
+    As in a forecast, it gets one run, and of that run the rows up to some row. There
+    it has to give the value that it gives with all rows of the run (``ahead``), and it
+    has to run and to give a finite value (``stops``). ``rows`` says which rows of every
+    run are tried. Before the fit a value that is not finite says nothing.
+    """
+    for number, (run, wanted) in enumerate(zip(runs, rows, strict=True)):
+        stops = whole = None
+        try:
+            whole = np.array(_rows(function, run, params))
+        except OURS:
+            raise
+        except Exception as exc:
+            stops = {"row": len(run) - 1, "reason": f"{type(exc).__name__}: {exc}"}
+        if whole is not None and not np.isfinite(whole).all() and not fitted:
+            continue
+        for row in wanted if whole is not None else ():
+            try:
+                last = _rows(function, run[: row + 1], params)[-1]
+            except OURS:
+                raise
+            except Exception as exc:
+                reason = f"{type(exc).__name__}: {exc}"
+                stops = stops or {"row": row, "reason": reason}
+                continue
+            if not np.isfinite(last):
+                stops = stops or {"row": row, "reason": "its value is not finite"}
+                continue
+            scale = float(np.max(np.abs(whole[np.isfinite(whole)]), initial=0.0)) or 1.0
+            if not abs(last - whole[row]) <= tolerance * scale:
+                return {"ahead": {"run": number, "row": row}}
+        if stops:
+            return {"stops": {"run": number, **stops, "reason": stops["reason"][:200]}}
+    return None
+
+
+def _screen(functions, request: dict) -> dict:
+    """A first look at programs before any fit, up to the first one without an obstacle.
+
+    A program runs with a few fixed coefficient vectors. It is passed over if one of
+    them shows that it reads later rows, or if it stops with all of them. ``None`` ends
+    the list: nothing was found, or the program could not be judged so.
+    """
+    runs, rows = _runs(request), request["look_at"]
+    vectors = [np.asarray(vector, dtype=float) for vector in request["vectors"]]
+    usual, tolerance = np.geterr(), float(request["tolerance"])
+    signal.signal(signal.SIGPROF, _too_long)
+
+    def judged(function) -> dict | None:
+        found = []
+        for params in vectors:
+            found.append(_obstacle(function, runs, params, rows, tolerance, False))
+            if found[-1] and "ahead" in found[-1]:
+                return found[-1]
+        return found[0] if all(found) else None
+
+    found = []
+    for function in functions:
+        np.seterr(**usual)
+        signal.setitimer(signal.ITIMER_PROF, float(request["seconds_each"]), 1.0)
+        try:
+            found.append(judged(function))
+        except (_TooLong, *OURS):
+            found.append(None)
+        finally:
+            signal.setitimer(signal.ITIMER_PROF, 0.0)
+        if found[-1] is None:
+            break
+    return {"found": found}
+
+
+def _causal(function, request: dict) -> dict:
+    """The full look at a fitted program: at every row of every run."""
+    runs = _runs(request)
+    rows = [range(len(run)) for run in runs]
+    params = np.asarray(request["parameters"], dtype=float)
+    tolerance = float(request["tolerance"])
+    return {"found": _obstacle(function, runs, params, rows, tolerance, True)}
+
+
 def _solve(functions, request: dict) -> dict:
     """Integrate programs of the current values as the shared evaluator would.
 
@@ -371,6 +473,11 @@ def main() -> None:
             reply = _rollout(functions, request)
         elif mode == "solve":
             reply = _solve(functions, request)
+        elif mode == "screen":
+            reply = _screen(functions, request)
+        elif mode == "causal":
+            (function,) = functions
+            reply = _causal(function, request)
         else:
             raise ValueError(f"unknown mode {mode!r}")
     except BaseException as exc:
