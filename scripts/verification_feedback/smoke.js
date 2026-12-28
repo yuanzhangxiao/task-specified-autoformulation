@@ -21,6 +21,16 @@
      choice("pool",panel);
      check($("systems").querySelectorAll("[data-system]").length===tasks.length,"system roster");
      check($("outcomes").querySelectorAll("tbody tr").length===methods(panel).length,"policies");
+     check($("eventsCompared").textContent.includes("36 validation trajectories"),"all validation schedules");
+     for(const link of $("eventsCompared").querySelectorAll("button")){
+       choice("split","train");
+       link.click();
+       const selected=selection();
+       check(selected.split==="validation"&&selected.s===link.dataset.task&&selected.index===+link.dataset.event,"event link");
+       check(selected.chosen===mk(panel,"feedback"),"event comparison");
+       const delta=avg(Object.values(selected.error(selected.chosen)))-avg(Object.values(selected.error(selected.base)));
+       check(link.textContent.includes("increase")?delta>0:delta<0,"correct direction");
+     }
      for(const task of tasks){
        $("systems").querySelector('[data-system="'+task+'"]').click();
        check($("task").value===task && $("pool").value===panel,"table link");

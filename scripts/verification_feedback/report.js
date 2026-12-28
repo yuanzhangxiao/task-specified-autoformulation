@@ -88,6 +88,36 @@ function renderPanel(panel){
    '<button class="link" data-system="'+esc(s)+'">'+esc(title(s))+'</button>',
    ...ms.map(m=>{const r=score(s,mk(panel,m));return fmt(r.validation)+' <i aria-label="'+grade[r.grade]+'" title="'+grade[r.grade]+'" class="'+r.grade+'"></i>'})])));
  $("systems").querySelectorAll('button').forEach(b=>b.onclick=()=>{ $("task").value=b.dataset.system;$("pool").value=panel;modelMenu();$("curves").scrollIntoView() });
+ compareEvents(panel);
+}
+function compareEvents(panel){
+ const [base,chosen]=(panel==="current"?["original","refined"]:["keep","feedback"]).map(m=>mk(panel,m));
+ const events=tasks.flatMap(s=>{
+   const v=data.tasks[s].validation;
+   const loss=(k,i)=>avg(Object.values(v.nmse[k][i]));
+   return v.observed.map((r,i)=>{
+     const old=loss(base,i), value=loss(chosen,i);
+     return {s,i,id:r.trajectory_id,old,value,delta:value-old};
+   });
+ });
+ const worse=events.filter(r=>r.delta>0).sort((a,b)=>b.delta-a.delta);
+ const better=events.filter(r=>r.delta<0).sort((a,b)=>a.delta-b.delta);
+ const jump=(text,v)=>'<button type="button" class="link" data-event="'+v.i+'" data-task="'+esc(v.s)+'">'+text+' · '+esc(title(v.s))+' · '+esc(v.id)+'</button> '+fmt(v.old)+' → '+fmt(v.value);
+ const n=events.length;
+ const links=[worse.length?jump("Largest increase",worse[0]):"",better.length?jump("Largest decrease",better[0]):""].filter(Boolean);
+ show('eventsCompared','<strong>'+esc(nameOf(chosen))+' across '+n+' validation trajectories</strong> compared with the starting forecast. NMSE fell on '+better.length+', rose on '+worse.length+' and stayed unchanged on '+(n-better.length-worse.length)+'. These are repeated events within the same '+tasks.length+' systems. The counts include small numerical differences.'+
+   (links.length?'<p>'+links.join('<br>')+'</p>':''));
+ $("eventsCompared").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+   $("task").value=b.dataset.task;
+   $("pool").value=panel;
+   $("split").value="validation";
+   $("display").value="level";
+   modelMenu();
+   $("method").value=chosen;
+   $("event").value=b.dataset.event;
+   repaint();
+   $("curves").scrollIntoView();
+ });
 }
 function modelMenu(){
   const s=$("task").value, p=$("pool").value, task=data.tasks[s];
