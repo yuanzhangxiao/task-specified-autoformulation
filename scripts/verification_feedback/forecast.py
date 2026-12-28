@@ -13,7 +13,7 @@ from scripts.joint_construction import deploy, training
 from scripts.process_evidence import serve
 from scripts.route_replay import api
 
-from . import choices, experiment, panels
+from . import choices, experiment, guard, panels
 
 MAIN = "joint/feedback/forecast"
 EVALUATOR = Path(deploy.__file__).with_name("validation_packet.py")
@@ -23,6 +23,7 @@ def method() -> str:
     return ids.content_hash(
         [
             ids.sha(Path(choices.__file__)),
+            ids.sha(Path(guard.__file__)),
             ids.sha(Path(__file__)),
             api.identity(),
             ids.sha(EVALUATOR),
@@ -88,10 +89,13 @@ def registry(root: Path, book: dict):
     return out
 
 
-def freeze(root: Path, pin: str, reverse: bool = False) -> str:
+def freeze(
+    root: Path, pin: str, reverse: bool = False, supplement: str | None = None
+) -> str:
     """No observations from new schedules can enter these decisions."""
     base = root.parent
     index, parents, tasks = experiment.read(root, pin)
+    follow = guard.load(root, index, pin, supplement) if supplement else None
     sources = training.Sources.at(base, root).original
     _, _, prior = sources.load()
     roster = {v["code"] + "/full" for v in parents.values()}
@@ -105,13 +109,13 @@ def freeze(root: Path, pin: str, reverse: bool = False) -> str:
         for k, info in sorted(parents.items(), reverse=reverse):
             if info["code"] + "/full" != key:
                 continue
-            p, summary = choices.decide(root, index, k, info, tasks[k], reverse)
+            p, summary = choices.decide(root, index, k, info, tasks[k], reverse, follow)
             batch[p["panel"]] = (p, summary)
         t, _ = panels.intake(base, batch["joint"][0])
         record = combine(key, batch, prior[key]["parent"], t.data.info)
         book[key] = ids.write(
             path / "selections" / key / "choices.json",
-            {"training": pin, "runtime": runtime, **record},
+            {"training": pin, "supplement": supplement, "runtime": runtime, **record},
         )
         print(key, len(record["choices"]), len(record["records"]), flush=True)
     if method() != runtime:
@@ -120,6 +124,7 @@ def freeze(root: Path, pin: str, reverse: bool = False) -> str:
         path / "lock.json",
         {
             "selection": pin,
+            "supplement": supplement,
             "tasks": registry(root, book),
             "runtime": runtime,
             "primary": MAIN,
@@ -151,6 +156,7 @@ def assigned(root: Path, pin: str):
         if (
             item["key"] != k
             or item["training"] != book["selection"]
+            or item["supplement"] != book["supplement"]
             or item["runtime"] != book["runtime"]
         ):
             raise ValueError("Different training lock")
@@ -225,13 +231,14 @@ def cli():
     parser.add_argument("root", type=Path)
     parser.add_argument("pin")
     parser.add_argument("--requests")
+    parser.add_argument("--supplement")
     parser.add_argument("--verify", action="store_true")
     a = parser.parse_args()
     if bool(a.requests) != (a.mode == "predict"):
         parser.error("Provide requests only when issuing forecasts")
     with _lock(a.root / "development"):
         if a.mode == "freeze":
-            print(freeze(a.root, a.pin, a.verify))
+            print(freeze(a.root, a.pin, a.verify, a.supplement))
         else:
             print(predict(a.root, a.pin, a.requests, a.verify))
 

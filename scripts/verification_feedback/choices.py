@@ -8,18 +8,23 @@ from scripts.flow_verifier import public
 from scripts.formal_evaluation import identity as ids
 from scripts.graph_release import locks
 
-from . import decisions, experiment, panels, priority, solver
+from . import decisions, experiment, guard, panels, priority, solver
 
 
 def source_plan(index: dict, p: dict) -> str:
     return ids.content_hash([index["plan"], p["token"], p["reading"], p["files"]])
 
 
-def trials(root: Path, index: dict, p: dict, name: str, arm: str):
+def trials(root: Path, index: dict, p: dict, name: str, arm: str, supplement=None):
     """Require the signed schedule, charged recipes, receipts and protected ancestry."""
     key = p["panel"] + "/" + p["token"]
     calls = index["pools"][key][name]
-    records, tags = experiment.records(root, key, name, calls, arm)
+    if arm == guard.NAME:
+        if supplement is None:
+            raise ValueError("Missing supplemental receipt")
+        records, tags = guard.records(root, key, name, calls, supplement)
+    else:
+        records, tags = experiment.records(root, key, name, calls, arm)
     folder = root / "fit/cache" / p["token"]
     plan = source_plan(index, p)
     checked = {}
@@ -34,7 +39,10 @@ def trials(root: Path, index: dict, p: dict, name: str, arm: str):
             basis = x["key"]
             inputs = solver.recipe(x)
             stamp = ids.content_hash([plan, inputs])
-            stored = solver.receipt(folder, stamp, inputs)
+            where = (
+                guard.folder(root, p["token"], stamp) if arm == guard.NAME else folder
+            )
+            stored = solver.receipt(where, stamp, inputs)
             if r != solver.attach(stored, x, p["rows"][name], checked):
                 raise ValueError("Different charge, ancestry or result")
             if r["assessment"]:
@@ -68,7 +76,7 @@ def merge(p: dict, name: str, records: dict) -> dict:
     return result
 
 
-def run(p: dict, jobs: dict, fetch) -> dict:
+def run(p: dict, jobs: dict, fetch, *, extended=False) -> dict:
     """Use only the registered forecast interventions."""
     if p["refined"] != decisions.select(p["rows"], p["covered"]):
         raise ValueError("Inconsistent rechecked selection")
@@ -86,7 +94,7 @@ def run(p: dict, jobs: dict, fetch) -> dict:
         p["rows"][primary]["grade"] in decisions.FAILURES
     ):
         raise ValueError("Missing or extra primary")
-    for arm in priority.ARMS:
+    for arm in (*priority.ARMS, guard.NAME) if extended else priority.ARMS:
         if wanted:
             records = fetch(primary, arm)
             choices[arm] = (merge(p, primary, records), records)
@@ -152,14 +160,20 @@ def seal(p: dict, results: dict) -> dict:
 
 
 def decide(
-    root: Path, index: dict, k: str, info: dict, jobs: dict, reverse: bool = False
+    root: Path,
+    index: dict,
+    k: str,
+    info: dict,
+    jobs: dict,
+    reverse: bool = False,
+    supplement=None,
 ):
     p = panels.read(root / "enroll", k, info)
 
     def fetch(name, arm):
-        records = trials(root, index, p, name, arm)[0]
+        records = trials(root, index, p, name, arm, supplement)[0]
         return dict(reversed(records.items())) if reverse else records
 
     if reverse:
         p["rows"] = dict(reversed(p["rows"].items()))
-    return p, seal(p, run(p, jobs, fetch))
+    return p, seal(p, run(p, jobs, fetch, extended=supplement is not None))
