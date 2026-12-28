@@ -123,6 +123,7 @@ function showAllocation() {
  let html='<h3>Which four systems merit a second search?</h3><p>We ran the same second search for every system in a separate comparison, after locking the original choices. The only decision here is where to spend the extra starts. The uniform row averages every way to choose four systems. Hindsight uses validation scores and is only a reference.</p>';
  html+='<div class="tablebox">'+table(['Allocation · '+mtitle(m),'Systems revised','Extra starts','Fitter calls','Mean validation','Checks passed','Full support'],rows)+'</div>';
  html+='<p class="note">Of '+q.size+' allocations, '+supported+' passed every executable check on every system. Compared with revising on unmet checks, '+rel.better+' had lower forecast error, '+rel.equal+' had equal error and '+rel.worse+' had higher error. Counts describe this fixed panel. Actual fitter calls varied because optimization could finish early.</p>';
+ html+='<p>The unmet-check and largest-error rules both chose the iodide, nutrient and chemotaxis models. Those three searches account for 99.7% of the gain over stopping. Revising the junction as the fourth choice secured one more executable pass. Compared with prioritizing the largest training errors, mean validation error was 2.26% lower for the hybrid and 4.14% higher for the algorithm alone.</p>';
  put('allocation',html);
 }
 
@@ -350,9 +351,20 @@ function showExperiments(){
  }
  put('tests',cards.join(''));
  const twin=study.control,t=twin.fast[0].map((_,j)=>j*twin.step);
- put('twinGraphics',figure('Visible output','First command',t,[[algo,twin.y[0]],[hyb,twin.alternative[0]]])+
-   figure('Hidden responses','Orange · fast first / Green · slow first',t,[[algo,twin.fast[0]],[hyb,twin.slow[0]]]));
- put('twinDetails',`With b = ${twin.b} and d = ${twin.d}, the largest numerical output gap was ${fmt(twin.max_visible_gap)}. A sensor for either hidden state selected the matching stage on all five omitted inputs. The wrong stages scored ${fmt(twin.audits.fast.levels.slow)} and ${fmt(twin.audits.slow.levels.fast)}. A change of units alone produced a tie. A constant sensor left the comparison unresolved.`);
+ const fast=['Fast relay',colours.algorithm,'dash'],slow=['Slow relay',colours.hybrid,'solid'];
+ put('relayLegend',legend([fast,slow]));
+ const reset=()=>{
+   const start=Number(by('relayStart').value), {b,d}=twin;
+   const curve=(base,rate)=>base.map((v,i)=>v+start*Math.exp(-rate*t[i]));
+   const at=Math.log(b/d)/(b-d),gap=start*(Math.exp(-d*at)-Math.exp(-b*at));
+   put('twinGraphics',figure('Visible output','First command · y(0) = '+start,t,[[slow,curve(twin.alternative[0],b)],[fast,curve(twin.y[0],d)]])+
+     figure('Hidden responses','Both relay starts stay at zero',t,[[slow,twin.slow[0]],[fast,twin.fast[0]]]));
+   put('resetResult',start===0?'At zero the outputs coincide for every possible command, even though the internal states differ.':
+     `At time <b>${fmt(at,3)}</b>, the fast relay’s output is <b>${fmt(Math.abs(gap),4)} ${gap>0?'above':'below'}</b> the slow relay’s output. This is the largest separation. The command is unchanged.`);
+ };
+ by('relayStart').onchange=reset;
+ reset();
+ put('twinDetails',`With b = ${twin.b} and d = ${twin.d}, the largest numerical output gap from zero was ${fmt(twin.max_visible_gap)}. A sensor for either hidden state selected the matching stage on all five omitted inputs. The wrong stages scored ${fmt(twin.audits.fast.levels.slow)} and ${fmt(twin.audits.slow.levels.fast)}. A change of units alone produced a tie. A constant sensor left the comparison unresolved.`);
  put('hashes',entries(study.source).map(([k,v])=>`<div><b>${e(k)}</b> &nbsp; ${e(v)}</div>`).join(''));
 }
 function go(system,sensor=''){

@@ -20,7 +20,7 @@
 </div>
 <article class="box leadbox">
 <div class="flex"><div><div class="eyebrow">Example &nbsp; / &nbsp; pumped laser</div>
-<h2>Both models pass. The inversion measurements separate them.</h2></div>
+<h2>Both models amplify the signal. Only one tracks inversion closely.</h2></div>
 <button data-go="A6">Inspect both equations ↘</button></div>
 <p>Both models implement amplification through a hidden state. The hybrid uses a shared rate for photon gain and depletion of the hidden population. That population tracks the measured inversion after one change of scale.</p>
 <div class="legend" id="laserLegend"></div><div class="grid" id="laser"></div>
@@ -36,8 +36,8 @@
 <div id="systems" class="tablebox"></div>
 <p class="note">The hybrid reserved some places for cached Qwen proposals. One algorithmically revised Qwen sketch won on the laser. Reserving places for Qwen in binocular rivalry displaced the pair of starts that produced the best algorithmic fit. The other seven systems finished with identical fits across the two approaches.</p>
 <details><summary>How much of the gain can we attribute to the verifier?</summary>
-<p>The four rebuilt models all came from the general expansion rules. Initial pools contained mathematically supported fits for seven systems, but only five were competitive under the accuracy rule. All nine had a competitive supported fit after revision. For these final pools the same choices would have won on simplicity and training loss. No finalist was displaced by the protection rule.</p>
-<p>Refitting controls for extra starts. The largest absolute gains came from nutrient dynamics and chemotaxis. Measuring the value of the formal reading inside the expansion itself would require a separate search with those instructions withheld.</p></details>
+<p>In each search the four revised winners came from rebuilding the equations. All four initial decisions had unresolved checks. None had a demonstrated conflict. Initial pools contained mathematically supported fits for seven systems, but only five were competitive under the accuracy rule. All nine had a competitive supported fit after revision. For these final pools the same choices would have won on simplicity and training loss. No finalist was displaced by the protection rule.</p>
+<p>The same-equation refit controls for extra starts. The largest absolute gains came from nutrient dynamics and chemotaxis. We used the assessment to decide whether to revise, then ranked edits in a fixed order based on the structure, requirements and training measurements. Measuring the value of the formal reading inside the expansion itself would require a separate search with those instructions withheld.</p></details>
 <div id="allocation"></div>
 </section>
 <section id="evidence">
@@ -82,20 +82,31 @@
 <div id="tests" class="grid3"></div>
 <p class="callout"><b>Why two correct signs can mislead.</b> The oxygen revision agrees with both selected signs. In a later check at time 24.6, both fits predicted an increase from train_13 to train_12. The sensor instead fell by 5.123 units. Combining this comparison with the second one above would favor the other fit. Taken together, these comparisons contradict an exact monotone calibration of either fitted state. <button class="text" data-go="A4" data-sensor="oxygen">Examine oxygen readings ↗</button></p>
 <p class="note">Each check compares two supported fits. The first two involve an alternative outside the original forecast band. The laser compares the two final forecasts. No other system had two comparable supported fits with an unambiguous participant. The error radius protects the signs if each of the four measurement errors is strictly smaller. The conclusion also assumes the fitted coordinate order and a common monotone measurement law.</p>
-<details id="twins"><summary>Control experiment — two stages with identical observable behavior</summary>
-<p>Start both states at zero. Compare <span class="math">ż = u − bz, ẏ = z − dy</span> with <span class="math">ẇ = u − dw, ẏ = w − by</span>. Substituting <span class="math">w = z + (b − d)y</span> shows that swapping rates leaves the visible trajectory identical for every input. The internal trajectories differ.</p>
-<div id="twinGraphics" class="grid"></div><p id="twinDetails"></p></details>
+<details id="twins" open><summary>Control experiment · Change the initial value to distinguish two hidden states</summary>
+<p>Two instruments receive the same command. One has a fast relay and a slow output. The other reverses these rates. Compare <span class="math">ż = u − bz, ẏ = z − dy</span> with <span class="math">ẇ = u − dw, ẏ = w − by</span>. Both relays start at zero. Try changing the initial output below.</p>
+<div class="flex"><div class="legend" id="relayLegend"></div>
+<label>Initial output y(0)
+<select id="relayStart"><option>0</option><option>0.25</option><option>0.5</option><option>1</option><option value="-1">−1</option></select>
+</label></div>
+<div id="twinGraphics" class="grid"></div>
+<p id="resetResult" class="callout" aria-live="polite"></p>
+<p id="twinDetails" class="note"></p>
+<p><b>Why it works.</b> Swapping rates without changing the output requires <span class="math">w = z + (b − d)y</span>. A nonzero initial output makes this change incompatible with two zero relay starts. Even with unknown relay starts, one shared value cannot absorb two different values of y(0).</p>
+<p><b>What this means for oxygen.</b> Three distinct nutrient starting values accompanied the same hidden preparation. A fixed affine change of the single hidden state cannot use the nutrient level and still keep that preparation common. The 15.27 oxygen error bound therefore survives every such change with a monotone sensor. Nonlinear changes and different equations remain open.</p></details>
 </section>
 <section id="methods">
 <div class="eyebrow">05 &nbsp; / &nbsp; Study design</div><h2>What the results establish</h2>
 <div class="grid">
 <div><h3>Construction and revision</h3>
 <p>Each run started from a public task, a separately supplied formal reading and 16 clean training trajectories. The hybrid also used four archived Qwen graph proposals per task. Neither condition received fitted parents. Each used a maximum of 20 initial structures with two starts each. A triggered revision could try ten more structures with two starts apiece. Duplicate invitations consumed their slots.</p>
-<p>Numerically eligible fits compete within a band of the smallest training loss plus the larger of 0.0001 and 5% of that loss. Within the band, complete executable support receives priority, then simplicity and fit quality. Separate alternatives and unresolved obligations stay visible. Neither the extra sensors nor the validation outputs select a model.</p></div>
+<p>Numerically eligible fits compete within a band of the smallest training loss plus the larger of 0.0001 and 5% of that loss. Within the band, a fit receives scientific priority only when the reading covers all obligations and the fit passes every binding check. Otherwise simplicity and fit quality determine the forecast. A replacement must retain previously supported requirements and introduce no new conflict. Separate alternatives and unresolved obligations stay visible. Neither the extra sensors nor the validation outputs select a model.</p></div>
 <div><h3>Interpretation and scope</h3>
 <p>A mathematical check covers a specified property of the equations. Some checks depend on the activity seen on the training schedules. Seven readings retain obligations written in words. Even complete formal support does not demonstrate the physical identity of an unmeasured state.</p>
 <p>These are familiar synthetic systems. The extra sensors were hidden from the dynamical search but measured on the same training schedules. Withholding an event here applies only to calibration. These results do not estimate performance on new systems, noisy measurements or an untouched test split.</p></div>
 </div>
+<details><summary>What does the revision actually change?</summary>
+<p>The reading for the nutrient experiment requires one process to deplete both stocks. The first fit let the hidden variable lower the measured rate, but no shared removal appeared in both equations. The verifier asked for another structure. The winning model subtracts the same rate <span class="math">r = 2.4464 y z K² / (y² + K²)</span> from both rates of change, with <span class="math">K = 0.09456</span> in solver coordinates.</p>
+<p>The shared term answers one question about the equations. To examine whether <span class="math">z</span> can represent oxygen, we kept the fitted trajectories fixed and used oxygen measurements that the constructor never received. Even with a different choice of units, the smallest possible worst error is 24.87. <button class="text" data-go="A4">See the equations and the sensor check ↗</button></p></details>
 <details><summary>Reproducibility and numerical limits</summary><p>All curves are local. Scores use full precision, while displayed samples and equations are rounded. Reverse replays verify saved commitments. The original and a second release evaluator agreed on the validation results. Additional diagnostics use two integration resolutions and provide a sensitivity check. They do not enclose the exact solution.</p>
 <div id="hashes"></div></details>
 </section>

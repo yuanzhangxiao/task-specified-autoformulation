@@ -59,11 +59,22 @@
    check(view.system===b.dataset.go && by('sensor').value===b.dataset.sensor,'incorrect sensor link');
  }
  check(by('twinGraphics').querySelectorAll('svg').length===2,'control');
+ const original=by('twinGraphics').innerHTML;
+ for(const [start,expected] of [['1','above'],['-1','below'],['0','coincide']]){
+   by('relayStart').value=start;by('relayStart').dispatchEvent(new Event('change'));
+   check(by('resetResult').textContent.includes(expected),'control sign');
+   check((by('twinGraphics').innerHTML===original)===(start==='0'),'control reset');
+ }
  by('laserNote').dataset.verified=seen+'-rollouts-'+sensors+'-sensors';
  document.documentElement.dataset.smoke=by('laserNote').dataset.verified;
  by('filters').querySelector('button[value=hybrid]').click();
  by('tabs').querySelector('button[value=A4]').click();
  const section=location.hash.slice(1);
+ if(section==='relay'){
+   while(by('top').firstElementChild!==by('design'))by('top').firstElementChild.remove();
+   while(by('design').firstElementChild!==by('twins'))by('design').firstElementChild.remove();
+   by('relayStart').value='1';by('relayStart').dispatchEvent(new Event('change'));
+ }
  if(section==="laser")go("A6");
  if(section==="oxygen"){by("bound").querySelector('details').open=true;by("sensorVisual").scrollIntoView();}
  // Put the requested panel in the first viewport for headless screenshots.
