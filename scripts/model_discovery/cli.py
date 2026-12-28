@@ -9,7 +9,15 @@ from pathlib import Path
 from scripts.formal_evaluation import identity as ids
 from scripts.verification_feedback import revise
 
-from . import compatibility, explain, forecast, pipeline, sensors
+from . import (
+    compatibility,
+    explain,
+    forecast,
+    pipeline,
+    probe_readings,
+    probes,
+    sensors,
+)
 
 
 def fit_command(args: argparse.Namespace) -> dict:
@@ -88,5 +96,31 @@ def main(argv: list[str]) -> None:
     compare.add_argument("pin", help="Digest returned by discover sensors")
     compare.add_argument("--verify", action="store_true")
     compare.set_defaults(run=compatibility.command)
+    suggest = commands.add_parser(
+        "design", help="Find distinguishing measurements before reading sensors"
+    )
+    suggest.add_argument("packet", type=Path)
+    suggest.add_argument("dest", type=Path)
+    suggest.add_argument(
+        "--dossier",
+        action="append",
+        required=True,
+        nargs=2,
+        metavar=("FITS", "INTERPRETATION_PIN"),
+    )
+    suggest.add_argument("--verify", action="store_true")
+    suggest.set_defaults(run=probes.command)
+    evaluate = commands.add_parser("evaluate", help="Check a sealed measurement design")
+    evaluate.add_argument("dest", type=Path)
+    evaluate.add_argument("pin")
+    evaluate.add_argument(
+        "--audit",
+        action="append",
+        required=True,
+        nargs=2,
+        metavar=("SENSORS", "SENSOR_PIN"),
+    )
+    evaluate.add_argument("--verify", action="store_true")
+    evaluate.set_defaults(run=probe_readings.command)
     args = parser.parse_args(argv)
     print(json.dumps(args.run(args), indent=2, sort_keys=True, allow_nan=False))
