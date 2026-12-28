@@ -72,3 +72,11 @@ def test_nearest_witness_preserves_small_nonzero_residual():
     z = p.nearest_failure(y, Policy(0.5, 0.05, 0.95))
     assert np.linalg.norm(y - z) == pytest.approx(0.5 * np.sqrt(3) - 0.4)
     assert p.distances(z)[0, 0] == pytest.approx(0.5)
+
+
+def test_approximate_raw_basis_is_repaired_prior_to_projection():
+    a = np.repeat(np.eye(8), 8, axis=0) / np.sqrt(8)
+    b = a @ (np.eye(8) + 4e-11 * np.ones((8, 8)))
+    p = Panel((Space("a", a), Space("b", b)))
+    assert p.blockage == "unseparated_spaces:b"
+    assert np.max(p.distances(np.full(64, 1e10))) < 1e-4

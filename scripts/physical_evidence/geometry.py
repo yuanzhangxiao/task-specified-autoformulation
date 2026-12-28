@@ -93,8 +93,13 @@ class Space:
     def __post_init__(self):
         if not self.label or self.u.ndim != 2 or min(self.u.shape) < 1:
             raise ValueError("Expected named nonempty space")
-        if not np.allclose(self.u.T @ self.u, np.eye(self.rank), atol=1e-10, rtol=0):
+        gram = self.u.T @ self.u
+        if not np.allclose(gram, np.eye(self.rank), atol=1e-10, rtol=0):
             raise ValueError("Expected an orthonormal basis")
+        # A nearly orthonormal user basis is not itself an exact projector.
+        # Repair it before applying UU' or comparing two subspaces.
+        if np.linalg.norm(gram - np.eye(self.rank)) > 1e-14:
+            object.__setattr__(self, "u", np.linalg.qr(self.u, mode="reduced")[0])
         self.u.setflags(write=False)
 
     @classmethod
