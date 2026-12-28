@@ -18,6 +18,7 @@ from . import (
     probe_readings,
     probes,
     sensors,
+    units,
 )
 
 
@@ -97,6 +98,17 @@ def main(argv: list[str]) -> None:
     compare.add_argument("pin", help="Digest returned by discover sensors")
     compare.add_argument("--verify", action="store_true")
     compare.set_defaults(run=compatibility.command)
+    calibration = commands.add_parser(
+        "units", help="Can a positive change of units explain the linked readings?"
+    )
+    calibration.add_argument("audit", type=Path, help="Sealed sensor directory")
+    calibration.add_argument("pin", help="Digest returned by discover sensors")
+    calibration.add_argument("dest", type=Path)
+    calibration.add_argument(
+        "--limits", type=Path, help="Optional absolute error budget"
+    )
+    calibration.add_argument("--verify", action="store_true")
+    calibration.set_defaults(run=units.command)
     suggest = commands.add_parser(
         "design", help="Find distinguishing measurements before reading sensors"
     )
