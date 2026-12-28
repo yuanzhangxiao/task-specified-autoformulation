@@ -56,27 +56,28 @@ can be computed. Phase C had counted such a program as a failure.
   gets one training run, and of that run the rows up to some row. It is passed over if the
   true later rows would change one of its values, if it does not run, or if a value is not
   finite. Accuracy plays no part.
-- **Copies of the present row stand in for the later ones**, as many as a run is long, in
-  this test and in every forecast. LLM-SR's own evaluator always hands a program a long
-  table, and some programs need one: a delay of five rows stops on four. The copies hold
-  nothing that is not known yet, and a program that does not look ahead gives the same value
-  with and without them.
-- LLM-SR throws its coefficients away, and thousands of new fits would take hours. So a
-  first look at a few rows comes before the fit. It rejects a program only if none of four
-  different sets of coefficients makes it usable. What passes is fitted and tried at about 65
-  rows of every run, among them the first five and those right before the largest changes of
-  an input.
-- `audit` fits 50 random programs of every search that the first look rejected and says how
-  many are usable after all.
-- LLM-SR is charged with all looks and with the fit of the program it keeps. The fit of a
-  program that is passed over repeats what the search was charged with, so it does not
-  count twice.
+- **The program always gets a table as long as LLM-SR's own**, in this test and in every
+  forecast: the rows so far, then copies of the present row. Some programs need that. A delay
+  of five rows stops on four, and the weights of a filter can depend on the number of rows.
+  The copies hold nothing that is not known yet.
+- The first row of a run is not compared. A difference between rows has nothing before it
+  there, and many programs take the row after it.
+- Some programs look ahead only with certain coefficients, and LLM-SR throws its coefficients
+  away. So each program first gets LLM-SR's own fit again, which has to end at the recorded
+  score. It is tried at about 70 rows of every run, among them the first five and those right
+  before the largest changes of an input.
+- Programs with exactly the same score compute the same values, so one of them stands for
+  all. `audit` fits 50 random others of every search and says how many are usable after all.
+- LLM-SR is charged with all looks and with the fit of the program it keeps. The other fits
+  repeat what the search was charged with, so they do not count twice.
+- Every call of a program starts from its text, so nothing is carried from one call, or one
+  forecast, to the next.
 - The list of models says how many better programs were passed over, for which of the two
   reasons, and both scores.
 - A few programs do not run in our confined process although they ran in LLM-SR's, most of
   them because our list of allowed names refuses a name. If one is better than the program to
-  keep, `freeze` stops and names all of them. A person reads them, and
-  `configs/expansion_baselines/llm_sr_read_by_hand.json` says what they found.
+  keep and no program with the same score runs, `freeze` stops and names all of them. A person
+  reads them, and `configs/expansion_baselines/llm_sr_read_by_hand.json` says what they found.
 
 The search itself is untouched, so LLM-SR may spend many samples on programs that look
 ahead.
@@ -131,7 +132,8 @@ and a budget, such as `pysr.s1.common`.
 - **A program of LLM-SR that reads the rows so far runs as it is, along the grid of its
   training runs**, on these rows and copies of the present one. In Phase C such programs
   were rewritten by hand as differential equations. Here nobody rewrites a model. If a
-  program needs the present row only, it is solved like an equation.
+  program needs the present row only, it is solved like an equation. Because of its long
+  table, a program along the grid may take 1,200 seconds.
 - A rollout of more than 300 seconds or with a value that is not finite has failed. Nothing
   is clipped or replaced.
 

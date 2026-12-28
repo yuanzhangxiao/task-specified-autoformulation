@@ -167,7 +167,7 @@ def _programs(
 
     A program that gives every training row the same rate alone as within the table
     is a differential equation and is solved as one. The others run along the grid, on
-    the rows so far and as many copies of the present row as a run is long.
+    the rows so far and copies of the present one, in a table as long as LLM-SR's.
     """
     found = {
         k: (check_program(r["function"], tuple(r["variables"])), r["parameters"])
@@ -193,7 +193,7 @@ def _programs(
         },
         "channels": list(table.channels),
         "step": step,
-        "padding": table.padding,
+        "table_rows": len(table.values),
         "reads_only_the_present": solved is not None,
         "context": context.model_dump(mode="json"),
     }
@@ -592,7 +592,7 @@ def _searches(task: Task) -> dict[str, samples.Search]:
 
 
 def audit(task: Task, count: int) -> list[dict]:
-    """Whether LLM-SR lost a usable program to the first look, for every output."""
+    """Whether one program can stand for all with the same score, for every output."""
     return [
         {"packet": task.packet, "seed": task.seed, "output": output}
         | search.audit(count)

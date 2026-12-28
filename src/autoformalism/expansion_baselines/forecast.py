@@ -12,10 +12,11 @@ A model is run as what it is:
   relative accuracy of 1e-9 and an absolute one of 1e-12;
 * D3's and HDTwinGen's increments are added from sample to sample, as they were fitted;
 * a program that reads the rows so far runs along the grid of its training runs, on
-  these rows and copies of the present one (``samples``).
+  these rows and copies of the present one, in a table as long as LLM-SR's own.
 
 A rollout that is not finite or takes more than 300 seconds is reported as failed.
-Nothing replaces it, and no value is clipped.
+Nothing replaces it, and no value is clipped. A program along the grid has four times as
+long, because of its long table.
 """
 
 from __future__ import annotations
@@ -269,8 +270,8 @@ def _ran(model: dict, runs: Sequence[Trajectory], seconds: float) -> list:
                 targets,
                 runs,
                 step=model["step"],
-                seconds=seconds,
-                padding=model["padding"],
+                seconds=4 * seconds,
+                table_rows=model["table_rows"],
             )
         )
     found = []
@@ -397,7 +398,7 @@ def compare(task: picks.Task, models: Path) -> dict:
         record, data.validation.trajectories, target_scales(data.train, task.outputs)
     )
     wrote = picks.recorded_error(task)  # None if a rollout failed in the campaign
-    if wrote is None and record["model"].get("padding") and np.isfinite(found):
+    if wrote is None and "table_rows" in record["model"] and np.isfinite(found):
         # The campaign hands a program the rows so far only, which can be too few.
         return line | {"status": "runs here, stopped in the campaign"}
     same = np.isclose(found, np.inf if wrote is None else wrote, rtol=1e-3, atol=1e-9)

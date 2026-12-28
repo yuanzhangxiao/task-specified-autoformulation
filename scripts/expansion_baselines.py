@@ -7,7 +7,7 @@
     status    say how far a run is
     freeze    write the models that are ready, and the list of their digests
     check     run the final models on training runs, beside their campaigns' own errors
-    audit     fit some programs of LLM-SR that were passed over without a fit
+    audit     fit some programs of LLM-SR that another one stood for
     forecast  answer the requests of a study with frozen models
 
 ``docs/EXPANSION_EXTERNAL_BASELINES.md`` explains the rules.

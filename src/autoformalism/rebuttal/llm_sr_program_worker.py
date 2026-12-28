@@ -25,9 +25,9 @@ import json
 import math
 import os
 import resource
-import signal
 import sys
 import time
+import types
 from itertools import pairwise
 
 import numpy as np
@@ -99,12 +99,24 @@ def _import(name, globals=None, locals=None, fromlist=(), level=0):
     raise ImportError(f"import of {name!r} is not allowed")
 
 
+#: What a program may ask an array or a number for with ``getattr``. Attributes that
+#: open files, such as ``dump``, are not among them.
+GETTABLE = frozenset({
+    "T", "columns", "dt", "dtype", "imag", "index", "name", "ndim", "real", "shape",
+    "size", "time", "values",
+})
+
+
+class NotOffered(AttributeError):
+    """``getattr`` for something that this process does not offer."""
+
+
 def _getattr(item, name, *default):
-    """``getattr`` for public names of arrays and numbers, and of nothing else."""
-    if type(name) is not str or name.startswith("_"):
-        raise AttributeError("this name is not offered")
+    """``getattr`` for a few names of arrays and numbers, and for nothing else."""
+    if type(name) is not str or name not in GETTABLE:
+        raise NotOffered("this name is not offered")
     if type(item) is not np.ndarray and not isinstance(item, (np.generic, int, float)):
-        raise AttributeError("only arrays and numbers can be asked")
+        raise NotOffered("only arrays and numbers can be asked")
     return getattr(item, name, *default)
 
 
@@ -126,17 +138,38 @@ def _confine() -> bool:
     return True
 
 
-def _load(source: str, name: str):
-    """Define the program as their specification module would, and return it."""
-    namespace = {
+def _namespace() -> dict:
+    """What a program finds around it, as in their specification module."""
+    return {
         "__builtins__": _builtins(),
         "__name__": "llm_sr_program",
         "np": np,
         "MAX_NPARAMS": MAX_NPARAMS,
         "params": [1.0] * MAX_NPARAMS,
     }
+
+
+def _load(source: str, name: str):
+    """Define the program as their specification module would, and return it."""
+    namespace = _namespace()
     exec(compile(source, "<llm-sr program>", "exec"), namespace)
     return namespace[name]
+
+
+def _fresh(source: str, name: str):
+    """The program, defined anew for every call.
+
+    A program can keep something from one call to the next, for example in a global
+    name. A forecast must not depend on what was computed before it.
+    """
+    code = compile(source, "<llm-sr program>", "exec")
+
+    def call(*arguments):
+        namespace = _namespace()
+        exec(code, namespace)
+        return namespace[name](*arguments)
+
+    return call
 
 
 def _refit(function, request: dict) -> dict:
@@ -167,6 +200,8 @@ def _rows(function, inputs: np.ndarray, params: np.ndarray) -> np.ndarray:
                  params.copy()),
         dtype=float,
     )
+    if value.shape == (1, len(fresh)):  # their loss reads a row vector as a column
+        value = value[0]
     if value.shape not in {(), (1,), (len(fresh),)}:
         raise ValueError(
             f"the program returned shape {value.shape} for {len(fresh)} rows"
@@ -198,16 +233,14 @@ def _evaluate(function, request: dict) -> dict:
     return {"outputs": whole.tolist(), "changes": changes, "errors": errors}
 
 
-def _so_far(run: np.ndarray, rows: int, padding: int) -> np.ndarray:
-    """The rows of a run so far, followed by copies of the last one.
+def _so_far(run: np.ndarray, rows: int, length: int) -> np.ndarray:
+    """The rows of a run so far, followed by copies of the last one up to ``length``.
 
-    LLM-SR's evaluator hands a program a long table, and some programs need one: a
-    delay of five rows stops on four. The copies hold nothing that is not known yet,
-    and a program that does not look ahead gives the same value with and without them.
+    LLM-SR's evaluator hands a program one table of always the same length, and some
+    programs need that: a delay of five rows stops on four, and the weights of a filter
+    can depend on the number of rows. The copies hold nothing that is not known yet.
     """
-    if not padding:
-        return run[:rows]
-    copies = np.repeat(run[rows - 1 : rows], padding, axis=0)
+    copies = np.repeat(run[rows - 1 : rows], max(length - rows, 0), axis=0)
     return np.concatenate([run[:rows], copies])
 
 
@@ -217,14 +250,15 @@ def _rollout(functions, request: dict) -> dict:
     The programs see only the trajectory's rows so far: the simulated targets
     and the supplied channels. The output for the last row is the derivative
     there. A predictor step adds the next row, the derivative is taken again
-    on it, and the two derivatives are averaged. With ``padding`` the rows so
-    far are followed by that many copies of the last one (``_so_far``).
+    on it, and the two derivatives are averaged. With ``table_rows`` the rows
+    so far are followed by copies of the last one up to that length
+    (``_so_far``).
     """
     targets = list(request["target_columns"])
     params = [np.asarray(item, dtype=float) for item in request["parameters"]]
     step = float(request["step"])
     seconds = float(request["seconds_per_trajectory"])
-    padding = int(request.get("padding", 0))
+    length = int(request.get("table_rows", 0))
     results = []
     for values in request["trajectories"]:
         history = np.array(values, dtype=float)
@@ -234,7 +268,7 @@ def _rollout(functions, request: dict) -> dict:
             if time.monotonic() > deadline:
                 raise TimeoutError(f"the rollout ran past {seconds:g} s")
             derivative = np.array([
-                _rows(function, _so_far(history, rows, padding), vector)[rows - 1]
+                _rows(function, _so_far(history, rows, length), vector)[rows - 1]
                 for function, vector in zip(functions, params, strict=True)
             ])
             if not np.isfinite(derivative).all():
@@ -283,102 +317,66 @@ def _alone(function, inputs: np.ndarray, params: np.ndarray) -> float:
     return float(np.max(difference, initial=0.0)) / scale
 
 
-#: Errors that say something about this process and nothing about the program: a name
-#: or module that it is not offered, or its memory limit.
-OURS = (NameError, ImportError, AttributeError, MemoryError)
+def _is_ours(error: BaseException) -> bool:
+    """Whether an error is this process's fault and says nothing about the program.
+
+    That is a builtin or a part of a module that LLM-SR's evaluator offers and this
+    process does not, or the memory limit. A name that exists nowhere, a variable that
+    was never set and an attribute of ``None`` are the program's own mistakes.
+    """
+    if isinstance(error, (ImportError, MemoryError, NotOffered)):
+        return True
+    if isinstance(error, AttributeError):
+        return isinstance(getattr(error, "obj", None), types.ModuleType)
+    if isinstance(error, NameError) and not isinstance(error, UnboundLocalError):
+        return hasattr(builtins, error.name or "")
+    return False
 
 
-class _TooLong(BaseException):
-    """One program of a screen used up its time; its own ``except`` cannot take this."""
-
-
-def _too_long(*_) -> None:
-    raise _TooLong
-
-
-def _runs(request: dict) -> list[np.ndarray]:
-    """The table cut into its runs."""
-    ends = np.cumsum(request["rows"])[:-1]
-    return np.split(np.asarray(request["inputs"], dtype=float), ends)
-
-
-def _obstacle(function, runs, params, rows, request, fitted) -> dict | None:
-    """Why a program cannot be computed in a forecast, or None if nothing says so.
+def _obstacle(function, request: dict, params: np.ndarray) -> dict | None:
+    """Why a program cannot be computed in a forecast, or None if it can.
 
     As in a forecast, it gets one run, and of that run the rows up to some row with
-    copies of that row behind them. It has to give the values that it gives with the
-    true later rows (``ahead``), it has to run, and its values have to be finite
-    (``stops``). ``rows`` says up to which rows every run is tried. Before the fit, a
-    value that is not finite says nothing, and if most are so, it is ``unknown``.
+    copies of that row behind them. It has to run and to give finite values
+    (``stops``), and the true later rows must not change a value (``ahead``). The first
+    row of a run is left out of that comparison: a difference between rows has nothing
+    before it there, and many programs take the one after it.
     """
-    tolerance, padding = float(request["tolerance"]), int(request["padding"])
-    tried = compared = 0
-    for number, (run, wanted) in enumerate(zip(runs, rows, strict=True)):
-        try:
-            whole = np.array(_rows(function, run, params))
-            finite = np.isfinite(whole)
-            if fitted and not finite.all():
+    table = np.asarray(request["inputs"], dtype=float)
+    runs = np.split(table, np.cumsum(request["rows"])[:-1])
+    try:
+        largest = float(np.max(np.abs(_rows(function, table, params)), initial=0.0))
+        if not math.isfinite(largest):
+            raise FloatingPointError("a value is not finite")
+        for number, (run, wanted) in enumerate(
+            zip(runs, request["look_at"], strict=True)
+        ):
+            true = np.array(_rows(function, _so_far(run, len(run), len(table)), params))
+            if not np.isfinite(true[: len(run)]).all():
                 raise FloatingPointError("a value is not finite")
-            tried, compared = tried + len(wanted), compared + int(finite[wanted].sum())
-            scale = float(np.max(np.abs(whole[finite]), initial=0.0)) or 1.0
             for row in wanted:
-                table = _so_far(run, row + 1, padding)
-                found = _rows(function, table, params)[: row + 1]
-                with np.errstate(invalid="ignore"):
-                    same = np.abs(found - whole[: row + 1]) <= tolerance * scale
-                if not (same | ~finite[: row + 1]).all():
+                now = _rows(function, _so_far(run, row + 1, len(table)), params)
+                if not np.isfinite(now[row]):
+                    raise FloatingPointError("a value is not finite")
+                change = np.abs(now[1 : row + 1] - true[1 : row + 1])
+                if not (change <= float(request["tolerance"]) * largest).all():
                     return {"ahead": {"run": number, "row": row}}
-        except OURS:
+    except Exception as exc:
+        if _is_ours(exc):
             raise
-        except Exception as exc:
-            return {"stops": f"{type(exc).__name__}: {exc}"[:200]}
-    return None if 2 * compared >= tried else {"unknown": True}
+        return {"stops": f"{type(exc).__name__}: {exc}"[:200]}
+    return None
 
 
-def _screen(functions, request: dict) -> dict:
-    """A first look at programs before any fit: what is wrong with each, or None.
-
-    A program runs with several fixed coefficient vectors, because its coefficients can
-    switch a look ahead on and off. Something is wrong only if there is an obstacle with
-    the first vector, from which LLM-SR's fit starts, and if no other vector is free of
-    obstacles. All other programs need their fit and the close look.
-    """
-    runs, rows, usual = _runs(request), request["look_at"], np.geterr()
-    vectors = [np.asarray(vector, dtype=float) for vector in request["vectors"]]
-    signal.signal(signal.SIGPROF, _too_long)
-
-    def judged(function) -> dict | None:
-        found = []
-        for params in vectors:
-            said = _obstacle(function, runs, params, rows, request, False)
-            if said is None or (not found and "unknown" in said):
-                return None
-            found.append(said)
-        return next((said for said in found if "ahead" in said), found[0])
-
-    found = []
-    for function in functions:
-        np.seterr(**usual)
-        signal.setitimer(signal.ITIMER_PROF, float(request["seconds_each"]), 1.0)
-        try:
-            found.append(judged(function))
-        except (_TooLong, *OURS):
-            found.append(None)
-        finally:
-            signal.setitimer(signal.ITIMER_PROF, 0.0)
-    return {"found": found}
-
-
-def _causal(function, request: dict) -> dict:
-    """The close look at a program with its coefficients, or with LLM-SR's own fit."""
+def _look(function, fresh, request: dict) -> dict:
+    """What is wrong with a program, with its coefficients or with LLM-SR's own fit."""
     began = time.process_time()
     if request["parameters"] is None:
         fitted = _refit(function, request)
     else:
-        fitted = {"x": request["parameters"], "fun": 0.0}
-    middle, params = time.process_time(), np.asarray(fitted["x"], dtype=float)
-    rows = request["look_at"]
-    found = _obstacle(function, _runs(request), params, rows, request, True)
+        fitted = {"x": request["parameters"], "fun": None}
+    middle = time.process_time()
+    found = _obstacle(fresh, request, np.asarray(fitted["x"], dtype=float))
     return {
         **fitted,
         "found": found,
@@ -490,6 +488,12 @@ def main() -> None:
                 request["sources"], request["names"], strict=True
             )
         ]
+        fresh = [
+            _fresh(source, name)
+            for source, name in zip(
+                request["sources"], request["names"], strict=True
+            )
+        ]
         mode = request["mode"]
         if mode == "refit":
             (function,) = functions
@@ -498,21 +502,18 @@ def main() -> None:
             (function,) = functions
             reply = _evaluate(function, request)
         elif mode == "rollout":
-            reply = _rollout(functions, request)
+            reply = _rollout(fresh, request)
         elif mode == "solve":
-            reply = _solve(functions, request)
-        elif mode == "screen":
-            reply = _screen(functions, request)
-        elif mode == "causal":
-            (function,) = functions
-            reply = _causal(function, request)
+            reply = _solve(fresh, request)
+        elif mode == "look":
+            (function,), (anew,) = functions, fresh
+            reply = _look(function, anew, request)
         else:
             raise ValueError(f"unknown mode {mode!r}")
     except BaseException as exc:
         reply = {"error": f"{type(exc).__name__}: {exc}"}
     reply["memory_limited"] = memory_limited
     reply["seconds"] = round(time.monotonic() - started, 3)
-    reply["processor_seconds"] = time.process_time()  # with the start of the process
     reply_stream.write(json.dumps(reply))
     reply_stream.flush()
 

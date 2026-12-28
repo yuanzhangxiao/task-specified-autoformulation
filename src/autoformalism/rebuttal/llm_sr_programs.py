@@ -47,6 +47,7 @@ from numpy.typing import NDArray
 from autoformalism.data import DatasetSplit, SplitName, TrainingScaler, Trajectory
 from autoformalism.expressions import ValidationContext
 from autoformalism.fitting.models import FitConfig
+from autoformalism.rebuttal.llm_sr_program_worker import GETTABLE
 from autoformalism.rebuttal.llm_sr_upstream import MAX_NPARAMS, InexpressibleProgram
 
 #: The script that runs a program, launched by path with the same interpreter.
@@ -182,11 +183,6 @@ FORBIDDEN_NAMES = frozenset({
 })
 
 
-#: Attributes that programs look for on their arrays, which do not have them, as in
-#: ``if hasattr(level, "time"): t = getattr(level, "time")``.
-SOUGHT_ON_ARRAYS = frozenset({"time", "index", "columns", "name", "values", "dt"})
-
-
 class ProgramRefused(InexpressibleProgram):
     """A program outside the allowlist, or one that failed to run."""
 
@@ -251,10 +247,9 @@ def check_program(source: str, variables: Sequence[str]) -> CheckedProgram:
 def _harmless_forms(function: ast.FunctionDef, nodes: Sequence[ast.AST]) -> set[int]:
     """Two forms whose names are refused elsewhere, as the ids of the nodes concerned.
 
-    ``getattr`` with a written-out name that a program may use anyway; the worker's own
-    ``getattr`` answers for arrays and numbers only. And a result that is stored on the
-    function itself under a public name. Reading it back stays refused, because that
-    would carry something from one call to the next.
+    ``getattr`` with a written-out name out of a short list, mostly of attributes that
+    programs seek on their arrays, as in ``if hasattr(level, "time")``. And a result
+    that is stored on the function itself under a public name.
     """
     found = set()
     for node in nodes:
@@ -265,7 +260,7 @@ def _harmless_forms(function: ast.FunctionDef, nodes: Sequence[ast.AST]) -> set[
             and len(node.args) in (2, 3)
             and not node.keywords
             and isinstance(node.args[1], ast.Constant)
-            and node.args[1].value in ALLOWED_ATTRIBUTES | SOUGHT_ON_ARRAYS
+            and node.args[1].value in GETTABLE
         ):
             found.add(id(node.func))
         for target in node.targets if isinstance(node, ast.Assign) else ():
@@ -511,100 +506,23 @@ def training_outputs(
 
 # --- can a program be computed in a forecast? -------------------------------
 
-#: Coefficients for a first look, before any fit: the ones LLM-SR's fit starts from, and
-#: three sets of unequal small, large and negative ones. A program can use a central
-#: difference for a short delay and a filter for a long one, so one set is not enough.
-FIRST_LOOK = (
-    (1.0,) * MAX_NPARAMS,
-    tuple(0.31 + 0.17 * number for number in range(MAX_NPARAMS)),
-    tuple(3.7 + 2.9 * number for number in range(MAX_NPARAMS)),
-    tuple(-0.43 - 0.23 * number for number in range(MAX_NPARAMS)),
-)
 #: One of the two reasons why a program cannot be computed in a forecast. The other is
 #: that it does not run on a single run, or gives a value there that is not finite.
 READS_LATER_ROWS = "it reads later rows"
 
 
-def _look_request(
-    mode: str,
-    programs: Sequence[CheckedProgram],
-    values: NDArray[np.float64],
-    rows_per_trajectory: Sequence[int],
-    look_at: Sequence[Sequence[int]],
-    **more,
-) -> dict:
-    if sum(rows_per_trajectory) != len(values):
-        raise ValueError("the trajectories' rows do not add up to the table")
-    return {
-        "mode": mode,
-        "sources": [program.source for program in programs],
-        "names": [program.name for program in programs],
-        "inputs": np.asarray(values, dtype=float).tolist(),
-        "rows": list(rows_per_trajectory),
-        "look_at": [list(rows) for rows in look_at],
-        "padding": max(rows_per_trajectory),
-        "tolerance": LOOK_AHEAD_TOLERANCE,
-        **more,
-    }
-
-
-def screen_programs(
-    programs: Sequence[CheckedProgram],
-    values: NDArray[np.float64],
-    rows_per_trajectory: Sequence[int],
-    look_at: Sequence[Sequence[int]],
-    *,
-    seconds: float = 30.0,
-) -> tuple[list[str | None], float]:
-    """Why programs cannot be computed in a forecast, as far as a first look says.
-
-    None means that only ``close_look`` can tell. There is no fit, every run is tried
-    up to a few rows only (``look_at``), and all programs share one process, so
-    thousands of them take minutes. If one of them ends that process, each is looked at
-    alone. The second value is the processor time of it all.
-    """
-    vectors = [list(vector) for vector in FIRST_LOOK]
-    request = _look_request(
-        "screen",
-        programs,
-        values,
-        rows_per_trajectory,
-        look_at,
-        vectors=vectors,
-        seconds_each=seconds,
-    )
-    try:
-        reply = run_worker(request, seconds=(seconds + 5.0) * len(programs) + 60.0)
-        found = [None if item is None else _said(item) for item in reply["found"]]
-        return found, reply["processor_seconds"]
-    except ProgramRefused:
-        if len(programs) == 1:
-            return [None], 0.0
-    alone = [
-        screen_programs([p], values, rows_per_trajectory, look_at, seconds=seconds)
-        for p in programs
-    ]
-    return [found[0] for found, _ in alone], sum(spent for _, spent in alone)
-
-
-def _said(item: dict) -> str:
-    """A worker's finding in words."""
-    if "ahead" in item:
-        return READS_LATER_ROWS
-    return f"it does not run on a single run: {item['stops']}"
-
-
 @dataclass(frozen=True)
-class CloseLook:
-    """What a close look at a program found, and its processor seconds."""
+class Look:
+    """A program with its coefficients: what is wrong with it, and what that took."""
 
     parameters: tuple[float, ...]
-    obstacle: str | None
+    loss: float | None  # of LLM-SR's own fit
+    obstacle: str | None  # why it cannot be computed in a forecast
     fit_seconds: float
     look_seconds: float
 
 
-def close_look(
+def look_at_program(
     program: CheckedProgram,
     values: NDArray[np.float64],
     rows_per_trajectory: Sequence[int],
@@ -613,29 +531,41 @@ def close_look(
     label: NDArray[np.float64] | None = None,
     parameters: Sequence[float] | None = None,
     seconds: float = 3600.0,
-) -> CloseLook:
+) -> Look:
     """Whether a program with its coefficients can be computed in a forecast.
 
     It can if it gives finite values on every training run alone, and if no value up to
-    a row in ``look_at`` changes when copies of that row replace the later ones. Without
-    ``parameters`` the coefficients are those of LLM-SR's own fit to ``label``.
+    a row in ``look_at`` changes when copies of that row replace the later ones. The
+    program always gets a table as long as ``values``. Without ``parameters`` the
+    coefficients are those of LLM-SR's own fit to ``label``.
     """
     if (label is None) == (parameters is None):
         raise ValueError("either a label to fit or the coefficients are needed")
-    request = _look_request(
-        "causal",
-        [program],
-        values,
-        rows_per_trajectory,
-        look_at,
-        parameters=None if parameters is None else list(parameters),
-        outputs=None if label is None else np.asarray(label, dtype=float).tolist(),
+    if sum(rows_per_trajectory) != len(values):
+        raise ValueError("the trajectories' rows do not add up to the table")
+    reply = run_worker(
+        {
+            "mode": "look",
+            "sources": [program.source],
+            "names": [program.name],
+            "inputs": np.asarray(values, dtype=float).tolist(),
+            "rows": list(rows_per_trajectory),
+            "look_at": [list(rows) for rows in look_at],
+            "tolerance": LOOK_AHEAD_TOLERANCE,
+            "parameters": None if parameters is None else list(parameters),
+            "outputs": None if label is None else np.asarray(label, float).tolist(),
+        },
+        seconds=seconds,
     )
-    reply = run_worker(request, seconds=seconds)
-    found = reply["found"]
-    return CloseLook(
+    found, obstacle = reply["found"], None
+    if found is not None:
+        obstacle = READS_LATER_ROWS
+        if "stops" in found:
+            obstacle = f"it does not run on a single run: {found['stops']}"
+    return Look(
         parameters=tuple(float(value) for value in reply["x"]),
-        obstacle=None if found is None else _said(found),
+        loss=reply["fun"],
+        obstacle=obstacle,
         fit_seconds=reply["fit_seconds"],
         look_seconds=reply["look_seconds"],
     )
@@ -712,13 +642,13 @@ def program_rollouts(
     *,
     step: float,
     seconds: float = 60.0,
-    padding: int = 0,
+    table_rows: int = 0,
 ) -> list[dict]:
     """Each trajectory rolled out along its grid, or why it could not be.
 
     Only the first row of the targets is read. ``seconds`` bounds each trajectory.
     The worker as a whole can refuse the request, which raises ``ProgramRefused``.
-    ``padding`` copies of the present row follow the rows so far (see the worker).
+    Copies of the present row follow the rows so far, up to ``table_rows`` in all.
     """
     ordered = [programs[target] for target in targets]
     reply = run_worker(
@@ -734,7 +664,7 @@ def program_rollouts(
             "target_columns": [list(channels).index(target) for target in targets],
             "step": step,
             "seconds_per_trajectory": seconds,
-            "padding": padding,
+            "table_rows": table_rows,
         },
         seconds=seconds * len(trajectories) + 60.0,
     )

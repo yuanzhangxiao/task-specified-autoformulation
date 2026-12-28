@@ -93,6 +93,7 @@ def test_the_allowlist_accepts_what_the_pilots_programs_use() -> None:
         ("m = __import__('os')\nreturn x", "the name __import__"),
         ("f = getattr(np, 'load')\nreturn x", "getattr is not allowed"),
         ("f = getattr(x, '__class__')\nreturn x", "getattr is not allowed"),
+        ("f = getattr(x, 'dump')\nreturn x", "getattr is not allowed"),
         ("n = 'ti' + 'me'\nf = getattr(x, n)\nreturn x", "getattr is not allowed"),
         ("g = getattr\nf = g(x, 'time')\nreturn x", "getattr is not allowed"),
         ("equation._x = x\nreturn x", "the attribute _x"),
@@ -172,16 +173,27 @@ def _raw(source: str, mode: str = "evaluate", **request) -> dict:
         ("import os\nreturn x", "import of 'os' is not allowed"),
         ("import subprocess\nreturn x", "import of 'subprocess' is not allowed"),
         ("open('f', 'w')\nreturn x", "name 'open' is not defined"),
-        ("getattr(np, 'load')\nreturn x", "only arrays and numbers"),
+        ("getattr(np, 'load')\nreturn x", "this name is not offered"),
         ("getattr(equation, 'time')\nreturn x", "only arrays and numbers"),
         ("getattr(x, '__class__')\nreturn x", "this name is not offered"),
-        ("g = globals()['__builtins__']['getattr']\nreturn g(np, 'pi')", "only arrays"),
+        ("g = globals()['__builtins__']['getattr']\nreturn g(np, 'T')", "only arrays"),
         ("return eval('x')", "name 'eval' is not defined"),
     ],
 )
 def test_the_worker_binds_only_listed_modules_and_builtins(body, error) -> None:
     with pytest.raises(ProgramRefused, match=error):
         _raw(_program(body))
+
+
+def test_an_array_cannot_be_written_to_a_file(tmp_path) -> None:
+    """``dump`` would empty an existing file before the limit on writing stops it."""
+    kept = tmp_path / "kept.txt"
+    kept.write_text("kept")
+    body = f"g = globals()['__builtins__']['getattr']\ng(x, 'dump')({str(kept)!r})"
+    check_program(_program(body + "\nreturn x"), VARIABLES)  # the list lets it pass
+    with pytest.raises(ProgramRefused, match="this name is not offered"):
+        _raw(_program(body + "\nreturn x"))
+    assert kept.read_text() == "kept"
 
 
 def test_numpys_own_lazy_imports_pass_the_workers_import() -> None:
