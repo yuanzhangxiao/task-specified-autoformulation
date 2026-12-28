@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>When a requirement changes an equation · Autoformalism</title>
+<style>@CSS@</style>
+</head>
+<body>
+<header><div class="wrap mast"><a href="#top">AUTOFORMALISM <span> / RESEARCH</span></a><nav aria-label="Report sections"><a href="#scores">Outcomes</a><a href="#curves">Trajectories</a><a href="#repairs">Repairs</a><a href="#effort">Budget</a></nav></div></header>
+<main class="wrap" id="top">
+<div class="kicker">Expanded suite &nbsp; / &nbsp; 28 December 2026 &nbsp; / &nbsp; Development validation</div>
+<h1>When a requirement<br>changes an equation</h1>
+<p class="lead" id="takeaway">Loading the sealed trajectories…</p>
+<noscript>This interactive review needs JavaScript. The companion Markdown report and CSV tables work offline without it.</noscript>
+<div id="headline" class="cards"></div>
+<div class="note" id="scope"></div>
+<section id="scores">
+<div class="eyebrow">01 &nbsp; Comparative experiment</div>
+<h2>What improved, and why?</h2>
+<div class="tabs" id="panels" role="group" aria-label="Choose starting pool"></div>
+<p id="panelInfo"></p>
+<div class="sheet" id="outcomes"></div>
+<p class="small">Each system has the same weight. Lower NMSE is better. “Executable” counts selected forecasts passing the checks we could implement. “Any pass” also allows a separate alternative. “Full reading” additionally requires coverage of the entire requirement. Rows with a † are exploratory.</p>
+<div id="why" class="note"></div>
+<details><summary>How did the search and selection work?</summary>
+<ol>
+<li>Keep the supplied reading fixed. Distinguish contrary evidence, unresolved evidence and claims outside the verifier. Refine a disputed numerical test with the coefficients fixed when its prerequisites hold.</li>
+<li>Keep the established binding findings. For a repairable failure, nominate edits from typed processes, signal roles and training evidence. Each fitting method receives ten invitations, each with two optimization starts. Numerical controls refit the same equations.</li>
+<li>The fixed search uses the same trigger, requirements, operator library and structural screens. The adaptive search also uses the particular failed checks and the first five pairs of fits. The guarded version requires competitive progress before reprioritizing.</li>
+<li>Reject numerical failures, lost passes and new conflicts. Include the retained candidates in the original pool. Only the selected parent's descendants can affect the forecast. A separate challenge on a rejected parent cannot win a forecast slot.</li>
+<li>For loss L, use a tolerance of max(0.0001, 0.05 L). Check competitiveness against the parent. Use the updated pool minimum for final selection. With incomplete interpretation, keep the numerical simplicity rule and report a supported alternative separately.</li>
+</ol>
+</details>
+<h3>Forecast error by system</h3>
+<p>Choose a row to compare its trajectories, equations and evidence. A dot after an error records the status of the executable checks.</p>
+<div class="legend"><span><i class="supported"></i>Supported</span><span><i class="unresolved"></i>Unresolved</span><span><i class="conflicting"></i>Conflict</span></div>
+<div class="sheet" id="systems"></div>
+</section>
+<section id="curves">
+<div class="eyebrow">02 &nbsp; Equation audit</div>
+<h2>Follow one forecast</h2>
+<div id="explore" class="controls">
+<label>System<select id="task"></select></label>
+<label>Starting pool<select id="pool"></select></label>
+<label>Compare with the starting forecast<select id="method"></select></label>
+<label>Split<select id="split"><option value="validation">Development validation</option><option value="train">Training</option></select></label>
+<label>Whole trajectory<select id="event"></select></label>
+<label>View<select id="display"><option value="level">Measured values and predictions</option><option value="error">Prediction minus observation</option></select></label>
+</div>
+<div id="focus"></div>
+<div id="chips"></div>
+<div class="legend lines"><span><b></b>Observation</span><span><b class="old"></b>Starting forecast</span><span><b class="new"></b>Comparison</span></div>
+<div id="plots"></div><p class="small">The clock and output axes use the public units. Every observed sample after the initial value counts in the error. Input plots show the commanded values. Hover or focus a plot and use the arrow keys to inspect individual samples. Hold Shift to move ten at a time.</p>
+<div id="pair"></div>
+<div id="interpret"></div>
+<div id="invitations"></div>
+</section>
+<section id="repairs">
+<div class="eyebrow">03 &nbsp; Mechanism checks</div>
+<h2>Could the failed models be repaired?</h2>
+<p>The best failed parent in each category is an extra diagnostic. A parent can also be a selected forecast or one of the distinct missing-route controls. These rows overlap. Keep their denominators separate.</p>
+<div class="controls two">
+<label>Starting pool<select id="sample"></select></label>
+<label>Parent group<select id="cohort"></select></label>
+</div>
+<div class="sheet" id="capacity"></div>
+<p class="small">“In tolerance” compares the best passing descendant against its own parent. “In updated band” compares it against the best numerical loss in the pool after that one intervention. “New graph” means the lowest-loss passing child uses a structure absent from that starting pool.</p>
+<details id="budgetDetail"><summary>How quickly did a competitive repair appear?</summary>
+<p>Each column allows one more nomination and its two starts. The entries count parents with a passing repair whose training NMSE is within the indicated tolerance. This training-only analysis replays prefixes of the original search. It does not spend new fits or change a selection.</p>
+<label>Tolerance relative to<select id="threshold"><option value="updated_band">Updated pool minimum</option><option value="competitive">Starting parent</option><option value="pass">No accuracy limit</option></select></label>
+<div id="budgetCurve" class="sheet"></div>
+</details>
+<h3>Trace the edit</h3>
+<div class="controls two"><label>Parent and finding<select id="case"></select></label><label>Search method<select id="arm"></select></label></div>
+<div id="trace"></div>
+<details><summary>What was protected?</summary><p>Each admitted descendant must retain every previously supported binding requirement and introduce no new conflict. The check applies both to the immediate predecessor and to the starting model. This protects the verdict on each requirement. It cannot guarantee retention of every matched step within an unresolved response.</p>
+<p>Among the original three fitting methods, 25 otherwise retained starts lost at least one previously matched response direction. All were outside the starting parent's accuracy tolerance. None passed all executable checks or became a selected forecast.</p></details>
+</section>
+<section id="effort">
+<div class="eyebrow">04 &nbsp; Accounting and scope</div>
+<h2>What was held equal?</h2>
+<div id="resource"></div>
+<div class="sheet" id="budget"></div>
+<div class="note">An accepted graph can establish an ordered route, a shared process or a testable sign under the verifier's assumptions. A hidden quantity's physical identity still needs independent evidence. This study used previously seen, named, hard, noiseless development tasks and independent formal readings. The inputs were fitted candidates from earlier searches. No new language-model proposals, benchmark mutations or test trajectories entered the comparison.</div>
+<details><summary>Reproduction identifiers</summary><div id="seals"></div></details>
+</section>
+<footer>Autoformalism &nbsp;·&nbsp; Scientific verification and model revision &nbsp;·&nbsp; Training and development validation only</footer>
+</main>
+<script type="application/json" id="dataset">@DATA@</script>
+<script>
+"use strict";
+@JS@
+@SMOKE@
+</script>
+</body>
+</html>
