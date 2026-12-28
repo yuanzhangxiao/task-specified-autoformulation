@@ -6,6 +6,7 @@ import hashlib
 import json
 import sys
 import threading
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -29,9 +30,10 @@ from autoformalism.rebuttal import llm_ode_campaign, llm_sr_campaign, llm_sr_pro
 from autoformalism.rebuttal import phase_c_baselines as pcb
 from autoformalism.rebuttal.llm_ode_campaign import SELECTION_METRIC
 from autoformalism.rebuttal.llm_sr_programs import (
+    CloseLook,
     ProgramRefused,
     check_program,
-    forecast_obstacle,
+    close_look,
 )
 from autoformalism.rebuttal.llm_sr_upstream import best_sample, build_specification
 from autoformalism.rebuttal.prefit_replay import sealed_write
@@ -802,14 +804,18 @@ FINE = {
 
 
 def _first_look(table: samples.Table, *programs, seconds=30.0) -> list[str | None]:
-    return samples.screen_programs(
+    found, spent = samples.screen_programs(
         programs, table.values, table.rows, table.look_at(), seconds=seconds
     )
+    assert spent >= 0
+    return found
 
 
 def _close_look(table: samples.Table, program, parameters=(1.0,) * 10) -> str | None:
     rows = table.look_at(closely=True)
-    return forecast_obstacle(program, parameters, table.values, table.rows, rows)
+    found = close_look(program, table.values, table.rows, rows, parameters=parameters)
+    assert found.parameters == tuple(parameters) and found.look_seconds > 0
+    return found.obstacle
 
 
 @pytest.mark.parametrize("name", [*AHEAD, *STOPS, *FINE])
@@ -843,13 +849,8 @@ def test_the_close_look_finds_what_the_first_look_cannot():
 
 
 def test_a_look_ahead_that_a_coefficient_switches_is_left_to_the_fit():
-    """Found in a real search: a short delay takes a central difference there."""
     table = _table()
-    switch = (
-        "    if 0 < params[2] < 1:\n"
-        "        return params[0] * level - params[2] * np.gradient(level)\n"
-        "    return params[0] * level\n"
-    )
+    switch = SWITCH.format(limit=1)
     vanishes = "    return level + (params[0] - params[1]) * np.roll(level, -1)\n"
     grows = "    return np.gradient(level) + 0 * np.exp(300 * params[3] * level)\n"
     for body, first in ((switch, None), (vanishes, None), (grows, "later rows")):
@@ -894,22 +895,20 @@ def test_a_name_that_only_we_do_not_offer_is_not_the_programs_fault():
     assert _first_look(table, program) == [None]
     with pytest.raises(ProgramRefused, match="NameError"):
         _close_look(table, program)
+    with pytest.raises(ValueError, match="either a label"):
+        close_look(program, table.values, table.rows, table.look_at())
 
 
-def test_the_first_look_ends_with_the_first_program_that_has_no_obstacle():
+def test_a_slow_or_a_huge_program_leaves_the_others_their_first_look():
     table = _table()
     huge = "    return level + np.zeros(10**17)[: len(level)]\n"  # refused at once
     slow = "    while True:\n        pass\n"
-    ahead, fine = AHEAD["a mean of everything"], FINE["a memory"]
-
-    def look(*bodies):
-        programs = [check_program(HEAD + b, ("level", "inflow")) for b in bodies]
-        return _first_look(table, *programs, seconds=1.0)
-
-    later = "it reads later rows"
-    assert look(ahead, ahead, fine, ahead) == [later, later, None]
-    assert look(ahead, slow, ahead) == [later, None]  # the fit and all rows will tell
-    assert look(ahead, huge, ahead) == [later, None]
+    bodies = [AHEAD["a mean of everything"], slow, huge, FINE["a memory"]]
+    bodies.append(AHEAD["a central difference"])
+    programs = [check_program(HEAD + b, ("level", "inflow")) for b in bodies]
+    later = "it reads later rows"  # the fit and the close look tell about the others
+    found = _first_look(table, *programs, seconds=1.0)
+    assert found == [later, None, None, None, later]
 
 
 def test_programs_are_looked_at_alone_if_one_ends_their_process(monkeypatch):
@@ -925,8 +924,8 @@ def test_programs_are_looked_at_alone_if_one_ends_their_process(monkeypatch):
     monkeypatch.setattr(llm_sr_programs, "run_worker", worker)
     bodies = [AHEAD["a mean of everything"], FINE["a memory"], FINE["the row before"]]
     programs = [check_program(HEAD + b, ("level", "inflow")) for b in bodies]
-    assert _first_look(table, *programs) == ["it reads later rows", None]
-    assert asked == [3, 1, 1]
+    assert _first_look(table, *programs) == ["it reads later rows", None, None]
+    assert asked == [3, 1, 1, 1]
 
 
 def _search(folder: Path, programs: list[tuple[float | None, str]]) -> samples.Search:
@@ -966,32 +965,53 @@ def test_llm_sr_keeps_its_best_program_that_can_be_computed_in_a_forecast(tmp_pa
     assert _search(tmp_path / "none", [(None, FINE["a memory"])]).best() is None
 
 
+SWITCH = (  # found in a real search: a short delay takes a central difference
+    "    if 0 < params[2] < {limit}:\n"
+    "        return params[0] * level - params[2] * np.gradient(level)\n"
+    "    return params[0] * level + params[1] * inflow\n"
+)
+
+
+@pytest.mark.parametrize("jobs", [1, 4])
 def test_the_fit_of_a_program_that_is_passed_over_does_not_count_twice(
+    tmp_path, monkeypatch, jobs
+):
+    """The charge is the same whether the programs are fitted one by one or at once."""
+    monkeypatch.setattr(samples, "JOBS", jobs)
+    bodies = [(-0.5, FINE["a memory"]), (-0.6, FINE["the row before"])]
+    bodies += [(-0.1 * i, SWITCH.format(limit=3)) for i in (1, 2)]
+    search, asked = _search(tmp_path / "s", bodies), []
+
+    def screen(programs, *_):
+        return [None] * len(programs), 1.0 * len(programs)
+
+    def close(program, values, rows, look_at, *, label):
+        fitted = close_look(program, values, rows, look_at, label=label)
+        asked.append(program.source)
+        assert len(look_at[0]) > 5 and label.shape == (len(values),)
+        return CloseLook(fitted.parameters, fitted.obstacle, 1000.0, 10.0)
+
+    monkeypatch.setattr(samples, "screen_programs", screen)
+    monkeypatch.setattr(samples, "close_look", close)
+    kept = search.best()
+    assert (kept.sample, kept.ahead, kept.stops) == (0, 2, 0)
+    assert kept.seconds == 3 * 1.0 + 3 * 10.0 + 1000.0
+    assert len(asked) == (3 if jobs == 1 else 4)  # the last one ahead of time
+
+
+def test_the_kept_program_has_the_coefficients_that_were_looked_at(
     tmp_path, monkeypatch
 ):
-    old = "    old = np.roll(level, 1)\n    return params[0] * level + 0 * old\n"
-    search = _search(tmp_path / "s", [(-0.5, FINE["a memory"]), (-0.1, old)])
-    clock = [0.0]
-    monkeypatch.setattr(samples.processor, "used", lambda: clock[0])
-    real = samples.recover_picks, samples.forecast_obstacle, samples.screen_programs
-
-    def costs(function, seconds):
-        def call(*arguments, **named):
-            clock[0] += seconds
-            return function(*arguments, **named)
-
-        return call
-
-    monkeypatch.setattr(samples, "recover_picks", costs(real[0], 1000.0))
-    monkeypatch.setattr(
-        samples,
-        "forecast_obstacle",
-        costs(lambda program, *_: "stops" if "old" in program.source else None, 10.0),
-    )
-    monkeypatch.setattr(samples, "screen_programs", costs(real[2], 1.0))
+    search = _search(tmp_path / "s", [(-0.5, FINE["a memory"])])
     kept = search.best()
-    assert (kept.sample, kept.ahead, kept.stops) == (0, 0, 1)
-    assert kept.seconds == 2 * 1.0 + 2 * 10.0 + 1000.0
+    assert tuple(kept.record["parameters"]) == search._close[0].parameters
+
+    def other(*arguments, **named):
+        return replace(close_look(*arguments, **named), parameters=(1.0,) * 10)
+
+    monkeypatch.setattr(samples, "close_look", other)
+    with pytest.raises(samples.RefusedHere, match="two fits of it differ"):
+        _search(tmp_path / "t", [(-0.5, FINE["a memory"])]).best()
 
 
 def test_the_audit_finds_a_usable_program_that_the_first_look_rejected(
@@ -1003,17 +1023,25 @@ def test_the_audit_finds_a_usable_program_that_the_first_look_rejected(
         (-0.2, FINE["a memory"]),
         (-0.3, AHEAD["a mean of everything"]),
     ]
-    clean = {"kept": 2, "rejected_without_a_fit": 1, "fitted_now": 1}
     found = _search(tmp_path / "s", bodies).audit(50)
-    assert found == clean | {"usable_after_all": []}
+    assert found == {
+        "kept": 2,
+        "rejected_without_a_fit": 1,
+        "fitted_now": 1,
+        "usable_after_all": [],
+        "do_not_run_here": [],
+    }
     # A first look that rejects everything but the first program is found out.
     monkeypatch.setattr(
         samples,
         "screen_programs",
-        lambda programs, *_: [
-            None if FINE["the present row"] in p.source else "it reads later rows"
-            for p in programs
-        ],
+        lambda programs, *_: (
+            [
+                None if FINE["the present row"] in p.source else "it reads later rows"
+                for p in programs
+            ],
+            0.1,
+        ),
     )
     found = _search(tmp_path / "t", bodies).audit(50)
     assert found["kept"] == 0 and found["rejected_without_a_fit"] == 3
@@ -1027,7 +1055,7 @@ def test_a_better_program_that_our_list_refuses_is_read_by_a_person(
     class_ = "    class Filter:\n        pass\n" + AHEAD["a central difference"]
     bodies = [(-0.9, FINE["the present row"]), (-0.1, class_), (-1.0, class_ + "\n")]
     search = _search(tmp_path / "s", bodies)
-    said = r"refuses 1 programs.*ClassDef"
+    said = r"1 programs that are better than sample 0 do not run here.*ClassDef"
     with pytest.raises(samples.RefusedHere, match=said) as no:
         search.best()
     known = {"programs": {samples.digest(search.ranked()[0]): {"obstacle": "later"}}}
@@ -1036,6 +1064,24 @@ def test_a_better_program_that_our_list_refuses_is_read_by_a_person(
     monkeypatch.setattr(samples, "READ_BY_HAND", tmp_path / "read.json")
     kept = _search(tmp_path / "again", bodies).best()
     assert (kept.sample, kept.passed_over) == (0, 1)  # the worst one needs no reader
+
+
+def test_a_program_that_fails_in_our_process_matters_only_if_it_is_better(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(samples, "JOBS", 3)
+    ours = "    kind = type(level)\n    return params[0] * level\n"
+    fine, memory = FINE["the present row"], FINE["a memory"]
+    kept = _search(tmp_path / "s", [(-0.1, memory), (-0.2, ours), (-0.3, fine)]).best()
+    assert (kept.sample, kept.passed_over) == (0, 0)  # the others were fitted with it
+    search = _search(tmp_path / "t", [(-0.3, memory), (-0.1, ours), (-0.2, ours + " ")])
+    with pytest.raises(samples.RefusedHere, match=r"2 programs .*type.*type"):
+        search.best()
+    known = {samples.digest(s): {"obstacle": "read"} for s in search.ranked()[:2]}
+    (tmp_path / "read.json").write_text(json.dumps({"programs": known}))
+    monkeypatch.setattr(samples, "READ_BY_HAND", tmp_path / "read.json")
+    kept = _search(tmp_path / "u", [(-0.3, memory), (-0.1, ours)]).best()
+    assert (kept.sample, kept.passed_over) == (0, 1)
 
 
 def test_the_programs_read_by_hand_are_listed_with_a_reason():

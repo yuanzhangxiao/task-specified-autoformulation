@@ -28,6 +28,7 @@ from autoformalism.expansion_baselines import (
     picks,
     plans,
     processor,
+    samples,
     work,
 )
 
@@ -120,6 +121,9 @@ def main() -> None:
     command["freeze"].add_argument("--output", type=Path, required=True)
     for name in ("freeze", "audit"):
         command[name].add_argument("--index", type=int)
+        command[name].add_argument(
+            "--jobs", type=int, default=1, help="fits of LLM-SR's programs at once"
+        )
     command["audit"].add_argument("--count", type=int, default=50)
     command["freeze"].add_argument(
         "--budgets", nargs="+", choices=picks.BUDGETS, default=list(picks.BUDGETS)
@@ -133,6 +137,7 @@ def main() -> None:
         if isinstance(value, Path):
             setattr(args, name, value.expanduser().resolve())
 
+    samples.JOBS = getattr(args, "jobs", 1)
     if args.command == "stage":
         print(json.dumps(inputs.stage(args.packets, args.output)))
     elif args.command == "prepare":

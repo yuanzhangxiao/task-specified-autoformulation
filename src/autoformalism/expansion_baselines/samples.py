@@ -14,16 +14,17 @@ value is not finite, or if the true later rows would change a value. Accuracy pl
 part. The program that every search starts from can always be computed, so there is
 always one to keep.
 
-LLM-SR throws the coefficients of its fits away, and a new fit of thousands of programs
-would take hours. So a first look at a few rows comes before the fit
-(``screen_programs``), and only what passes it is fitted and tried at many rows
-(``forecast_obstacle``). LLM-SR is charged with all looks and with the fit of the
-program it keeps. The fit of a program that is passed over only repeats what the search
-has done and been charged with, so it does not count twice.
+LLM-SR throws the coefficients of its fits away, and some look ahead only with certain
+coefficients. So a first look at a few rows comes before any fit (``screen_programs``).
+It rejects a program only if several sets of coefficients all show an obstacle. What
+passes it is fitted and tried at many rows (``close_look``). LLM-SR is charged with all
+looks and with the fit of the program it keeps. The fit of a program that is passed over
+only repeats what the search has done and been charged with, so it does not count twice.
 
-A few programs use names that our list of allowed names refuses, so they cannot run
-here. None of them is dropped silently: if one is better than the program to keep, a
-person reads it, and what they found is in ``READ_BY_HAND``.
+A few programs do not run here although they ran in LLM-SR's own evaluator, most of them
+because our list of allowed names refuses a name. None is dropped silently: if one is
+better than the program to keep, a person reads it, and what they found is in
+``READ_BY_HAND``.
 """
 
 from __future__ import annotations
@@ -32,23 +33,26 @@ import hashlib
 import json
 import random
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
-from autoformalism.expansion_baselines import processor
 from autoformalism.rebuttal.llm_sr_driver import recover_picks
 from autoformalism.rebuttal.llm_sr_programs import (
     READS_LATER_ROWS,
+    CheckedProgram,
+    CloseLook,
     ProgramRefused,
     check_program,
-    forecast_obstacle,
+    close_look,
     screen_programs,
 )
 from autoformalism.rebuttal.llm_sr_upstream import build_specification
 
 BATCH = 50  # programs per process in the first look
+JOBS = 1  # programs that are fitted at the same time; the charge does not depend on it
 READ_BY_HAND = (
     Path(__file__).resolve().parents[3]
     / "configs/expansion_baselines/llm_sr_read_by_hand.json"
@@ -56,11 +60,11 @@ READ_BY_HAND = (
 
 
 class RefusedHere(RuntimeError):
-    """A program that ran in LLM-SR's own evaluator does not run in ours."""
+    """Programs that ran in LLM-SR's own evaluator do not run in ours."""
 
 
 def read_by_hand() -> dict[str, str]:
-    """What a person found in programs that our list refuses, by digest."""
+    """What a person found in programs that do not run here, by digest."""
     known = json.loads(READ_BY_HAND.read_text(encoding="utf-8"))["programs"]
     return {digest: entry["obstacle"] for digest, entry in known.items()}
 
@@ -133,17 +137,6 @@ class Kept:
         return self.ahead + self.stops
 
 
-@dataclass(frozen=True)
-class Fitted:
-    """A sample with LLM-SR's own fit, and why it cannot be computed in a forecast."""
-
-    record: dict
-    equation: str | None
-    obstacle: str | None
-    fit_seconds: float
-    look_seconds: float
-
-
 @dataclass
 class Search:
     """The samples of one output, in the order of their scores.
@@ -159,7 +152,8 @@ class Search:
     _looks: dict[int, tuple[str | ProgramRefused | None, float]] = field(
         default_factory=dict
     )
-    _fits: dict[int, Fitted] = field(default_factory=dict)
+    _close: dict[int, CloseLook | ProgramRefused] = field(default_factory=dict)
+    _records: dict[int, tuple[dict, str | None]] = field(default_factory=dict)
 
     def ranked(self, last: int | None = None) -> list[dict]:
         """Samples with a score, best first; equal scores in the order of their files.
@@ -186,37 +180,38 @@ class Search:
         ranked, seconds, unread, over = self.ranked(last), 0.0, [], []
         for place, sample in enumerate(ranked):
             order = sample["sample_order"]
-            if order not in self._looks:
-                self._look(ranked[place:])
-            obstacle, spent = self._looks[order]
+            found, spent = self._first(ranked[place:])
             seconds += spent
-            if isinstance(obstacle, ProgramRefused):
-                unread.append(f"{order} ({obstacle}; {digest(sample)})")
+            if found is None:
+                found = self._closely(ranked[place:])
+            if isinstance(found, ProgramRefused):
+                unread.append(f"{order} ({found}; {digest(sample)})")
                 continue
-            if obstacle is None:
-                one = self._fitted(sample)
-                obstacle, seconds = one.obstacle, seconds + one.look_seconds
-            if obstacle is not None:
-                over.append(obstacle)
+            if isinstance(found, CloseLook):
+                close, seconds = found, seconds + found.look_seconds
+                found = close.obstacle
+            if found is not None:
+                over.append(found)
                 continue
             if unread:
                 raise RefusedHere(
-                    f"{self.folder}: our list refuses {len(unread)} programs that "
-                    f"are better than sample {order}: {'; '.join(unread)}"
+                    f"{self.folder}: {len(unread)} programs that are better than "
+                    f"sample {order} do not run here: {'; '.join(unread)}"
                 )
+            record, equation = self._record(sample)
             ahead = sum(said == READS_LATER_ROWS for said in over)
             return Kept(
                 sample=order,
                 score=float(sample["score"]),
-                record=one.record,
-                equation=one.equation,
+                record=record,
+                equation=equation,
                 ahead=ahead,
                 stops=len(over) - ahead,
                 best_score=float(ranked[0]["score"]),
-                seconds=seconds + one.fit_seconds,
+                seconds=seconds + close.fit_seconds,
             )
         if unread:
-            raise RefusedHere(f"{self.folder}: our list refuses {'; '.join(unread)}")
+            raise RefusedHere(f"{self.folder}: do not run here: {'; '.join(unread)}")
         return None
 
     def audit(self, count: int) -> dict:
@@ -228,70 +223,101 @@ class Search:
         """
         kept = self.best()
         ranked = self.ranked()[: kept.passed_over if kept else 0]
-        over = [s for s in ranked if s["sample_order"] not in self._fits]
+        over = [s for s in ranked if s["sample_order"] not in self._close]
         some = random.Random(0).sample(over, min(count, len(over)))
-        usable = [s["sample_order"] for s in some if not self._fitted(s).obstacle]
+        self._fit(some)
+        looks = {s["sample_order"]: self._close[s["sample_order"]] for s in some}
+        lost = [n for n, k in looks.items() if isinstance(k, ProgramRefused)]
+        good = [n for n, k in looks.items() if n not in lost and k.obstacle is None]
         return {
             "kept": kept and kept.sample,
             "rejected_without_a_fit": len(over),
             "fitted_now": len(some),
-            "usable_after_all": usable,
+            "usable_after_all": good,
+            "do_not_run_here": lost,
         }
 
-    def _look(self, coming: Sequence[dict]) -> None:
-        """A first look at the next samples, up to the first without an obstacle."""
-        new = [s for s in coming if s["sample_order"] not in self._looks][:BATCH]
-        before, known, table = processor.used(), read_by_hand(), self.table
-        _, names = build_specification(table.description, table.channels, self.output)
-        found, programs = {}, {}
-        for sample in new:
-            number = sample["sample_order"]
-            try:
-                programs[number] = check_program(sample["function"], tuple(names))
-            except ProgramRefused as refusal:
-                found[number] = known.get(digest(sample), refusal)
-        if programs:
-            said = screen_programs(
-                list(programs.values()), table.values, table.rows, table.look_at()
-            )
-            found |= dict(zip(programs, said, strict=False))  # up to the first without
-        each = (processor.used() - before) / len(found)
-        self._looks |= {number: (obstacle, each) for number, obstacle in found.items()}
-
-    def _fitted(self, sample: dict) -> Fitted:
-        """LLM-SR's own fit of a sample, and the close look."""
-        number, table = sample["sample_order"], self.table
-        if number in self._fits:
-            return self._fits[number]
-        times = [processor.used()]
-        found = recover_picks(
-            picks={self.output: {**sample, "score": float(sample["score"])}},
-            channels=table.channels,
-            targets=(self.output,),
-            description=table.description,
-            values=table.values,
-            labels=table.labels[:, [table.targets.index(self.output)]],
-            rows=table.rows,
-        )
-        times.append(processor.used())
-        # It ran in LLM-SR's own evaluator, so what fails here is ours.
-        if found.refused:
-            raise RefusedHere(f"{self.folder}, sample {number}: {found.refused[0]}")
-        equation, obstacle = found.equations.get(self.output), None
-        if equation is None:
-            try:
-                obstacle = forecast_obstacle(
-                    *found.programs[self.output],
-                    table.values,
-                    table.rows,
-                    table.look_at(closely=True),
+    # ------------------------------------------------------------------ the looks
+    def _first(
+        self, coming: Sequence[dict]
+    ) -> tuple[str | ProgramRefused | None, float]:
+        """The first look at the next sample, taken together with some after it."""
+        number = coming[0]["sample_order"]
+        if number not in self._looks:
+            new = [s for s in coming if s["sample_order"] not in self._looks][:BATCH]
+            known, table, spent = read_by_hand(), self.table, 0.0
+            found, programs = {}, {}
+            for sample in new:
+                if text := known.get(digest(sample)):
+                    found[sample["sample_order"]] = text
+                    continue
+                try:
+                    programs[sample["sample_order"]] = self._checked(sample)
+                except ProgramRefused as refusal:
+                    found[sample["sample_order"]] = refusal
+            if programs:
+                said, spent = screen_programs(
+                    list(programs.values()), table.values, table.rows, table.look_at()
                 )
-            except ProgramRefused as refusal:
-                said = f"{self.folder}, sample {number}: {refusal}"
-                raise RefusedHere(said) from refusal
-        times.append(processor.used())
-        fit, look = np.diff(times).tolist()
-        self._fits[number] = Fitted(
-            found.records[self.output], equation, obstacle, fit, look
-        )
-        return self._fits[number]
+                found |= dict(zip(programs, said, strict=True))
+            self._looks |= {n: (said, spent / len(new)) for n, said in found.items()}
+        return self._looks[number]
+
+    def _closely(self, coming: Sequence[dict]) -> CloseLook | ProgramRefused:
+        """The close look at the next sample, and ahead of time at some after it."""
+        number = coming[0]["sample_order"]
+        if number not in self._close:
+            wanted: list[dict] = []
+            for place, sample in enumerate(coming):
+                if len(wanted) == JOBS:
+                    break
+                if (
+                    self._first(coming[place:])[0] is None
+                    and sample["sample_order"] not in self._close
+                ):
+                    wanted.append(sample)
+            self._fit(wanted)
+        return self._close[number]
+
+    def _fit(self, wanted: Sequence[dict]) -> None:
+        """LLM-SR's own fit of some samples, each with the close look, in parallel."""
+        table = self.table
+        label = table.labels[:, table.targets.index(self.output)]
+        rows = table.look_at(closely=True)
+
+        def one(sample: dict) -> CloseLook | ProgramRefused:
+            try:
+                program = self._checked(sample)
+                return close_look(program, table.values, table.rows, rows, label=label)
+            except ProgramRefused as refusal:  # it matters only if the walk gets here
+                return refusal
+
+        with ThreadPoolExecutor(max_workers=JOBS) as pool:
+            found = list(pool.map(one, wanted))
+        numbers = [sample["sample_order"] for sample in wanted]
+        self._close |= dict(zip(numbers, found, strict=True))
+
+    def _record(self, sample: dict) -> tuple[dict, str | None]:
+        """The program to keep as LLM-SR's campaign writes it, and as an equation."""
+        number, table = sample["sample_order"], self.table
+        if number not in self._records:
+            found = recover_picks(
+                picks={self.output: {**sample, "score": float(sample["score"])}},
+                channels=table.channels,
+                targets=(self.output,),
+                description=table.description,
+                values=table.values,
+                labels=table.labels[:, [table.targets.index(self.output)]],
+                rows=table.rows,
+            )
+            record = found.records.get(self.output, {"parameters": ()})
+            if tuple(record["parameters"]) != self._close[number].parameters:
+                why = found.refused or "two fits of it differ"
+                raise RefusedHere(f"{self.folder}, sample {number}: {why}")
+            self._records[number] = record, found.equations.get(self.output)
+        return self._records[number]
+
+    def _checked(self, sample: dict) -> CheckedProgram:
+        table = self.table
+        _, names = build_specification(table.description, table.channels, self.output)
+        return check_program(sample["function"], tuple(names))

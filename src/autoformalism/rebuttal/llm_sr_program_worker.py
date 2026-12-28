@@ -336,12 +336,12 @@ def _obstacle(function, runs, params, rows, request, fitted) -> dict | None:
 
 
 def _screen(functions, request: dict) -> dict:
-    """A first look at programs before any fit, up to the first one that may be usable.
+    """A first look at programs before any fit: what is wrong with each, or None.
 
     A program runs with several fixed coefficient vectors, because its coefficients can
-    switch a look ahead on and off. It is passed over only if there is an obstacle with
+    switch a look ahead on and off. Something is wrong only if there is an obstacle with
     the first vector, from which LLM-SR's fit starts, and if no other vector is free of
-    obstacles. ``None`` ends the list: this program needs its fit and the close look.
+    obstacles. All other programs need their fit and the close look.
     """
     runs, rows, usual = _runs(request), request["look_at"], np.geterr()
     vectors = [np.asarray(vector, dtype=float) for vector in request["vectors"]]
@@ -366,16 +366,25 @@ def _screen(functions, request: dict) -> dict:
             found.append(None)
         finally:
             signal.setitimer(signal.ITIMER_PROF, 0.0)
-        if found[-1] is None:
-            break
     return {"found": found}
 
 
 def _causal(function, request: dict) -> dict:
-    """The close look at a fitted program, at many rows of every run."""
-    params = np.asarray(request["parameters"], dtype=float)
+    """The close look at a program with its coefficients, or with LLM-SR's own fit."""
+    began = time.process_time()
+    if request["parameters"] is None:
+        fitted = _refit(function, request)
+    else:
+        fitted = {"x": request["parameters"], "fun": 0.0}
+    middle, params = time.process_time(), np.asarray(fitted["x"], dtype=float)
     rows = request["look_at"]
-    return {"found": _obstacle(function, _runs(request), params, rows, request, True)}
+    found = _obstacle(function, _runs(request), params, rows, request, True)
+    return {
+        **fitted,
+        "found": found,
+        "fit_seconds": middle - began,
+        "look_seconds": time.process_time() - middle,
+    }
 
 
 def _solve(functions, request: dict) -> dict:
@@ -503,6 +512,7 @@ def main() -> None:
         reply = {"error": f"{type(exc).__name__}: {exc}"}
     reply["memory_limited"] = memory_limited
     reply["seconds"] = round(time.monotonic() - started, 3)
+    reply["processor_seconds"] = time.process_time()  # with the start of the process
     reply_stream.write(json.dumps(reply))
     reply_stream.flush()
 

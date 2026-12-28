@@ -73,9 +73,10 @@ can be computed. Phase C had counted such a program as a failure.
   count twice.
 - The list of models says how many better programs were passed over, for which of the two
   reasons, and both scores.
-- A few programs use names that our list refuses. If one of them is better than the program
-  to keep, `freeze` stops, a person reads it, and `llm_sr_read_by_hand.json` in
-  `configs/expansion_baselines` says what they found.
+- A few programs do not run in our confined process although they ran in LLM-SR's, most of
+  them because our list of allowed names refuses a name. If one is better than the program to
+  keep, `freeze` stops and names all of them. A person reads them, and
+  `configs/expansion_baselines/llm_sr_read_by_hand.json` says what they found.
 
 The search itself is untouched, so LLM-SR may spend many samples on programs that look
 ahead.

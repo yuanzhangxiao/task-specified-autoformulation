@@ -555,13 +555,13 @@ def screen_programs(
     look_at: Sequence[Sequence[int]],
     *,
     seconds: float = 30.0,
-) -> list[str | None]:
+) -> tuple[list[str | None], float]:
     """Why programs cannot be computed in a forecast, as far as a first look says.
 
-    The list ends with the first program for which it is None: nothing was found, or
-    only ``forecast_obstacle`` can tell. There is no fit, every run is tried up to a
-    few rows only (``look_at``), and all programs share one process, so thousands of
-    them take minutes. If one of them ends that process, each is looked at alone.
+    None means that only ``close_look`` can tell. There is no fit, every run is tried
+    up to a few rows only (``look_at``), and all programs share one process, so
+    thousands of them take minutes. If one of them ends that process, each is looked at
+    alone. The second value is the processor time of it all.
     """
     vectors = [list(vector) for vector in FIRST_LOOK]
     request = _look_request(
@@ -575,18 +575,16 @@ def screen_programs(
     )
     try:
         reply = run_worker(request, seconds=(seconds + 5.0) * len(programs) + 60.0)
-        return [None if item is None else _said(item) for item in reply["found"]]
+        found = [None if item is None else _said(item) for item in reply["found"]]
+        return found, reply["processor_seconds"]
     except ProgramRefused:
         if len(programs) == 1:
-            return [None]
-    found: list[str | None] = []
-    for program in programs:
-        found += screen_programs(
-            [program], values, rows_per_trajectory, look_at, seconds=seconds
-        )
-        if found[-1] is None:
-            break
-    return found
+            return [None], 0.0
+    alone = [
+        screen_programs([p], values, rows_per_trajectory, look_at, seconds=seconds)
+        for p in programs
+    ]
+    return [found[0] for found, _ in alone], sum(spent for _, spent in alone)
 
 
 def _said(item: dict) -> str:
@@ -596,26 +594,51 @@ def _said(item: dict) -> str:
     return f"it does not run on a single run: {item['stops']}"
 
 
-def forecast_obstacle(
+@dataclass(frozen=True)
+class CloseLook:
+    """What a close look at a program found, and its processor seconds."""
+
+    parameters: tuple[float, ...]
+    obstacle: str | None
+    fit_seconds: float
+    look_seconds: float
+
+
+def close_look(
     program: CheckedProgram,
-    parameters: Sequence[float],
     values: NDArray[np.float64],
     rows_per_trajectory: Sequence[int],
     look_at: Sequence[Sequence[int]],
     *,
+    label: NDArray[np.float64] | None = None,
+    parameters: Sequence[float] | None = None,
     seconds: float = 3600.0,
-) -> str | None:
-    """Why a fitted program cannot be computed in a forecast, or None if it can.
+) -> CloseLook:
+    """Whether a program with its coefficients can be computed in a forecast.
 
     It can if it gives finite values on every training run alone, and if no value up to
-    a row in ``look_at`` changes when copies of that row replace the later ones.
+    a row in ``look_at`` changes when copies of that row replace the later ones. Without
+    ``parameters`` the coefficients are those of LLM-SR's own fit to ``label``.
     """
-    parameters = list(parameters)
+    if (label is None) == (parameters is None):
+        raise ValueError("either a label to fit or the coefficients are needed")
     request = _look_request(
-        "causal", [program], values, rows_per_trajectory, look_at, parameters=parameters
+        "causal",
+        [program],
+        values,
+        rows_per_trajectory,
+        look_at,
+        parameters=None if parameters is None else list(parameters),
+        outputs=None if label is None else np.asarray(label, dtype=float).tolist(),
     )
-    found = run_worker(request, seconds=seconds)["found"]
-    return None if found is None else _said(found)
+    reply = run_worker(request, seconds=seconds)
+    found = reply["found"]
+    return CloseLook(
+        parameters=tuple(float(value) for value in reply["x"]),
+        obstacle=None if found is None else _said(found),
+        fit_seconds=reply["fit_seconds"],
+        look_seconds=reply["look_seconds"],
+    )
 
 
 # --- rolling out along the observation grid --------------------------------
