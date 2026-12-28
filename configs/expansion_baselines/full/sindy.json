@@ -1,0 +1,105 @@
+{
+  "schema_version": "phase-c-public-baseline-plan-1",
+  "status": "proposed_pending_review",
+  "purpose": "SINDy on the nine clean, named, hard packets of benchmark expansion v2.4. It fits 12 of the 16 training events of a packet and chooses its model on the other four (configs/expansion_baseline_inputs_v1.json). Every setting of the search is the one of the frozen plan phase_c_public_baseline_jetstream_cpu_v1. SINDy always gives the same result, so one run is enough. A task has one processor. While a model is chosen, a rollout of more than 60 seconds has failed, as it has for LLM-SR, so that one stiff model cannot use up the run; the limit of the whole task is only a safeguard. The user asked for nine packets and three seeds on 2026-12-27.",
+  "development_only": true,
+  "release_protocol": "expansion-baseline-inputs-1",
+  "release_summary_sha256": "293c70fb381eb4f08e3d0eefc508034baa219e11af5c9a16739167da9abb4496",
+  "cells": [
+    {
+      "benchmark_id": "packet_09d57d907654fd25_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "a921146798c9ecbe69f37590f40cfdcdf21ecb7b8ecf57dc7ba67972b77d43c9"
+    },
+    {
+      "benchmark_id": "packet_31ec9c70a470fbc6_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "b5f71cb3f3f075c8041866e0c30ae64a7f0148b2994147557b46a36cef1931ea"
+    },
+    {
+      "benchmark_id": "packet_3d0f4fff8d020c13_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "d2febf12a87cc1742090549e041d7a5d9316e25f189e76c4c01fb4e7a55a62d7"
+    },
+    {
+      "benchmark_id": "packet_52ca5ef9cff2925b_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "ffabeca98807a726ae1d0b27276271f52e7334864a26015eb95e304076d79412"
+    },
+    {
+      "benchmark_id": "packet_d200b3ce2d2ad37d_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "3cb7e124ac41124f9b30b94f2ad2ca8523e66c656dfb1a4986182aed6d21f311"
+    },
+    {
+      "benchmark_id": "packet_2c4d5b6176f14e5a_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "777d48e2f998367c71ac225e1bd905d40ecd438f70022f6d3f767e3d2aa5d3a6"
+    },
+    {
+      "benchmark_id": "packet_b62d3bcfbe95dd98_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "192d13be0f455c79b0de3d2268d7e3d2387e5eadb572aed1e876e865062337a0"
+    },
+    {
+      "benchmark_id": "packet_35e85d8b00fdc981_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "623db79e7414b49b844a73e34f4cca1a20c9cda86da14faf1d1af162a1020860"
+    },
+    {
+      "benchmark_id": "packet_e250166ddc5498e6_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "ff093eb7354ac12661ed6f7ce172a6c42bc6d0ad82c63391586f85dab950e853"
+    }
+  ],
+  "repetitions": [
+    0
+  ],
+  "methods": [
+    {
+      "method": "sindy",
+      "comparison_role": "classical_partial_observability_control",
+      "platform": "jetstream2_cpu",
+      "cpus_per_task": 1,
+      "gpu_type": "none",
+      "gpu_count": 0,
+      "wall_timeout_seconds": 43200,
+      "maximum_llm_calls": 0,
+      "model": null,
+      "reasoning_effort": null,
+      "requires_selected_proposer_operating_point": false,
+      "sindy_thresholds": [
+        0.0001,
+        0.001,
+        0.01,
+        0.1,
+        1.0,
+        10.0,
+        30.0,
+        100.0,
+        300.0,
+        1000.0,
+        3000.0,
+        10000.0
+      ],
+      "pysr_iterations": null,
+      "maximum_expression_size": null,
+      "d3_generations": null,
+      "d3_patience": null
+    }
+  ],
+  "resource_accounting": {
+    "schema_version": "phase-c-vm-baseline-resource-ledger-1",
+    "process_wall_time_required": true,
+    "machine_flavor_and_cpus_required": true,
+    "cpu_core_hours_required": true,
+    "gpu_hours_required": true,
+    "logical_llm_tokens_required_when_applicable": true,
+    "provider_attempts_required_when_applicable": true,
+    "local_model_monetary_cost_policy": "not_priced_report_hardware_time"
+  },
+  "test_data_opened": false,
+  "private_reference_opened": false,
+  "weighted_overall_score_defined": false,
+  "rollout_seconds": 60.0
+}

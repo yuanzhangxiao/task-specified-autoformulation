@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping
 from itertools import product
 from math import prod
+from pathlib import Path
 
 from autoformalism.baselines.core import (
     combine_development_splits,
@@ -22,6 +24,7 @@ from autoformalism.baselines.models import (
 from autoformalism.baselines.pysr import fit_pysr
 from autoformalism.baselines.sindy import fit_sindy
 from autoformalism.data import DatasetSplit, DevelopmentDataset, Trajectory
+from autoformalism.expansion_baselines.processor import ProcessorLog
 from autoformalism.expressions import (
     ModelValidationError,
     RuntimeExpressionError,
@@ -29,6 +32,24 @@ from autoformalism.expressions import (
 )
 from autoformalism.expressions.parser import baseline_parser
 from autoformalism.llm import LLMClient
+
+
+class _Record:
+    """What a selection tried, with its processor time, for a cut at a budget."""
+
+    def __init__(self, directory: Path) -> None:
+        """A run that starts again starts its lists again."""
+        self.directory = directory
+        for name in ("processor.jsonl", "tried.jsonl"):
+            (directory / name).unlink(missing_ok=True)
+        self.clock = ProcessorLog(directory / "processor.jsonl")
+
+    def tried(self, equations: Mapping[str, str], error: float | None, **what) -> None:
+        """One model with its validation rollout error, None if a rollout failed."""
+        self.clock.mark(stage="selection", **what)
+        line = {**what, "equations": dict(equations), "validation_nmse": error}
+        with (self.directory / "tried.jsonl").open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(line) + "\n")
 
 
 def run_baseline(
@@ -60,8 +81,14 @@ def run_baseline_development(
     *,
     llm_client: LLMClient | None = None,
     proposer_prompt: str = "",
+    work_directory: Path | None = None,
 ) -> BaselineDevelopmentResult:
-    """Select a baseline using train/validation without loading sealed test."""
+    """Select a baseline using train/validation without loading sealed test.
+
+    With ``work_directory`` the run logs its processor time there and every model
+    that it tried, in ``processor.jsonl`` and ``tried.jsonl``. PySR keeps its files
+    there too.
+    """
     result = _run_baseline_selection(
         config,
         dataset,
@@ -69,6 +96,7 @@ def run_baseline_development(
         test_loader=None,
         llm_client=llm_client,
         proposer_prompt=proposer_prompt,
+        record=None if work_directory is None else _Record(work_directory),
     )
     assert isinstance(result, BaselineDevelopmentResult)
     return result
@@ -82,6 +110,7 @@ def _run_baseline_selection(
     test_loader: Callable[[], DatasetSplit] | None,
     llm_client: LLMClient | None,
     proposer_prompt: str,
+    record: _Record | None = None,
 ) -> BaselineResult | BaselineDevelopmentResult:
     """Share leakage-safe selection between development and final evaluation."""
     scales = target_scales(dataset.train, context.targets)
@@ -155,6 +184,7 @@ def _run_baseline_selection(
             polynomial_feature_count=(
                 len(names) if proposed_expressions else None
             ),
+            record=record,
         )
         hyperparameters = {
             "threshold": selected_threshold,
@@ -220,8 +250,17 @@ def _run_baseline_selection(
             seed=config.seed,
             maximum_expression_size=config.maximum_expression_size,
             timeout_seconds=config.wall_timeout_seconds / len(context.targets),
+            output_directory=None if record is None else record.directory / "pysr",
+            clock=None if record is None else record.clock,
         )
-        equations = _select_pysr(candidates, dataset, context, scales)
+        equations = _select_pysr(
+            candidates,
+            dataset,
+            context,
+            scales,
+            rollout_seconds=config.rollout_seconds,
+            record=record,
+        )
         train_metrics = evaluate_equations(
             equations, context, dataset.train, scales, identifier="pysr_train"
         )
@@ -270,6 +309,7 @@ def _select_sindy(
     names,
     *,
     polynomial_feature_count=None,
+    record=None,
 ):
     outcomes = []
     failures = []
@@ -286,13 +326,21 @@ def _select_sindy(
             train = evaluate_equations(
                 fit.equations, context, dataset.train, scales,
                 identifier=f"sindy_train_{threshold}",
+                rollout_seconds=config.rollout_seconds,
             )
-            validation = evaluate_equations(
-                fit.equations, context, dataset.validation, scales,
-                identifier=f"sindy_validation_{threshold}",
+            validation = (
+                train  # with a limit, one failure already decides
+                if config.rollout_seconds is not None and train.failed_trajectories
+                else evaluate_equations(
+                    fit.equations, context, dataset.validation, scales,
+                    identifier=f"sindy_validation_{threshold}",
+                    rollout_seconds=config.rollout_seconds,
+                )
             )
             if train.failed_trajectories or validation.failed_trajectories:
                 failed = (*train.failed_trajectories, *validation.failed_trajectories)
+                if record is not None:
+                    record.tried(fit.equations, None, threshold=threshold)
                 failures.append(
                     f"threshold {threshold}: rollout failed for "
                     + ", ".join(dict.fromkeys(failed))
@@ -306,8 +354,14 @@ def _select_sindy(
             TypeError,
             ValueError,
         ) as exc:
+            if record is not None:
+                record.tried(fit.equations, None, threshold=threshold)
             failures.append(f"threshold {threshold}: {type(exc).__name__}: {exc}")
             continue
+        if record is not None:
+            record.tried(
+                fit.equations, validation.normalized_mse, threshold=threshold
+            )
         outcomes.append((validation.normalized_mse, threshold, fit.equations,
                          train.normalized_mse))
     if not outcomes:
@@ -321,7 +375,9 @@ def _select_sindy(
     return threshold, equations, train_mse, validation_mse
 
 
-def _select_pysr(candidates, dataset, context, scales):
+def _select_pysr(
+    candidates, dataset, context, scales, *, rollout_seconds=None, record=None
+):
     """Select a bounded joint Pareto combination by validation rollout MSE."""
     missing = [target for target in context.targets if not candidates.get(target)]
     if missing:
@@ -340,6 +396,7 @@ def _select_pysr(candidates, dataset, context, scales):
                 dataset.validation,
                 scales,
                 identifier=f"pysr_validation_{index}",
+                rollout_seconds=rollout_seconds,
             )
         except (
             ArithmeticError,
@@ -349,9 +406,14 @@ def _select_pysr(candidates, dataset, context, scales):
             TypeError,
             ValueError,
         ):
+            if record is not None:
+                record.tried(equations, None, candidate=index)
             continue
-        if not metrics.failed_trajectories:
-            outcomes.append((metrics.normalized_mse, expressions, equations))
+        error = None if metrics.failed_trajectories else metrics.normalized_mse
+        if record is not None:
+            record.tried(equations, error, candidate=index)
+        if error is not None:
+            outcomes.append((error, expressions, equations))
     if not outcomes:
         raise ValueError("no PySR equation combination passed safe validation rollout")
     return min(outcomes, key=lambda item: (item[0], item[1]))[2]

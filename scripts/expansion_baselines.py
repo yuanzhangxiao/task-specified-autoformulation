@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""The nine external baselines on the expansion packets, from inputs to forecasts.
+
+    stage     write the packets as inputs of the baselines
+    prepare   freeze one plan per method into a run
+    work      do all searches of a run, each on its own processor
+    status    say how far a run is
+    freeze    write the models that are ready, and the list of their digests
+    forecast  answer the requests of a study with frozen models
+
+``docs/EXPANSION_EXTERNAL_BASELINES.md`` explains the rules.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+from pathlib import Path
+
+from autoformalism.expansion_baselines import (
+    forecast,
+    inputs,
+    picks,
+    plans,
+    processor,
+    work,
+)
+
+REPO = Path(__file__).resolve().parents[1]
+BUDGET = REPO / "configs/expansion_baselines/budget.json"
+HOME = Path(os.environ.get("AF_HOME", Path.home() / "af"))
+
+
+def _commit() -> str:
+    command = ["git", "-C", str(REPO), "rev-parse", "HEAD"]
+    return subprocess.run(command, capture_output=True, text=True).stdout.strip()
+
+
+def _methods(run: Path, named: list[str] | None) -> list[str]:
+    """The methods asked for, or all that the run has a plan for."""
+    there = [m for m in picks.METHODS if (run / m).is_dir()]
+    if named and (lost := set(named) - set(there)):
+        raise SystemExit(f"the run has no plan for {', '.join(sorted(lost))}")
+    return named or there
+
+
+def _freeze(args: argparse.Namespace) -> None:
+    limit, rows = plans.limit_seconds(BUDGET), []
+    for method in _methods(args.run, args.methods):
+        for task in picks.tasks(args.run, method, args.release):
+            if args.index not in (None, task.index):
+                continue
+            found = forecast.freeze(task, args.output, limit, args.budgets, _commit())
+            rows += found
+            finished = all(r["status"] != "unfinished" for r in found)
+            if method in picks.LLM_SR and finished and "published" in args.budgets:
+                work.pack(task)
+    print(forecast.as_csv(rows), end="")
+
+
+def _status(args: argparse.Namespace) -> None:
+    """One line per search that has begun, and the counts per method."""
+    for method in _methods(args.run, args.methods):
+        found = picks.tasks(args.run, method, args.release)
+        logs = {t: sorted(t.directory.rglob("processor.jsonl")) for t in found}
+        done = sum(
+            (t.directory / "result.json").is_file()
+            or (t.directory / "run_status.json").is_file()
+            for t in found
+        )
+        begun = sum(bool(v) for v in logs.values())
+        print(f"{method}: {done} done, {begun - done} begun, {len(found)} in all")
+        for task, paths in logs.items():
+            for path in paths if args.long else []:
+                lines = processor.read(path)
+                minutes = sum(line["seconds"] for line in lines) / 60
+                where = path.parent.relative_to(args.run)
+                print(f"  s{task.seed} {where}: {len(lines)} steps, {minutes:.1f} min")
+
+
+def main() -> None:
+    """Dispatch one command."""
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    command = {
+        name: commands.add_parser(name)
+        for name in ("stage", "prepare", "work", "status", "freeze", "forecast")
+    }
+    command["stage"].add_argument("--packets", type=Path, required=True)
+    command["stage"].add_argument("--output", type=Path, required=True)
+    command["prepare"].add_argument("--plans", type=Path, required=True)
+    for name in ("prepare", "work", "status", "freeze"):
+        command[name].add_argument("--run", type=Path, required=True)
+        command[name].add_argument("--release", type=Path, required=True)
+    for name in ("work", "status", "freeze"):
+        command[name].add_argument("--methods", nargs="+", choices=picks.METHODS)
+    command["work"].add_argument("--workers", nargs="+", required=True)
+    command["status"].add_argument("--long", action="store_true")
+    command["freeze"].add_argument("--output", type=Path, required=True)
+    command["freeze"].add_argument("--index", type=int)
+    command["freeze"].add_argument(
+        "--budgets", nargs="+", choices=picks.BUDGETS, default=list(picks.BUDGETS)
+    )
+    command["forecast"].add_argument("--models", type=Path, required=True)
+    command["forecast"].add_argument("--handout", type=Path, required=True)
+    command["forecast"].add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    for name, value in vars(args).items():
+        if isinstance(value, Path):
+            setattr(args, name, value.expanduser().resolve())
+
+    if args.command == "stage":
+        print(json.dumps(inputs.stage(args.packets, args.output)))
+    elif args.command == "prepare":
+        print(json.dumps(plans.prepare(args.plans, args.release, args.run)))
+    elif args.command == "work":
+        places = work.Places(
+            release=args.release,
+            models=args.run / "models",
+            python=HOME / "venv/bin/python",
+            classical_python=HOME / "venv-classical/bin/python",
+            julia_depot=HOME / "julia-depot-pysr-1.5.9",
+            llm_ode=HOME / "vendor/llm-ode",
+            llm_sr=HOME / "vendor/LLM-SR",
+        )
+        staff = work.workers(args.workers)
+        work.work(args.run, places, staff, _methods(args.run, args.methods))
+    elif args.command == "status":
+        _status(args)
+    elif args.command == "freeze":
+        _freeze(args)
+    else:
+        for row in forecast.answer_all(args.models, args.handout, args.output):
+            print("{entry} {packet}: {failed} of {requested} failed".format(**row))
+
+
+if __name__ == "__main__":
+    main()

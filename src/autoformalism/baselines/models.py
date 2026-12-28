@@ -41,6 +41,10 @@ class BaselineConfig(BaseModel):
     d3_generations: int = Field(default=20, ge=1)
     d3_patience: int = Field(default=20, ge=1)
     wall_timeout_seconds: float = Field(default=1_800.0, gt=0.0)
+    #: Limit of one rollout while SINDy or PySR chooses a model. A rollout that
+    #: takes longer has failed; without a limit one stiff model can use up the
+    #: whole run. None keeps the unlimited rollouts of the earlier campaigns.
+    rollout_seconds: float | None = Field(default=None, gt=0.0)
     #: How many features one llm_feature_sindy design call may propose.
     llm_feature_count: int = Field(default=4, ge=1, le=16)
 

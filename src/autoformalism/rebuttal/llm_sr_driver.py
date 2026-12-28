@@ -47,9 +47,9 @@ import json
 import logging
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
@@ -58,6 +58,7 @@ from typing import Any
 import numpy as np
 
 from autoformalism.data import DatasetSplit
+from autoformalism.expansion_baselines.processor import ProcessorLog
 from autoformalism.expressions import ValidationContext
 from autoformalism.llm.staged_topology import atomic_json
 from autoformalism.rebuttal.llm_call_log import CallLog
@@ -249,6 +250,26 @@ def single_expression_sandbox(
     return SingleExpressionSandbox
 
 
+def timed_sandbox(base: type, clock: ProcessorLog) -> type:
+    """Their sandbox, with one line of processor time per sample it was given.
+
+    Their evaluator calls the sandbox once per sample, in the order of the samples.
+    The first line belongs to the specification's own program, sample 0, and line
+    ``i`` after it to sample ``i + 1``, the numbers of their records. A line holds
+    everything since the one before: the program with its fit, which runs in a
+    process of its own, and the search around it.
+    """
+
+    class TimedSandbox(base):
+        def run(self, *args, **kwargs):
+            try:
+                return super().run(*args, **kwargs)
+            finally:
+                clock.mark()
+
+    return TimedSandbox
+
+
 def build_searcher(
     *,
     upstream_root: Path,
@@ -355,13 +376,15 @@ def build_searcher(
                     "outputs": labels[:, targets.index(target)].reshape(-1),
                 }
             }
+            sandbox = (
+                single_expression_sandbox(evaluator.LocalSandbox, mapping, refused)
+                if single_expression
+                else evaluator.LocalSandbox
+            )
+            clock = ProcessorLog(log_dir / "processor.jsonl")
             class_config = config_lib.ClassConfig(
                 llm_class=sampler.LocalLLM,
-                sandbox_class=(
-                    single_expression_sandbox(evaluator.LocalSandbox, mapping, refused)
-                    if single_expression
-                    else evaluator.LocalSandbox
-                ),
+                sandbox_class=timed_sandbox(sandbox, clock),
             )
             accounting = ShimAccounting(log=CallLog(log_dir / "llm_calls.jsonl"))
             started_utc = _utc_now()
@@ -620,6 +643,78 @@ def _as_equation(
     return expression
 
 
+@dataclass(frozen=True)
+class RecoveredPicks:
+    """Each target's pick with LLM-SR's own fit, as a program and as an equation."""
+
+    programs: dict[str, tuple[CheckedProgram, tuple[float, ...]]]
+    records: dict[str, dict]
+    selected: dict[str, dict]
+    #: Only the picks that are equations of the current values.
+    equations: dict[str, str]
+    refused: tuple[str, ...]
+
+
+def recover_picks(
+    *,
+    picks: dict[str, dict],
+    channels: tuple[str, ...],
+    targets: tuple[str, ...],
+    description: str,
+    values: np.ndarray,
+    labels: np.ndarray,
+    rows: Sequence[int],
+) -> RecoveredPicks:
+    """Check and refit each pick by running it; read it as an equation if it is one.
+
+    ``rows`` holds the number of rows of every training trajectory in ``values``.
+    """
+    columns = {name: values[:, index] for index, name in enumerate(channels)}
+    programs: dict[str, tuple[CheckedProgram, tuple[float, ...]]] = {}
+    records: dict[str, dict] = {}
+    selected: dict[str, dict] = {}
+    equations: dict[str, str] = {}
+    refused: list[str] = []
+    for target in targets:
+        best = picks[target]
+        _, mapping = build_specification(description, channels, target)
+        label = labels[:, targets.index(target)].reshape(-1)
+        try:
+            program = check_program(best["function"], tuple(mapping))
+            fitted = refit(program, values, label)
+            outputs, error, look_ahead = training_outputs(
+                program, fitted.parameters, values, label, rows
+            )
+        except ProgramRefused as exc:
+            refused.append(f"{target}: {exc}")
+            continue
+        programs[target] = (program, fitted.parameters)
+        selected[target] = {
+            "sample_order": best.get("sample_order"),
+            "llm_sr_score": best["score"],
+            "refit_loss": fitted.loss,
+            "refitted_training_mse": error,
+        }
+        refusal = None
+        try:
+            equations[target] = _as_equation(
+                best["function"], mapping, fitted.parameters, columns, outputs
+            )
+        except (InexpressibleProgram, RecursionError) as exc:
+            refusal = str(exc)
+        records[target] = {
+            "function": program.source,
+            "name": program.name,
+            "variables": list(program.variables),
+            "parameters": list(fitted.parameters),
+            # Why the fitted pick is not an equation of the current values;
+            # None when it is one.
+            "equation_refusal": refusal,
+            "look_ahead": look_ahead,
+        }
+    return RecoveredPicks(programs, records, selected, equations, tuple(refused))
+
+
 def _recover_by_running(
     *,
     picks: dict[str, dict],
@@ -647,49 +742,18 @@ def _recover_by_running(
     cell is rolled out along its grid, on validation and on training data.
     """
     train, validation = development
-    rows = [trajectory.number_of_rows for trajectory in train.trajectories]
-    columns = {name: values[:, index] for index, name in enumerate(channels)}
-    programs: dict[str, tuple[CheckedProgram, tuple[float, ...]]] = {}
-    records: dict[str, dict] = {}
-    selected: dict[str, dict] = {}
-    equations: dict[str, str] = {}
-    for target in targets:
-        best = picks[target]
-        _, mapping = build_specification(description, channels, target)
-        label = labels[:, targets.index(target)].reshape(-1)
-        try:
-            program = check_program(best["function"], tuple(mapping))
-            fitted = refit(program, values, label)
-            outputs, error, look_ahead = training_outputs(
-                program, fitted.parameters, values, label, rows
-            )
-        except ProgramRefused as exc:
-            inexpressible.append(f"{target}: {exc}")
-            continue
-        programs[target] = (program, fitted.parameters)
-        selected[target] = {
-            "sample_order": best.get("sample_order"),
-            "llm_sr_score": best["score"],
-            "refit_loss": fitted.loss,
-            "refitted_training_mse": error,
-        }
-        refusal = None
-        try:
-            equations[target] = _as_equation(
-                best["function"], mapping, fitted.parameters, columns, outputs
-            )
-        except (InexpressibleProgram, RecursionError) as exc:
-            refusal = str(exc)
-        records[target] = {
-            "function": program.source,
-            "name": program.name,
-            "variables": list(program.variables),
-            "parameters": list(fitted.parameters),
-            # Why the fitted pick is not an equation of the current values;
-            # None when it is one.
-            "equation_refusal": refusal,
-            "look_ahead": look_ahead,
-        }
+    found = recover_picks(
+        picks=picks,
+        channels=channels,
+        targets=targets,
+        description=description,
+        values=values,
+        labels=labels,
+        rows=[trajectory.number_of_rows for trajectory in train.trajectories],
+    )
+    programs, records, selected = found.programs, found.records, found.selected
+    equations = found.equations
+    inexpressible.extend(found.refused)
     if inexpressible:
         return {
             "status": "inexpressible",

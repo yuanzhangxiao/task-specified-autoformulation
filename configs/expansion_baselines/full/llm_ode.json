@@ -1,0 +1,92 @@
+{
+  "schema_version": "phase-c-vendored-campaign-plan-1",
+  "status": "proposed_pending_review",
+  "development_only": true,
+  "release_protocol": "expansion-baseline-inputs-1",
+  "release_summary_sha256": "293c70fb381eb4f08e3d0eefc508034baa219e11af5c9a16739167da9abb4496",
+  "method": "llm_ode",
+  "upstream": {
+    "repository": "https://github.com/gryaklab/llm-ode",
+    "commit": "31667d9ac948e8f411cd2f07726d7744784b5d5a",
+    "license": "MIT",
+    "search_modified": false
+  },
+  "budget": {
+    "unit": "iterations",
+    "published_default": 200,
+    "declared": 200,
+    "rationale": "The published budget, unreduced. Each iteration asks the model once per island and output: nine packets with ten outputs in all and three seeds make 200 x 4 x 10 x 3 = 24,000 requests, each with upstream's limit of 1,024 output tokens."
+  },
+  "prompt_policy": {
+    "supplies_public_task_specification": true,
+    "upstream_withholds_specification": true,
+    "description": "Declared adaptation, decided on 2026-10-17. LLM-ODE's paper withholds variable meanings and system descriptions to limit recall of memorized equations (Sec. 4.1). Every other method compared here, our own included, is given the public task description, so this campaign gives it to LLM-ODE too: the description's public sections, the variables' names and the target of each search are appended to every prompt. Upstream's instructions, examples, operators, fitting and selection are unchanged. The campaign phase_c_llm_ode_published_prompt_hosted_120b_v1 runs the prompt as published."
+  },
+  "islands": 4,
+  "scope_note": "LLM-ODE's own search at its published settings, on the nine clean, named, hard packets of benchmark expansion v2.4. It fits 12 of the 16 training events of a packet and chooses its model on the other four (configs/expansion_baseline_inputs_v1.json). Every setting of the search is the one of the frozen plan phase_c_llm_ode_hosted_120b_v1. One search per output; the inputs are variables that every equation may use. The user asked for nine packets and three seeds on 2026-12-27.",
+  "endpoint": "jetstream2_hosted",
+  "model": "gpt-oss-120b",
+  "system_selection": {
+    "rule": "released_code_train_val_rollout_mse",
+    "seconds_per_trajectory": 30.0,
+    "workers": 1,
+    "rationale": "The rule in LLM-ODE's released code, as in the frozen plan phase_c_llm_ode_hosted_120b_v1, which gives the reasons. Here the rollout covers the 16 training events of a packet, 12 fitted and 4 held out. One process scores the systems, because a task has one processor; the order of the systems is the same, so the choice is too."
+  },
+  "cells": [
+    {
+      "benchmark_id": "packet_09d57d907654fd25_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "a921146798c9ecbe69f37590f40cfdcdf21ecb7b8ecf57dc7ba67972b77d43c9"
+    },
+    {
+      "benchmark_id": "packet_31ec9c70a470fbc6_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "b5f71cb3f3f075c8041866e0c30ae64a7f0148b2994147557b46a36cef1931ea"
+    },
+    {
+      "benchmark_id": "packet_3d0f4fff8d020c13_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "d2febf12a87cc1742090549e041d7a5d9316e25f189e76c4c01fb4e7a55a62d7"
+    },
+    {
+      "benchmark_id": "packet_52ca5ef9cff2925b_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "ffabeca98807a726ae1d0b27276271f52e7334864a26015eb95e304076d79412"
+    },
+    {
+      "benchmark_id": "packet_d200b3ce2d2ad37d_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "3cb7e124ac41124f9b30b94f2ad2ca8523e66c656dfb1a4986182aed6d21f311"
+    },
+    {
+      "benchmark_id": "packet_2c4d5b6176f14e5a_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "777d48e2f998367c71ac225e1bd905d40ecd438f70022f6d3f767e3d2aa5d3a6"
+    },
+    {
+      "benchmark_id": "packet_b62d3bcfbe95dd98_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "192d13be0f455c79b0de3d2268d7e3d2387e5eadb572aed1e876e865062337a0"
+    },
+    {
+      "benchmark_id": "packet_35e85d8b00fdc981_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "623db79e7414b49b844a73e34f4cca1a20c9cda86da14faf1d1af162a1020860"
+    },
+    {
+      "benchmark_id": "packet_e250166ddc5498e6_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "ff093eb7354ac12661ed6f7ce172a6c42bc6d0ad82c63391586f85dab950e853"
+    }
+  ],
+  "repetitions": [
+    0,
+    1,
+    2
+  ],
+  "execution_semantics": "continuous_ode_free_rollout",
+  "derivative_provenance": "upstream_findiff_fourth_order",
+  "test_data_opened": false,
+  "private_reference_opened": false,
+  "full_design_conditions": 9
+}

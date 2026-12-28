@@ -1,0 +1,143 @@
+{
+  "schema_version": "expansion-baseline-inputs-1",
+  "purpose": "The nine clean, named, hard packets of benchmark expansion v2.4 as inputs of the external baselines. Training events only; no validation and no private event.",
+  "benchmark_commit": "7c3f868eba91435fa7cd23972a4d53105e1fff19",
+  "selection_rule": "Chosen on 2026-12-27 from the public schedules alone, before any baseline ran on a packet. A method that chooses among models by held-out error fits 12 events and chooses on the other four, the same four for every such method; a method without such a step fits all 16. The four are one event of each kind: a pulse, a step, a periodic input or ramp, and an event with several pulses or two changed inputs. All their command levels lie inside the range of the 12 fitting events. The undisturbed run, every run with a shifted start and the largest commands stay in the fitting set. A1 to A6 and A8: pulse of half size (train_01), two pulses of opposite sign (train_02), step of half size (train_06), sine of the middle period (train_16). A7: step of both inputs (train_01), pulses that alternate between the inputs (train_04), left pulse (train_08), right sine (train_15). Chemotaxis: slow exponential sine (train_04), step to 5 uM (train_09), pulse of 5 uM (train_14), slow upward ramp (train_15).",
+  "packets": {
+    "packet_09d57d907654fd25": {
+      "system": "A1",
+      "files": {
+        "observation.json": "7b98607818554e4467448318be45564c6d6aea571537991393b59d8dcc3e81df",
+        "proposer_prompt.txt": "a921146798c9ecbe69f37590f40cfdcdf21ecb7b8ecf57dc7ba67972b77d43c9",
+        "task.json": "73b344c15422d6f93bdc64aaae6f0dcfcac60df71dbde6f121e9967f91eea10f",
+        "train.json": "86e5abb1b162d9cb333105385baebf0c7b30c139f8449bff3108440c9729bb8d"
+      },
+      "selection": [
+        "train_01",
+        "train_02",
+        "train_06",
+        "train_16"
+      ]
+    },
+    "packet_31ec9c70a470fbc6": {
+      "system": "A2",
+      "files": {
+        "observation.json": "930c1932bfcce654b7d98e309ffe95485792e2160e9694e3d8b2818e4c938f5d",
+        "proposer_prompt.txt": "b5f71cb3f3f075c8041866e0c30ae64a7f0148b2994147557b46a36cef1931ea",
+        "task.json": "0223842ab28bf1089a6cdd1cf05c83d4c6412c5912f637f5387ef52c70022125",
+        "train.json": "fcaff3a89d49865064cce52b72b64482144441377a6e11c1552e22c47c5aa2f3"
+      },
+      "selection": [
+        "train_01",
+        "train_02",
+        "train_06",
+        "train_16"
+      ]
+    },
+    "packet_3d0f4fff8d020c13": {
+      "system": "A3",
+      "files": {
+        "observation.json": "311252eaa3f3619058e63710c991d622439a5a6fd89a671fd3eb77740cefe71f",
+        "proposer_prompt.txt": "d2febf12a87cc1742090549e041d7a5d9316e25f189e76c4c01fb4e7a55a62d7",
+        "task.json": "eb0f092906a313887b82bd3bca8a1a7b2b95889b1d8d11321949f4fd51fc5c4b",
+        "train.json": "2bec193820ca7512ac4fc6607bde1c28028b81277c2f223f2e3d3bba585f94af"
+      },
+      "selection": [
+        "train_01",
+        "train_02",
+        "train_06",
+        "train_16"
+      ]
+    },
+    "packet_52ca5ef9cff2925b": {
+      "system": "A4",
+      "files": {
+        "observation.json": "21493a19b235813392bb17be416af370113753f81cd3df23a66a4d292bb6884e",
+        "proposer_prompt.txt": "ffabeca98807a726ae1d0b27276271f52e7334864a26015eb95e304076d79412",
+        "task.json": "c8aed9fed2fadd8cf18cec34699f13331d728689016ab3fd1dd0d83f2c067fc1",
+        "train.json": "2662a8a592ff9737485c1183cb279fe7ddc36c287021b40dac9f217d39a50945"
+      },
+      "selection": [
+        "train_01",
+        "train_02",
+        "train_06",
+        "train_16"
+      ]
+    },
+    "packet_d200b3ce2d2ad37d": {
+      "system": "A5",
+      "files": {
+        "observation.json": "7b8a2c4438cbbfdcc3b9254e46478b663fece979ca8568912141fc0de1188d89",
+        "proposer_prompt.txt": "3cb7e124ac41124f9b30b94f2ad2ca8523e66c656dfb1a4986182aed6d21f311",
+        "task.json": "9aa58f2b0525f5d202dde42705e260a3caae92b415ee2cbe610d11a854f6891c",
+        "train.json": "a7f06832f26e7e5276e075e4b07f0974f950555e5075630b26a418b8254f223c"
+      },
+      "selection": [
+        "train_01",
+        "train_02",
+        "train_06",
+        "train_16"
+      ]
+    },
+    "packet_2c4d5b6176f14e5a": {
+      "system": "A6",
+      "files": {
+        "observation.json": "90c7bc15539240be968df7a9500c9e52c36ae9bf5a468926e8a91ec599392f93",
+        "proposer_prompt.txt": "777d48e2f998367c71ac225e1bd905d40ecd438f70022f6d3f767e3d2aa5d3a6",
+        "task.json": "cf58564eaff037aef0a6d0336241a7d4de8cba729b167de8af650438e53e468e",
+        "train.json": "7031e87fe3c8fb003117561987f551ed8bec641a4e72ff374690e5971b08896f"
+      },
+      "selection": [
+        "train_01",
+        "train_02",
+        "train_06",
+        "train_16"
+      ]
+    },
+    "packet_b62d3bcfbe95dd98": {
+      "system": "A7",
+      "files": {
+        "observation.json": "f55abcb66de9d2774e8c4147474134c7083378983435448c4cc2cd36574bb021",
+        "proposer_prompt.txt": "192d13be0f455c79b0de3d2268d7e3d2387e5eadb572aed1e876e865062337a0",
+        "task.json": "1be5be4a7ee42065b0abf24d47f61434f00da930ddfa93ec1d3da0fb1a4e4a2f",
+        "train.json": "7208aba7943f61ffe3eec45a6b4e83df005f8e34023518b0212b024a4c2c053a"
+      },
+      "selection": [
+        "train_01",
+        "train_04",
+        "train_08",
+        "train_15"
+      ]
+    },
+    "packet_35e85d8b00fdc981": {
+      "system": "A8",
+      "files": {
+        "observation.json": "f69f401c129369189b52cd4f632c53ab9c33ac56aafefcfc36e9be758199de09",
+        "proposer_prompt.txt": "623db79e7414b49b844a73e34f4cca1a20c9cda86da14faf1d1af162a1020860",
+        "task.json": "880d86a9791db00b0f702509f4a9ff89d96c049bdacccb7aa49fa79cdcebfe52",
+        "train.json": "9aadcd386d9150f3b35e5bd5d48533dec43c1bbab7ce2ec8f7532589d7b00d38"
+      },
+      "selection": [
+        "train_01",
+        "train_02",
+        "train_06",
+        "train_16"
+      ]
+    },
+    "packet_e250166ddc5498e6": {
+      "system": "chemotaxis",
+      "files": {
+        "observation.json": "b6e68ea405c53238420f1a470a1a32f80b7d9ec36816bf08be6444a580f99d5e",
+        "proposer_prompt.txt": "ff093eb7354ac12661ed6f7ce172a6c42bc6d0ad82c63391586f85dab950e853",
+        "task.json": "782b153ed6c1ad3075bcf8cee243abc23f19181d27c80ab2f459e1b7d20b64d5",
+        "train.json": "3e52edd0f60f81036bea3686972b89e94b9038eb4f89093569fe29f4c08eb61a"
+      },
+      "selection": [
+        "train_04",
+        "train_09",
+        "train_14",
+        "train_15"
+      ]
+    }
+  }
+}

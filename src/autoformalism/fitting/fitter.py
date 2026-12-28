@@ -33,6 +33,7 @@ from autoformalism.fitting.models import (
     FitConfig,
     FitResult,
     OptimizationDiagnostic,
+    SimulationResult,
 )
 from autoformalism.fitting.numerical import TrackedResidual, jacobian_options
 from autoformalism.fitting.simulation import simulate_trajectory, trajectory_forcing
@@ -1780,8 +1781,13 @@ def evaluate_fitted_candidate(
     target_scales: Mapping[str, float],
     config: FitConfig | None = None,
     fit_trajectory_initial_conditions: bool = True,
+    rollout_seconds: float | None = None,
 ) -> tuple[Mapping[str, Mapping[str, float]], EvaluationMetrics]:
-    """Evaluate frozen globals with fitted or target-free local initials."""
+    """Evaluate frozen globals with fitted or target-free local initials.
+
+    With ``rollout_seconds`` a rollout that takes longer has failed, and the
+    evaluation ends at the first failure: such a model cannot be chosen.
+    """
     settings = config or FitConfig()
     if settings.affine_parameter_bound_policy == "suggested":
         nonbinding: frozenset[str] = frozenset()
@@ -1838,6 +1844,7 @@ def evaluate_fitted_candidate(
         local_initials,
         target_scales,
         settings,
+        rollout_seconds,
     )
     return local_initials, metrics
 
@@ -2524,6 +2531,7 @@ def _evaluate(
     trajectory_initials: Mapping[str, Mapping[str, float]],
     scales: Mapping[str, float],
     config: FitConfig,
+    rollout_seconds: float | None = None,
 ) -> EvaluationMetrics:
     squared: dict[str, list[np.ndarray]] = {
         channel: [] for channel in model.validated.context.targets
@@ -2531,16 +2539,24 @@ def _evaluate(
     failed: list[str] = []
     soft_violations: dict[str, list[np.ndarray]] = {}
     for trajectory in split.trajectories:
-        simulation = simulate_trajectory(
-            model,
-            trajectory,
-            parameters,
-            {
-                **global_initials,
-                **trajectory_initials.get(trajectory.trajectory_id, {}),
-            },
-            config,
-        )
+        try:
+            simulation = simulate_trajectory(
+                model,
+                trajectory,
+                parameters,
+                {
+                    **global_initials,
+                    **trajectory_initials.get(trajectory.trajectory_id, {}),
+                },
+                config,
+                deadline=(
+                    None if rollout_seconds is None else monotonic() + rollout_seconds
+                ),
+            )
+        except TimeoutError as exc:  # raised only when a limit was given
+            simulation = SimulationResult(
+                False, trajectory.time, None, {}, f"over {rollout_seconds:g} s: {exc}"
+            )
         if not simulation.success:
             failed.append(trajectory.trajectory_id)
             for channel in squared:
@@ -2551,6 +2567,8 @@ def _evaluate(
                         config.failure_penalty**2,
                     )
                 )
+            if rollout_seconds is not None:
+                break
             continue
         for channel in squared:
             start = 1 if model.validated.context.lagged_targets else 0

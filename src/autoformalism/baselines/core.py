@@ -200,8 +200,12 @@ def evaluate_equations(
     scales: Mapping[str, float],
     *,
     identifier: str,
+    rollout_seconds: float | None = None,
 ) -> EvaluationMetrics:
-    """Compile untrusted equations and evaluate causal one-step rollouts."""
+    """Compile untrusted equations and evaluate causal one-step rollouts.
+
+    ``rollout_seconds`` limits each rollout; see ``evaluate_fitted_candidate``.
+    """
     candidate = candidate_from_equations(equations, context, identifier=identifier)
     compiled = compile_candidate(candidate, context, validator=baseline_validator())
     _, metrics = evaluate_fitted_candidate(
@@ -211,6 +215,7 @@ def evaluate_equations(
         global_initial_conditions={},
         target_scales=scales,
         fit_trajectory_initial_conditions=False,
+        rollout_seconds=rollout_seconds,
     )
     return metrics
 

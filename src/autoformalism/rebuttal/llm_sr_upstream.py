@@ -1722,11 +1722,12 @@ def training_error(
         return float(np.mean((predicted - target) ** 2))
 
 
-def best_sample(log_dir: Path) -> dict | None:
+def best_sample(log_dir: Path, last: int | None = None) -> dict | None:
     """The highest-scoring sample the profiler recorded.
 
     Their score is negative mean squared error, so larger is better. A sample
-    whose score is absent never evaluated and is not a candidate.
+    whose score is absent never evaluated and is not a candidate. With ``last``
+    only samples up to that number count, as if the search had ended there.
     """
     best: dict | None = None
     directory = log_dir / "samples"
@@ -1739,6 +1740,8 @@ def best_sample(log_dir: Path) -> dict | None:
             continue
         score = payload.get("score")
         if not isinstance(score, (int, float)) or not np.isfinite(score):
+            continue
+        if last is not None and payload["sample_order"] > last:
             continue
         if best is None or score > best["score"]:
             best = {**payload, "score": float(score)}

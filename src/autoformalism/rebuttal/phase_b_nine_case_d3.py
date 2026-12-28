@@ -114,7 +114,7 @@ class NineCaseCell(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     benchmark_id: str
-    tier: Literal["easy", "hard"]
+    tier: Literal["easy", "hard", "fixed"]
     public_prompt_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
@@ -126,8 +126,12 @@ class NineCaseD3Plan(BaseModel):
     schema_version: Literal["phase-b-nine-case-d3-plan-1"]
     status: Literal["proposed_pending_review", "frozen_before_calls"]
     development_only: Literal[True]
-    inputs_protocol: Literal["phase-b-nine-case-inputs-1", "phase-c-development-2"]
-    #: Required, and only allowed, when the plan reads the Phase C release.
+    inputs_protocol: Literal[
+        "phase-b-nine-case-inputs-1",
+        "phase-c-development-2",
+        "expansion-baseline-inputs-1",
+    ]
+    #: Required, and only allowed, when the plan reads a release.
     release_summary_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     purpose: str = Field(min_length=1)
     method: Method
@@ -163,7 +167,7 @@ class NineCaseD3Plan(BaseModel):
                 cell.tier,
                 cell.public_prompt_sha256,
             )
-        if (self.inputs_protocol == nine.PHASE_C) != (
+        if (self.inputs_protocol in nine.RELEASES) != (
             self.release_summary_sha256 is not None
         ):
             raise ValueError("a Phase C plan, and only one, names its release")
@@ -221,7 +225,7 @@ def prepare(config_path: Path, inputs_root: Path, root: Path) -> dict:
     receipt = nine.verify_inputs(
         protocol, inputs_root, [cell.benchmark_id for cell in plan.cells]
     )
-    if protocol == nine.PHASE_C and receipt != plan.release_summary_sha256:
+    if protocol in nine.RELEASES and receipt != plan.release_summary_sha256:
         raise ValueError("the release differs from the plan's")
     rows: list[dict] = []
     for cell in plan.cells:

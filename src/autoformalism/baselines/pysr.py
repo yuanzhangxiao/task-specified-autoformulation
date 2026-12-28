@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
+
+from autoformalism.expansion_baselines.processor import ProcessorLog
 
 
 class PySRUnavailableError(RuntimeError):
@@ -24,8 +27,14 @@ def fit_pysr(
     seed: int,
     maximum_expression_size: int,
     timeout_seconds: float,
+    output_directory: Path | None = None,
+    clock: ProcessorLog | None = None,
 ) -> tuple[dict[str, tuple[str, ...]], dict[str, Any]]:
-    """Run the published operator set once per supplied derivative output."""
+    """Run the published operator set once per supplied derivative output.
+
+    PySR keeps its own files in ``output_directory``, by default ``outputs`` in the
+    current folder. ``clock`` gets one mark per finished output.
+    """
     try:
         from pysr import PySRRegressor
     except (ImportError, OSError) as exc:  # pragma: no cover - optional runtime
@@ -48,6 +57,7 @@ def fit_pysr(
             model_selection="best",
             verbosity=0,
             timeout_in_seconds=timeout_seconds,
+            output_directory=output_directory and str(output_directory),
         )
         model.fit(x, y[:, index], variable_names=pysr_names)
         expressions = tuple(
@@ -59,6 +69,8 @@ def fit_pysr(
         if not expressions:
             raise ValueError(f"PySR returned no equation for {target}")
         equations[target] = expressions
+        if clock is not None:
+            clock.mark(stage="search", output=target)
         metadata[target] = {
             "equation_count": len(expressions),
             "timeout_seconds": timeout_seconds,

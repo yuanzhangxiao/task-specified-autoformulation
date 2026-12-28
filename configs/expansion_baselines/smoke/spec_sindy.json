@@ -1,0 +1,30 @@
+{
+  "schema_version": "phase-b-nine-case-spec-sindy-plan-1",
+  "status": "frozen_before_calls",
+  "purpose": "Short test of the program on two packets (two outputs, and the widest input range). Its models are not used. SINDy with up to eight library features that gpt-oss-120b designs from the prompt of a packet, on the nine clean, named, hard packets of benchmark expansion v2.4. It fits 12 of the 16 training events of a packet and chooses its model on the other four (configs/expansion_baseline_inputs_v1.json). Every setting of the search is the one of the frozen plan phase_b_nine_case_spec_sindy_hosted_120b_v1. Every seed makes one design request. While a threshold is chosen, a rollout of more than 60 seconds has failed; the limit of the whole fit is only a safeguard. The user asked for nine packets and three seeds on 2026-12-27.",
+  "development_only": true,
+  "inputs_protocol": "expansion-baseline-inputs-1",
+  "release_summary_sha256": "293c70fb381eb4f08e3d0eefc508034baa219e11af5c9a16739167da9abb4496",
+  "endpoint": "jetstream2_hosted",
+  "model": "gpt-oss-120b",
+  "cells": [
+    {
+      "benchmark_id": "packet_b62d3bcfbe95dd98_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "192d13be0f455c79b0de3d2268d7e3d2387e5eadb572aed1e876e865062337a0"
+    },
+    {
+      "benchmark_id": "packet_e250166ddc5498e6_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "ff093eb7354ac12661ed6f7ce172a6c42bc6d0ad82c63391586f85dab950e853"
+    }
+  ],
+  "repetitions": [
+    0
+  ],
+  "feature_count": 8,
+  "wall_timeout_seconds": 43200.0,
+  "test_data_opened": false,
+  "private_reference_opened": false,
+  "rollout_seconds": 60.0
+}

@@ -1,0 +1,11 @@
+{
+  "minutes": 25,
+  "defined_on": "Mac mini, Apple M6, Python 3.12.16, NumPy 2.3.5, normal priority",
+  "searches_run_on": "Jetstream2 m3.large, AMD EPYC Milan, Python 3.13.16, NumPy 2.3.5, one processor per search",
+  "reference_job_seconds": {
+    "budget_machine": 19.34,
+    "search_machine": 50.52
+  },
+  "reference_job": "python -m scripts.state_space_baseline.reference_job at benchmark commit 7c3f868e, median of three repeats, measured on 2026-12-27. On Jetstream2 it took 50.52 s on the idle machine and 49.97 to 50.89 s on all 16 processors at once.",
+  "rule": "25 minutes on the Mac mini are 25 x 50.52 / 19.34 = 65.3 minutes on Jetstream2. A search with several outputs shares them equally between its outputs. Waiting for the language model does not count."
+}

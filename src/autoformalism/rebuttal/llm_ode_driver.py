@@ -62,6 +62,7 @@ import numpy as np
 import openai
 
 from autoformalism.data import DatasetSplit, SplitName, TrainingScaler, Trajectory
+from autoformalism.expansion_baselines.processor import ProcessorLog
 from autoformalism.expressions import (
     ModelValidationError,
     ValidationContext,
@@ -687,10 +688,11 @@ def build_searcher(
         ]
         error: str | None = None
         started = monotonic()
+        clock = ProcessorLog(directory / "processor.jsonl")
         try:
             for iteration in range(1, iterations + 1):
-                for searcher, specification in zip(
-                    searchers, specifications, strict=True
+                for name, searcher, specification in zip(
+                    targets, searchers, specifications, strict=True
                 ):
                     with (
                         _counted_requests(
@@ -702,6 +704,7 @@ def build_searcher(
                         _specification_appended(upstream_module, specification),
                     ):
                         searcher.step()
+                    clock.mark(stage="search", iteration=iteration, output=name)
                 # About ten progress lines whatever the budget, so a short
                 # probe reports timing instead of finishing silently.
                 # Upstream swallows a failed program construction as a
@@ -756,7 +759,7 @@ def build_searcher(
             "frontier_sizes": [len(frontier) for frontier in frontiers],
             "search_error": error,
         }
-        return _select(
+        chosen = _select(
             frontiers,
             development,
             context,
@@ -767,6 +770,8 @@ def build_searcher(
             seconds=seconds_per_rollout,
             workers=workers,
         )
+        clock.mark(stage="selection")
+        return chosen
 
     @functools.wraps(search)
     def logged(**kwargs) -> dict:

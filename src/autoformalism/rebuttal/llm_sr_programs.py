@@ -534,6 +534,40 @@ class ProgramRolloutScore:
     failure: str | None = None
 
 
+def program_rollouts(
+    programs: Mapping[str, tuple[CheckedProgram, Sequence[float]]],
+    channels: Sequence[str],
+    targets: Sequence[str],
+    trajectories: Sequence[Trajectory],
+    *,
+    step: float,
+    seconds: float = 60.0,
+) -> list[dict]:
+    """Each trajectory rolled out along its grid, or why it could not be.
+
+    Only the first row of the targets is read. ``seconds`` bounds each trajectory.
+    The worker as a whole can refuse the request, which raises ``ProgramRefused``.
+    """
+    ordered = [programs[target] for target in targets]
+    reply = run_worker(
+        {
+            "mode": "rollout",
+            "sources": [program.source for program, _ in ordered],
+            "names": [program.name for program, _ in ordered],
+            "parameters": [list(parameters) for _, parameters in ordered],
+            "trajectories": [
+                trajectory_rows(trajectory, channels, targets).tolist()
+                for trajectory in trajectories
+            ],
+            "target_columns": [list(channels).index(target) for target in targets],
+            "step": step,
+            "seconds_per_trajectory": seconds,
+        },
+        seconds=seconds * len(trajectories) + 60.0,
+    )
+    return reply["trajectories"]
+
+
 def program_rollout_error(
     programs: Mapping[str, tuple[CheckedProgram, Sequence[float]]],
     channels: Sequence[str],
@@ -558,27 +592,18 @@ def program_rollout_error(
             f"the {evaluate.name.value} grid steps {found:g}, "
             f"the training grid {step:g}"
         )
-    ordered = [programs[target] for target in context.targets]
-    request = {
-        "mode": "rollout",
-        "sources": [program.source for program, _ in ordered],
-        "names": [program.name for program, _ in ordered],
-        "parameters": [list(parameters) for _, parameters in ordered],
-        "trajectories": [
-            trajectory_rows(trajectory, channels, context.targets).tolist()
-            for trajectory in evaluate.trajectories
-        ],
-        "target_columns": [list(channels).index(target) for target in context.targets],
-        "step": step,
-        "seconds_per_trajectory": seconds,
-    }
     try:
-        reply = run_worker(
-            request, seconds=seconds * len(evaluate.trajectories) + 60.0
+        rollouts = program_rollouts(
+            programs,
+            channels,
+            context.targets,
+            evaluate.trajectories,
+            step=step,
+            seconds=seconds,
         )
     except ProgramRefused as exc:
         return ProgramRolloutScore(None, str(exc))
-    return _scored(evaluate, reply["trajectories"], context.targets, scales)
+    return _scored(evaluate, rollouts, context.targets, scales)
 
 
 def _development_scales(
@@ -649,6 +674,50 @@ class ProgramSolverScore:
     rhs_calls: int | None = None
 
 
+def program_solutions(
+    programs: Mapping[str, tuple[CheckedProgram, Sequence[float]]],
+    channels: Sequence[str],
+    targets: Sequence[str],
+    trajectories: Sequence[Trajectory],
+    check_values: NDArray[np.float64],
+    *,
+    seconds: float,
+    settings: FitConfig,
+) -> tuple[list[dict], list[dict] | None]:
+    """Solve programs of the current row as the differential equations they are.
+
+    Returns, per target, how the program behaves on one row alone, and the solved
+    trajectories, or None if a program reads more than the current row.
+    """
+    ordered = [programs[target] for target in targets]
+    reply = run_worker(
+        {
+            "mode": "solve",
+            "sources": [program.source for program, _ in ordered],
+            "names": [program.name for program, _ in ordered],
+            "parameters": [list(parameters) for _, parameters in ordered],
+            "check_inputs": np.asarray(check_values, dtype=float).tolist(),
+            "tolerance": LOOK_AHEAD_TOLERANCE,
+            "trajectories": [
+                trajectory_rows(trajectory, channels, targets).tolist()
+                for trajectory in trajectories
+            ],
+            "times": [
+                np.asarray(trajectory.time, dtype=float).tolist()
+                for trajectory in trajectories
+            ],
+            "target_columns": [list(channels).index(target) for target in targets],
+            "method": settings.integration_method,
+            "rtol": settings.relative_tolerance,
+            "atol": settings.absolute_tolerance,
+            "max_step": settings.maximum_integration_step,
+            "seconds_per_trajectory": seconds,
+        },
+        seconds=seconds * len(trajectories) + 300.0,
+    )
+    return reply["alone"], reply["trajectories"]
+
+
 def program_solver_rollout_error(
     programs: Mapping[str, tuple[CheckedProgram, Sequence[float]]],
     channels: Sequence[str],
@@ -672,43 +741,25 @@ def program_solver_rollout_error(
     (``FitConfig``), and scored as ``program_rollout_error`` scores.
     """
     scales = _development_scales(programs, context, train, evaluate)
-    settings = config or FitConfig()
-    ordered = [programs[target] for target in context.targets]
-    request = {
-        "mode": "solve",
-        "sources": [program.source for program, _ in ordered],
-        "names": [program.name for program, _ in ordered],
-        "parameters": [list(parameters) for _, parameters in ordered],
-        "check_inputs": np.asarray(check_values, dtype=float).tolist(),
-        "tolerance": LOOK_AHEAD_TOLERANCE,
-        "trajectories": [
-            trajectory_rows(trajectory, channels, context.targets).tolist()
-            for trajectory in evaluate.trajectories
-        ],
-        "times": [
-            np.asarray(trajectory.time, dtype=float).tolist()
-            for trajectory in evaluate.trajectories
-        ],
-        "target_columns": [list(channels).index(target) for target in context.targets],
-        "method": settings.integration_method,
-        "rtol": settings.relative_tolerance,
-        "atol": settings.absolute_tolerance,
-        "max_step": settings.maximum_integration_step,
-        "seconds_per_trajectory": seconds,
-    }
     try:
-        reply = run_worker(
-            request, seconds=seconds * len(evaluate.trajectories) + 300.0
+        rows, solved = program_solutions(
+            programs,
+            channels,
+            context.targets,
+            evaluate.trajectories,
+            check_values,
+            seconds=seconds,
+            settings=config or FitConfig(),
         )
     except ProgramRefused as exc:
         return ProgramSolverScore(None, str(exc), {})
     alone = {
         target: item["change"]
-        for target, item in zip(context.targets, reply["alone"], strict=True)
+        for target, item in zip(context.targets, rows, strict=True)
     }
-    if reply["trajectories"] is None:
+    if solved is None:
         reasons = []
-        for target, item in zip(context.targets, reply["alone"], strict=True):
+        for target, item in zip(context.targets, rows, strict=True):
             if item["error"] is not None:
                 reasons.append(f"{target} cannot run on one row: {item['error']}")
             elif item["change"] > LOOK_AHEAD_TOLERANCE:
@@ -717,6 +768,6 @@ def program_solver_rollout_error(
         return ProgramSolverScore(
             None, "reads rows besides the current one: " + "; ".join(reasons), alone
         )
-    score = _scored(evaluate, reply["trajectories"], context.targets, scales)
-    calls = sum(int(result["rhs_calls"]) for result in reply["trajectories"])
+    score = _scored(evaluate, solved, context.targets, scales)
+    calls = sum(int(result["rhs_calls"]) for result in solved)
     return ProgramSolverScore(score.error, score.failure, alone, calls)

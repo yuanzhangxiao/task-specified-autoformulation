@@ -8,6 +8,9 @@ that the registry path produces, so every baseline method runs unchanged.
 Only files listed in the release receipt under ``public/<cell>`` are opened;
 evaluator diagnostics are never traversed. The roster is the one the Phase C
 construction baseline uses, so baselines and construction see the same cells.
+
+A second release in the same shape holds the expansion packets
+(``expansion_baselines.inputs``). A cell name belongs to exactly one of the two.
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ from autoformalism.data.models import (
     DevelopmentDataset,
     TierRoles,
 )
+from autoformalism.expansion_baselines import inputs as expansion
 from autoformalism.expressions import ValidationContext
 from autoformalism.fitting.public_fitting import unpack_split
 from autoformalism.research.phase_c_inputs import ROSTER
@@ -72,14 +76,34 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def is_baseline_cell(name: str) -> bool:
+    """Whether a baseline plan may name this cell."""
+    return name in BASELINE_CELLS or name in expansion.cells()
+
+
+def protocol_of(name: str) -> str:
+    """The release a cell belongs to."""
+    return expansion.PROTOCOL if name in expansion.cells() else PROTOCOL
+
+
+def check_release_protocol(protocol: str, names: Iterable[str]) -> None:
+    """Refuse a plan whose cells do not all belong to the release it names."""
+    if other := sorted(name for name in names if protocol_of(name) != protocol):
+        raise ValueError(f"{other[0]} is not a cell of the release {protocol}")
+
+
 def verify_release(release: Path, cells: Iterable[str]) -> str:
     """Check the publication receipt and each public file a baseline will read.
 
     Returns the receipt's digest, which identifies the release a model was
     developed on. A changed, missing or unlisted file is refused.
     """
+    cells = tuple(cells)
     summary = read_seal(release / "summary.json")
-    if (
+    check_release_protocol(summary["protocol"], cells)
+    if summary["protocol"] == expansion.PROTOCOL:
+        expansion.check_receipt(summary)
+    elif (
         summary["protocol"] != PROTOCOL
         or not summary["whole_phase_c_roster_ready"]
         or summary["ready_cells"] != RELEASE_CELLS
@@ -134,14 +158,15 @@ def tier_of(name: str) -> str:
 
 def load_cell(release: Path, name: str) -> PhaseCBaselineCell:
     """Load one roster cell's train, validation and prompt; never test data."""
-    if name not in BASELINE_CELLS:
+    if not is_baseline_cell(name):
         raise ValueError(f"{name} is outside the Phase C baseline roster")
+    protocol = protocol_of(name)
     receipt = verify_release(release, (name,))
     directory = release / "public" / name
-    spec, train, validation = load_public_cell(directory)
+    spec, train, validation = load_public_cell(directory, (expansion.PROTOCOL,))
     prompt_path = directory / "proposer_prompt.txt"
     prompt = prompt_path.read_text(encoding="utf-8")
-    if spec["protocol"] != PROTOCOL or spec["test_released"]:
+    if spec["protocol"] != protocol or spec["test_released"]:
         raise ValueError("cell is not a development-only Phase C cell")
     if prompt != spec["public_prompt"] + "\n":
         raise ValueError("proposer prompt differs from the sealed public prompt")
@@ -162,7 +187,7 @@ def load_cell(release: Path, name: str) -> PhaseCBaselineCell:
         ),
     )
     identity = {
-        "protocol": PROTOCOL,
+        "protocol": protocol,
         "release_summary_sha256": receipt,
         "benchmark_id": name,
         "train": dataset.train.fingerprint,

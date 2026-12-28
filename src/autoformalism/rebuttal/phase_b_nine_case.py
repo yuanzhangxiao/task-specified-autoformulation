@@ -33,6 +33,7 @@ from autoformalism.baselines.core import baseline_validation_context
 from autoformalism.baselines.raw_data_agent import raw_agent_validation_context
 from autoformalism.data import BenchmarkLoader, BenchmarkRegistry, DevelopmentDataset
 from autoformalism.data.models import SplitName
+from autoformalism.expansion_baselines import inputs as expansion
 from autoformalism.rebuttal import phase_c_baselines
 from autoformalism.rebuttal.phase_c_baselines import PhaseCBaselineCell
 from autoformalism.rebuttal.prefit_replay import sealed_read, sealed_write
@@ -46,6 +47,9 @@ SUBDIRECTORY = "phase_b_v1"
 #: baseline cells from that release, as Phase C D3 does, with that cell's
 #: public context.
 PHASE_C = phase_c_baselines.PROTOCOL
+#: Or the staged expansion packets, which have the shape of that release.
+EXPANSION = expansion.PROTOCOL
+RELEASES = (PHASE_C, EXPANSION)
 
 
 class StagedCell(BaseModel):
@@ -277,9 +281,10 @@ def check_plan_cell(protocol: str, name: str, tier: str, prompt_sha256: str) -> 
 
     A Phase C cell's prompt is checked against the release when it is prepared.
     """
-    if protocol == PHASE_C:
-        if name not in phase_c_baselines.BASELINE_CELLS:
+    if protocol in RELEASES:
+        if not phase_c_baselines.is_baseline_cell(name):
             raise ValueError(f"{name} is not a Phase C baseline cell")
+        phase_c_baselines.check_release_protocol(protocol, (name,))
         if tier != phase_c_baselines.tier_of(name):
             raise ValueError(f"{name} declares the wrong tier")
         return
@@ -294,7 +299,7 @@ def check_plan_cell(protocol: str, name: str, tier: str, prompt_sha256: str) -> 
 
 def verify_inputs(protocol: str, root: Path, names) -> str:
     """The receipt digest of the inputs a plan reads: staged cases or release."""
-    if protocol == PHASE_C:
+    if protocol in RELEASES:
         return phase_c_baselines.verify_release(root, tuple(names))
     return verify(root)
 
@@ -308,7 +313,7 @@ def load_plan_cell(
     config: Path | None = None,
 ) -> PhaseCBaselineCell:
     """Load a plan's cell from the staged cases or from the Phase C release."""
-    if protocol == PHASE_C:
+    if protocol in RELEASES:
         return phase_c_baselines.load_cell(root, name)
     return load_cell(root, name, context=context, config=config)
 
@@ -325,4 +330,6 @@ def scope_of(protocol: str) -> str:
     """How a report names the cells a plan ran on."""
     if protocol == PHASE_C:
         return "the Phase C cells its plan names"
+    if protocol == EXPANSION:
+        return "the expansion packets its plan names"
     return "the nine Phase B cases of the main comparison"

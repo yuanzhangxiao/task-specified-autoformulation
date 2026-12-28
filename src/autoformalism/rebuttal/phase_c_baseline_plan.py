@@ -27,8 +27,8 @@ from autoformalism.rebuttal.baseline_pilot import (
     _write_once,
 )
 from autoformalism.rebuttal.phase_c_baselines import (
-    BASELINE_CELLS,
-    PROTOCOL,
+    check_release_protocol,
+    is_baseline_cell,
     tier_of,
     verify_release,
 )
@@ -72,11 +72,13 @@ class PhaseCBaselinePlan(BaseModel):
     status: Literal["proposed_pending_review", "frozen_before_baseline_calls"]
     purpose: str = Field(min_length=1)
     development_only: Literal[True]
-    release_protocol: Literal["phase-c-development-2"]
+    release_protocol: Literal["phase-c-development-2", "expansion-baseline-inputs-1"]
     release_summary_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     cells: tuple[PhaseCBaselineCell, ...] = Field(min_length=1)
     repetitions: tuple[int, ...] = Field(min_length=1)
     methods: tuple[BaselinePilotMethod, ...] = Field(min_length=1)
+    #: Limit of one rollout while a method chooses its model; None sets no limit.
+    rollout_seconds: float | None = Field(default=None, gt=0.0)
     resource_accounting: BaselinePilotResourceAccounting | PhaseCVmResourceAccounting
     test_data_opened: Literal[False]
     private_reference_opened: Literal[False]
@@ -94,10 +96,11 @@ class PhaseCBaselinePlan(BaseModel):
         if len(names) != len(set(names)):
             raise ValueError("Phase C baseline cells must be unique")
         for cell in self.cells:
-            if cell.benchmark_id not in BASELINE_CELLS:
+            if not is_baseline_cell(cell.benchmark_id):
                 raise ValueError(f"{cell.benchmark_id} is outside the Phase C roster")
             if cell.tier != tier_of(cell.benchmark_id):
                 raise ValueError(f"{cell.benchmark_id} declares the wrong tier")
+        check_release_protocol(self.release_protocol, names)
         methods = [method.method for method in self.methods]
         if len(methods) != len(set(methods)):
             raise ValueError("Phase C baseline methods must be unique")
@@ -191,7 +194,7 @@ def freeze_phase_c_baseline_plan(
     manifest = {
         "schema_version": "phase-c-public-baseline-freeze-1",
         "status": "frozen_before_baseline_calls",
-        "release_protocol": PROTOCOL,
+        "release_protocol": plan.release_protocol,
         "release_summary_sha256": receipt,
         "plan_sha256": _sha256(plan_path),
         "task_plan_sha256": _sha256(task_path),

@@ -634,16 +634,19 @@ def verify(root: Path) -> dict:
     return result
 
 
-def load_public_cell(directory: Path) -> tuple[dict, PublicSplit, PublicSplit]:
+def load_public_cell(
+    directory: Path, protocols: tuple[str, ...] = ()
+) -> tuple[dict, PublicSplit, PublicSplit]:
     """Load only proposer-visible data after release verification by the operator.
 
     This does not traverse the parent release or open evaluator diagnostics.
     The ordinary PublicSplit interface serves fitting and construction adapters;
-    the legacy Phase-B registry is deliberately unchanged.
+    the legacy Phase-B registry is deliberately unchanged. ``protocols`` names
+    other releases in the same shape that the caller accepts.
     """
     spec = read_seal(directory / "specification.json")
     if (
-        spec["protocol"] not in {"phase-c-development-1", PROTOCOL}
+        spec["protocol"] not in {"phase-c-development-1", PROTOCOL, *protocols}
         or spec["benchmark_id"] != directory.name
     ):
         raise ValueError("public cell identity differs")

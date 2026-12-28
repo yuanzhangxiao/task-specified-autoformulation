@@ -136,6 +136,15 @@ def build_parser() -> argparse.ArgumentParser:
         default=1_800.0,
         help="Hard wall-clock limit for the complete baseline run (default: 1800).",
     )
+    parser.add_argument(
+        "--rollout-seconds",
+        type=float,
+        help=(
+            "limit of one rollout while SINDy or PySR chooses a model; a longer one "
+            "has failed (default: no limit). Also logs the processor time and every "
+            "model tried beside the result."
+        ),
+    )
     parser.add_argument("--_worker", action="store_true", help=argparse.SUPPRESS)
     return parser
 
@@ -236,6 +245,7 @@ def _execute_baseline(
         "d3_generations": args.d3_generations,
         "d3_patience": args.d3_patience,
         "wall_timeout_seconds": args.wall_timeout_seconds,
+        "rollout_seconds": args.rollout_seconds,
     }
     if args.sindy_thresholds is not None:
         config_values["sindy_thresholds"] = tuple(args.sindy_thresholds)
@@ -336,6 +346,7 @@ def _execute_baseline(
                 context,
                 llm_client=client,
                 proposer_prompt=prompt,
+                work_directory=None if args.rollout_seconds is None else output,
             )
         else:
             result = run_baseline(

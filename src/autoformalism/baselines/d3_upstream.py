@@ -60,6 +60,7 @@ from autoformalism.baselines.d3_native import (
 from autoformalism.baselines.hybrid_networks import TorchNetworks, check_networks
 from autoformalism.baselines.models import BaselineDevelopmentResult
 from autoformalism.data import DevelopmentDataset
+from autoformalism.expansion_baselines.processor import ProcessorLog
 from autoformalism.expressions import ModelValidationError, ValidationContext
 from autoformalism.expressions.parser import BASELINE_FUNCTION_ARITY
 from autoformalism.llm.exceptions import LLMProviderError, LLMResponseError
@@ -503,6 +504,7 @@ def run_d3_upstream(
         {"role": "system", "content": variant.system_prompt},
         {"role": "user", "content": first},
     ]
+    clock = ProcessorLog(work_directory / "processor.jsonl")
     while True:
         programs, history, stagnant = replay(records, settings.keep_top_samples)
         generation = len(records)
@@ -577,6 +579,7 @@ def run_d3_upstream(
                 "records": records,
             },
         )
+        clock.mark(generation=generation)
     return _selected(records, dataset, context, settings, seed, observed, variant)
 
 

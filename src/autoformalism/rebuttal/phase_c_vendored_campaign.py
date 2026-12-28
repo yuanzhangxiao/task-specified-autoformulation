@@ -36,7 +36,8 @@ from autoformalism.expressions import ValidationContext
 from autoformalism.rebuttal.llm_sr_shim import DEFAULT_MAX_TOKENS, http_error_detail
 from autoformalism.rebuttal.phase_c_baseline_plan import PhaseCBaselineCell
 from autoformalism.rebuttal.phase_c_baselines import (
-    BASELINE_CELLS,
+    check_release_protocol,
+    is_baseline_cell,
     load_cell,
     tier_of,
     verify_release,
@@ -535,7 +536,7 @@ class PhaseCVendoredCampaignPlan(BaseModel):
     schema_version: Literal["phase-c-vendored-campaign-plan-1"]
     status: Literal["proposed_pending_review", "frozen_before_calls"]
     development_only: Literal[True]
-    release_protocol: Literal["phase-c-development-2"]
+    release_protocol: Literal["phase-c-development-2", "expansion-baseline-inputs-1"]
     release_summary_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     method: VendoredMethod
     upstream: UpstreamRevision
@@ -581,10 +582,11 @@ class PhaseCVendoredCampaignPlan(BaseModel):
         if len(names) != len(set(names)):
             raise ValueError("Phase C campaign cells must be unique")
         for cell in self.cells:
-            if cell.benchmark_id not in BASELINE_CELLS:
+            if not is_baseline_cell(cell.benchmark_id):
                 raise ValueError(f"{cell.benchmark_id} is outside the Phase C roster")
             if cell.tier != tier_of(cell.benchmark_id):
                 raise ValueError(f"{cell.benchmark_id} declares the wrong tier")
+        check_release_protocol(self.release_protocol, names)
         if len(self.repetitions) != len(set(self.repetitions)) or any(
             seed < 0 for seed in self.repetitions
         ):

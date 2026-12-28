@@ -104,8 +104,12 @@ class SpecSindyPlan(BaseModel):
     schema_version: Literal["phase-b-nine-case-spec-sindy-plan-1"]
     status: Literal["proposed_pending_review", "frozen_before_calls"]
     development_only: Literal[True]
-    inputs_protocol: Literal["phase-b-nine-case-inputs-1", "phase-c-development-2"]
-    #: Required, and only allowed, when the plan reads the Phase C release.
+    inputs_protocol: Literal[
+        "phase-b-nine-case-inputs-1",
+        "phase-c-development-2",
+        "expansion-baseline-inputs-1",
+    ]
+    #: Required, and only allowed, when the plan reads a release.
     release_summary_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     purpose: str = Field(min_length=1)
     endpoint: EndpointKind
@@ -120,6 +124,8 @@ class SpecSindyPlan(BaseModel):
     max_output_tokens: int = Field(default=8192, ge=128, le=32768)
     sindy_thresholds: tuple[float, ...] = COMPARED_THRESHOLDS
     wall_timeout_seconds: float = Field(default=1_800.0, gt=0, allow_inf_nan=False)
+    #: Limit of one rollout while SINDy chooses its threshold; None sets no limit.
+    rollout_seconds: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     test_data_opened: Literal[False]
     private_reference_opened: Literal[False]
 
@@ -136,7 +142,7 @@ class SpecSindyPlan(BaseModel):
                 cell.tier,
                 cell.public_prompt_sha256,
             )
-        if (self.inputs_protocol == nine.PHASE_C) != (
+        if (self.inputs_protocol in nine.RELEASES) != (
             self.release_summary_sha256 is not None
         ):
             raise ValueError("a Phase C plan, and only one, names its release")
@@ -163,6 +169,7 @@ class SpecSindyPlan(BaseModel):
             llm_model=f"{self.endpoint}:{self.model}",
             sindy_thresholds=self.sindy_thresholds,
             wall_timeout_seconds=self.wall_timeout_seconds,
+            rollout_seconds=self.rollout_seconds,
             llm_feature_count=self.feature_count,
         )
 
@@ -189,7 +196,7 @@ def prepare(config_path: Path, inputs_root: Path, root: Path) -> dict:
     receipt = nine.verify_inputs(
         protocol, inputs_root, [cell.benchmark_id for cell in plan.cells]
     )
-    if protocol == nine.PHASE_C and receipt != plan.release_summary_sha256:
+    if protocol in nine.RELEASES and receipt != plan.release_summary_sha256:
         raise ValueError("the release differs from the plan's")
     rows: list[dict] = []
     for cell in plan.cells:
@@ -410,6 +417,7 @@ def _fit_worker(root: str, index: int, config: str) -> None:
             cell.context,
             llm_client=_KeptFeatures(candidate),
             proposer_prompt=cell.prompt,
+            work_directory=directory if plan.rollout_seconds is not None else None,
         )
     except ValueError as exc:
         if not str(exc).startswith(NO_SUPPORT):

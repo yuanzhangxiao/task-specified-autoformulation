@@ -104,7 +104,12 @@ def outcome(directory: Path) -> str | None:
     return status if status in OUTCOMES else None
 
 
-def baseline_arguments(task: BaselinePilotTask, release: Path, root: Path) -> list[str]:
+def baseline_arguments(
+    task: BaselinePilotTask,
+    release: Path,
+    root: Path,
+    rollout_seconds: float | None = None,
+) -> list[str]:
     """scripts/run_baseline.py's arguments, as the Delta worker builds them."""
     arguments = [
         "--phase-c-release",
@@ -132,6 +137,8 @@ def baseline_arguments(task: BaselinePilotTask, release: Path, root: Path) -> li
             "--maximum-expression-size",
             str(task.maximum_expression_size),
         ]
+    if rollout_seconds is not None:
+        arguments += ["--rollout-seconds", repr(rollout_seconds)]
     return arguments
 
 
@@ -172,7 +179,7 @@ def run(
     command = [
         sys.executable,
         str(REPO / "scripts" / "run_baseline.py"),
-        *baseline_arguments(task, release, root),
+        *baseline_arguments(task, release, root, plan.rollout_seconds),
     ]
     environment = task_environment(task, julia_depot=julia_depot, base=base)
     return subprocess.run(command, cwd=REPO, env=environment, check=False).returncode

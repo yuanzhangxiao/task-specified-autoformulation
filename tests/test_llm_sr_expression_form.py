@@ -185,7 +185,8 @@ def test_the_driver_uses_the_form_only_when_declared(
         }
     else:
         assert SINGLE_EXPRESSION_INSTRUCTION not in seen["specification"]
-        assert seen["sandbox"] is _Base and len(_Base.calls) == 1
+        # Their sandbox runs the sample; the driver only times it.
+        assert issubclass(seen["sandbox"], _Base) and len(_Base.calls) == 1
         assert "single_expression_refusals" not in record
 
 
