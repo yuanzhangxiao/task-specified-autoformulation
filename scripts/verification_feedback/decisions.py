@@ -80,8 +80,20 @@ def route(f: dict) -> str:
         return "outside_language"
     if f["status"] == "conflict":
         return "edit_conflict"
-    if precision_actors(f) or f.get("refinement"):
+    if (
+        precision_actors(f)
+        or f.get("refinement")
+        or f["basis"]
+        in {
+            "scope_or_resolution",
+            "integration",
+            "mesh_uncertain",
+            "changed_response",
+        }
+    ):
         return "numerical_uncertainty"
+    if f["basis"] in {"needs_proof", "undefined_intervention", "no_clamp_for_readout"}:
+        return "need_proof"
     if f["basis"] in MISSING:
         return (
             "need_observations" if f["basis"] != "absence_not_proved" else "need_proof"

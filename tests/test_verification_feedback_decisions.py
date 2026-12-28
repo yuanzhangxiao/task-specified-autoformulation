@@ -50,6 +50,9 @@ def test_numerical_trigger_is_joint_and_needs_all_observations():
 
 
 def test_failures_cannot_be_moved_to_another_target_or_ignored():
+    assert not d.requests(
+        [reading(reason="integration"), reading(reason="needs_proof")]
+    )
     a = reading(label="consistent")
     b = reading(label="conflict") | {"target": "alternative"}
     c = reading()
