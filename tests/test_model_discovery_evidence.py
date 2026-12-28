@@ -53,3 +53,25 @@ def test_exploratory_prediction_does_not_become_evidence_for_a_role():
     report = evidence.sensor_view(example, "m")["channels"]["k"]
     assert report["role"]["affine"] is None
     assert report["exploratory_any_coordinate"]["affine"] == 1e-18
+
+
+def test_preliminary_explanation_does_not_overwrite_refinement():
+    original = {"basis": "incomplete_counteraction", "status": "unresolved"}
+    point = {"actor": "z2", "pairs": 3, "pass": True}
+    claim = {
+        "basis": "same_actor_two_solvers",
+        "status": "consistent",
+        "refinement": [point | {"points": [{"step": 2}]}],
+        "evidence": original | {"matched": 3, "reproduced": 3},
+    }
+    item = {
+        "claim": claim,
+        "conditional_process": {"status": "out_of_scope"},
+        "participants": ["z2"],
+    }
+    (row,) = evidence.statements({"findings": [item]})
+    assert row["basis"] == claim["basis"]
+    assert row["status"] == claim["status"]
+    assert row["before_refinement"] == original
+    assert row["refinement"] == [point]
+    assert row["matched"] == 3

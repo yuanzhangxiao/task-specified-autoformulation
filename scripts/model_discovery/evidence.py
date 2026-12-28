@@ -31,11 +31,21 @@ def statements(item: dict) -> list[dict]:
     out = []
     for x in item["findings"]:
         q = x["claim"]
-        info = {k: v for k, v in q.items() if k != "evidence"}
+        info = {k: v for k, v in q.items() if k not in {"evidence", "refinement"}}
         details = q.get("evidence", {})
-        for k in ("matched", "reproduced", "substeps", "missing_controls", "basis"):
+        if "refinement" in q:
+            info["refinement"] = [
+                {k: v for k, v in item.items() if k != "points"}
+                for item in q["refinement"]
+            ]
+        if details.get("basis") and details["basis"] != q.get("basis"):
+            info["before_refinement"] = {
+                "basis": details["basis"],
+                "status": details.get("status"),
+            }
+        for k in ("matched", "reproduced", "substeps", "missing_controls"):
             if k in details:
-                info[k] = details[k]
+                info.setdefault(k, details[k])
         info["participants"] = x["participants"]
         info["conditional_interaction"] = x["conditional_process"]["status"]
         out.append(info)
