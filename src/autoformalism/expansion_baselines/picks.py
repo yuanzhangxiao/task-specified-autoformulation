@@ -469,7 +469,9 @@ def _tried(task: Task, limit: float) -> Pick:
 def _generations(task: Task, limit: float) -> Pick:
     """D3's and HDTwinGen's best model after the generations inside the limit."""
     log = processor.read(task.directory / "processor.jsonl")
-    count, seconds = _inside(log, limit)
+    lines, seconds = _inside(log, limit)
+    # A search that was stopped between its checkpoint and its log lacks one line.
+    count = log[lines - 1]["generation"] + 1 if lines else 0
     keep = sealed_read(task.root / "plan.json")["plan"]["keep_top_samples"]
     models, _, _ = replay(_records(task)[:count], keep)
     cut = {"generations": count}

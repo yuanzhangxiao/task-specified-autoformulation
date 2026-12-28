@@ -506,6 +506,8 @@ def test_d3_is_read_after_the_generations_inside_the_budget(release, tmp_path):
     assert early.model["candidate"] == records[2]["candidate"]
     assert early.model["step"] == pytest.approx(0.1)
     assert picks.common(task, 5.0).status == "failed"
+    _log(task.directory / "processor.jsonl", [log[0], log[2], log[3]])
+    assert picks.common(task, 25.0).cut == {"generations": 3}
     curves = forecast.rollouts(early.model, [_run(1.0, 0.2)])[0]
     assert curves["level"][1] == pytest.approx(1.0 + 0.2)
 
@@ -842,7 +844,35 @@ def test_models_are_frozen_once_and_answer_a_handout(release, tmp_path):
     assert json.loads(path.read_text())["method"] == "spec_sindy.s0.common"
     record = read_seal(models / "spec_sindy.s0.common" / f"{PACKET}.json")
     runs = pcb.load_cell(release, SPLIT).dataset.validation.trajectories
-    assert forecast.replay_error(record, runs, {"level": 1.0}) < 1e-4
+    error = forecast.replay_error(record, runs, {"level": 1.0})
+    assert error < 1e-4
+
+
+@pytest.mark.parametrize(
+    ("equation", "wrote", "status"),
+    [
+        ("inflow - 0.8 * level", "right", "same"),
+        ("inflow - 0.8 * level", 0.5, "DIFFERENT"),
+        ("inflow - 0.8 * level", None, "DIFFERENT"),
+        ("100 * level * level", None, "same"),
+        ("100 * level * level", 0.5, "DIFFERENT"),
+    ],
+)
+def test_a_final_model_is_compared_with_its_campaign(
+    release, tmp_path, equation, wrote, status
+):
+    task = _task("spec_sindy", tmp_path / "run", release, SPLIT)
+    data = pcb.load_cell(release, SPLIT).dataset
+    scales = forecast.target_scales(data.train, ("level",))
+    if wrote == "right":
+        record = _record({"level": equation})
+        wrote = forecast.replay_error(record, data.validation.trajectories, scales)
+    done = {"status": "complete", "equations": {"level": equation}}
+    _outcome(task, **done, design_reply_error=None, validation_normalized_mse=wrote)
+    _log(task.directory / "processor.jsonl", [{"stage": "selection", "seconds": 1.0}])
+    assert forecast.compare(task, tmp_path / "models")["status"] == "unfinished"
+    forecast.freeze(task, tmp_path / "models", 3900.0)
+    assert forecast.compare(task, tmp_path / "models")["status"] == status
 
 
 # ---------------------------------------------------------------------------- the queue

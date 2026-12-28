@@ -387,13 +387,10 @@ def compare(task: picks.Task, models: Path) -> dict:
     found = replay_error(
         record, data.validation.trajectories, target_scales(data.train, task.outputs)
     )
-    wrote = picks.recorded_error(task)
-    same = wrote is not None and np.isclose(found, wrote, rtol=1e-3, atol=1e-9)
-    return line | {
-        "status": "same" if same else "DIFFERENT",
-        "campaign": wrote,
-        "forecast": found,
-    }
+    wrote = picks.recorded_error(task)  # None if a rollout failed in the campaign
+    same = np.isclose(found, np.inf if wrote is None else wrote, rtol=1e-3, atol=1e-9)
+    line["status"] = "same" if same else "DIFFERENT"
+    return line | {"campaign": wrote, "forecast": found if np.isfinite(found) else None}
 
 
 def replay_error(record: dict, runs: Sequence[Trajectory], scales: dict) -> float:
