@@ -309,15 +309,17 @@ def _obstacle(function, runs, params, rows, request, fitted) -> dict | None:
     copies of that row behind them. It has to give the values that it gives with the
     true later rows (``ahead``), it has to run, and its values have to be finite
     (``stops``). ``rows`` says up to which rows every run is tried. Before the fit, a
-    value that is not finite says nothing.
+    value that is not finite says nothing, and if most are so, it is ``unknown``.
     """
     tolerance, padding = float(request["tolerance"]), int(request["padding"])
+    tried = compared = 0
     for number, (run, wanted) in enumerate(zip(runs, rows, strict=True)):
         try:
             whole = np.array(_rows(function, run, params))
             finite = np.isfinite(whole)
             if fitted and not finite.all():
                 raise FloatingPointError("a value is not finite")
+            tried, compared = tried + len(wanted), compared + int(finite[wanted].sum())
             scale = float(np.max(np.abs(whole[finite]), initial=0.0)) or 1.0
             for row in wanted:
                 table = _so_far(run, row + 1, padding)
@@ -330,15 +332,16 @@ def _obstacle(function, runs, params, rows, request, fitted) -> dict | None:
             raise
         except Exception as exc:
             return {"stops": f"{type(exc).__name__}: {exc}"[:200]}
-    return None
+    return None if 2 * compared >= tried else {"unknown": True}
 
 
 def _screen(functions, request: dict) -> dict:
-    """A first look at programs before any fit, up to the first one without an obstacle.
+    """A first look at programs before any fit, up to the first one that may be usable.
 
-    A program runs with a few fixed coefficient vectors. It is passed over if one of
-    them shows that it reads later rows, or if it stops with all of them. ``None`` ends
-    the list: nothing was found, or the program could not be judged so.
+    A program runs with several fixed coefficient vectors, because its coefficients can
+    switch a look ahead on and off. It is passed over only if there is an obstacle with
+    the first vector, from which LLM-SR's fit starts, and if no other vector is free of
+    obstacles. ``None`` ends the list: this program needs its fit and the close look.
     """
     runs, rows, usual = _runs(request), request["look_at"], np.geterr()
     vectors = [np.asarray(vector, dtype=float) for vector in request["vectors"]]
@@ -347,10 +350,11 @@ def _screen(functions, request: dict) -> dict:
     def judged(function) -> dict | None:
         found = []
         for params in vectors:
-            found.append(_obstacle(function, runs, params, rows, request, False))
-            if found[-1] and "ahead" in found[-1]:
-                return found[-1]
-        return found[0] if all(found) else None
+            said = _obstacle(function, runs, params, rows, request, False)
+            if said is None or (not found and "unknown" in said):
+                return None
+            found.append(said)
+        return next((said for said in found if "ahead" in said), found[0])
 
     found = []
     for function in functions:
@@ -368,7 +372,7 @@ def _screen(functions, request: dict) -> dict:
 
 
 def _causal(function, request: dict) -> dict:
-    """The full look at a fitted program, at many rows of every run."""
+    """The close look at a fitted program, at many rows of every run."""
     params = np.asarray(request["parameters"], dtype=float)
     rows = request["look_at"]
     return {"found": _obstacle(function, _runs(request), params, rows, request, True)}

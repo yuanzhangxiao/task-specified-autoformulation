@@ -754,9 +754,6 @@ AHEAD = {
         "    return params[0] * np.gradient(level, edge_order=2)\n"
     ),
     "a mean of everything": "    return params[0] * (level - level.mean())\n",
-    "a difference of two coefficients": (
-        "    return level + (params[0] - params[1]) * np.roll(level, -1)\n"
-    ),
     "smoothing with a window around the row": (
         "    window = np.ones(5) / 5\n"
         "    smooth = np.convolve(np.pad(level, 2, mode='edge'), window, 'valid')\n"
@@ -843,6 +840,26 @@ def test_the_close_look_finds_what_the_first_look_cannot():
         program = check_program(HEAD + body, ("level", "inflow"))
         assert _first_look(table, program) == [None]
         assert reason in _close_look(table, program)
+
+
+def test_a_look_ahead_that_a_coefficient_switches_is_left_to_the_fit():
+    """Found in a real search: a short delay takes a central difference there."""
+    table = _table()
+    switch = (
+        "    if 0 < params[2] < 1:\n"
+        "        return params[0] * level - params[2] * np.gradient(level)\n"
+        "    return params[0] * level\n"
+    )
+    vanishes = "    return level + (params[0] - params[1]) * np.roll(level, -1)\n"
+    grows = "    return np.gradient(level) + 0 * np.exp(300 * params[3] * level)\n"
+    for body, first in ((switch, None), (vanishes, None), (grows, "later rows")):
+        program = check_program(HEAD + body, ("level", "inflow"))
+        (said,) = _first_look(table, program)
+        assert said is None if first is None else first in said
+    program = check_program(HEAD + switch, ("level", "inflow"))
+    assert _close_look(table, program, (1.0, 1.0, 2.0, *(1.0,) * 7)) is None
+    ahead = _close_look(table, program, (1.0, 1.0, 0.5, *(1.0,) * 7))
+    assert "later rows" in ahead
 
 
 def test_the_looks_try_the_rows_before_an_input_changes():
@@ -945,7 +962,7 @@ def test_llm_sr_keeps_its_best_program_that_can_be_computed_in_a_forecast(tmp_pa
     assert search.best() == kept  # looked at once, and charged again in full
     early = search.best(last=2)
     assert (early.sample, early.passed_over, early.best_score) == (0, 1, -0.1)
-    assert early.equation is not None and early.seconds < kept.seconds
+    assert early.equation is not None and early.seconds > 0
     assert _search(tmp_path / "none", [(None, FINE["a memory"])]).best() is None
 
 
@@ -975,6 +992,33 @@ def test_the_fit_of_a_program_that_is_passed_over_does_not_count_twice(
     kept = search.best()
     assert (kept.sample, kept.ahead, kept.stops) == (0, 0, 1)
     assert kept.seconds == 2 * 1.0 + 2 * 10.0 + 1000.0
+
+
+def test_the_audit_finds_a_usable_program_that_the_first_look_rejected(
+    tmp_path, monkeypatch
+):
+    bodies = [
+        (-0.9, FINE["the present row"]),
+        (-0.1, AHEAD["a central difference"]),
+        (-0.2, FINE["a memory"]),
+        (-0.3, AHEAD["a mean of everything"]),
+    ]
+    clean = {"kept": 2, "rejected_without_a_fit": 1, "fitted_now": 1}
+    found = _search(tmp_path / "s", bodies).audit(50)
+    assert found == clean | {"usable_after_all": []}
+    # A first look that rejects everything but the first program is found out.
+    monkeypatch.setattr(
+        samples,
+        "screen_programs",
+        lambda programs, *_: [
+            None if FINE["the present row"] in p.source else "it reads later rows"
+            for p in programs
+        ],
+    )
+    found = _search(tmp_path / "t", bodies).audit(50)
+    assert found["kept"] == 0 and found["rejected_without_a_fit"] == 3
+    assert found["usable_after_all"] == [2]
+    assert _search(tmp_path / "u", bodies).audit(2)["fitted_now"] == 2
 
 
 def test_a_better_program_that_our_list_refuses_is_read_by_a_person(

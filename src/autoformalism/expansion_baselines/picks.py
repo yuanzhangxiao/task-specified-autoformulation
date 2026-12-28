@@ -591,6 +591,15 @@ def _searches(task: Task) -> dict[str, samples.Search]:
     return {k: samples.Search(_search(task, k), k, table) for k in task.outputs}
 
 
+def audit(task: Task, count: int) -> list[dict]:
+    """Whether LLM-SR lost a usable program to the first look, for every output."""
+    return [
+        {"packet": task.packet, "seed": task.seed, "output": output}
+        | search.audit(count)
+        for output, search in _searches(task).items()
+    ]
+
+
 def _best_programs(
     task: Task, last: dict[str, int | None]
 ) -> tuple[Pick | dict, float]:

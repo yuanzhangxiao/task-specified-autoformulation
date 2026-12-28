@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import random
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -217,6 +218,25 @@ class Search:
         if unread:
             raise RefusedHere(f"{self.folder}: our list refuses {'; '.join(unread)}")
         return None
+
+    def audit(self, count: int) -> dict:
+        """Fit some programs that the first look rejected, drawn at random.
+
+        The first look has no fitted coefficients, so it could reject a program that is
+        usable with them. This says how often it did among the programs that are better
+        than the one to keep.
+        """
+        kept = self.best()
+        ranked = self.ranked()[: kept.passed_over if kept else 0]
+        over = [s for s in ranked if s["sample_order"] not in self._fits]
+        some = random.Random(0).sample(over, min(count, len(over)))
+        usable = [s["sample_order"] for s in some if not self._fitted(s).obstacle]
+        return {
+            "kept": kept and kept.sample,
+            "rejected_without_a_fit": len(over),
+            "fitted_now": len(some),
+            "usable_after_all": usable,
+        }
 
     def _look(self, coming: Sequence[dict]) -> None:
         """A first look at the next samples, up to the first without an obstacle."""

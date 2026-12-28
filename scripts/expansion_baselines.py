@@ -7,6 +7,7 @@
     status    say how far a run is
     freeze    write the models that are ready, and the list of their digests
     check     run the final models on training runs, beside their campaigns' own errors
+    audit     fit some programs of LLM-SR that were passed over without a fit
     forecast  answer the requests of a study with frozen models
 
 ``docs/EXPANSION_EXTERNAL_BASELINES.md`` explains the rules.
@@ -33,7 +34,16 @@ from autoformalism.expansion_baselines import (
 REPO = Path(__file__).resolve().parents[1]
 BUDGET = REPO / "configs/expansion_baselines/budget.json"
 HOME = Path(os.environ.get("AF_HOME", Path.home() / "af"))
-COMMANDS = ("stage", "prepare", "work", "status", "freeze", "check", "forecast")
+COMMANDS = (
+    "stage",
+    "prepare",
+    "work",
+    "status",
+    "freeze",
+    "check",
+    "audit",
+    "forecast",
+)
 
 
 def _commit() -> str:
@@ -97,7 +107,7 @@ def main() -> None:
     command["stage"].add_argument("--packets", type=Path, required=True)
     command["stage"].add_argument("--output", type=Path, required=True)
     command["prepare"].add_argument("--plans", type=Path, required=True)
-    for name in ("prepare", "work", "status", "freeze", "check"):
+    for name in ("prepare", "work", "status", "freeze", "check", "audit"):
         command[name].add_argument("--run", type=Path, required=True)
         command[name].add_argument("--release", type=Path, required=True)
     for name in ("work", "status", "freeze", "check"):
@@ -108,7 +118,9 @@ def main() -> None:
     )
     command["status"].add_argument("--long", action="store_true")
     command["freeze"].add_argument("--output", type=Path, required=True)
-    command["freeze"].add_argument("--index", type=int)
+    for name in ("freeze", "audit"):
+        command[name].add_argument("--index", type=int)
+    command["audit"].add_argument("--count", type=int, default=50)
     command["freeze"].add_argument(
         "--budgets", nargs="+", choices=picks.BUDGETS, default=list(picks.BUDGETS)
     )
@@ -154,6 +166,11 @@ def main() -> None:
         for method in _methods(args.run, args.methods):
             for task in picks.tasks(args.run, method, args.release):
                 print(json.dumps(forecast.compare(task, args.models)), flush=True)
+    elif args.command == "audit":
+        for task in picks.tasks(args.run, "llm_sr", args.release):
+            if args.index in (None, task.index):
+                for line in picks.audit(task, args.count):
+                    print(json.dumps(line), flush=True)
     else:
         for row in forecast.answer_all(args.models, args.handout, args.output):
             print("{entry} {packet}: {failed} of {requested} failed".format(**row))

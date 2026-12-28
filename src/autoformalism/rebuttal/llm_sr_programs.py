@@ -512,10 +512,13 @@ def training_outputs(
 # --- can a program be computed in a forecast? -------------------------------
 
 #: Coefficients for a first look, before any fit: the ones LLM-SR's fit starts from, and
-#: others without equal values, so that no difference of two coefficients vanishes.
+#: three sets of unequal small, large and negative ones. A program can use a central
+#: difference for a short delay and a filter for a long one, so one set is not enough.
 FIRST_LOOK = (
     (1.0,) * MAX_NPARAMS,
     tuple(0.31 + 0.17 * number for number in range(MAX_NPARAMS)),
+    tuple(3.7 + 2.9 * number for number in range(MAX_NPARAMS)),
+    tuple(-0.43 - 0.23 * number for number in range(MAX_NPARAMS)),
 )
 #: One of the two reasons why a program cannot be computed in a forecast. The other is
 #: that it does not run on a single run, or gives a value there that is not finite.

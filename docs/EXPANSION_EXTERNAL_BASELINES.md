@@ -61,9 +61,13 @@ can be computed. Phase C had counted such a program as a failure.
   table, and some programs need one: a delay of five rows stops on four. The copies hold
   nothing that is not known yet, and a program that does not look ahead gives the same value
   with and without them.
-- A first look at a few rows with fixed coefficients comes before the fit, because LLM-SR
-  throws its coefficients away. What passes it is fitted and tried at about 65 rows of every
-  run, among them the first five and those right before the largest changes of an input.
+- LLM-SR throws its coefficients away, and thousands of new fits would take hours. So a
+  first look at a few rows comes before the fit. It rejects a program only if none of four
+  different sets of coefficients makes it usable. What passes is fitted and tried at about 65
+  rows of every run, among them the first five and those right before the largest changes of
+  an input.
+- `audit` fits 50 random programs of every search that the first look rejected and says how
+  many are usable after all.
 - LLM-SR is charged with all looks and with the fit of the program it keeps. The fit of a
   program that is passed over repeats what the search was charged with, so it does not
   count twice.
