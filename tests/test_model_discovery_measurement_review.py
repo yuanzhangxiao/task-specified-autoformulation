@@ -6,8 +6,9 @@ from copy import deepcopy
 import pytest
 
 from scripts.formal_evaluation import identity as ids
-from scripts.model_discovery import cli
+from scripts.model_discovery import cli, inputs
 from scripts.model_discovery import measurement_review as review
+from tests.test_model_discovery_inputs import fresh
 from tests.test_model_discovery_units import panel
 
 
@@ -63,7 +64,9 @@ def test_review_preserves_the_exact_selection_and_no_inferred_sensor(
             }
         },
     }
-    monkeypatch.setattr(review.forecast, "model", lambda *_: (None, {}))
+    packet, request, _ = fresh(tmp_path / "packet")
+    t = inputs.load(packet, request).data
+    monkeypatch.setattr(review.forecast, "model", lambda *_: (t, {}))
     monkeypatch.setattr(review.evidence, "review", lambda *_: deepcopy(base))
     args = ["review", str(tmp_path), str(tmp_path), "selection", dossier[ids.DIGEST]]
     limits = tmp_path / "limits.json"
@@ -77,7 +80,11 @@ def test_review_preserves_the_exact_selection_and_no_inferred_sensor(
     result = json.loads(capsys.readouterr().out)
     assert result["physical_identity"] == "unestablished"
     assert result["measurement_scope"]["selection_uses_measurements"] is False
+    assert result["preparation"]["rank"] == 1
     selected = result["strategies"]["revision"]["forecast"]
+    assert selected["observation_models"]["affine_coordinates"]["status"] == (
+        "need_one_hidden_coordinate"
+    )
     assert not selected["supported_reading"] and selected["status"] == "unresolved"
     rows = selected["observation_models"]["sensors"]
     assert rows["alpha"]["participants"].keys() == {"a"}

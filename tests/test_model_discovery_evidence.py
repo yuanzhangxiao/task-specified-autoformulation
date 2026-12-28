@@ -20,6 +20,9 @@ def test_cli_requires_the_frozen_selection(tmp_path, monkeypatch, capsys):
     report = ids.read(d / "interpretation.json", tag)
     cli.main(["review", str(packet), str(d), pin, tag])
     card = json.loads(capsys.readouterr().out)
+    starts = card.pop("preparation")
+    assert starts["rank"] == 1
+    assert starts["minimum_additional_starts_for_full_rank"] == 0
     assert card == evidence.review(result, report)
     assert card["physical_identity"] == "unestablished"
     assert card["strategies"]["revision"]["forecast"]["supported_reading"]

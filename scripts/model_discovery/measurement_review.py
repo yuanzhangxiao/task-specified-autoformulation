@@ -7,7 +7,7 @@ from pathlib import Path
 
 from scripts.formal_evaluation import identity as ids
 
-from . import compatibility, evidence, forecast, units
+from . import compatibility, evidence, forecast, preparation, units
 
 
 def orders(record: dict) -> dict:
@@ -95,22 +95,26 @@ def compare(report: dict, tag: str, limits: dict) -> dict:
 
 def command(args) -> dict:
     """Add optional sensor claims to a read-only scientific review."""
-    if not args.audit:
-        if args.limits is not None:
-            raise ValueError(
-                "A tolerance requires an independently linked sensor audit"
-            )
-        return evidence.command(args)
-    _, result = forecast.model(args.packet, args.root, args.pin)
+    if not args.audit and args.limits is not None:
+        raise ValueError("A tolerance requires an independently linked sensor audit")
+    training, result = forecast.model(args.packet, args.root, args.pin)
     dossier = ids.read(args.root / "interpretation.json", args.interpretation)
+    plan = preparation.assess(training)
+    if not args.audit:
+        return evidence.review(result, dossier) | {"preparation": plan}
     source, pin = args.audit
     panel = ids.read(Path(source) / "sensors.json", pin)
     base = evidence.review(result, dossier, panel)
+    base["preparation"] = plan
     limits = units.allowances(args.limits, pin, set(panel["observations"]))
     found = {k for items in dossier["mapping"].values() for k in items.values()}
     if found != panel["models"].keys():
         raise ValueError("Different measurement roster")
     comparisons = {k: compare(panel, k, limits) for k in sorted(found)}
+    for k, checks in comparisons.items():
+        checks["affine_coordinates"] = preparation.extend(
+            plan, panel, panel["models"][k], checks
+        )
     for method, roles in dossier["mapping"].items():
         for role, tag in roles.items():
             base["strategies"][method][role]["observation_models"] = comparisons[tag]
