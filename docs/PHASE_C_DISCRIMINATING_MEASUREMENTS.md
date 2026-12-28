@@ -1,0 +1,21 @@
+# Selecting two measurements to distinguish hidden interpretations
+
+28 December 2026 · Retrospective diagnostic of the locked construction study
+
+We observed the differences between fitted coordinates on the laser example, and some extra sensor results, before designing this diagnostic. We had also seen the development forecasts. This exercise is exploratory. It does not change selection, the registered analyses or the primary result. The measurement **positions** will be computed using the original packets and frozen equations alone, saved before their **readings** are queried by the new code. This separation can also be used prospectively.
+
+## A choice that does not require known sensor units
+
+Consider two fitted realizations of the same role. Each proposes one hidden participant in a required statement. Let \(x_k^m\) be that coordinate for model \(m\). A possible observation is \(h_m(x_k^m)\), with a single monotone calibration over all events. Each model can have its own unknown sensor direction. Take two training events with the same observed preparation, the same hidden preparation within each model, the same times and only one changed input. At any common sample \(k\), the difference between their simulated coordinates is a predicted contrast. Retain its sign when resolved on both meshes.
+
+Comparing one measurement pair cannot separate the models by its sign alone when either sensor direction is permitted. For two nonzero contrasts \(a,b\), the product of their observed signs is unchanged by reversing the calibration. The models give opposite predictions for this product exactly when they agree on the direction of one contrast and disagree on the other. This holds for non-strict monotone functions provided both measured differences are nonzero.
+
+For each model bound the coordinate at each sample by its two numerical values padded as in the [order diagnostic](PHASE_C_SENSOR_ORDER.md). Compute the smallest possible absolute difference of the two intervals at the compared sample, divided by the full interval span of that model. A zero span or overlapping intervals cannot resolve a sign. Score each contrast by the smaller of the two normalized gaps. Keep the largest score within each sign agreement class, with ties in event and sample order.
+
+**Optimality within this design.** If both classes exist, the chosen pair maximizes the smaller of the two scores over all sign-discriminating pairs. Every feasible pair needs one member from each class and its minimum cannot exceed the smaller class maximum. For \(N\) available contrasts the scan takes \(O(N)\) time after simulation. This is a guarantee on normalized latent separation under the supplied interval approximation. With a completely unknown monotone function it implies no uniform separation in measurement units. A constant sensor could always hide the difference. If the two sign classes are missing the procedure abstains, even though another experiment might discriminate the models.
+
+Given the two measured differences, a uniform error bound \(\epsilon\) on each reading protects both signs when each difference exceeds \(2\epsilon\) in absolute value. Report half the smaller absolute difference as a robustness radius with a strict inequality. If a measured contrast is zero the sign test stays unresolved. Agreement on those signs cannot show agreement on levels. A sign contradiction only pertains to the specified observation model, the fitted trajectory and the stated error assumptions. The two-mesh intervals are a sensitivity check, not certified enclosures.
+
+## Panel and controls
+
+Take all distinct mathematically supported fits retained in the sealed interpretation dossiers, including separately reported alternatives outside the numerical forecast band. Require an identical reading and single hidden participant for the corresponding binding role in each model. Mark alternatives clearly. The extra observations may be used only when the independent expanded reading identifies that role uniquely. Show all eligible comparisons and abstentions. Never promote a rival or infer the identity of a process from this check. Also test the [two interchangeable linear stages](../scripts/mechanism_integration/twins.py), including a change of units and a constant sensor. Do not request new measurements from a test split.
