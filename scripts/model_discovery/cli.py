@@ -8,7 +8,7 @@ from pathlib import Path
 
 from scripts.verification_feedback import revise
 
-from . import pipeline
+from . import forecast, pipeline
 
 
 def fit_command(args: argparse.Namespace) -> dict:
@@ -21,6 +21,13 @@ def fit_command(args: argparse.Namespace) -> dict:
         verify=args.verify,
     )
     return pipeline.summary(result)
+
+
+def forecast_command(args: argparse.Namespace) -> dict:
+    tag = forecast.run(
+        args.packet, args.root, args.pin, args.schedules, args.dest, verify=args.verify
+    )
+    return {"forecasts": tag}
 
 
 def main(argv: list[str]) -> None:
@@ -47,5 +54,13 @@ def main(argv: list[str]) -> None:
         "--verify", action="store_true", help="Rebuild decisions from existing receipts"
     )
     new.set_defaults(run=fit_command)
+    predict = commands.add_parser("forecast", help="Issue sealed open-loop forecasts")
+    predict.add_argument("packet", type=Path)
+    predict.add_argument("root", type=Path, help="Completed discovery directory")
+    predict.add_argument("pin", help="Digest returned by discover fit")
+    predict.add_argument("schedules", type=Path)
+    predict.add_argument("dest", type=Path)
+    predict.add_argument("--verify", action="store_true")
+    predict.set_defaults(run=forecast_command)
     args = parser.parse_args(argv)
     print(json.dumps(args.run(args), indent=2, sort_keys=True, allow_nan=False))

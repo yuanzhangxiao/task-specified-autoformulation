@@ -7,9 +7,9 @@ from pathlib import Path
 from autoformalism.fitting.public_fitting import _lock
 from scripts.formal_evaluation import identity as ids
 from scripts.graph_release import locks
-from scripts.verification_feedback import choices, revise
+from scripts.verification_feedback import revise
 
-from . import fit, inputs
+from . import fit, inputs, protect
 
 MAIN = "revision"
 
@@ -35,6 +35,7 @@ def branch(
     step = revise.disposition(first)
     history = {}
     selected = first["refined"]
+    guard = None
     pin = parent
     if step == "construct" and method != "keep":
         if not verify:
@@ -42,7 +43,7 @@ def branch(
         history, pin = revise.construct(
             problem.data, problem.context, first, directory, parent, method, verify
         )
-        selected = choices.merge(first, first["selection"], history)
+        selected, guard = protect.choose(first, history)
     final = revise.decision(first, selected, history)
     key = final["forecast"]
     row = final["selected"][key]
@@ -56,6 +57,10 @@ def branch(
         "method": method,
         "action": "stop_before_revision" if method == "keep" else step,
         "decision": selected["complete"]["decision"],
+        "switch_guard": guard,
+        "contrast_changes": protect.event_changes(
+            final["before"]["checks"], row["assessment"]["checks"]
+        ),
         "parent": first["selection"],
         "mathematical_grade": status,
         "numerical_calls": sum(v["diagnostic"]["calls"] for v in history.values()),
@@ -95,7 +100,10 @@ def decide(
 
 
 def sources() -> dict:
-    return fit.sources() | {"decision": ids.sha(Path(__file__))}
+    return fit.sources() | {
+        "decision": ids.sha(Path(__file__)),
+        "protection": ids.sha(Path(protect.__file__)),
+    }
 
 
 def run(
