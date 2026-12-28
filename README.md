@@ -8,6 +8,14 @@ validation-based structure selection, and a one-time final test evaluation.
 
 Python 3.11 or newer is required.
 
+For the development pipeline that builds and revises a model from public
+training data and a cited interpretation, see the
+[discovery CLI](docs/PHASE_C_DISCOVERY_INTERFACE.md), the
+[standalone example](docs/PHASE_C_COORDINATE_AMBIGUITY.md) and the
+[nine-system study](docs/PHASE_C_MECHANISM_INTEGRATION.md). The opt-in
+`discover` mode keeps mathematical checks, forecast scores and evidence for
+physical interpretations separate.
+
 ## Installation
 
 ```bash
