@@ -304,6 +304,47 @@ def test_the_log_counts_this_process_and_its_children(tmp_path):
     assert processor.read(tmp_path / "none") == []
 
 
+def test_llm_srs_copies_of_its_programs_are_left_out_and_its_record_stays(capsys):
+    from autoformalism.rebuttal.llm_sr_driver import _leave_out_copies
+
+    class Profiler:
+        seen, drawn = [], []
+
+        def _write_tensorboard(self):
+            self.drawn.append(1)
+
+        def _record_and_verbose(self, order):
+            print("the whole program")
+            self.seen.append(order)
+
+    _leave_out_copies(Profiler)
+    _leave_out_copies(Profiler)  # every search of a process does this
+    Profiler()._record_and_verbose(7)
+    Profiler()._write_tensorboard()
+    assert Profiler.seen == [7] and Profiler.drawn == []
+    print("later output is still seen")
+    assert capsys.readouterr().out == "later output is still seen\n"
+
+
+def test_pysr_has_the_limit_in_every_rollout(release, monkeypatch):
+    from autoformalism.baselines import runner
+
+    cell, asked = pcb.load_cell(release, SPLIT), []
+    front = {"level": ("inflow", "inflow - 0.8 * level")}
+    monkeypatch.setattr(runner, "fit_pysr", lambda *a, **k: (front, {}))
+    real = runner.evaluate_equations
+
+    def evaluate(*arguments, **options):
+        asked.append(options["rollout_seconds"])
+        return real(*arguments, **options)
+
+    monkeypatch.setattr(runner, "evaluate_equations", evaluate)
+    config = BaselineConfig(method="pysr", rollout_seconds=7.0)
+    found = run_baseline_development(config, cell.dataset, cell.context)
+    assert asked == [7.0] * 4  # two candidates, then the choice on both sets of runs
+    assert found.equations["level"] == "inflow - 0.8 * level"
+
+
 # ------------------------------------------------------------------ picks at the budget
 def _task(method, run, release, cell, seed=0, outputs=("level",)) -> picks.Task:
     folder = run / method / "results" / "0"

@@ -21,6 +21,7 @@ from autoformalism.baselines.hdtwingen import HybridModelReply
 from autoformalism.rebuttal import phase_b_d3
 from autoformalism.rebuttal import phase_b_nine_case as nine
 from autoformalism.rebuttal import phase_b_nine_case_d3 as campaign
+from autoformalism.rebuttal import phase_c_vendored_campaign as vendored
 from autoformalism.rebuttal.phase_c_vendored_campaign import (
     JETSTREAM2_HOSTED_BASE_URL,
     OUTAGE_PATIENCE_SECONDS,
@@ -253,6 +254,26 @@ def test_the_served_model_is_checked_before_the_first_call(freeze, monkeypatch):
     monkeypatch.setattr(campaign, "served_model_ids", lambda base_url: ("other",))
     with pytest.raises(ValueError, match="not among the served models"):
         _run(root)
+
+
+def test_a_task_that_starts_during_an_outage_waits_for_the_service(
+    freeze, monkeypatch
+):
+    root, _ = freeze()
+    answers = [vendored.ModelListUnavailable("503")] * 3 + [("other",)]
+    waited = []
+
+    def listing(base_url):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(campaign, "served_model_ids", listing)
+    monkeypatch.setattr(vendored, "_pause", waited.append)
+    with pytest.raises(ValueError, match="not among the served models"):
+        _run(root, patience_seconds=3600.0)
+    assert len(waited) == 3 and not answers
 
 
 def test_the_report_keeps_pending_tasks_and_states_the_limitation(freeze):
