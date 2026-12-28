@@ -88,6 +88,103 @@ def allocations(root: Path, pin: str, data: dict) -> dict:
     return panel["assessment"]
 
 
+def specificity(root: Path, pin: str, data: dict) -> dict:
+    """Match the assessment-driven search exactly, including every held curve score."""
+    panel = ids.read(root / "specificity/results.json", pin)
+    if (
+        panel["primary"] != data["source"]["parity"]
+        or panel["cases"].keys() != panel["summary"].keys()
+    ):
+        raise ValueError("Different expansion panel")
+    for mode, cases in panel["cases"].items():
+        if cases.keys() != data["systems"].keys():
+            raise ValueError("Different system list")
+        for name, row in cases.items():
+            case = data["systems"][name]
+            if case["cards"].keys() != panel["cases"].keys():
+                raise ValueError("Different methods")
+            actual = row["models"]["specific"]
+            model = case["cards"][mode]["strategies"]["revision"]
+            scores = {
+                q["name"]: q["models"][f"{mode}/revision"]["nmse"]
+                for q in case["validation"]
+            }
+            if (
+                actual["events"] != scores
+                or model["digest"] != actual["fit"]
+                or model["additional_starts"] != actual["starts"]
+            ):
+                raise ValueError("Different expansion reference")
+    return {"cases": panel["cases"], "summary": panel["summary"]}
+
+
+def specificity_rows(panel: dict) -> list[dict]:
+    """Keep common opportunities, actual work and forecast quality separate."""
+    rows = []
+    for mode, cases in panel["cases"].items():
+        for name, case in cases.items():
+            costs = case["comparison"]
+            for arm, model in case["models"].items():
+                work = costs["menus"][arm] if costs else {}
+                time = case.get("workload", {}).get(arm, {})
+                choice = model["new"] or {}
+                ranks = choice.get("rank", {})
+                rows.append(
+                    {
+                        "method": mode,
+                        "system": name,
+                        "revision": arm,
+                        "starts": model["starts"],
+                        "calls": work.get("calls", 0),
+                        "failed": work.get("failed", 0),
+                        "window_calls": time.get("window_calls", 0),
+                        "whole_calls": time.get("whole_calls", 0),
+                        "starts_with_supplied_initial": time.get(
+                            "starts_with_supplied_initial", 0
+                        ),
+                        "recipes_available_in_other_menu": time.get(
+                            "recipes_available_in_other_menu", 0
+                        ),
+                        "starts_with_favorable_screen": time.get(
+                            "starts_with_favorable_screen", 0
+                        ),
+                        "structure_options": work.get("options", 0),
+                        "selected_structures_in_common": costs["shared_keys"]
+                        if costs
+                        else None,
+                        "identical_solver_requests": costs["shared_recipes"]
+                        if costs
+                        else None,
+                        "specific_options_missing_from_broad": costs[
+                            "specific_options_outside"
+                        ]
+                        if costs
+                        else None,
+                        "winning_edit": choice.get("family"),
+                        "winning_structure_rank_specific": ranks.get("specific"),
+                        "winning_structure_rank_broad": ranks.get("broad"),
+                        "winning_start_available_in_both": all(
+                            choice["same_start_available"].values()
+                        )
+                        if choice
+                        else None,
+                        "new_executable_passes": model["n_new_passed"],
+                        "passing_alternative_training_nmse": (
+                            model.get("alternative") or {}
+                        ).get("training_loss"),
+                        "passing_alternative": (model.get("alternative") or {}).get(
+                            "key"
+                        ),
+                        "training_nmse": model["training_loss"],
+                        "validation_nmse": model["validation"],
+                        "status": model["grade"],
+                        "endorsed": model["endorsed"],
+                        "fit": model["fit"],
+                    }
+                )
+    return rows
+
+
 def unit_rows(records: dict) -> list[dict]:
     """One line per linked coordinate and numerical assumption."""
     rows = []

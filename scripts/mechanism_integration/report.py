@@ -132,10 +132,14 @@ def tables(data: dict) -> dict:
         result["unit-conversion.csv"] = supplements.unit_rows(data["units"])
     if "allocation" in data:
         result.update(supplements.allocation_rows(data["allocation"]))
+    if "specificity" in data:
+        result["specificity.csv"] = supplements.specificity_rows(data["specificity"])
     return {k: v for k, v in result.items() if v}
 
 
-def run(root: Path, tag: str, *, smoke=False, units=None, allocations=None) -> str:
+def run(
+    root: Path, tag: str, *, smoke=False, units=None, allocations=None, specificity=None
+) -> str:
     data = report_data(root, tag)
     if units:
         data["units"] = supplements.scalings(root, units, data)
@@ -143,6 +147,9 @@ def run(root: Path, tag: str, *, smoke=False, units=None, allocations=None) -> s
     if allocations:
         data["allocation"] = supplements.allocations(root, allocations, data)
         data["source"]["allocation"] = allocations
+    if specificity:
+        data["specificity"] = supplements.specificity(root, specificity, data)
+        data["source"]["specificity"] = specificity
     path = root / ("checks/browser-test.html" if smoke else "REPORT.html")
     with _lock(root / "review"):
         path.parent.mkdir(exist_ok=True)
@@ -165,4 +172,5 @@ if __name__ == "__main__":
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--units", help="Optional positive-scale assessment pin")
     parser.add_argument("--allocations", help="Optional post-score allocation pin")
+    parser.add_argument("--specificity", help="Optional matched broad search pin")
     print(run(**vars(parser.parse_args())))

@@ -105,7 +105,39 @@ function overview(){
    return [[btn(s), ...vals.map(v=>fmt(v,5)),short,used?(diff>.9999?'&gt;99.99%':pct(diff)):'unchanged',used||'—']];
  });
  put('systems',table(['Select a system','Initial','Refit','Revision','Reduction vs refit','Reduction','Extra starts'],rows));
- renderSensors();showAllocation();
+ renderSensors();showAllocation();showSpecificity();
+}
+function showSpecificity(){
+ if(!study.specificity)return;
+ const m=view.comparison, p=study.specificity, summary=p.summary[m];
+ const rows=names.filter(n=>p.cases[m][n].comparison).map(n=>{
+   const row=p.cases[m][n], c=row.comparison, {specific:g,broad:b}=row.models;
+   const rank=g.new?.rank?.broad, pair=rank==null?'—':fmt(g.new.rank.specific)+' / '+rank;
+   const flag=x=>x.passed?chip('Pass'):chip(x.grade[0].toUpperCase()+x.grade.slice(1)+(x.alternative?' *':''),'open');
+   return [[btn(n),rank>g.starts/2?'<b>'+pair+'</b>':pair,c.shared_keys,
+            fmt(g.validation,5),fmt(b.validation,5),flag(g),flag(b)]];
+ });
+ const scores=['specific','broad'].map(k=>{
+   const x=summary.by_arm[k];
+   return [[k==='specific'?'Requirement-guided':'Broad',x.distinct_offers,x.starts,x.calls,x.failed,fmt(x.revised_nmse,6),fmt(x.nmse,6),x.passes,x.full]];
+ });
+ let html='<h3>Does the requirement help choose an edit?</h3>'+
+   '<p>Both searches reopened the same four models. One used the cited requirement to generate and rank edits. The other combined the options for every legal single requirement without knowing which one applied. Both fitted ten choices twice, then used the same verifier and selection rule.</p>';
+ html+='<div class="tablebox">'+table(['Edit search · '+mtitle(m),'Options','Starts','Fitter calls','Failed starts','NMSE · 4','NMSE · 9','Passes · 9','Full support · 9'],scores)+'</div>';
+ html+='<p class="note">Options count structures before fitting, summed over the four searches. NMSE averages either the four revised systems or all nine. Guidance yielded lower error on '+summary.specific_lower+' of '+summary.paired_events+' validation events, equal error on '+summary.equal+' and higher error on '+summary.specific_higher+' compared with broad search. The five unchanged systems contribute 20 ties by design.</p>';
+ const displaced=names.flatMap(n=>{
+   const winner=p.cases[m][n].models.specific, r=winner.new?.rank;
+   if(!r||r.broad==null||r.broad<=winner.starts/2)return [];
+   return [btn(n)+' moved from rank <b>'+r.broad+'</b> in the broad queue to <b>'+r.specific+'</b> with guidance.'+
+       (winner.new.same_start_available?.broad?' Both queues included the same solver start.':'')];
+ });
+ if(displaced.length)html+='<p>The winning structure for '+displaced.join(' The winning structure for ')+'</p>';
+ html+='<div class="tablebox">'+table(['Revised system','Rank · guided / broad','Shared picks','Guided NMSE','Broad NMSE','Guided check','Broad check'],rows)+'</div>';
+ html+='<p class="note">Rank shows where the guided winner’s structure appeared in each queue. Fitting stopped after the first ten structures. Shared picks count common structures among the ten choices. Across the four systems, '+summary.shared_recipes+' fitting requests also shared the same start. '+(summary.missing_from_broad===0?'Every guided structure was available in the broad search.':'Some guided structures were unavailable to the broad search.')+' This follow-up tests how to spend a fixed fitting allowance. It leaves the original models, trigger and final checks in place.</p>';
+ const alternatives=names.flatMap(n=>entries(p.cases[m][n].models).flatMap(([k,x])=>
+   !x.passed&&x.alternative?[heading(n)+' ('+(k==='broad'?'broad':'guided')+') retained a passing alternative at training NMSE '+fmt(x.alternative.training_loss,5)+'. The selected forecast fit had training NMSE '+fmt(x.training_loss,5)+'.']:[]));
+ if(alternatives.length)html+='<p class="note">* '+alternatives.join(' ')+'</p>';
+ put('specificity',html);
 }
 function showAllocation() {
  if(!study.allocation)return;

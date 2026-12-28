@@ -72,9 +72,54 @@ def test_supplements_require_primary_pins_and_both_conditions(monkeypatch, tmp_p
         report.supplements.scalings(tmp_path, "audit", data)
     with pytest.raises(ValueError, match="allocation panel"):
         report.supplements.allocations(tmp_path, "audit", data)
+    with pytest.raises(ValueError, match="expansion panel"):
+        report.supplements.specificity(tmp_path, "audit", data)
     panel.update(primary="b", assessment={})
     with pytest.raises(ValueError, match="conditions"):
         report.supplements.allocations(tmp_path, "audit", data)
+
+
+def test_broad_search_tables_require_the_same_fit_and_each_event(tmp_path):
+    model = {"digest": "ref", "additional_starts": 0}
+    panel = {
+        "source": {"parity": "parent"},
+        "systems": {
+            "s": {
+                "cards": {"m": {"strategies": {"revision": model}}},
+                "validation": [{"name": "v", "models": {"m/revision": {"nmse": 0.3}}}],
+            }
+        },
+    }
+    entry = {
+        "fit": "ref",
+        "events": {"v": 0.3},
+        "validation": 0.3,
+        "training_loss": 0.1,
+        "grade": "supported",
+        "starts": 0,
+        "endorsed": False,
+        "new": None,
+        "n_new_passed": 0,
+    }
+    row = {"comparison": None, "models": {"specific": entry, "broad": entry}}
+    record = {"primary": "parent", "summary": {"m": {}}, "cases": {"m": {"s": row}}}
+    pin = report.ids.write(tmp_path / "specificity/results.json", record)[
+        report.ids.DIGEST
+    ]
+    extra = report.supplements.specificity(tmp_path, pin, panel)
+    table = report.supplements.specificity_rows(extra)
+    assert len(table) == 2 and all(
+        r["validation_nmse"] == 0.3 and not r["calls"] for r in table
+    )
+    for bad in ({"digest": "other"}, {"additional_starts": 20}):
+        saved = dict(model)
+        model.update(bad)
+        with pytest.raises(ValueError, match="Different expansion reference"):
+            report.supplements.specificity(tmp_path, pin, panel)
+        model.update(saved)
+    panel["systems"]["s"]["validation"][0]["models"]["m/revision"]["nmse"] = 0.2
+    with pytest.raises(ValueError, match="Different expansion reference"):
+        report.supplements.specificity(tmp_path, pin, panel)
 
 
 def test_supplements_check_overlapping_fits_and_forecasts(monkeypatch, tmp_path):

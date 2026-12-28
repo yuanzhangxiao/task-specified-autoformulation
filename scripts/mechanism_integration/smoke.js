@@ -12,6 +12,10 @@
  for(const [method] of methods) {
    by('filters').querySelector('button[value='+method+']').click();
    if(study.allocation)check(by('allocation').querySelectorAll('tbody tr').length===6,'allocation roster');
+   if(study.specificity){
+     check(by('specificity').querySelectorAll('tbody tr').length===2+study.specificity.summary[method].triggered,'matched edit comparison');
+     check(!/undefined|NaN|Infinity/.test(by('specificity').textContent),'edit comparison values');
+   }
    for(const s of names) {
       by('tabs').querySelector('button[value='+s+']').click();
       by('mode').querySelector('button[value='+method+']').click();
@@ -78,9 +82,9 @@
  if(section==="laser")go("A6");
  if(section==="oxygen"){by("bound").querySelector('details').open=true;by("sensorVisual").scrollIntoView();}
  // Put the requested panel in the first viewport for headless screenshots.
- if(section==='allocation'){
+ if(section==='allocation'||section==='specificity'){
    while(by('top').firstElementChild!==by('results'))by('top').firstElementChild.remove();
-   while(by('results').firstElementChild!==by('allocation'))by('results').firstElementChild.remove();
+   while(by('results').firstElementChild!==by(section))by('results').firstElementChild.remove();
  }
  if(['laser','oxygen','oxygenFit','units'].includes(section)){
    while(by('top').firstElementChild!==by('inspect'))by('top').firstElementChild.remove();
