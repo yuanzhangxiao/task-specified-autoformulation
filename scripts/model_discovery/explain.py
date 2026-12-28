@@ -13,7 +13,7 @@ from scripts.graph_release import locks
 from scripts.graph_release.release import read_json
 from scripts.verification_feedback import revise
 
-from . import describe, forecast, inputs, mechanism, scale
+from . import describe, forecast, inputs, interaction, mechanism, scale, witnesses
 
 
 def hypotheses(problem: inputs.Problem, trial: dict) -> list[dict]:
@@ -49,12 +49,14 @@ def entry(problem: inputs.Problem, row: dict) -> dict:
     checked, _ = engine.restore(t, trial, problem.context)
     findings = []
     for line in row["assessment"]["checks"] + row["assessment"]["optional"]:
+        bindings = witnesses.collect(checked.r, line, checked)
         findings.append(
             {
                 "claim": line,
-                "participants": mechanism.participants(line),
+                "participants": sorted({v["actor"] for v in bindings}),
+                "witnesses": bindings,
                 "conditional_process": mechanism.mechanism(
-                    checked.r, line, trial["result"]["theta"]
+                    checked.r, line, trial["result"]["theta"], bindings=bindings
                 ),
             }
         )
@@ -117,6 +119,8 @@ def source() -> dict:
             __file__,
             describe.__file__,
             mechanism.__file__,
+            witnesses.__file__,
+            interaction.__file__,
             scale.__file__,
             forecast.__file__,
         )
