@@ -242,6 +242,18 @@ def test_a_resumed_search_asks_only_for_what_is_left(cell, fits, tmp_path):
         )
 
 
+def test_a_resumed_search_asks_the_same_question(cell, fits, tmp_path, monkeypatch):
+    fitted = NativeD3Fit({"z": 1.0, "k": 0.9, "a": 2.0}, 0.1, 0.1, 40, {"h_down": 1.0})
+    monkeypatch.setattr(loop, "fit_native_d3", lambda *a, **k: fitted)
+    first = Chat([_reply("-k * h_down"), Down()], ["Use a square."])
+    with pytest.raises(Down):
+        _run(cell, first, tmp_path, generations=2, patience=2)
+    again = Chat([_reply("-k * h_down ** 2")], ["Use a square."])
+    _run(cell, again, tmp_path, generations=2, patience=2)
+    assert first.calls[1:] == again.calls  # word for word, so a kept reply still fits
+    assert "{'z': 1.0, 'k': 0.9, 'a': 2.0}" in again.calls[0][2][-1]["content"]
+
+
 def test_starting_values_name_declared_parameters_once():
     assert loop.initial_values(_reply("-k * h_down", start=3.0)) == {"k": 3.0}
     reply = _reply("-k * h_down").model_dump(mode="json")

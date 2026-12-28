@@ -37,12 +37,12 @@ class DeferredCall(RuntimeError):
     """No new request may start before the allocation deadline or after a signal."""
 
 
-def atomic_json(path: Path, payload: object) -> None:
+def atomic_json(path: Path, payload: object, *, sort_keys: bool = True) -> None:
     """Durably replace one checkpoint on its own filesystem."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + f".{os.getpid()}.tmp")
     with temporary.open("w", encoding="utf-8") as stream:
-        json.dump(payload, stream, indent=2, sort_keys=True, ensure_ascii=False)
+        json.dump(payload, stream, indent=2, sort_keys=sort_keys, ensure_ascii=False)
         stream.write("\n")
         stream.flush()
         os.fsync(stream.fileno())

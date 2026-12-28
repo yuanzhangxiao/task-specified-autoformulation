@@ -578,6 +578,10 @@ def run_d3_upstream(
                 "fingerprint": fingerprint,
                 "records": records,
             },
+            # The prompts show parameters and losses in the model's own order. A
+            # resumed search has to ask the same question, or its kept replies are
+            # refused.
+            sort_keys=False,
         )
         clock.mark(generation=generation)
     return _selected(records, dataset, context, settings, seed, observed, variant)
