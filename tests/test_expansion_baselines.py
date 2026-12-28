@@ -240,6 +240,7 @@ def test_a_full_plan_keeps_every_setting_of_its_frozen_source(method):
         base = _load(source)
     if method == "spec_sindy":
         assert plan.pop("wall_timeout_seconds") > base.pop("wall_timeout_seconds")
+        assert (plan.pop("design_attempts"), base.pop("design_attempts")) == (3, 1)
     if method in picks.LLM_ODE:  # one process scores the systems instead of eight
         assert plan["system_selection"].pop("workers") == 1
         for p in (plan, base):

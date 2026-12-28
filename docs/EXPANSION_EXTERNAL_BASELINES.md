@@ -14,7 +14,7 @@ C. A test compares each plan with its source (`tests/test_expansion_baselines.py
 | Method | Published search, kept | What differs from the publication |
 |---|---|---|
 | `sindy` | thresholds are always tuned | 12 thresholds; library of constant, linear, pairwise products, tanh |
-| `spec_sindy` | our own variant | one model request adds up to 8 library terms |
+| `spec_sindy` | our own variant | one model request adds up to 8 library terms; it is repeated at most twice if the reply cannot be read |
 | `pysr` | 100 iterations, expressions up to 30 nodes (defaults of PySR 1.5.9) | operators + − × ÷, tanh, exp, neg; one thread |
 | `d3` | 20 generations, 16 best models shown back, temperature 0.7 | equations instead of executed code |
 | `hdtwingen` | the same loop with its own prompts | networks are declared in a fixed form |

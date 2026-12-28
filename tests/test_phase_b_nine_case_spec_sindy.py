@@ -149,6 +149,30 @@ def test_a_reply_is_kept_and_read_again_instead_of_asking(frozen, tmp_path):
         )
 
 
+@pytest.mark.parametrize(
+    ("replies", "kept"),
+    [(("not json", "{", json.dumps(GOOD)), 2), (("not json", "{", "["), 2)],
+)
+def test_an_unreadable_reply_is_asked_for_again_as_often_as_the_plan_says(
+    frozen, tmp_path, replies, kept
+):
+    payload = json.loads((tmp_path / "plan.json").read_text()) | {"design_attempts": 3}
+    (tmp_path / "again.json").write_text(json.dumps(payload))
+    root = tmp_path / "again"
+    spec.prepare(tmp_path / "again.json", tmp_path / "staged", root)
+    server = Server(*replies)
+    result = _run(root, server)
+    assert len(server.bodies) == 3 and not server.contents
+    names = [f["name"] for f in result["designed_features"]]
+    readable = replies[-1] == json.dumps(GOOD)
+    assert names == (["drive", "wave", "copy"] if readable else [])
+    assert (result["design_reply_error"] is None) == readable
+    folder = root / "results" / "0" / "conversation"
+    unreadable = {f"design.unreadable-{n}.json" for n in range(1, kept + 1)}
+    assert {p.name for p in folder.iterdir()} == {"design.json", *unreadable}
+    assert result["accounting"]["physical_requests"] == 3
+
+
 def test_a_reply_outside_the_format_leaves_the_library_as_it_is(frozen, tmp_path):
     cell, plan = _cell_and_plan(frozen)
     design = spec.design_features(

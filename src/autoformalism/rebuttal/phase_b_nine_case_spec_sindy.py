@@ -117,6 +117,9 @@ class SpecSindyPlan(BaseModel):
     cells: tuple[NineCaseCell, ...] = Field(min_length=1)
     repetitions: tuple[int, ...] = Field(min_length=1)
     feature_count: int = Field(default=8, ge=1, le=16)
+    #: How often the design is asked for while the reply cannot be read. The served
+    #: model sometimes fills its whole answer with blanks once it writes JSON.
+    design_attempts: int = Field(default=1, ge=1, le=5)
     temperature: float = Field(default=0.7, ge=0.0, le=2.0, allow_inf_nan=False)
     top_p: float = Field(default=0.95, gt=0.0, le=1.0, allow_inf_nan=False)
     #: None sends no reasoning effort, so the server applies its default.
@@ -507,15 +510,23 @@ def run(
         if not design_path.exists():
             if transport is None and not (directory / "conversation").exists():
                 check_served_model(served_model_ids(base_url), plan.model)
-            design = design_features(
-                plan,
-                cell,
-                directory,
-                base_url=base_url,
-                patience_seconds=patience_seconds,
-                bypass_cache=bypass_cache,
-                transport=transport,
-            )
+            kept = directory / "conversation"
+            while True:
+                design = design_features(
+                    plan,
+                    cell,
+                    directory,
+                    base_url=base_url,
+                    patience_seconds=patience_seconds,
+                    bypass_cache=bypass_cache,
+                    transport=transport,
+                )
+                unread = len(list(kept.glob("design.unreadable-*.json")))
+                if design["reply_error"] is None or unread + 1 >= plan.design_attempts:
+                    break
+                (kept / "design.json").rename(
+                    kept / f"design.unreadable-{unread + 1}.json"
+                )
             atomic_json(design_path, design)
         design = json.loads(design_path.read_text(encoding="utf-8"))
         (directory / "development.json").unlink(missing_ok=True)
