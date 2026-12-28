@@ -11,6 +11,7 @@ from scripts.verification_feedback import revise
 
 from . import (
     compatibility,
+    evidence,
     explain,
     forecast,
     pipeline,
@@ -122,5 +123,14 @@ def main(argv: list[str]) -> None:
     )
     evaluate.add_argument("--verify", action="store_true")
     evaluate.set_defaults(run=probe_readings.command)
+    review = commands.add_parser(
+        "review", help="Explain the evidence and the limits of a fitted model"
+    )
+    review.add_argument("packet", type=Path)
+    review.add_argument("root", type=Path)
+    review.add_argument("pin")
+    review.add_argument("interpretation")
+    review.add_argument("--audit", nargs=2, metavar=("SENSORS", "SENSOR_PIN"))
+    review.set_defaults(run=evidence.command)
     args = parser.parse_args(argv)
     print(json.dumps(args.run(args), indent=2, sort_keys=True, allow_nan=False))
