@@ -33,6 +33,15 @@ def cells_of(method: str) -> str:
     return "all" if method in picks.LLM_SR else "split"
 
 
+def language_model(folder: Path) -> str | None:
+    """The one language model that the plans of a folder name, if any names one."""
+    named = {json.loads(p.read_text()).get("model") for p in folder.glob("*.json")}
+    models = named - {None}
+    if len(models) > 1:
+        raise ValueError(f"the plans name several models: {', '.join(sorted(models))}")
+    return models.pop() if models else None
+
+
 def prepare(folder: Path, release: Path, run: Path) -> dict[str, int]:
     """Freeze every plan of a folder into a run; the number of tasks per method."""
     freeze: dict[str, Callable[[Path, Path, Path], dict]] = {
@@ -43,6 +52,7 @@ def prepare(folder: Path, release: Path, run: Path) -> dict[str, int]:
         **dict.fromkeys(picks.LLM_SR, llm_sr_campaign.prepare_phase_c),
     }
     counts = {}
+    language_model(folder)  # one for all, so that a run belongs to one model
     for path in sorted(folder.glob("*.json")):
         plan = json.loads(path.read_text(encoding="utf-8"))
         method = method_of(plan)

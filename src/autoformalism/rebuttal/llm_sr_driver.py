@@ -147,6 +147,7 @@ def _transport(
     join_headers: bool = False,
     bypass_cache: bool = False,
     temperature: float | None = None,
+    reasoning_effort: str | None = None,
 ):
     """Answer their sampler's requests from the OpenAI-compatible endpoint.
 
@@ -177,6 +178,7 @@ def _transport(
                 max_tokens=max_tokens,
                 join_headers=join_headers,
                 bypass_cache=bypass_cache,
+                reasoning_effort=reasoning_effort,
                 accounting=accounting,
             )
         except Exception:
@@ -307,6 +309,7 @@ def build_searcher(
     num_evaluators: int | None = None,
     program_rollout: bool = False,
     single_expression: bool = False,
+    reasoning_effort: str | None = None,
 ):
     """Bind the pinned checkout to our data; returns a campaign searcher.
 
@@ -321,7 +324,8 @@ def build_searcher(
     reads the history is run as one rather than refused. `single_expression`
     is the paper's "w/o Program" form, which a plan declares
     (``HypothesisForm``): a one-line starting program, a docstring asking for
-    one, and only such samples evaluated.
+    one, and only such samples evaluated. `reasoning_effort` is what a plan
+    declares for its model.
     """
     import sys
 
@@ -427,6 +431,7 @@ def build_searcher(
                     join_headers=join_split_headers,
                     bypass_cache=bypass_cache,
                     temperature=temperature,
+                    reasoning_effort=reasoning_effort,
                 ):
                     pipeline.main(
                         specification=specification,

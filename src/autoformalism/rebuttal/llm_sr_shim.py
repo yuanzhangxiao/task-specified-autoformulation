@@ -46,6 +46,8 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 
+from autoformalism.rebuttal.hosted_models import request_place
+
 #: Their engine's argparse default, which applies because the sampler omits it.
 DEFAULT_MAX_TOKENS = 512
 
@@ -92,12 +94,14 @@ def translate_request(
     *,
     max_tokens: int = DEFAULT_MAX_TOKENS,
     bypass_cache: bool = False,
+    reasoning_effort: str | None = None,
 ) -> dict:
     """Turn one LLM-SR request into an OpenAI chat completions request.
 
     ``max_tokens`` is the engine's default length, used when the payload sets
     none, as their sampler never does. ``bypass_cache`` asks a LiteLLM gateway
-    to generate afresh, as their engine always does.
+    to generate afresh, as their engine always does. ``reasoning_effort`` is
+    what a plan declares for its model; None leaves the served default.
     """
     prompt = payload.get("prompt")
     if not isinstance(prompt, str) or not prompt:
@@ -121,6 +125,8 @@ def translate_request(
             request[name] = float(value)
     if params.get("top_k") is not None:
         request["top_k"] = int(params["top_k"])
+    if reasoning_effort is not None:
+        request["reasoning_effort"] = reasoning_effort
     if bypass_cache:
         request.update(LITELLM_NO_CACHE)
     return request
@@ -233,6 +239,7 @@ def complete(
     max_tokens: int = DEFAULT_MAX_TOKENS,
     join_headers: bool = False,
     bypass_cache: bool = False,
+    reasoning_effort: str | None = None,
     accounting: ShimAccounting | None = None,
 ) -> dict:
     """Answer one LLM-SR request from the OpenAI-compatible endpoint.
@@ -242,7 +249,11 @@ def complete(
     service.
     """
     request = translate_request(
-        payload, model, max_tokens=max_tokens, bypass_cache=bypass_cache
+        payload,
+        model,
+        max_tokens=max_tokens,
+        bypass_cache=bypass_cache,
+        reasoning_effort=reasoning_effort,
     )
     url = base_url.rstrip("/") + "/v1/chat/completions"
     body = json.dumps(request).encode("utf-8")
@@ -252,7 +263,10 @@ def complete(
     if accounting is not None:
         accounting.requests += 1
     try:
-        with urllib.request.urlopen(http, timeout=timeout) as response:
+        with (
+            request_place(),
+            urllib.request.urlopen(http, timeout=timeout) as response,
+        ):
             answer = json.loads(response.read().decode("utf-8"))
             replayed = response.headers.get(LITELLM_CACHE_HIT_HEADER) is not None
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:

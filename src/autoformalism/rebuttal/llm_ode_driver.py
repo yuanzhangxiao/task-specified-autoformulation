@@ -73,6 +73,7 @@ from autoformalism.fitting import FitConfig, simulate_trajectory
 from autoformalism.fitting.simulation import ProcessorDeadline
 from autoformalism.llm.staged_topology import atomic_json
 from autoformalism.rebuttal.final_evaluation_adapters import equation_candidate
+from autoformalism.rebuttal.hosted_models import request_place
 from autoformalism.rebuttal.llm_call_log import CallLog
 from autoformalism.rebuttal.llm_ode_campaign import (
     SELECTION_METRIC,
@@ -537,6 +538,7 @@ def _counted_requests(
     *,
     patience: float = DEFAULT_PATIENCE_SECONDS,
     bypass_cache: bool = False,
+    reasoning_effort: str | None = None,
 ) -> Iterator[None]:
     """Record every provider call, with the usage upstream discards.
 
@@ -544,23 +546,30 @@ def _counted_requests(
     a campaign otherwise reports request counts that cannot be compared with
     the token accounting every other method reports. Why each reply ended is
     kept too, so how often the output limit cut one off can be counted. A
-    request the server fails is retried until `patience` runs out, and
-    `bypass_cache` asks a caching gateway for a fresh answer; the prompt and
+    request the server fails is retried until `patience` runs out,
+    `bypass_cache` asks a caching gateway for a fresh answer, and
+    `reasoning_effort` is what a plan declares for its model; the prompt and
     the reply are upstream's own either way.
     """
     original = llm.make_request
     first, longest = BACKOFF_SECONDS
-    extra = {"extra_body": LITELLM_NO_CACHE} if bypass_cache else {}
+    extra: dict[str, Any] = {"extra_body": LITELLM_NO_CACHE} if bypass_cache else {}
+    if reasoning_effort is not None:
+        extra["reasoning"] = {"effort": reasoning_effort}
 
     def make_request(prompt):
         failing_since: float | None = None
         pause = first
         while True:
             try:
-                raw = llm.client.responses.with_raw_response.create(
-                    model=llm.model_name, input=prompt, **llm.request_kwargs, **extra
-                )
-                response = raw.parse()
+                with request_place():
+                    raw = llm.client.responses.with_raw_response.create(
+                        model=llm.model_name,
+                        input=prompt,
+                        **llm.request_kwargs,
+                        **extra,
+                    )
+                    response = raw.parse()
             except Exception as exc:
                 log.failure(f"{type(exc).__name__}: {exc}")
                 if not _server_failure(exc):
@@ -637,12 +646,14 @@ def build_searcher(
     patience_seconds: float = DEFAULT_PATIENCE_SECONDS,
     model: str | None = None,
     bypass_cache: bool = False,
+    reasoning_effort: str | None = None,
 ):
     """Bind the pinned checkout to our data; returns a campaign searcher.
 
     ``model``, when given, is named in every request in place of the first
     model the server lists; ``bypass_cache`` asks a caching gateway for fresh
-    answers. Without them the requests are exactly upstream's. Selection
+    answers, and ``reasoning_effort`` is what a plan declares for its model.
+    Without them the requests are exactly upstream's. Selection
     gives each development rollout ``seconds_per_rollout`` and scores the
     systems in ``workers`` processes.
     """
@@ -701,6 +712,7 @@ def build_searcher(
                             log,
                             patience=patience_seconds,
                             bypass_cache=bypass_cache,
+                            reasoning_effort=reasoning_effort,
                         ),
                         _specification_appended(upstream_module, specification),
                     ):

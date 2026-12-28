@@ -280,7 +280,7 @@ def test_each_campaign_freezes_only_its_own_method(tmp_path):
             "outside the Phase C roster",
         ),
         (lambda p: p["cells"][0].update(tier="hard"), "wrong tier"),
-        (lambda p: p.update(endpoint="jetstream2_hosted"), "serves only gpt-oss-120b"),
+        (lambda p: p.update(endpoint="jetstream2_hosted"), "serves gpt-oss-120b, "),
         (lambda p: p.update(model="vllm:served-model"), "provider prefix"),
         (lambda p: p.update(repetitions=[0, 0]), "unique and nonnegative"),
         (

@@ -55,6 +55,11 @@ from autoformalism.baselines.d3_upstream import (
 from autoformalism.llm.exceptions import LLMProviderError, LLMResponseError
 from autoformalism.llm.ollama import _ollama_compatible_schema
 from autoformalism.llm.staged_topology import atomic_json
+from autoformalism.rebuttal.hosted_models import (
+    ReasoningEffort,
+    check_hosted_plan,
+    request_place,
+)
 from autoformalism.rebuttal.llm_call_log import CallLog
 from autoformalism.rebuttal.llm_sr_shim import (
     LITELLM_CACHE_HIT_HEADER,
@@ -69,7 +74,6 @@ from autoformalism.rebuttal.phase_c_baselines import (
     tier_of,
 )
 from autoformalism.rebuttal.phase_c_vendored_campaign import (
-    JETSTREAM2_HOSTED_MODEL,
     EndpointKind,
     check_served_model,
     endpoint_environment,
@@ -164,7 +168,7 @@ class PhaseCD3Plan(BaseModel):
     #: Upstream config.yaml: top_p.
     top_p: float = Field(default=0.95, gt=0.0, le=1.0, allow_inf_nan=False)
     #: None sends no reasoning effort, so the server applies its default.
-    reasoning_effort: Literal["low", "medium", "high"] | None = None
+    reasoning_effort: ReasoningEffort | None = None
     max_output_tokens: int = Field(default=8192, ge=128, le=32768)
     trajectory_seconds: float = Field(default=120, gt=0, allow_inf_nan=False)
     test_data_opened: Literal[False]
@@ -189,13 +193,8 @@ class PhaseCD3Plan(BaseModel):
             raise ValueError("patience must cover the frozen generation budget")
         if ":" in self.model:
             raise ValueError("supply a model id without a provider prefix")
-        if (
-            self.endpoint == "jetstream2_hosted"
-            and self.model != JETSTREAM2_HOSTED_MODEL
-        ):
-            raise ValueError(
-                f"the Jetstream2 hosted endpoint serves only {JETSTREAM2_HOSTED_MODEL}"
-            )
+        if self.endpoint == "jetstream2_hosted":
+            check_hosted_plan(self.model, self.reasoning_effort)
         return self
 
     def settings(self) -> D3Settings:
@@ -327,7 +326,8 @@ def patient_transport(
         pause = first
         while True:
             try:
-                payload, replayed = _post(url, sent, timeout)
+                with request_place():
+                    payload, replayed = _post(url, sent, timeout)
             except urllib.error.HTTPError as exc:
                 detail = http_error_detail(exc)
                 failure = f"HTTP {exc.code}: {exc.reason}" + (

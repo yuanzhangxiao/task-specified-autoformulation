@@ -32,6 +32,14 @@ class ProcessorDeadline:
     def passed(self) -> bool:
         return thread_time() >= self._end
 
+    def left(self) -> float:
+        """Seconds until the end, negative after it."""
+        return self._end - thread_time()
+
+    def spend(self, seconds: float) -> None:
+        """Count seconds that another process has used."""
+        self._end -= seconds
+
 
 @dataclass
 class RolloutProfile:

@@ -75,6 +75,7 @@ def _searcher(
         # Upstream names the first model a server lists; a gateway lists several.
         model=model,
         bypass_cache=bypass_cache,
+        reasoning_effort=sealed["plan"].get("reasoning_effort"),
         **llm_ode_selection_settings(sealed["plan"]),
     )
 

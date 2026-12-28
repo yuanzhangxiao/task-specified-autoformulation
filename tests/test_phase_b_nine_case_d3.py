@@ -192,10 +192,15 @@ def test_a_cell_must_be_one_of_the_nine_with_its_tier_and_prompt(
         campaign.NineCaseD3Plan.model_validate(payload)
 
 
-def test_the_hosted_endpoint_must_name_its_one_model(freeze):
+def test_the_hosted_endpoint_must_name_one_of_its_models(freeze):
     payload = _payload(freeze.config, endpoint="jetstream2_hosted")
-    with pytest.raises(ValueError, match="serves only"):
+    with pytest.raises(ValueError, match="serves gpt-oss-120b, gemma-4-31b-it"):
         campaign.NineCaseD3Plan.model_validate(payload)
+    payload["model"] = "qwen4-35b-a3b"
+    with pytest.raises(ValueError, match="reasoning effort of none, not None"):
+        campaign.NineCaseD3Plan.model_validate(payload)
+    payload["reasoning_effort"] = "none"
+    assert campaign.NineCaseD3Plan.model_validate(payload).reasoning_effort == "none"
 
 
 def test_d3_runs_its_white_box_loop_and_resumes_without_a_call(freeze):

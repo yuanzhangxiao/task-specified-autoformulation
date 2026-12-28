@@ -28,6 +28,7 @@ from autoformalism.expansion_baselines import (
 from autoformalism.fitting.public_fitting import content_sha256
 from autoformalism.rebuttal import llm_ode_campaign, llm_sr_campaign
 from autoformalism.rebuttal import phase_c_baselines as pcb
+from autoformalism.rebuttal.hosted_models import HOSTED_MODELS
 from autoformalism.rebuttal.llm_ode_campaign import SELECTION_METRIC
 from autoformalism.rebuttal.llm_sr_programs import (
     ProgramRefused,
@@ -266,6 +267,26 @@ def test_a_full_plan_keeps_every_setting_of_its_frozen_source(method):
     assert plan["status"].startswith("frozen_before_")
 
 
+@pytest.mark.parametrize("model", ["gemma-4-31b-it", "qwen4-35b-a3b"])
+def test_the_plans_of_another_model_differ_in_the_model_only(model):
+    folder = FULL.parent / model
+    asked = {p.stem for p in FULL.glob("*.json")} - set(picks.CLASSICAL)
+    assert {p.stem for p in folder.glob("*.json")} == asked and len(asked) == 7
+    assert plans.language_model(folder) == model
+    effort = HOSTED_MODELS[model].reasoning_effort
+    for method in asked:
+        plan = json.loads((folder / f"{method}.json").read_text())
+        full = json.loads((FULL / f"{method}.json").read_text())
+        assert plans.method_of(plan) == method
+        changed = {k for k in plan | full if plan.get(k) != full.get(k)}
+        texts = {"purpose", "scope_note"} & changed
+        assert changed - texts - {"status"} == {"model"} | (
+            {"reasoning_effort"} if effort else set()
+        )
+        assert plan["model"] == model and plan.get("reasoning_effort") == effort
+        assert all(model.split("-")[0] in plan[text].lower() for text in texts)
+
+
 def test_pysr_runs_its_published_number_of_iterations():
     (method,) = json.loads((FULL / "pysr.json").read_text())["methods"]
     assert method["pysr_iterations"] == 100 and method["maximum_expression_size"] == 30
@@ -281,6 +302,10 @@ def test_a_plan_that_is_not_frozen_or_has_another_name_does_not_run(tmp_path, re
         plans.prepare(folder, release, tmp_path / "run")
     (folder / "sindy.json").rename(folder / "pysr.json")
     with pytest.raises(ValueError, match="is a plan for sindy"):
+        plans.prepare(folder, release, tmp_path / "run")
+    for name, model in (("d3", "gpt-oss-120b"), ("llm_sr", "gemma-4-31b-it")):
+        (folder / f"{name}.json").write_text(json.dumps({"model": model}))
+    with pytest.raises(ValueError, match="several models: gemma-4-31b-it, gpt-oss"):
         plans.prepare(folder, release, tmp_path / "run")
 
 
@@ -358,6 +383,12 @@ def _task(method, run, release, cell, seed=0, outputs=("level",)) -> picks.Task:
     folder = run / method / "results" / "0"
     folder.mkdir(parents=True, exist_ok=True)
     return picks.Task(method, run / method, 0, cell, seed, outputs, release, folder)
+
+
+def _planned(task: picks.Task) -> picks.Task:
+    """The task with a frozen plan beside it, which identifies its search."""
+    sealed_write(task.root / "plan.json", {"plan": {"model": "gpt-oss-120b"}})
+    return replace(task, model="gpt-oss-120b")
 
 
 def _log(path: Path, lines: list[dict]) -> None:
@@ -438,6 +469,7 @@ def test_a_design_that_could_not_be_read_is_said_beside_the_model(release, tmp_p
     _outcome(task, **done, design_reply_error="JSONDecodeError: blanks")
     found = picks.published(task)
     assert found.status == "ready" and "plain SINDy" in found.remark
+    task = _planned(task)
     rows = forecast.freeze(task, tmp_path / "models", 3900.0)
     assert all("plain SINDy" in row["remark"] for row in rows)
     _outcome(task, status="rollout_failed", error="no support", design_reply_error=None)
@@ -487,32 +519,27 @@ def test_a_search_of_llm_ode_that_a_fault_stopped_is_repeated(release, tmp_path)
 
 
 def test_the_latest_state_that_fits_is_found():
-    """The last step costs a known time per size; the best answer is found by force."""
+    """Also if an earlier state needs a longer last step; the answer is counted out."""
     rng = np.random.default_rng(3)
-    for case in range(60):
-        spent = np.cumsum(rng.uniform(1, 30, 200))
-        size = np.maximum(np.linspace(1, 150, 200) + rng.normal(0, 8, 200), 1)
-        price = float(rng.choice([0.001, 1.0, 10.0, 25.0]))
-        states = [
-            picks.State(i, float(s), float(z))
-            for i, (s, z) in enumerate(zip(spent, size, strict=True))
-        ]
-        limit, tries = 2500.0, []
+    cases = [([1.0, 2.0, 3.0, 4.0], [0.5, 3.0, 0.5, 4.0], 4.0)]  # Orion's example
+    for _ in range(200):
+        spent = np.cumsum(rng.uniform(0, 3, 30))
+        cases.append((spent.tolist(), rng.uniform(0, 40, 30).tolist(), 35.0))
+    for spent, last, limit in cases:
+        states, tried = [picks.State(i, s) for i, s in enumerate(spent)], []
 
-        def finish(i, size=size, price=price, tries=tries):
-            tries.append(i)
-            return {"state": i}, price * size[i]
+        def finish(i, tried=tried, last=last):
+            tried.append(i)
+            return picks.Pick("ready", last[i], {"state": i})
 
-        guess = price * float(rng.uniform(0.3, 3))
-        done, found, seconds = picks.settle(limit, states, finish, guess)
-        whole = spent + price * size
-        fits = np.flatnonzero(whole <= limit)
-        assert len(tries) <= 8, case
-        if len(fits) == 0:
-            assert done is None and found.status == "failed"
-            continue
-        assert found == {"state": done} and seconds == pytest.approx(whole[done])
-        assert whole[done] <= limit and fits[-1] - done <= 3, (case, fits[-1], done)
+        done, found = picks.latest(limit, states, finish)
+        fits = [i for i, s in enumerate(spent) if s + last[i] <= limit]
+        assert tried == sorted(tried, reverse=True)
+        if fits:
+            assert done == max(fits) and found.model == {"state": done}
+            assert found.seconds == last[done]
+        else:
+            assert done is None and found.status == "failed" and found.seconds == 0
 
 
 GENERATIONS = [0.5, None, 0.2, 0.1]
@@ -577,7 +604,9 @@ def test_llm_ode_is_read_at_an_iteration_with_its_own_rule(release, tmp_path):
     task = _task("llm_ode", tmp_path, release, SPLIT)
     _vendored("llm_ode", release, task.root, SPLIT)
     (found,) = picks.tasks(tmp_path, "llm_ode", release)
-    assert found == task
+    assert found == replace(task, model="gpt-oss-120b")
+    assert found.entry("common") == "llm_ode.gpt-oss-120b.s0.common"
+    assert task.entry("common") == "llm_ode.s0.common"
     good, poor = "1.0*x_1 - 0.8*x_0", "0.5*x_1 - 0.3*x_0"
     fronts = {1: [(3, 0.5, poor)], 2: [(3, 0.5, poor), (5, 0.1, good)]}
     lines = [
@@ -709,23 +738,57 @@ def test_llm_sr_is_read_at_a_sample_and_refitted_as_it_fits(release, tmp_path):
     assert np.max(np.abs(exact - runs[0].targets["level"])) < 0.02
 
 
-def test_two_outputs_of_llm_sr_share_the_budget(release, tmp_path, monkeypatch):
-    names = ("level", "other")
-    task = _task("llm_sr", tmp_path, release, ALL, outputs=names)
-    for name in names:
-        folder = task.directory / f"llmsr-{name}"
-        _log(folder / "processor.jsonl", [{"seconds": 10.0}] * 9)
-    assert picks.common(task, 200.0).status == "unfinished"  # 90 s each, below 100 s
+def _two_searches(task, monkeypatch, first, second, last_step) -> list[dict]:
+    """Two searches with these times per line; the lines that a reading asks for."""
+    for name, seconds in (("level", first), ("other", second)):
+        lines = [{"seconds": s} for s in seconds]
+        _log(task.directory / f"llmsr-{name}" / "processor.jsonl", lines)
     asked = []
 
-    def best(task, last):
-        asked.append(dict(last))
-        return {"kind": "x"}, 25.0
+    def best(task, lines):
+        asked.append(dict(lines))
+        return picks.Pick("ready", last_step, {"kind": "x"}, costs={"looks": {}})
 
     monkeypatch.setattr(picks, "_best_programs", best)
+    return asked
+
+
+def test_two_outputs_of_llm_sr_share_the_budget(release, tmp_path, monkeypatch):
+    task = _task("llm_sr", tmp_path, release, ALL, outputs=("level", "other"))
+    asked = _two_searches(task, monkeypatch, [10.0] * 9, [10.0] * 9, 25.0)
+    assert picks.common(task, 200.0).status == "unfinished"  # 90 s each, below 100 s
     found = picks.common(task, 100.0)  # 50 s each without the last step's 25 s
     assert asked[0] == {"level": 5, "other": 5}
     assert found.cut == {"samples": {"level": 3, "other": 3}} and found.seconds == 85.0
+    assert found.costs["search"] == {"level": 30.0, "other": 30.0}
+
+
+def test_a_finished_search_cannot_use_the_share_of_the_other(
+    release, tmp_path, monkeypatch
+):
+    """Orion's example: 80 and 10 seconds and a last step of 2, with a limit of 100."""
+    task = _task("llm_sr", tmp_path, release, ALL, outputs=("level", "other"))
+    asked = _two_searches(task, monkeypatch, [10.0] * 8, [5.0] * 2, 2.0)
+    _outcome(task, status="complete")
+    found = picks.common(task, 100.0)
+    assert found.cut == {"samples": {"level": 5, "other": 2}}
+    assert found.seconds == 50.0 + 10.0 + 2.0
+    asked.clear()
+    assert picks.common(task, 160.0).cut is None  # 80 seconds are half of the limit
+    assert asked == [{"level": None, "other": None}]
+
+
+def test_without_a_paid_line_there_is_no_sample(release, tmp_path, monkeypatch):
+    """Orion's example: a first line of 10 seconds and a limit of 1."""
+    search = _search(tmp_path / "s", [(-0.5, FINE["the present row"])])
+    assert search.groups(0) == [] and len(search.groups(1)) == 1
+    assert search.walk(0).sample is None and search.walk(0).scored == 0
+    task = _task("llm_sr", tmp_path, release, ALL)
+    _log(task.directory / "llmsr-level" / "processor.jsonl", [{"seconds": 10.0}])
+    monkeypatch.setattr(picks, "_searches", lambda task: {"level": search})
+    found = picks.common(task, 1.0)
+    assert found.status == "failed" and found.failure == "no sample scored for level"
+    assert found.seconds == 0.0 and found.cut == {"samples": {"level": 0}}
 
 
 def _table() -> samples.Table:
@@ -938,28 +1001,50 @@ def _search(folder: Path, programs: list[tuple[float | None, str]]) -> samples.S
 def test_llm_sr_keeps_its_best_program_that_can_be_computed_in_a_forecast(tmp_path):
     bodies = [
         (-0.9, FINE["the present row"]),
+        (None, FINE["a memory"]),  # their counter leaves out sample 1
         (-0.1, AHEAD["a central difference"]),
-        (None, FINE["a memory"]),
         (-0.3, FINE["a memory"]),
         (-0.2, STOPS["a question to None"]),
         (-0.05, AHEAD["the next input, which is constant nearly everywhere"]),
         (-0.3, FINE["the row before"]),
     ]
     search = _search(tmp_path / "s", bodies)
-    assert [s["sample_order"] for s in search.ranked()] == [5, 1, 4, 3, 6, 0]
+    groups = [[s["sample_order"] for s in group] for group in search.groups()]
+    assert groups == [[5], [2], [4], [3, 6], [0]]
     own = best_sample(tmp_path / "s")  # LLM-SR's own choice
-    assert search.ranked()[0]["sample_order"] == own["sample_order"]
-    kept = search.best()
-    assert (kept.sample, kept.ahead, kept.stops) == (3, 2, 1)
-    assert (kept.score, kept.best_score) == (-0.3, -0.05)
-    assert kept.equation is None and kept.record["name"] == "equation"
-    assert tuple(kept.record["parameters"]) == search._looks[3].parameters
-    assert 0.1 < kept.seconds < 60
-    assert search.best() == kept  # looked at once, and charged again in full
-    early = search.best(last=2)
-    assert (early.sample, early.passed_over, early.best_score) == (0, 1, -0.1)
-    assert early.equation is not None and early.seconds > 0
-    assert _search(tmp_path / "none", [(None, FINE["a memory"])]).best() is None
+    walk = search.walk()
+    assert (walk.sample, walk.ahead, walk.stops, walk.scored) == (3, 2, 1, 6)
+    assert walk.first["sample"] == own["sample_order"] and walk.score == -0.3
+    assert walk.first["obstacle"] == "it reads later rows"
+    assert walk.equation is None and walk.record["name"] == "equation"
+    assert tuple(walk.record["parameters"]) == search._looks[3].parameters
+    assert 0.1 < walk.seconds < 60 and walk.repeated_seconds > 0
+    assert search.walk() == walk  # looked at once, and charged again in full
+    early = search.walk(2)
+    assert (early.sample, early.passed_over, early.first["sample"]) == (0, 1, 2)
+    assert early.equation is not None and early.scored == 2
+    nothing = _search(tmp_path / "none", [(None, FINE["a memory"])]).walk()
+    assert (nothing.sample, nothing.scored, nothing.seconds) == (None, 0, 0.0)
+
+
+def test_a_search_without_a_usable_program_says_so_and_is_charged(
+    release, tmp_path, monkeypatch
+):
+    """Orion's example: rejected programs cost seconds and can be audited."""
+    ahead = AHEAD["a central difference"]
+    bodies = [(-0.1, ahead), (None, ahead), (-0.1, ahead + "\n"), (-0.2, ahead + " ")]
+    search = _search(tmp_path / "s", bodies)
+    walk = search.walk()
+    assert walk.sample is None and walk.seconds > 0 and walk.passed_over == 3
+    audit = search.audit(5)
+    assert (audit["kept"], audit["judged_by_another"]) == (None, 1)
+    assert audit["fitted_now"] == [2] and audit["usable_after_all"] == []
+    task = _task("llm_sr", tmp_path, release, ALL)
+    monkeypatch.setattr(picks, "_searches", lambda task: {"level": search})
+    found = picks._best_programs(task, {"level": None})
+    assert found.status == "failed" and found.seconds == walk.seconds
+    assert found.failure.startswith("none of the 3 programs of level can be computed")
+    assert "passed over 3 better programs" in found.remark and "none" in found.remark
 
 
 def _counted(monkeypatch, **changes) -> list[str]:
@@ -981,9 +1066,9 @@ def test_only_the_looks_and_the_kept_fit_are_charged(tmp_path, monkeypatch, jobs
     bodies = [(-0.5, FINE["a memory"]), (-0.6, FINE["the row before"])]
     bodies += [(-0.1 * i, SWITCH.format(limit=3)) for i in (1, 2)]
     asked = _counted(monkeypatch, fit_seconds=1000.0, look_seconds=10.0)
-    kept = _search(tmp_path / "s", bodies).best()
-    assert (kept.sample, kept.ahead, kept.stops) == (0, 2, 0)
-    assert kept.seconds == 3 * 10.0 + 1000.0
+    walk = _search(tmp_path / "s", bodies).walk()
+    assert (walk.sample, walk.ahead, walk.stops) == (0, 2, 0)
+    assert walk.seconds == 3 * 10.0 + 1000.0 and walk.repeated_seconds == 2 * 1000.0
     assert len(asked) == fits  # the last one ahead of time
 
 
@@ -999,11 +1084,11 @@ def test_one_program_stands_for_all_with_the_same_score(
     bodies += [(-0.5, refused), (-0.5, FINE["a memory"])]
     asked = _counted(monkeypatch)
     search = _search(tmp_path / "s", bodies)
-    kept = search.best()  # the refused ones have a sibling that runs
-    assert (kept.sample, kept.ahead, kept.stops) == (8, 6, 0)
+    walk = search.walk()  # the refused ones have a sibling that runs
+    assert (walk.sample, walk.ahead, walk.stops) == (8, 6, 0)
     assert len(asked) == fits
     found = search.audit(3)
-    assert (found["judged_by_another"], found["fitted_now"]) == (4, 3)
+    assert found["judged_by_another"] == 4 and len(found["fitted_now"]) == 3
     assert found["usable_after_all"] == [] and found["do_not_run_here"] == []
     # If the siblings were not the same program, the audit would find out.
     bodies = [(-0.9, FINE["the present row"]), (-0.1, ahead), (-0.1, FINE["a memory"])]
@@ -1015,12 +1100,12 @@ def test_a_fit_has_to_give_llm_srs_own_score(tmp_path, monkeypatch):
     body, table = FINE["a memory"], _table()
     program = check_program(HEAD + body, ("level", "inflow"))
     loss = refit(program, table.values, table.labels[:, 0]).loss
-    assert _search(tmp_path / "s", [(-loss, body)]).best().sample == 0
+    assert _search(tmp_path / "s", [(-loss, body)]).walk().sample == 0
     with pytest.raises(samples.RefusedHere, match="its fit ends elsewhere here"):
-        _search(tmp_path / "t", [(-loss * 1.001, body)]).best()
+        _search(tmp_path / "t", [(-loss * 1.001, body)]).walk()
     _counted(monkeypatch, parameters=(1.0,) * 10)
     with pytest.raises(samples.RefusedHere, match="two fits of it differ"):
-        _search(tmp_path / "u", [(-loss, body)]).best()
+        _search(tmp_path / "u", [(-loss, body)]).walk()
 
 
 def test_a_better_program_that_does_not_run_here_is_read_by_a_person(
@@ -1031,16 +1116,16 @@ def test_a_better_program_that_does_not_run_here_is_read_by_a_person(
     fine, memory = FINE["the present row"], FINE["a memory"]
     search = _search(tmp_path / "s", [(-0.3, fine), (-0.1, refused), (-0.2, ours)])
     with pytest.raises(samples.RefusedHere, match=r"2 programs .*ClassDef.*type") as no:
-        search.best()
-    known = {samples.digest(s): {"obstacle": "read"} for s in search.ranked()[:2]}
+        search.walk()
+    known = {samples.digest(g[0]): {"obstacle": "read"} for g in search.groups()[:2]}
     assert all(digest in str(no.value) for digest in known)
     (tmp_path / "read.json").write_text(json.dumps({"programs": known}))
     monkeypatch.setattr(samples, "READ_BY_HAND", tmp_path / "read.json")
     again = _search(tmp_path / "t", [(-0.3, fine), (-0.1, refused), (-0.2, ours)])
-    assert (again.best().sample, again.best().stops) == (0, 2)
+    assert (again.walk().sample, again.walk().stops) == (0, 2)
     monkeypatch.setattr(samples, "JOBS", 3)  # a worse one that fails does not matter
-    kept = _search(tmp_path / "u", [(-0.1, memory), (-0.4, ours + " ")]).best()
-    assert (kept.sample, kept.passed_over) == (0, 0)
+    walk = _search(tmp_path / "u", [(-0.1, memory), (-0.4, ours + " ")]).walk()
+    assert (walk.sample, walk.passed_over) == (0, 0)
 
 
 def test_the_programs_read_by_hand_are_listed_with_a_reason():
@@ -1073,6 +1158,15 @@ def test_a_model_of_llm_sr_says_what_was_passed_over(release, tmp_path):
     assert "1 read later rows, 0 do not run on a single run" in whole.remark
     assert "best score -0.1, kept -0.4" in whole.remark
     assert whole.cut is None and 75.0 < whole.seconds < 200.0
+    assert whole.costs["search"] == {"level": 75.0}
+    charged = [*whole.costs["looks"].values()]
+    charged += whole.costs["fit of the kept program"].values()
+    charged += [75.0, whole.costs["form of the model"]]
+    assert whole.seconds == pytest.approx(sum(charged))
+    assert whole.costs["not charged"]["repeated fits"]["level"] > 0
+    choice = whole.choice["level"]
+    assert choice["first choice"]["sample"] == 3 and choice["kept"]["rank"] == 2
+    assert choice["passed over"] == {"read later rows": 1, "do not run": 0}
     same = picks.common(task, 1e4)
     assert same.model == whole.model and same.cut is None
     assert same.seconds == pytest.approx(whole.seconds, abs=0.5)
@@ -1121,6 +1215,7 @@ def _record(equations: dict, status="ready", failure=None) -> dict:
     return {
         "packet": PACKET,
         "entry": "sindy.s0.common",
+        "training_sd": {"level": 0.3},
         "status": status,
         "failure": failure,
         "model": model,
@@ -1214,30 +1309,99 @@ def test_a_forecast_reads_no_output_after_the_start():
 
 
 def test_models_are_frozen_once_and_answer_a_handout(release, tmp_path):
-    task = _task("spec_sindy", tmp_path / "run", release, SPLIT)
+    task = _planned(_task("spec_sindy", tmp_path / "run", release, SPLIT))
     done = {"status": "complete", "equations": {"level": "inflow - 0.8 * level"}}
     _outcome(task, **done, design_reply_error=None)
-    _log(task.directory / "processor.jsonl", [{"stage": "selection", "seconds": 90.0}])
-    models = tmp_path / "models"
-    rows = forecast.freeze(task, models, 3900.0)
-    assert [r["entry"] for r in rows] == [
-        "spec_sindy.s0.common",
-        "spec_sindy.s0.published",
-    ]
-    assert {r["status"] for r in rows} == {"ready"} and rows[0][
-        "processor_minutes"
-    ] == "1.5"
-    assert rows == forecast.freeze(task, models, 1.0)  # kept, not read again
+    log = [{"stage": "selection", "seconds": 90.0}]
+    _log(task.directory / "processor.jsonl", log)
+    models, name = tmp_path / "models", "spec_sindy.gpt-oss-120b.s0"
+    rows = forecast.freeze(task, models, 3900.0, commit="a")
+    assert [r["entry"] for r in rows] == [f"{name}.common", f"{name}.published"]
+    assert {r["status"] for r in rows} == {"ready"}
+    assert rows[0]["processor_minutes"] == "1.5"
+    assert rows == forecast.freeze(task, models, 3900.0, commit="a")  # read once
+    for changes, what in (
+        ({"limit": 1.0, "commit": "a"}, "budget_seconds"),
+        ({"limit": 3900.0, "commit": "b"}, "reader"),
+    ):
+        with pytest.raises(ValueError, match=f"another {what}; freeze into a new"):
+            forecast.freeze(task, models, **changes)
+    _log(task.directory / "processor.jsonl", log * 2)
+    with pytest.raises(ValueError, match="another search; freeze into a new folder"):
+        forecast.freeze(task, models, 3900.0, commit="a")
     assert forecast.as_csv(rows).splitlines()[0] == ",".join(forecast.LISTED)
     seal(tmp_path / "handout/requests" / f"{PACKET}.json", _request())
     answered = forecast.answer_all(models, tmp_path / "handout", tmp_path / "out")
     assert [(r["requested"], r["failed"]) for r in answered] == [(2, 0), (2, 0)]
-    path = tmp_path / "out/spec_sindy.s0.common" / f"{PACKET}.json"
-    assert json.loads(path.read_text())["method"] == "spec_sindy.s0.common"
-    record = read_seal(models / "spec_sindy.s0.common" / f"{PACKET}.json")
+    path = tmp_path / f"out/{name}.common" / f"{PACKET}.json"
+    assert json.loads(path.read_text())["method"] == f"{name}.common"
+    record = read_seal(models / f"{name}.common" / f"{PACKET}.json")
+    assert record["costs"] == {"selection": 90.0}
+    whole = pcb.load_cell(release, ALL).dataset.train.trajectories
+    level = np.concatenate([t.targets["level"] for t in whole])
+    assert len(whole) == 16 and record["training_sd"]["level"] == np.std(level)
     runs = pcb.load_cell(release, SPLIT).dataset.validation.trajectories
     error = forecast.replay_error(record, runs, {"level": 1.0})
     assert error < 1e-4
+
+
+def _solutions(*curves):
+    """A solver that returns these curves one after the other, a second for each."""
+    left, asked = list(curves), []
+
+    def solve(settings, deadline):
+        asked.append((settings.integration_method, settings.relative_tolerance))
+        deadline.spend(1.0)
+        if deadline.passed():
+            raise TimeoutError
+        found = left.pop(0)
+        return found if isinstance(found, str) else {"level": np.full(3, found)}
+
+    return solve, asked
+
+
+def test_a_solution_needs_a_second_one_close_to_it():
+    sd = {"level": 2.0}
+    solve, asked = _solutions(1.0, 1.0019)
+    assert forecast._checked(solve, sd, 50.0)["level"][0] == 1.0
+    assert asked == [("RK45", 1e-9), ("RK45", pytest.approx(1e-7))]
+    solve, asked = _solutions(1.0, 1.01, 1.001)  # the narrow tolerance agrees
+    assert forecast._checked(solve, sd, 50.0)["level"][0] == 1.0
+    solve, asked = _solutions(1.0, 1.01, 1.01, 1.5, 1.5)  # the other solver agrees
+    assert forecast._checked(solve, sd, 50.0)["level"][0] == 1.5
+    assert [name for name, _ in asked] == ["RK45"] * 3 + ["Radau"] * 2
+    said = forecast._checked(_solutions(1.0, 1.01, "stiff", "x")[0], sd, 50.0)
+    assert "RK45 at 100 times the tolerance: 0.005 SD away" in said
+    assert "RK45 at 0.01 times the tolerance: stiff" in said and "Radau: x" in said
+    assert forecast._checked(_solutions(1.0)[0], None, 50.0)["level"][0] == 1.0
+
+
+def test_one_allowance_covers_both_solvers():
+    solve, asked = _solutions("stiff", 1.0, 1.0)
+    assert forecast._checked(solve, None, 1.5) == "RK45: stiff; over 1.5 s in all"
+    assert len(asked) == 2
+
+
+def test_models_on_a_fixed_grid_are_repeated(monkeypatch):
+    model = _program(FINE["a memory"], present=False)
+    run, sd = _run(1.0, 0.2), {"level": 0.3}
+    first = forecast.rollouts(model, [run], sd=sd)[0]
+    assert np.array_equal(first["level"], forecast.rollouts(model, [run])[0]["level"])
+    count = iter(range(9))
+    changing = lambda *_: [{"level": np.full(61, float(next(count)))}]  # noqa: E731
+    monkeypatch.setattr(forecast, "_ran", changing)
+    assert forecast.rollouts(model, [run], sd=sd) == ["a repeat gives other numbers"]
+
+
+def test_the_effort_beside_processor_time_is_counted(release, tmp_path):
+    task = _planned(_task("d3", tmp_path, release, SPLIT))
+    answer = {"event": "llm_response", "usage": {"total_tokens": 70}}
+    calls = [answer, answer | {"cache_hit": True}, {"event": "llm_failure"}]
+    _log(task.directory / "llm_calls.jsonl", calls)
+    _log(task.directory / "llmsr-x.interrupted-1" / "llm_calls.jsonl", calls)
+    found = forecast.effort(task)
+    assert (found["answers"], found["failed_requests"], found["tokens"]) == (2, 1, 140)
+    assert found["from_cache"] == 1 and found["language_model"] == "gpt-oss-120b"
 
 
 @pytest.mark.parametrize(
@@ -1253,7 +1417,7 @@ def test_models_are_frozen_once_and_answer_a_handout(release, tmp_path):
 def test_a_final_model_is_compared_with_its_campaign(
     release, tmp_path, equation, wrote, status
 ):
-    task = _task("spec_sindy", tmp_path / "run", release, SPLIT)
+    task = _planned(_task("spec_sindy", tmp_path / "run", release, SPLIT))
     data = pcb.load_cell(release, SPLIT).dataset
     scales = forecast.target_scales(data.train, ("level",))
     if wrote == "right":
@@ -1380,6 +1544,22 @@ def test_the_jobs_of_a_run_hold_one_seal_per_llm_sr_task(release, tmp_path):
     (task.directory / "llmsr-level").mkdir()
     (task.directory / "llmsr-level" / work.SEARCH_RECORD).write_text("{}")
     assert search.done() and not whole.done()
+
+
+def test_a_run_has_one_model_with_its_route_and_its_places(release, tmp_path):
+    task = _task("d3", tmp_path, release, SPLIT)
+    qwen = replace(task, model="qwen4-35b-a3b")
+    assert work.language_model([task]) is None
+    assert work.language_model([task, qwen]) == HOSTED_MODELS["qwen4-35b-a3b"]
+    with pytest.raises(ValueError, match="several models"):
+        work.language_model([qwen, replace(task, model="gpt-oss-120b")])
+    places = work.Places(*[tmp_path / n for n in "rmpcjos"])
+    base = work.environment(places, HOSTED_MODELS["qwen4-35b-a3b"])
+    assert base["AF_VLLM_BASE_URL"] == "https://llm.jetstream-cloud.org/qwen4-35b-a3b"
+    assert len(list(Path(base["AF_REQUEST_PLACES"]).iterdir())) == 8
+    base = work.environment(places, HOSTED_MODELS["gemma-4-31b-it"])
+    assert base["AF_VLLM_BASE_URL"].endswith("/gemma-4-31b-it")
+    assert "AF_REQUEST_PLACES" not in base
 
 
 def test_two_workers_never_take_the_same_job():

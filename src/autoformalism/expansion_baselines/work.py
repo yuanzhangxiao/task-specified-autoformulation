@@ -29,6 +29,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from autoformalism.expansion_baselines import picks
+from autoformalism.rebuttal.hosted_models import (
+    HOSTED_MODELS,
+    PLACES,
+    HostedModel,
+    make_places,
+)
 from autoformalism.rebuttal.llm_sr_driver import SEARCH_RECORD
 
 REPO = Path(__file__).resolve().parents[3]
@@ -156,8 +162,23 @@ def jobs(run: Path, places: Places, methods: Sequence[str]) -> list[Job]:
     return [job for _, job in sorted(found, key=lambda pair: pair[0])]
 
 
-def environment(places: Places) -> dict[str, str]:
-    """One thread per process and the places that the campaigns ask for."""
+def language_model(todo: Sequence[picks.Task]) -> HostedModel | None:
+    """The model that all searches of a run use; a run belongs to one model."""
+    named = {task.model for task in todo} - {None}
+    if len(named) > 1:
+        raise ValueError(f"the run names several models: {', '.join(sorted(named))}")
+    return HOSTED_MODELS[named.pop()] if named else None
+
+
+def environment(places: Places, model: HostedModel | None = None) -> dict[str, str]:
+    """One thread per process, and the places and the route that the campaigns need."""
+    asked = {}
+    if model is not None:
+        asked["AF_VLLM_BASE_URL"] = model.base_url
+        if model.at_once is not None:
+            folder = places.models.parent / "requests"
+            make_places(folder, model.at_once)
+            asked[PLACES] = str(folder)
     return {
         **os.environ,
         **dict.fromkeys(THREADS, "1"),
@@ -166,6 +187,7 @@ def environment(places: Places) -> dict[str, str]:
         "AF_ENDPOINT_KIND": "jetstream2_hosted",
         "AF_LLM_ODE_ROOT": str(places.llm_ode),
         "AF_LLM_SR_ROOT": str(places.llm_sr),
+        **asked,
     }
 
 

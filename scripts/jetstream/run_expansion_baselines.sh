@@ -6,7 +6,7 @@
 #   run_expansion_baselines.sh --stop NAME
 #
 #   NAME     the run's directory under ~/af/runs
-#   PLANS    a folder with one frozen plan per method
+#   PLANS    a folder with one frozen plan per method, all with the same language model
 #   WORKERS  which processors do what, for example
 #            0-12:programs,short 13x15:expressions 14-15x3:short,expressions
 #
@@ -22,7 +22,6 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 readonly repo
 readonly py="${AF_HOME}/venv/bin/python"
 readonly release="${AF_HOME}/release/expansion-baselines-v1"
-readonly hosted="https://llm.jetstream-cloud.org/gpt-oss-120b"
 readonly names='^[A-Za-z0-9._-]+$'
 
 alive() {  # every process of a run, also searches whose supervisor is gone
@@ -49,6 +48,10 @@ readonly root="${AF_HOME}/runs/${name}"
 
 cd "${repo}"
 export PYTHONPATH="${repo}/src" PYTHONHASHSEED=0 OMP_NUM_THREADS=1
+model="$("${py}" -c 'import sys; from pathlib import Path
+from autoformalism.expansion_baselines.plans import language_model
+print(language_model(Path(sys.argv[1])) or "gpt-oss-120b")' "${plans}")"
+readonly model hosted="https://llm.jetstream-cloud.org/${model}"
 [[ -z "$(git status --porcelain)" ]] || {
   echo "the checkout at ${repo} has local changes" >&2
   exit 2
@@ -96,8 +99,8 @@ fi
   echo "launch $(date -u +%FT%TZ) $*"
   echo "flavor $(curl -s --max-time 3 http://169.254.169.254/latest/meta-data/instance-type || echo unknown)"
   echo "model $(lscpu | sed -n 's/^Model name: *//p' | head -n 1), $(getconf _NPROCESSORS_ONLN) processors"
-  echo "service $(curl -s --max-time 60 -H 'Content-Type: application/json' \
-    -d '{"model":"gpt-oss-120b","messages":[{"role":"user","content":"Say yes."}],"max_tokens":64,"cache":{"no-cache":true}}' \
+  echo "service ${model} $(curl -s --max-time 60 -H 'Content-Type: application/json' \
+    -d '{"model":"'"${model}"'","messages":[{"role":"user","content":"Say yes."}],"max_tokens":64,"cache":{"no-cache":true}}' \
     "${hosted}/v1/chat/completions" | "${py}" -c 'import json, sys
 print(json.load(sys.stdin).get("system_fingerprint"))' 2>/dev/null || echo unknown)"
 } >>"${root}/machine.txt"

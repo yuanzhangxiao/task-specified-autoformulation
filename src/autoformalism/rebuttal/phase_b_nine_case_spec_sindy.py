@@ -42,6 +42,7 @@ from autoformalism.llm.exceptions import LLMResponseError
 from autoformalism.llm.ollama import _ollama_compatible_schema
 from autoformalism.llm.staged_topology import atomic_json
 from autoformalism.rebuttal import phase_b_nine_case as nine
+from autoformalism.rebuttal.hosted_models import ReasoningEffort, check_hosted_plan
 from autoformalism.rebuttal.llm_call_log import CallLog
 from autoformalism.rebuttal.phase_b_d3 import accounting
 from autoformalism.rebuttal.phase_b_nine_case_d3 import NineCaseCell
@@ -53,7 +54,6 @@ from autoformalism.rebuttal.phase_c_d3 import (
     patient_transport,
 )
 from autoformalism.rebuttal.phase_c_vendored_campaign import (
-    JETSTREAM2_HOSTED_MODEL,
     EndpointKind,
     endpoint_environment,
     served_model_ids,
@@ -123,7 +123,7 @@ class SpecSindyPlan(BaseModel):
     temperature: float = Field(default=0.7, ge=0.0, le=2.0, allow_inf_nan=False)
     top_p: float = Field(default=0.95, gt=0.0, le=1.0, allow_inf_nan=False)
     #: None sends no reasoning effort, so the server applies its default.
-    reasoning_effort: Literal["low", "medium", "high"] | None = None
+    reasoning_effort: ReasoningEffort | None = None
     max_output_tokens: int = Field(default=8192, ge=128, le=32768)
     sindy_thresholds: tuple[float, ...] = COMPARED_THRESHOLDS
     wall_timeout_seconds: float = Field(default=1_800.0, gt=0, allow_inf_nan=False)
@@ -155,13 +155,8 @@ class SpecSindyPlan(BaseModel):
             raise ValueError("repetitions must be unique and nonnegative")
         if ":" in self.model:
             raise ValueError("supply a model id without a provider prefix")
-        if (
-            self.endpoint == "jetstream2_hosted"
-            and self.model != JETSTREAM2_HOSTED_MODEL
-        ):
-            raise ValueError(
-                f"the Jetstream2 hosted endpoint serves only {JETSTREAM2_HOSTED_MODEL}"
-            )
+        if self.endpoint == "jetstream2_hosted":
+            check_hosted_plan(self.model, self.reasoning_effort)
         return self
 
     def baseline_config(self, seed: int) -> BaselineConfig:

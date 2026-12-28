@@ -33,6 +33,12 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from autoformalism.data.models import DevelopmentDataset
 from autoformalism.expressions import ValidationContext
+from autoformalism.rebuttal.hosted_models import (
+    HOSTED_MODELS,
+    ReasoningEffort,
+    check_hosted_plan,
+    check_route,
+)
 from autoformalism.rebuttal.llm_sr_shim import DEFAULT_MAX_TOKENS, http_error_detail
 from autoformalism.rebuttal.phase_c_baseline_plan import PhaseCBaselineCell
 from autoformalism.rebuttal.phase_c_baselines import (
@@ -67,10 +73,9 @@ ENDPOINT_IDENTITIES: dict[str, dict[str, str]] = {
     },
 }
 
-#: The hosted route answers only from Jetstream2 networks and needs no key.
-JETSTREAM2_HOSTED_BASE_URL = "https://llm.jetstream-cloud.org/gpt-oss-120b"
-#: The one model that route serves, under the alias the service lists.
+#: The hosted routes answer only from Jetstream2 networks and need no key.
 JETSTREAM2_HOSTED_MODEL = "gpt-oss-120b"
+JETSTREAM2_HOSTED_BASE_URL = HOSTED_MODELS[JETSTREAM2_HOSTED_MODEL].base_url
 
 #: How long a search waits out an endpoint that keeps failing before the task
 #: is recorded as an infrastructure failure. A vLLM we started does not come
@@ -106,9 +111,10 @@ def endpoint_environment(kind: str) -> dict[str, str]:
 def resolve_endpoint(kind: str, base_url: str | None) -> tuple[str, str]:
     """Check that an address is the kind of endpoint it is declared to be.
 
-    The hosted service has one fixed route, which is also the default. A local
-    kind must be on this machine, so a plan frozen for a model we serve can
-    never quietly run against the hosted service, or the reverse.
+    The hosted service has one fixed route per model; the default is that of
+    gpt-oss-120b. A local kind must be on this machine, so a plan frozen for a
+    model we serve can never quietly run against the hosted service, or the
+    reverse.
     """
     if kind not in ENDPOINT_IDENTITIES:
         raise ValueError(
@@ -117,9 +123,10 @@ def resolve_endpoint(kind: str, base_url: str | None) -> tuple[str, str]:
         )
     if kind == "jetstream2_hosted":
         url = (base_url or JETSTREAM2_HOSTED_BASE_URL).rstrip("/")
-        if url != JETSTREAM2_HOSTED_BASE_URL:
+        routes = [model.base_url for model in HOSTED_MODELS.values()]
+        if url not in routes:
             raise ValueError(
-                f"the Jetstream2 hosted endpoint is {JETSTREAM2_HOSTED_BASE_URL}, "
+                f"the Jetstream2 hosted endpoint is one of {', '.join(routes)}, "
                 f"not {url}"
             )
         return kind, url
@@ -215,6 +222,7 @@ def wait_for_served_model(
     2026-10-09 two Phase C D3 tasks were lost to one slow answer at their
     start. `list_models` stands in for `served_model_ids`.
     """
+    check_route(base_url, model)
     listing = served_model_ids if list_models is None else list_models
     started = _clock()
     while True:
@@ -553,6 +561,8 @@ class PhaseCVendoredCampaignPlan(BaseModel):
     full_design_conditions: int = Field(default=len(ROSTER), gt=0)
     endpoint: EndpointKind = "job_local_vllm"
     model: str = Field(min_length=1)
+    #: None sends no reasoning effort, so the server applies its default.
+    reasoning_effort: ReasoningEffort | None = None
     #: LLM-SR only; absent means upstream's own generation limit and reading.
     reasoning_model_adaptation: ReasoningModelAdaptation | None = None
     #: LLM-SR only; absent means the cell's arrays in time order, as before.
@@ -596,13 +606,8 @@ class PhaseCVendoredCampaignPlan(BaseModel):
             raise ValueError("repetitions must be unique and nonnegative")
         if ":" in self.model:
             raise ValueError("supply a model id without a provider prefix")
-        if (
-            self.endpoint == "jetstream2_hosted"
-            and self.model != JETSTREAM2_HOSTED_MODEL
-        ):
-            raise ValueError(
-                f"the Jetstream2 hosted endpoint serves only {JETSTREAM2_HOSTED_MODEL}"
-            )
+        if self.endpoint == "jetstream2_hosted":
+            check_hosted_plan(self.model, self.reasoning_effort)
         if self.reasoning_model_adaptation is not None and self.method != "llm_sr":
             raise ValueError("a reasoning-model adaptation is declared for LLM-SR only")
         if self.method != "llm_sr" and (

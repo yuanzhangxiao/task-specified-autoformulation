@@ -8,6 +8,7 @@
     freeze    write the models that are ready, and the list of their digests
     check     run the final models on training runs, beside their campaigns' own errors
     audit     fit some programs of LLM-SR that another one stood for
+    effort    list the waiting, the requests and the tokens of every search
     forecast  answer the requests of a study with frozen models
 
 ``docs/EXPANSION_EXTERNAL_BASELINES.md`` explains the rules.
@@ -16,6 +17,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import subprocess
@@ -43,13 +45,19 @@ COMMANDS = (
     "freeze",
     "check",
     "audit",
+    "effort",
     "forecast",
 )
 
 
 def _commit() -> str:
-    command = ["git", "-C", str(REPO), "rev-parse", "HEAD"]
-    return subprocess.run(command, capture_output=True, text=True).stdout.strip()
+    """The commit of the code that reads, marked if the checkout has other content."""
+
+    def git(*command: str) -> str:
+        call = ["git", "-C", str(REPO), *command]
+        return subprocess.run(call, capture_output=True, text=True).stdout.strip()
+
+    return git("rev-parse", "HEAD") + ("+changes" if git("status", "--short") else "")
 
 
 def _methods(run: Path, named: list[str] | None) -> list[str]:
@@ -71,7 +79,7 @@ def _freeze(args: argparse.Namespace) -> None:
                     task, args.output, limit, args.budgets, _commit()
                 )
             except (picks.NeedsAttention, picks.NeedsRun) as error:
-                look.append(f"{method} s{task.seed} {task.packet}: {error}")
+                look.append(f"{task.entry('')} {task.packet}: {error}")
     print(forecast.as_csv(rows), end="")
     if look:
         print("SOMEBODY HAS TO LOOK AT:", *look, sep="\n", file=sys.stderr)
@@ -108,10 +116,10 @@ def main() -> None:
     command["stage"].add_argument("--packets", type=Path, required=True)
     command["stage"].add_argument("--output", type=Path, required=True)
     command["prepare"].add_argument("--plans", type=Path, required=True)
-    for name in ("prepare", "work", "status", "freeze", "check", "audit"):
+    for name in ("prepare", "work", "status", "freeze", "check", "audit", "effort"):
         command[name].add_argument("--run", type=Path, required=True)
         command[name].add_argument("--release", type=Path, required=True)
-    for name in ("work", "status", "freeze", "check"):
+    for name in ("work", "status", "freeze", "check", "effort"):
         command[name].add_argument("--methods", nargs="+", choices=picks.METHODS)
     command["work"].add_argument("--workers", nargs="+", required=True)
     command["work"].add_argument(
@@ -161,7 +169,10 @@ def main() -> None:
                 takers = sum(kind in w.kinds for w in staff)
                 print(f"{kind}: {count} jobs, {takers} workers")
             return
-        if work.work(args.run, todo, staff, work.environment(places)):
+        methods = _methods(args.run, args.methods)
+        asked = [t for m in methods for t in picks.tasks(args.run, m, args.release)]
+        base = work.environment(places, work.language_model(asked))
+        if work.work(args.run, todo, staff, base):
             raise SystemExit(1)
     elif args.command == "status":
         _status(args)
@@ -172,10 +183,23 @@ def main() -> None:
             for task in picks.tasks(args.run, method, args.release):
                 print(json.dumps(forecast.compare(task, args.models)), flush=True)
     elif args.command == "audit":
+        limit = plans.limit_seconds(BUDGET)
         for task in picks.tasks(args.run, "llm_sr", args.release):
-            if args.index in (None, task.index):
-                for line in picks.audit(task, args.count):
-                    print(json.dumps(line), flush=True)
+            if args.index not in (None, task.index):
+                continue
+            for budget in picks.BUDGETS:
+                cut = picks.common(task, limit).cut if budget == "common" else None
+                for line in picks.audit(task, args.count, cut and cut["samples"]):
+                    print(json.dumps({"entry": task.entry(budget)} | line), flush=True)
+    elif args.command == "effort":
+        rows = [
+            forecast.effort(task)
+            for method in _methods(args.run, args.methods)
+            for task in picks.tasks(args.run, method, args.release)
+        ]
+        table = csv.DictWriter(sys.stdout, rows[0], lineterminator="\n")
+        table.writeheader()
+        table.writerows(rows)
     else:
         for row in forecast.answer_all(args.models, args.handout, args.output):
             print("{entry} {packet}: {failed} of {requested} failed".format(**row))

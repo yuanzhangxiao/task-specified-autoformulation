@@ -111,75 +111,103 @@ class Table:
 
 
 @dataclass(frozen=True)
-class Kept:
-    """The program that one search hands over, with LLM-SR's own fit."""
+class Walk:
+    """What the way down one ranking found, and what it took in processor seconds."""
 
-    sample: int
-    score: float
-    record: dict
-    equation: str | None  # if it is an equation of the present values
-    ahead: int  # better samples that read later rows
-    stops: int  # better samples that do not run on a single run
-    best_score: float  # of all samples, also of those
-    seconds: float  # processor time of all looks and of its own fit
+    scored: int  # samples with a score
+    sample: int | None = None  # the one to keep, None if no program is usable
+    score: float | None = None
+    record: dict | None = None  # the program with LLM-SR's own fit
+    equation: str | None = None  # if it is an equation of the present values
+    ahead: int = 0  # better samples that read later rows
+    stops: int = 0  # better samples that do not run on a single run
+    first: dict | None = None  # LLM-SR's own first choice and what is wrong with it
+    look_seconds: float = 0.0  # of all looks
+    fit_seconds: float = 0.0  # of the fit of the program to keep
+    repeated_seconds: float = 0.0  # of all other fits, which are not charged
 
     @property
     def passed_over(self) -> int:
         """Better samples that cannot be computed in a forecast."""
         return self.ahead + self.stops
 
+    @property
+    def seconds(self) -> float:
+        """What LLM-SR is charged with."""
+        return self.look_seconds + self.fit_seconds
+
 
 @dataclass
 class Search:
     """The samples of one output, in the order of their scores.
 
-    Every program is looked at once, also if the search is read at several moments. The
-    seconds are remembered, so that each reading is charged in full.
+    A search can be read at any moment, given as the lines of its time log that count.
+    The first line belongs to the program of the specification, sample 0. Line ``n``
+    belongs to sample ``n``, because their counter leaves out sample 1. Every program is
+    looked at once, and its seconds are remembered, so that each reading is charged in
+    full.
     """
 
     folder: Path
     output: str
     table: Table
-    _ranked: list[dict] | None = None
+    _groups: list[list[dict]] | None = None  # samples of equal score, best first
     _looks: dict[int, Look | ProgramRefused] = field(default_factory=dict)  # by sample
     _rejected: dict[float, Look] = field(default_factory=dict)  # by score
     _records: dict[int, tuple[dict, str | None]] = field(default_factory=dict)
 
-    def ranked(self, last: int | None = None) -> list[dict]:
-        """Samples with a score, best first; equal scores in the order of their files.
+    @staticmethod
+    def order(samples: Sequence[dict]) -> list[list[dict]]:
+        """Samples with a score, best first; equal scores in the order given."""
+        scored = [
+            s
+            for s in samples
+            if isinstance(s.get("score"), (int, float)) and np.isfinite(s["score"])
+        ]
+        scored.sort(key=lambda s: -s["score"])
+        return [list(group) for _, group in groupby(scored, key=lambda s: s["score"])]
 
-        With ``last`` only samples up to that number, as if the search had ended there.
-        """
-        if self._ranked is None:
+    def groups(self, lines: int | None = None) -> list[list[dict]]:
+        """Samples of equal score, best first, among the first lines of the time log."""
+        if self._groups is None:
             found = []
             for path in sorted((self.folder / "samples").glob("samples_*.json")):
                 try:
-                    sample = json.loads(path.read_text(encoding="utf-8"))
+                    found.append(json.loads(path.read_text(encoding="utf-8")))
                 except json.JSONDecodeError:
                     continue
-                score = sample.get("score")
-                if isinstance(score, (int, float)) and np.isfinite(score):
-                    found.append(sample)
-            self._ranked = sorted(found, key=lambda s: -s["score"])
-        if last is None:
-            return self._ranked
-        return [s for s in self._ranked if s["sample_order"] <= last]
+            self._groups = self.order(found)
+        if lines is None:
+            return self._groups
+        inside = [
+            [s for s in group if s["sample_order"] <= lines and lines > 0]
+            for group in self._groups
+        ]
+        return [group for group in inside if group]
 
-    def best(self, last: int | None = None) -> Kept | None:
-        """The best sample that can be computed in a forecast; None without a sample."""
-        ranked = self.ranked(last)
-        groups = [list(g) for _, g in groupby(ranked, key=lambda s: s["score"])]
-        seconds, over, unread = 0.0, {True: 0, False: 0}, []
+    def walk(self, lines: int | None = None) -> Walk:
+        """Down the ranking to the best sample that can be computed in a forecast."""
+        groups = self.groups(lines)
+        scored = sum(len(group) for group in groups)
+        over, unread = {True: 0, False: 0}, []
+        first, looks, repeated = None, 0.0, 0.0
         for place, group in enumerate(groups):
             if group[0]["score"] not in self._rejected:
                 self._fit_ahead(groups[place:])
             sample, look = self._judged(group)
+            if first is None:
+                first = {
+                    "sample": group[0]["sample_order"],
+                    "score": float(group[0]["score"]),
+                    "obstacle": look.obstacle if look else "it does not run here",
+                }
             if look is None:
                 unread += [f"{s['sample_order']} ({self._why(s)})" for s in group]
                 continue
-            seconds += look.look_seconds
+            looks += look.look_seconds
             if look.obstacle is not None:
                 over[look.obstacle == READS_LATER_ROWS] += len(group)
+                repeated += look.fit_seconds
                 continue
             number = sample["sample_order"]
             if unread:
@@ -188,39 +216,57 @@ class Search:
                     f"sample {number} do not run here: {'; '.join(unread)}"
                 )
             record, equation = self._record(sample)
-            return Kept(
+            return Walk(
+                scored=scored,
                 sample=number,
                 score=float(sample["score"]),
                 record=record,
                 equation=equation,
                 ahead=over[True],
                 stops=over[False],
-                best_score=float(ranked[0]["score"]),
-                seconds=seconds + look.fit_seconds,
+                first=first,
+                look_seconds=looks,
+                fit_seconds=look.fit_seconds,
+                repeated_seconds=repeated,
             )
         if unread:
             raise RefusedHere(f"{self.folder}: do not run here: {'; '.join(unread)}")
-        return None
+        return Walk(
+            scored=scored,
+            ahead=over[True],
+            stops=over[False],
+            first=first,
+            look_seconds=looks,
+            repeated_seconds=repeated,
+        )
 
-    def audit(self, count: int) -> dict:
+    def kept(self, number: int) -> tuple[dict, str | None]:
+        """The program of a sample that a walk has kept, and its equation if any."""
+        return self._records[number]
+
+    def audit(self, count: int, lines: int | None = None) -> dict:
         """Fit some programs that were passed over because of another's look.
 
         One program stands for all with the same score. This draws some of the others at
         random and says how many of them are usable, which should be none.
         """
-        kept = self.best()
-        ranked = self.ranked()[: kept.passed_over if kept else 0]
-        over = [s for s in ranked if s["sample_order"] not in self._looks]
+        walk, over = self.walk(lines), []
+        for group in self.groups(lines):
+            if walk.score is not None and group[0]["score"] <= walk.score:
+                break
+            over += [s for s in group if s["sample_order"] not in self._looks]
         some = random.Random(0).sample(over, min(count, len(over)))
         self._fit(some)
         looks = {s["sample_order"]: self._looks[s["sample_order"]] for s in some}
         lost = [n for n, k in looks.items() if isinstance(k, ProgramRefused)]
-        good = [n for n, k in looks.items() if n not in lost and k.obstacle is None]
         return {
-            "kept": kept and kept.sample,
+            "kept": walk.sample,
+            "passed_over": walk.passed_over,
             "judged_by_another": len(over),
-            "fitted_now": len(some),
-            "usable_after_all": good,
+            "fitted_now": [s["sample_order"] for s in some],
+            "usable_after_all": [
+                n for n, k in looks.items() if n not in lost and k.obstacle is None
+            ],
             "do_not_run_here": lost,
         }
 
@@ -241,14 +287,15 @@ class Search:
 
     def _fit_ahead(self, groups: Sequence[Sequence[dict]]) -> None:
         """Fit the first programs of the next scores at the same time."""
+        if JOBS == 1:
+            return
         wanted = [
             group[0]
             for group in groups[: 3 * JOBS]
             if group[0]["score"] not in self._rejected
             and group[0]["sample_order"] not in self._looks
         ]
-        if wanted and JOBS > 1:
-            self._fit(wanted[:JOBS])
+        self._fit(wanted[:JOBS])
 
     def _fit(self, wanted: Sequence[dict]) -> None:
         """LLM-SR's own fit of some samples, each with a look at what it can compute."""

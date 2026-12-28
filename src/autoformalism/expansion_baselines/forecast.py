@@ -1,9 +1,10 @@
 """Freeze the models of a run, and forecast requested schedules with them.
 
 ``freeze`` writes one sealed file per entry and packet, and a list of all digests. An
-entry is a method with a seed and a budget, for example ``pysr.s1.common``. The list is
-what gets published before anybody locks a schedule. ``forecast`` reads these files and
-a handout, and nothing else: packets, declared starts, clocks and commanded inputs.
+entry is a method with a seed and a budget, for example ``pysr.s1.common``. It names its
+language model if it has one. The list is what gets published before anybody locks a
+schedule. ``forecast`` reads these files and a handout, and nothing else: packets,
+declared starts, clocks and commanded inputs.
 
 A model is run as what it is:
 
@@ -14,9 +15,14 @@ A model is run as what it is:
 * a program that reads the rows so far runs along the grid of its training runs, on
   these rows and copies of the present one, in a table as long as LLM-SR's own.
 
-A rollout that is not finite or takes more than 300 seconds is reported as failed.
-Nothing replaces it, and no value is clipped. A program along the grid has four times as
-long, because of its long table.
+Every forecast is checked once more. A differential equation is solved again with
+tolerances a hundred times wider, and if that differs, a hundred times narrower. One of
+the two has to stay within 0.001 training standard deviations everywhere. The other
+models have a fixed grid, so a repeat has to give exactly the same numbers.
+
+A rollout that is not finite or takes more than 300 seconds, both solvers together, is
+reported as failed. Nothing replaces it, and no value is clipped. A program along the
+grid has four times as long, because of its long table.
 """
 
 from __future__ import annotations
@@ -24,7 +30,7 @@ from __future__ import annotations
 import csv
 import io
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -35,7 +41,7 @@ from autoformalism.baselines.d3_rollout import predict as add_increments
 from autoformalism.baselines.hybrid_networks import NetworkSpec
 from autoformalism.benchmarks.audited_release import read_seal, seal
 from autoformalism.data import Trajectory
-from autoformalism.expansion_baselines import inputs, picks
+from autoformalism.expansion_baselines import inputs, picks, processor
 from autoformalism.expressions import ValidationContext
 from autoformalism.fitting import FitConfig, simulate_trajectory
 from autoformalism.fitting.public_fitting import content_sha256
@@ -54,6 +60,7 @@ from autoformalism.schemas import CandidateModel
 FORMAT = "expansion-forecast-1"  # the benchmark's submission format
 SECONDS = 300.0
 SOLVERS = ("RK45", "Radau")
+ACCURACY = 1e-3  # how far a more accurate solution may lie away, in training SDs
 LISTED = (
     "entry",
     "packet",
@@ -78,14 +85,26 @@ def freeze(
 ) -> list[dict]:
     """Write the models of one search that are ready; one line for each budget.
 
-    A model that was written before is kept. Reading a search at a budget includes a
-    measured time, so a second reading could stop one step earlier or later.
+    A model that was written before is kept if the same code read the same search with
+    the same limit. Anything else belongs into a new folder and is refused here.
     """
     system, rows = inputs.load_inputs().packets[task.packet].system, []
     for budget in budgets:
-        entry = f"{task.method}.s{task.seed}.{budget}"
+        entry = task.entry(budget)
         path = output / entry / f"{task.packet}.json"
-        if not path.is_file():
+        binding = {
+            "reader": commit,
+            "budget_seconds": limit if budget == "common" else None,
+            "search": picks.identity(task),
+        }
+        if path.is_file():
+            there = read_seal(path)
+            if changed := [k for k, v in binding.items() if there.get(k) != v]:
+                raise ValueError(
+                    f"{path} was written with another {' and '.join(changed)}; "
+                    "freeze into a new folder"
+                )
+        else:
             pick = (
                 picks.common(task, limit)
                 if budget == "common"
@@ -101,9 +120,9 @@ def freeze(
                     "protocol": picks.PROTOCOL,
                     "entry": entry,
                     "method": task.method,
+                    "language_model": task.model,
                     "seed": task.seed,
                     "budget": budget,
-                    "budget_seconds": limit if budget == "common" else None,
                     "packet": task.packet,
                     "system": system,
                     "cell": task.cell,
@@ -111,13 +130,22 @@ def freeze(
                     "failure": pick.failure,
                     "remark": pick.remark,
                     "processor_seconds": pick.seconds,
+                    "costs": pick.costs,
+                    "choice": pick.choice,
                     "read_until": pick.cut,
+                    "training_sd": training_sd(task),
                     "model": pick.model,
-                    "commit": commit,
+                    **binding,
                 },
             )
         rows.append(listed(path))
     return rows
+
+
+def training_sd(task: picks.Task) -> dict[str, float]:
+    """Standard deviation of every output over all 16 training events."""
+    cell = f"{task.packet}_all"
+    return target_scales(load_cell(task.release, cell).dataset.train, task.outputs)
 
 
 def listed(path: Path) -> dict:
@@ -134,6 +162,30 @@ def listed(path: Path) -> dict:
         "failure": value["failure"] or "",
         "remark": value["remark"],
         "sha256": content_sha256(value),
+    }
+
+
+def effort(task: picks.Task) -> dict:
+    """What one search used beside processor time: waiting, requests and tokens."""
+    calls = [
+        json.loads(line)
+        for path in sorted(task.directory.rglob("llm_calls.jsonl"))
+        if ".interrupted-" not in str(path)
+        for line in path.read_text().splitlines()
+    ]
+    answers = [c for c in calls if c.get("event") == "llm_response"]
+    files = [p for p in task.directory.rglob("*") if p.is_file()]
+    times = [p.stat().st_mtime for p in files]
+    return {
+        "method": task.method,
+        "language_model": task.model or "",
+        "packet": task.packet,
+        "seed": task.seed,
+        "answers": len(answers),
+        "failed_requests": sum(c.get("event") != "llm_response" for c in calls),
+        "from_cache": sum(bool(c.get("cache_hit")) for c in answers),
+        "tokens": sum((c.get("usage") or {}).get("total_tokens") or 0 for c in answers),
+        "hours_between_files": round((max(times) - min(times)) / 3600, 2),
     }
 
 
@@ -169,11 +221,11 @@ def trajectory(name: str, schedule: Mapping) -> Trajectory:
     )
 
 
-def _settings(solver: str) -> FitConfig:
+def _settings(solver: str, factor: float = 1.0) -> FitConfig:
     return FitConfig(
         integration_method=solver,
-        relative_tolerance=1e-9,
-        absolute_tolerance=1e-12,
+        relative_tolerance=1e-9 * factor,
+        absolute_tolerance=1e-12 * factor,
         allow_derivative_regression=False,
     )
 
@@ -182,33 +234,64 @@ def _curves(names: Sequence[str], table: np.ndarray) -> dict[str, np.ndarray]:
     return {name: np.asarray(table[:, i], float) for i, name in enumerate(names)}
 
 
-def _solved(model: dict, runs: Sequence[Trajectory], seconds: float) -> list:
+def _checked(
+    solve: Callable[[FitConfig, ProcessorDeadline], dict[str, np.ndarray] | str],
+    sd: Mapping[str, float] | None,
+    seconds: float,
+) -> dict[str, np.ndarray] | str:
+    """One run by the first solver that gets through, with a check of its accuracy.
+
+    One allowance of processor time covers everything. Without ``sd`` nothing is
+    checked. If the run has failed, the reason is returned.
+    """
+    deadline, reasons = ProcessorDeadline(seconds), []
+    try:
+        for solver in SOLVERS:
+            found = solve(_settings(solver), deadline)
+            if isinstance(found, str):
+                reasons.append(f"{solver}: {found}")
+                continue
+            if sd is None:
+                return found
+            for factor in (100.0, 0.01):  # wide tolerances are quick, so they go first
+                other = solve(_settings(solver, factor), deadline)
+                if not isinstance(other, str):
+                    far = max(np.max(np.abs(found[k] - other[k])) / sd[k] for k in sd)
+                    if far <= ACCURACY:
+                        return found
+                    other = f"{far:.2g} SD away"
+                reasons.append(f"{solver} at {factor:g} times the tolerance: {other}")
+    except TimeoutError:
+        reasons.append(f"over {seconds:g} s in all")
+    return "; ".join(reasons)
+
+
+def _solved(
+    model: dict,
+    runs: Sequence[Trajectory],
+    seconds: float,
+    sd: Mapping[str, float] | None,
+) -> list:
     """Differential equations, solved run by run; a reason where that fails."""
     context = ValidationContext.model_validate(model["context"])
-    system, found = picks.compiled(model["equations"], context), []
-    for run in runs:
-        reasons = []
-        for solver in SOLVERS:
-            try:
-                done = simulate_trajectory(
-                    system,
-                    run,
-                    {},
-                    {},
-                    _settings(solver),
-                    reset_observed_states=False,
-                    deadline=ProcessorDeadline(seconds),
-                )
-            except TimeoutError:
-                reasons.append(f"{solver}: over {seconds:g} s")
-                continue
-            if done.success:
-                found.append(dict(done.predictions))
-                break
-            reasons.append(f"{solver}: {done.message}")
-        else:
-            found.append("; ".join(reasons))
-    return found
+    system = picks.compiled(model["equations"], context)
+
+    def one(run: Trajectory) -> dict[str, np.ndarray] | str:
+        def solve(settings: FitConfig, deadline: ProcessorDeadline):
+            done = simulate_trajectory(
+                system,
+                run,
+                {},
+                {},
+                settings,
+                reset_observed_states=False,
+                deadline=deadline,
+            )
+            return dict(done.predictions) if done.success else str(done.message)
+
+        return _checked(solve, sd, seconds)
+
+    return [one(run) for run in runs]
 
 
 def _on_the_training_grid(model: dict, runs: Sequence[Trajectory]) -> None:
@@ -221,7 +304,9 @@ def _on_the_training_grid(model: dict, runs: Sequence[Trajectory]) -> None:
             raise ValueError(f"{run.trajectory_id} is not on the grid of the training")
 
 
-def _added(model: dict, runs: Sequence[Trajectory], seconds: float) -> list:
+def _added(
+    model: dict, runs: Sequence[Trajectory], seconds: float, sd: object = None
+) -> list:
     """D3's and HDTwinGen's changes from one sample to the next, added up."""
     _on_the_training_grid(model, runs)
     context = ValidationContext.model_validate(model["context"])
@@ -244,7 +329,12 @@ def _added(model: dict, runs: Sequence[Trajectory], seconds: float) -> list:
     return found
 
 
-def _ran(model: dict, runs: Sequence[Trajectory], seconds: float) -> list:
+def _ran(
+    model: dict,
+    runs: Sequence[Trajectory],
+    seconds: float,
+    sd: Mapping[str, float] | None,
+) -> list:
     """LLM-SR's programs: solved if they read only the present row, else stepped."""
     context = ValidationContext.model_validate(model["context"])
     targets, channels = context.targets, model["channels"]
@@ -274,42 +364,65 @@ def _ran(model: dict, runs: Sequence[Trajectory], seconds: float) -> list:
                 table_rows=model["table_rows"],
             )
         )
-    found = []
-    for run in runs:
+
+    def one(run: Trajectory) -> dict[str, np.ndarray] | str:
         # The freeze has compared every training row alone with the whole table. The
         # solver wants rows for the same check, so it gets the declared start.
-        start, reasons = trajectory_rows(run, channels, targets)[:1], []
-        for solver in SOLVERS:
+        start = trajectory_rows(run, channels, targets)[:1]
+
+        def solve(settings: FitConfig, deadline: ProcessorDeadline):
+            left = deadline.left()
+            if left <= 0:
+                raise TimeoutError
+            before = processor.used()
             alone, replies = program_solutions(
                 programs,
                 channels,
                 targets,
                 (run,),
                 start,
-                seconds=seconds,
-                settings=_settings(solver),
+                seconds=left,
+                settings=settings,
             )
+            deadline.spend(processor.used() - before)
             if replies is None:
                 errors = [str(a["error"]) for a in alone if a["error"]]
-                reasons = [f"it does not run at the start: {'; '.join(errors)}"]
-                break
-            (result,) = read(replies)
-            if not isinstance(result, str):
-                break
-            reasons.append(f"{solver}: {result}")
-        else:
-            result = "; ".join(reasons)
-        found.append(reasons[0] if replies is None else result)
-    return found
+                return f"it does not run at the start: {'; '.join(errors)}"
+            return read(replies)[0]
+
+        return _checked(solve, sd, seconds)
+
+    return [one(run) for run in runs]
+
+
+def _same(first: dict | str, second: dict | str) -> bool:
+    if isinstance(first, str) or isinstance(second, str):
+        return isinstance(first, str) and isinstance(second, str)
+    return all(np.array_equal(first[k], second[k], equal_nan=True) for k in first)
 
 
 def rollouts(
-    model: dict, runs: Sequence[Trajectory], seconds: float = SECONDS
+    model: dict,
+    runs: Sequence[Trajectory],
+    seconds: float = SECONDS,
+    sd: Mapping[str, float] | None = None,
 ) -> list[dict[str, np.ndarray] | str]:
-    """Every run as curves by output, or the reason why there are none."""
-    kinds = {"equations": _solved, "increments": _added, "programs": _ran}
+    """Every run as curves by output, or the reason why there are none.
+
+    With ``sd``, the scale of every output, each of them is checked.
+    """
+    run_them = {"equations": _solved, "increments": _added, "programs": _ran}[
+        model["kind"]
+    ]
+    solved = model["kind"] == "equations" or model.get("reads_only_the_present")
     try:
-        found = kinds[model["kind"]](model, runs, seconds)
+        found = run_them(model, runs, seconds, sd)
+        if sd is not None and not solved:
+            again = run_them(model, runs, seconds, sd)
+            found = [
+                first if _same(first, second) else "a repeat gives other numbers"
+                for first, second in zip(found, again, strict=True)
+            ]
     except ProgramRefused as error:  # the worker as a whole
         found = [f"the program was refused: {error}"] * len(runs)
     return [
@@ -327,7 +440,7 @@ def answer(record: dict, request: dict) -> dict:
     slots = {r["slot"]: r["schedule"] for r in request["batch"]}
     if record["status"] == "ready":
         runs = [trajectory(name, schedule) for name, schedule in slots.items()]
-        found = rollouts(record["model"], runs)
+        found = rollouts(record["model"], runs, sd=record["training_sd"])
     else:
         found = [f"the method found no model: {record['failure']}"] * len(slots)
     events = {}
@@ -385,7 +498,7 @@ def compare(task: picks.Task, models: Path) -> dict:
     Both are on the four held-out training runs. This finds a model that was read or
     is run differently from the way its method meant it.
     """
-    entry = f"{task.method}.s{task.seed}.published"
+    entry = task.entry("published")
     path = models / entry / f"{task.packet}.json"
     line = {"entry": entry, "packet": task.packet}
     record = read_seal(path) if path.is_file() else {"status": "unfinished"}

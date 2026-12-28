@@ -36,11 +36,11 @@ from autoformalism.baselines.hdtwingen import (
     HybridModelReply,
 )
 from autoformalism.rebuttal import phase_b_nine_case as nine
+from autoformalism.rebuttal.hosted_models import ReasoningEffort, check_hosted_plan
 from autoformalism.rebuttal.phase_b_d3 import discover_and_seal, summarize
 from autoformalism.rebuttal.phase_c_d3 import DEPARTURES as D3_DEPARTURES
 from autoformalism.rebuttal.phase_c_d3 import EndpointChat, environment
 from autoformalism.rebuttal.phase_c_vendored_campaign import (
-    JETSTREAM2_HOSTED_MODEL,
     EndpointKind,
     served_model_ids,
     wait_for_served_model,
@@ -148,7 +148,7 @@ class NineCaseD3Plan(BaseModel):
     temperature: float = Field(default=0.7, ge=0.0, le=2.0, allow_inf_nan=False)
     top_p: float = Field(default=0.95, gt=0.0, le=1.0, allow_inf_nan=False)
     #: None sends no reasoning effort, so the server applies its default.
-    reasoning_effort: Literal["low", "medium", "high"] | None = None
+    reasoning_effort: ReasoningEffort | None = None
     max_output_tokens: int = Field(default=8192, ge=128, le=32768)
     trajectory_seconds: float = Field(default=120, gt=0, allow_inf_nan=False)
     test_data_opened: Literal[False]
@@ -179,13 +179,8 @@ class NineCaseD3Plan(BaseModel):
             raise ValueError("patience must cover the frozen generation budget")
         if ":" in self.model:
             raise ValueError("supply a model id without a provider prefix")
-        if (
-            self.endpoint == "jetstream2_hosted"
-            and self.model != JETSTREAM2_HOSTED_MODEL
-        ):
-            raise ValueError(
-                f"the Jetstream2 hosted endpoint serves only {JETSTREAM2_HOSTED_MODEL}"
-            )
+        if self.endpoint == "jetstream2_hosted":
+            check_hosted_plan(self.model, self.reasoning_effort)
         return self
 
     def settings(self) -> D3Settings:

@@ -1,0 +1,34 @@
+{
+  "schema_version": "phase-b-nine-case-d3-plan-1",
+  "status": "frozen_before_calls",
+  "purpose": "Short test of the program on two packets (two outputs, and the widest input range). Its models are not used. Four generations instead of 20. D3 as published, in its white-box mode, on the nine clean, named, hard packets of benchmark expansion v2.4. It fits 12 of the 16 training events of a packet and chooses its model on the other four (configs/expansion_baseline_inputs_v1.json). Every setting of the search is the one of the frozen plan phase_b_nine_case_d3_hosted_120b_v1. That is the released loop with 20 generations, patience 20 and the 16 best models shown back, temperature 0.7 and top-p 0.95; the lowest one-step loss on the held-out runs selects. The user asked for nine packets and three seeds on 2026-12-27. The language model is Gemma 4 31B; nothing else differs from smoke/d3.json.",
+  "development_only": true,
+  "inputs_protocol": "expansion-baseline-inputs-1",
+  "endpoint": "jetstream2_hosted",
+  "model": "gemma-4-31b-it",
+  "method": "d3",
+  "cells": [
+    {
+      "benchmark_id": "packet_b62d3bcfbe95dd98_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "192d13be0f455c79b0de3d2268d7e3d2387e5eadb572aed1e876e865062337a0"
+    },
+    {
+      "benchmark_id": "packet_e250166ddc5498e6_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "ff093eb7354ac12661ed6f7ce172a6c42bc6d0ad82c63391586f85dab950e853"
+    }
+  ],
+  "repetitions": [
+    0
+  ],
+  "test_data_opened": false,
+  "private_reference_opened": false,
+  "release_summary_sha256": "293c70fb381eb4f08e3d0eefc508034baa219e11af5c9a16739167da9abb4496",
+  "generations": 4,
+  "patience": 4,
+  "keep_top_samples": 16,
+  "temperature": 0.7,
+  "top_p": 0.95,
+  "max_output_tokens": 8192
+}

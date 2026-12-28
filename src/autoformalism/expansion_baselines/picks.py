@@ -7,23 +7,23 @@ packet and a seed there are two models:
 * ``published``: the method's own choice at the end of its published search. LLM-SR
   keeps its best program that can be computed in a forecast (``samples``);
 * ``common``: the choice the same method would have made with the common budget. If the
-  whole search stayed inside the budget, this is the same model. Otherwise the search is
-  read up to the piece of work that ended inside the budget, together with the finishing
-  step that turns it into a model. Settings, order of work and rule stay untouched.
+  whole search stayed inside the budget, this is the same model. Otherwise it is the
+  latest state of the search that fits into the budget together with the finishing step
+  that turns it into a model. Settings, order of work and rule stay untouched.
 
 A pick is ``ready`` with a model, ``failed`` if the method itself found none, or
-``unfinished``. Anything else, such as an error of the program around a method, is
-raised for a person to look at. It is never booked as the method's failure.
+``unfinished``. It says what the search and the finishing step cost, and what was done
+twice and is not charged. Anything else, such as an error of the program around a
+method, is raised for a person to look at. It is never booked as the method's failure.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
-from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from functools import lru_cache
-from math import prod
+from functools import cache, lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -90,10 +90,19 @@ class Task:
     outputs: tuple[str, ...]
     release: Path
     directory: Path
+    model: str | None = None  # the language model, None for SINDy and PySR
 
     @property
     def packet(self) -> str:
         return inputs.packet_of(self.cell)
+
+    def entry(self, budget: str) -> str:
+        """The name in all tables, such as ``pysr.s1.common``.
+
+        A method with a language model names it as well.
+        """
+        method = f"{self.method}.{self.model}" if self.model else self.method
+        return f"{method}.s{self.seed}.{budget}"
 
 
 @dataclass(frozen=True)
@@ -106,12 +115,14 @@ class Pick:
     failure: str | None = None
     cut: dict | None = None  # how far the search was read, None for its end
     remark: str = ""  # what a reader of the results has to know about the model
+    costs: dict | None = None  # the parts of the seconds, and what is not charged
+    choice: dict | None = None  # how LLM-SR's program was chosen, for every output
 
 
 # ---------------------------------------------------------------------- tasks of a run
 def tasks(run: Path, method: str, release: Path) -> list[Task]:
     """Every search of one method, in the order of its frozen plan."""
-    root = run / method
+    root, model = run / method, None
     if method in CLASSICAL:
         lines = (root / "frozen" / "task_plan.jsonl").read_text().splitlines()
         found = [classical.load_task(root, i) for i in range(len(lines))]
@@ -121,9 +132,10 @@ def tasks(run: Path, method: str, release: Path) -> list[Task]:
         plan = sealed_read(root / "plan.json")
         rows = [(r["index"], r["benchmark_id"], r["repetition"]) for r in plan["rows"]]
         folders = [root / "results" / str(index) for index, _, _ in rows]
+        model = plan["plan"]["model"]
     outputs = {c: load_cell(release, c).context.targets for _, c, _ in rows}
     return [
-        Task(method, root, index, cell, seed, outputs[cell], release, folder)
+        Task(method, root, index, cell, seed, outputs[cell], release, folder, model)
         for (index, cell, seed), folder in zip(rows, folders, strict=True)
     ]
 
@@ -215,7 +227,20 @@ def published(task: Task) -> Pick:
         **dict.fromkeys(LLM_ODE, _llm_ode),
         **dict.fromkeys(LLM_SR, _llm_sr),
     }
-    return read[task.method](task)
+    pick = read[task.method](task)
+    if pick.seconds is None or pick.costs is not None:
+        return pick
+    log = processor.read(task.directory / "processor.jsonl")
+    return replace(pick, costs=_stages(log))
+
+
+def _stages(log: Sequence[dict]) -> dict[str, float]:
+    """The seconds of a time log by the kind of work."""
+    found: dict[str, float] = {}
+    for line in log:
+        stage = line.get("stage", "search")
+        found[stage] = found.get(stage, 0.0) + line["seconds"]
+    return found
 
 
 def _context(task: Task) -> ValidationContext:
@@ -323,8 +348,10 @@ def _llm_sr(task: Task) -> Pick:
     result = _sealed_result(task)
     if result is None or result["status"] == "endpoint_unavailable":
         return Pick("unfinished", None)
-    model, seconds = _best_programs(task, dict.fromkeys(task.outputs))
-    return _ready(model, seconds + sum(_spent(task, k) for k in task.outputs))
+    return _with_search(
+        _best_programs(task, dict.fromkeys(task.outputs)),
+        {k: _spent(task, k) for k in task.outputs},
+    )
 
 
 def same_samples(task: Task, model: dict) -> bool:
@@ -336,6 +363,23 @@ def same_samples(task: Task, model: dict) -> bool:
     result = json.loads((task.directory / "result.json").read_text())
     chosen = result.get("selected_samples") or {}
     return {k: v["sample_order"] for k, v in chosen.items()} == model["samples"]
+
+
+def identity(task: Task) -> dict[str, str | int]:
+    """What says which search was read: its frozen plan, its place and its time logs."""
+    if task.method in CLASSICAL:
+        plan = task.root / "frozen" / "task_plan.jsonl"
+    else:
+        plan = task.root / "plan.json"
+    logs = hashlib.sha256()
+    for path in sorted(task.directory.rglob("processor.jsonl")):
+        if ".interrupted-" not in str(path):
+            logs.update(path.read_bytes())
+    return {
+        "plan_sha256": hashlib.sha256(plan.read_bytes()).hexdigest(),
+        "index": task.index,
+        "time_logs_sha256": logs.hexdigest(),
+    }
 
 
 def recorded_error(task: Task) -> float | None:
@@ -363,7 +407,11 @@ def common(task: Task, limit: float) -> Pick:
     A search can be read as soon as its log has passed the limit, before it ends.
     """
     whole = published(task)
-    if whole.seconds is not None and whole.seconds <= limit:
+    if (
+        whole.seconds is not None
+        and whole.seconds <= limit
+        and all(spent <= limit / _shares(task) for spent in _parts(task))
+    ):
         return whole
     if whole.status == "unfinished" and not _passed(task, limit):
         return whole
@@ -380,11 +428,23 @@ def common(task: Task, limit: float) -> Pick:
     return found if task.method in LLM_SR else replace(found, remark=whole.remark)
 
 
+def _shares(task: Task) -> int:
+    """LLM-SR searches every output on its own, each with an equal share of a limit."""
+    return len(task.outputs) if task.method in LLM_SR else 1
+
+
+def _parts(task: Task) -> list[float]:
+    """The seconds of the searches that have a share of their own."""
+    if task.method in LLM_SR:
+        return [_spent(task, k) for k in task.outputs]
+    return [_seconds(task)]
+
+
 def _passed(task: Task, limit: float) -> bool:
     """Whether a search that still runs has used up its budget."""
     if task.method not in LLM_SR:
         return _seconds(task) > limit
-    share = limit / len(task.outputs)
+    share = limit / _shares(task)
     return all(
         (_search(task, k) / llm_sr_driver.SEARCH_RECORD).is_file()
         or _spent(task, k) > share
@@ -404,47 +464,29 @@ def _inside(lines: list[dict], limit: float) -> tuple[int, float]:
 
 @dataclass(frozen=True)
 class State:
-    """A moment of a search: what it had done, its seconds, and its last step's size."""
+    """A moment of a search: what it had done by then, and its seconds."""
 
     done: Any
     seconds: float
-    size: float = 1.0
 
 
-def settle(
-    limit: float,
-    states: Sequence[State],
-    finish: Callable[[Any], tuple[Pick | dict, float]],
-    rate: float = 0.0,
-    rounds: int = 8,
-) -> tuple[Any, Pick | dict, float]:
-    """The latest state that stays inside the limit together with its last step.
+def latest(
+    limit: float, states: Sequence[State], finish: Callable[[Any], Pick]
+) -> tuple[Any, Pick]:
+    """The latest state that fits into the limit together with its finishing step.
 
-    The last step turns a state into a model, and its time is only known after it was
-    done: ``finish`` returns both. So states are tried between the latest one that fits
-    and the earliest one that does not. The time per ``size`` of the last try says which
-    one is next, and ``rate`` is a first guess.
+    The finishing step turns a state into a model. What it takes is known only once it
+    is done, and it can take longer for an earlier state. So the states are tried one by
+    one from the latest, and none is left out. ``finish`` returns the model with the
+    seconds of that step.
     """
-    best: tuple[int, Pick | dict, float] | None = None
-    high = sum(s.seconds <= limit for s in states)
-    for _ in range(rounds):
-        low = -1 if best is None else best[0]
-        if high - low <= 1:
-            break
-        between = range(low + 1, high)
-        fits = [
-            i for i in between if states[i].seconds + rate * states[i].size <= limit
-        ]
-        number = fits[-1] if fits else (low + high) // 2
-        found, last = finish(states[number].done)
-        if states[number].seconds + last <= limit:
-            best = number, found, states[number].seconds + last
-        else:
-            high = number
-        rate = last / states[number].size
-    if best is None:
-        return None, Pick("failed", None, failure="no model inside the budget"), 0.0
-    return states[best[0]].done, best[1], best[2]
+    for state in reversed(states):
+        if state.seconds > limit:
+            continue
+        found = finish(state.done)
+        if state.seconds + found.seconds <= limit:
+            return state.done, found
+    return None, Pick("failed", 0.0, failure="no model inside the budget")
 
 
 def _tried(task: Task, limit: float) -> Pick:
@@ -456,15 +498,17 @@ def _tried(task: Task, limit: float) -> Pick:
     judged = sum(line["stage"] == "selection" for line in log[:count])
     lines = (task.directory / "tried.jsonl").read_text().splitlines()[:judged]
     good = [t for t in map(json.loads, lines) if t["validation_nmse"] is not None]
-    cut = {"models_judged": judged}
+    cut, costs = {"models_judged": judged}, _stages(log[:count])
     if not good:
-        return Pick("failed", seconds, failure="no model inside the budget", cut=cut)
+        why = "no model inside the budget"
+        return Pick("failed", seconds, failure=why, cut=cut, costs=costs)
 
     def rank(t: dict) -> tuple:  # both methods' own order, ties included
         return t["validation_nmse"], -t.get("threshold", 0), [*t["equations"].values()]
 
     best = min(good, key=rank)["equations"]
-    return _ready(_equations(best, _context(task)), seconds, cut)
+    found = _ready(_equations(best, _context(task)), seconds, cut)
+    return replace(found, costs=costs)
 
 
 def _generations(task: Task, limit: float) -> Pick:
@@ -475,9 +519,10 @@ def _generations(task: Task, limit: float) -> Pick:
     count = log[lines - 1]["generation"] + 1 if lines else 0
     keep = sealed_read(task.root / "plan.json")["plan"]["keep_top_samples"]
     models, _, _ = replay(_records(task)[:count], keep)
-    cut = {"generations": count}
+    cut, costs = {"generations": count}, _stages(log[:lines])
     if not models:
-        return Pick("failed", seconds, failure="no model inside the budget", cut=cut)
+        why = "no model inside the budget"
+        return Pick("failed", seconds, failure=why, cut=cut, costs=costs)
     best = models[0]
     payload = {
         "candidate": best["candidate"],
@@ -485,7 +530,8 @@ def _generations(task: Task, limit: float) -> Pick:
         "networks": best["reply"].get("networks"),
         "network_weights": best.get("network_weights"),
     }
-    return _ready(_increments(payload, _context(task), _step(task)), seconds, cut)
+    found = _ready(_increments(payload, _context(task), _step(task)), seconds, cut)
+    return replace(found, costs=costs)
 
 
 def _iterations(task: Task, limit: float) -> Pick:
@@ -506,54 +552,46 @@ def _iterations(task: Task, limit: float) -> Pick:
         for name in task.outputs
     }
 
-    fronts = {name: Counter(f["iteration"] for f in frontiers[name]) for name in names}
     states, spent = [], 0.0
     for number in range(1, len(log) // len(names) + 1):
         spent += sum(
             x["seconds"] for x in log[(number - 1) * len(names) :][: len(names)]
         )
-        systems = prod(fronts[name][number] for name in names)
-        states.append(State(number, spent, max(systems, 1)))
+        states.append(State(number, spent))
 
-    def finish(iterations: int) -> tuple[Pick | dict, float]:
-        before = processor.used()
-        model = choice(iterations)
-        return model, processor.used() - before
+    def front(name: str, iteration: int) -> tuple[str, ...]:
+        """One output's equations after an iteration, best first."""
+        found = [f for f in frontiers[name] if f["iteration"] == iteration]
+        found.sort(key=lambda f: f["mse_val"])
+        return tuple(f["program"]["equation"] for f in found)
 
-    def choice(iterations: int) -> Pick | dict:
-        chosen = []
-        for name in names:
-            front = [f for f in frontiers[name] if f["iteration"] == iterations]
-            front.sort(key=lambda f: f["mse_val"])
-            chosen.append(tuple(f["program"]["equation"] for f in front))
+    @cache  # the same equations are compared once, whatever the iteration
+    def compare(chosen: tuple[tuple[str, ...], ...]) -> Pick:
         if not all(chosen):
-            return Pick("failed", None, failure="no candidate inside the budget")
+            return Pick("failed", 0.0, failure="no candidate inside the budget")
+        before = processor.used()
         _, scores = llm_ode_driver.rank_systems(
-            tuple(chosen),
+            chosen,
             (cell.dataset.train, cell.dataset.validation),
             cell.context,
             tuple(row["channels"]),
             seconds=plan["plan"]["system_selection"]["seconds_per_trajectory"],
         )
-        best = llm_ode_driver.best_system(scores)
+        best, taken = llm_ode_driver.best_system(scores), processor.used() - before
         if best is None:
-            return Pick("failed", None, failure="no candidate completed a rollout")
-        return _equations(scores[best].equations, cell.context)
+            return Pick("failed", taken, failure="no candidate completed a rollout")
+        return Pick("ready", taken, _equations(scores[best].equations, cell.context))
 
-    iterations, model, seconds = settle(limit, states, finish, _comparison_rate(task))
-    return _ready(model, seconds, {"iterations": iterations or 0})
-
-
-def _comparison_rate(task: Task) -> float:
-    """Seconds per system in the comparison at the end of LLM-ODE's search, if any."""
-    result = _sealed_result(task)
-    spent = [
-        line["seconds"]
-        for line in processor.read(task.directory / "processor.jsonl")
-        if line["stage"] == "selection"
-    ]
-    systems = (result or {}).get("accounting", {}).get("systems")
-    return spent[-1] / systems if spent and systems else 0.0
+    iterations, found = latest(
+        limit, states, lambda number: compare(tuple(front(n, number) for n in names))
+    )
+    searched = next((s.seconds for s in states if s.done == iterations), 0.0)
+    return replace(
+        found,
+        seconds=searched + found.seconds,
+        cut={"iterations": iterations or 0},
+        costs={"search": searched, "selection": found.seconds},
+    )
 
 
 def _table(task: Task) -> samples.Table:
@@ -591,33 +629,80 @@ def _searches(task: Task) -> dict[str, samples.Search]:
     return {k: samples.Search(_search(task, k), k, table) for k in task.outputs}
 
 
-def audit(task: Task, count: int) -> list[dict]:
-    """Whether one program can stand for all with the same score, for every output."""
+def audit(task: Task, count: int, lines: dict[str, int] | None = None) -> list[dict]:
+    """Whether one program can stand for all with the same score, for every output.
+
+    ``lines`` says how far each log is read, as in ``Pick.cut``; None is the end.
+    """
     return [
-        {"packet": task.packet, "seed": task.seed, "output": output}
-        | search.audit(count)
+        {"packet": task.packet, "output": output}
+        | search.audit(count, lines and lines[output])
         for output, search in _searches(task).items()
     ]
 
 
-def _best_programs(
-    task: Task, last: dict[str, int | None]
-) -> tuple[Pick | dict, float]:
-    """Each output's best program among its first samples, as one model.
+def _best_programs(task: Task, lines: dict[str, int | None]) -> Pick:
+    """Each output's best usable program among the first lines of its log, as one model.
 
-    The seconds are those of the last step, as ``samples`` counts them.
+    The seconds are those of the finishing step, as ``samples`` counts them.
     """
-    kept, seconds, searches = {}, 0.0, _searches(task)
-    for output, search in searches.items():
+    walks = {}
+    for output, search in _searches(task).items():
         try:
-            one = search.best(last[output])
+            walks[output] = search.walk(lines[output])
         except samples.RefusedHere as refusal:
             raise NeedsAttention(str(refusal)) from refusal
-        if one is None:
-            return Pick("failed", None, failure=f"no sample scored for {output}"), 0.0
-        kept[output], seconds = one, seconds + one.seconds
-    before, context = processor.used(), _context(task)
-    model, equations = None, {k: one.equation for k, one in kept.items()}
+    found = Pick("ready", 0.0)
+    for output, walk in walks.items():
+        if walk.sample is None:
+            why = f"no sample scored for {output}"
+            if walk.scored:
+                why = (
+                    f"none of the {walk.scored} programs of {output} can be computed "
+                    "in a forecast"
+                )
+            found = Pick("failed", 0.0, failure=why)
+            break
+    else:
+        found = _joined(task, tuple(walk.sample for walk in walks.values()))
+    costs = {
+        "looks": {k: w.look_seconds for k, w in walks.items()},
+        "fit of the kept program": {k: w.fit_seconds for k, w in walks.items()},
+        "form of the model": found.seconds,
+        "not charged": {
+            "repeated fits": {
+                k: w.repeated_seconds + w.fit_seconds for k, w in walks.items()
+            }
+        },
+    }
+    choice = {
+        k: {
+            "scored": w.scored,
+            "first choice": w.first,
+            "kept": {"sample": w.sample, "score": w.score, "rank": w.passed_over + 1},
+            "passed over": {"read later rows": w.ahead, "do not run": w.stops},
+        }
+        for k, w in walks.items()
+    }
+    remark = "; ".join(
+        f"{k}: passed over {w.passed_over} better programs that cannot be computed "
+        f"in a forecast: {w.ahead} read later rows, {w.stops} do not run on a "
+        f"single run (best score {w.first['score']:.4g}, kept "
+        f"{'none' if w.score is None else format(w.score, '.4g')})"
+        for k, w in walks.items()
+        if w.passed_over
+    )
+    seconds = found.seconds + sum(w.seconds for w in walks.values())
+    return replace(found, seconds=seconds, remark=remark, costs=costs, choice=choice)
+
+
+@lru_cache(maxsize=256)
+def _joined(task: Task, numbers: tuple[int, ...]) -> Pick:
+    """The programs to keep, one per output, as one model; the seconds of doing so."""
+    before, context, searches = processor.used(), _context(task), _searches(task)
+    kept = dict(zip(searches, numbers, strict=True))
+    found = {k: searches[k].kept(number) for k, number in kept.items()}
+    model, equations = None, {k: equation for k, (_, equation) in found.items()}
     if all(equations.values()):
         try:
             compiled(equations, context)
@@ -625,42 +710,40 @@ def _best_programs(
         except ModelValidationError:
             pass  # the grammar refuses what the program computes, so it is run
     if model is None:
-        records = {k: one.record for k, one in kept.items()}
+        records = {k: record for k, (record, _) in found.items()}
         table = searches[task.outputs[0]].table
         model = _programs(records, table, context, _step(task))
-    model["samples"] = {k: one.sample for k, one in kept.items()}
-    remark = "; ".join(
-        f"{k}: passed over {one.passed_over} better programs that cannot be computed "
-        f"in a forecast: {one.ahead} read later rows, {one.stops} do not run on a "
-        f"single run (best score {one.best_score:.4g}, kept {one.score:.4g})"
-        for k, one in kept.items()
-        if one.passed_over
+    model["samples"] = kept
+    return Pick("ready", processor.used() - before, model)
+
+
+def _with_search(found: Pick, searched: dict[str, float]) -> Pick:
+    """A pick of LLM-SR with the seconds of its searches."""
+    return replace(
+        found,
+        seconds=found.seconds + sum(searched.values()),
+        costs={"search": searched} | (found.costs or {}),
     )
-    seconds += processor.used() - before
-    return Pick("ready", None, model, remark=remark), seconds
 
 
 def _samples(task: Task, limit: float) -> Pick:
-    """LLM-SR's best samples at the limit; every output has an equal share of it.
+    """LLM-SR's best usable programs at the limit.
 
-    Every output is its own search. Line ``i`` of its log belongs to sample ``i + 1``,
-    and the first line to the program of the specification, sample 0.
+    Every output is its own search with an equal share. What the finishing step needs is
+    taken from all shares alike, so the moments to try are those at which a share ends
+    one line of a log earlier.
     """
-    spent = {
-        k: np.cumsum([x["seconds"] for x in processor.read(log)])
-        for k, log in (
-            (k, _search(task, k) / "processor.jsonl") for k in task.outputs
-        )
-    }
-
-    def after(reserve: float) -> State:
-        share = (limit - reserve) / len(spent)
+    spent = {}
+    for output in task.outputs:
+        log = processor.read(_search(task, output) / "processor.jsonl")
+        spent[output] = np.cumsum([line["seconds"] for line in log])
+    ends = np.concatenate([[0.0], *spent.values()])
+    states = []
+    for share in np.unique(ends[ends <= limit / _shares(task)]):
         done = {k: int(np.searchsorted(s, share, "right")) for k, s in spent.items()}
-        return State(done, sum(float(spent[k][n - 1]) for k, n in done.items() if n))
-
-    # What is kept free for the looks and fits after the search, from all to nothing.
-    states = [after(reserve) for reserve in np.linspace(limit, 0, 1001)]
-    last, model, seconds = settle(
-        limit, states, lambda done: _best_programs(task, done), rounds=20
-    )
-    return _ready(model, seconds, {"samples": last})
+        total = sum(float(spent[k][n - 1]) for k, n in done.items() if n)
+        states.append(State(done, total))
+    lines, found = latest(limit, states, lambda done: _best_programs(task, done))
+    done = lines or dict.fromkeys(task.outputs, 0)
+    searched = {k: float(spent[k][n - 1]) if n else 0.0 for k, n in done.items()}
+    return replace(_with_search(found, searched), cut={"samples": done})

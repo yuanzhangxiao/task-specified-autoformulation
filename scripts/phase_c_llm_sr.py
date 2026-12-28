@@ -76,6 +76,7 @@ def _searcher(
         samples=int(budget["declared"]),
         patience_seconds=patience_seconds,
         bypass_cache=bypass_cache,
+        reasoning_effort=sealed["plan"].get("reasoning_effort"),
         before_search=lambda: wait_for_served_model(
             base_url,
             model,
