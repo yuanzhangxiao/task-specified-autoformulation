@@ -1,7 +1,8 @@
 """At each completed pair, was an acceptable repair available in the training search?
 
-This is descriptive replay. No validation loss or selector output enters the count.
-A candidate that passed early may leave the band as lower-loss fits arrive.
+This is descriptive replay. No validation loss enters the count. A model
+available early may leave the band as lower losses arrive. Separately,
+replay the actual selection at each prefix without predicting new events.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from pathlib import Path
 from autoformalism.fitting.public_fitting import _lock
 from scripts.formal_evaluation import identity as ids
 
-from . import decisions, ledger, tables
+from . import choices, decisions, experiment, forecast, guard, ledger, panels, tables
 
 
 def trace(cap: dict, rows: list[dict], dropped: set[str]) -> list[dict]:
@@ -118,9 +119,68 @@ def data(book: dict) -> tuple[list[dict], list[dict]]:
     return table, result
 
 
+def selections(p: dict, slots: dict, final: str) -> list[dict]:
+    """Recompute the full band and choice at each prefix of completed pairs."""
+    keys = sorted(slots)
+    if not keys or keys != [f"new-{j // 2:02d}-{j % 2}" for j in range(len(keys))]:
+        raise ValueError("Not a sequence of invitations")
+    if len(keys) % 2:
+        raise ValueError("Incomplete pair of starts")
+    result = []
+    prior = {}
+    calls = 0
+    for i, name in enumerate(keys):
+        prior[name] = slots[name]
+        calls += slots[name]["diagnostic"]["calls"]
+        if not i % 2:
+            continue
+        selected = choices.merge(p, p["selection"], prior)
+        primary = selected["complete"]["primary"]["key"]
+        grade, trial = choices.extract(p, prior, primary)
+        result.append(
+            {
+                "pairs": (i + 1) // 2,
+                "calls": calls,
+                "choice": primary,
+                "grade": grade["grade"],
+                "train": grade["loss"],
+                "fit": ids.content_hash(trial),
+            }
+        )
+    if result[-1]["choice"] != final:
+        raise ValueError("Precommitted final selection changed")
+    for r in result:
+        r["same_fit_as_final"] = r["fit"] == result[-1]["fit"]
+    return result
+
+
+def replay(root: Path, lock: str, records: dict) -> list[dict]:
+    """Include only operational interventions, retaining the original sibling pool."""
+    book, _ = forecast.assigned(root, lock)
+    study = book["selection"]
+    index, parents, _ = experiment.read(root, study)
+    supplement = book["supplement"]
+    extra = guard.load(root, index, study, supplement) if supplement else None
+    rows = []
+    for d in records["decisions"]:
+        if not d["charged"]:
+            continue
+        k = d["panel"] + "/" + d["packet"]
+        packet = panels.read(root / "enroll", k, parents[k])
+        arm = d["method"]
+        trials, _ = choices.trials(root, index, packet, packet["selection"], arm, extra)
+        if len(trials) != d["charged"]:
+            raise ValueError("Incorrect operational budget")
+        meta = {name: d[name] for name in ("panel", "method", "system")}
+        rows.extend(meta | r for r in selections(packet, trials, d["chosen"]))
+    return rows
+
+
 def study(root: Path, lock: str, pin: str):
     """Summarize all enrolled arms. Check every final count against the ledger."""
-    rows, total = data(ledger.load(root, lock, pin))
+    records = ledger.load(root, lock, pin)
+    rows, total = data(records)
+    changes = replay(root, lock, records)
     folder = root / "prefix"
     return ids.write(
         folder / "index.json",
@@ -129,7 +189,12 @@ def study(root: Path, lock: str, pin: str):
             "account": pin,
             "program": ids.sha(Path(__file__)),
             "files": tables.write(
-                folder, {"budget_by_parent": rows, "budget_by_group": total}
+                folder,
+                {
+                    "budget_by_parent": rows,
+                    "budget_by_group": total,
+                    "selections": changes,
+                },
             ),
         },
     )[ids.DIGEST]

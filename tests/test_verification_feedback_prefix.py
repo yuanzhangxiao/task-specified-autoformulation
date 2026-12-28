@@ -2,7 +2,26 @@
 
 import pytest
 
-from scripts.verification_feedback.prefix import trace
+from scripts.verification_feedback.prefix import selections, trace
+from tests.test_verification_feedback_choices import packet, trial
+
+
+def test_reselect_all_eligible_candidates_after_each_pair_without_looking_ahead():
+    p = packet()
+    seq = [trial(0.06), trial(0.09), trial(0.02), trial(0.001, protected=False)]
+    choices = {
+        f"new-{i // 2:02d}-{i % 2}": row | {"diagnostic": {"calls": 3}}
+        for i, row in enumerate(seq)
+    }
+    rows = selections(p, choices, "new-01-0")
+    assert [r["calls"] for r in rows] == [6, 12]
+    assert [r["choice"] for r in rows] == ["new-00-0", "new-01-0"]
+    assert [r["same_fit_as_final"] for r in rows] == [False, True]
+    with pytest.raises(ValueError, match="final selection changed"):
+        selections(p, choices, "new-00-0")
+    choices.pop("new-01-1")
+    with pytest.raises(ValueError, match="Incomplete pair"):
+        selections(p, choices, "new-01-0")
 
 
 def row(i, loss, protected, passes):
