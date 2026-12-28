@@ -43,3 +43,32 @@ def test_component_replication_never_inflates_confidence():
 def test_policy_precision_limits(alpha, q):
     with pytest.raises(ValueError):
         Policy(0.1, alpha, q)
+
+
+def test_extreme_units_preserve_decision_and_power():
+    from scripts.physical_evidence import design
+    from scripts.physical_evidence.geometry import Instrument
+
+    x = np.tile([-1.0, 1.0, 1.0, -1.0], 6)
+    proxy = np.arange(24)
+    p = Panel((Space.affine("z", x), Space.affine("r", proxy)))
+    for scale in (1.0, 2.0**-536, 2.0**536):
+        y = scale * (x + 0.125 * np.tile([1.0, -1.0], 12))
+        prior = bayes.centered_prior(scale * np.array([x, proxy]), 0.0, scale)
+        rule = Policy(0.1 * scale, 0.05 / 9, 0.95, contamination=0.01)
+        sd = 0.0125 * scale
+        assert p.distances(y)[0, 0] / scale == pytest.approx(0.125)
+        assert decision.clean(p, y, rule)["status"] == "misses_tolerance"
+        assert decision.assessment(p, prior, y, sd, rule)["status"] == "unresolved"
+        plan = design.plan(p, prior, y, Instrument(sd), 1, rule)
+        assert plan.combined_upper < 1e-6
+        assert prior.ceiling(p, sd, rule) > 0.99
+        assert bayes.update(p, prior, scale * x, sd, rule).mass_limit.max() < 1.0
+
+
+def test_nearest_witness_preserves_small_nonzero_residual():
+    p = Panel((Space("x", np.eye(3)[:, 0:1]), Space("y", np.eye(3)[:, 1:2])))
+    y = np.array([1e12, 0, 0.4])
+    z = p.nearest_failure(y, Policy(0.5, 0.05, 0.95))
+    assert np.linalg.norm(y - z) == pytest.approx(0.5 * np.sqrt(3) - 0.4)
+    assert p.distances(z)[0, 0] == pytest.approx(0.5)

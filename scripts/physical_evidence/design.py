@@ -10,7 +10,7 @@ from scipy.special import logsumexp, ndtr, ndtri
 from scipy.stats import chi, chi2, ncx2
 
 from .bayes import Mixture
-from .geometry import Instrument, Panel, Policy, rows
+from .geometry import Instrument, Panel, Policy, norm, rows
 from .testing import Power, test_power
 
 
@@ -48,7 +48,7 @@ def any_rule_ceiling(panel: Panel, d: np.ndarray, sd: float, rule: Policy) -> fl
     ans = min(ans, spherical_ceiling(k, size * (rule.low + d[0]), rule.alpha))
     if k > 1:
         # The slice orthogonal to the residual allows a smaller radius.
-        height = math.sqrt((rule.low - d[0]) * (rule.low + d[0]))
+        height = math.sqrt(rule.low - d[0]) * math.sqrt(rule.low + d[0])
         ans = min(ans, spherical_ceiling(k - 1, size * height, rule.alpha))
     return ans
 
@@ -78,7 +78,7 @@ def required_repeats(
 def _lower_log_evidence(prior: Mixture, mean: np.ndarray, sd: float, b: float) -> float:
     """Lower bound relative to a saturated Gaussian fit on an RMS error ball."""
     v = np.hypot(sd, prior.scales)
-    radius = np.linalg.norm(prior.centers - mean, axis=1) + math.sqrt(len(mean)) * b
+    radius = norm(prior.centers - mean) + math.sqrt(len(mean)) * b
     log_z = -len(mean) * np.log(v / sd) - 0.5 * (radius / v) ** 2
     return float(logsumexp(prior.log_weights + log_z, axis=1).min())
 
@@ -142,6 +142,7 @@ def plan(
     mu = rows(mean, panel.n)
     if len(mu) != 1 or prior.centers.shape[1] != panel.n:
         raise ValueError("Need one prospective vector matching the panel and prior")
+    panel.check_scale(mu, rule.low)
     d = panel.distances(mu)
     gap = float(panel.margins(d, rule)[0])
     s = device.effective(repeats)

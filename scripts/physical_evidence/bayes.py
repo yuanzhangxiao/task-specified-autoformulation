@@ -55,7 +55,7 @@ class Mixture:
     def ceiling(self, panel: Panel, sd: float, policy: Policy) -> float:
         """An optimistic bound on any nominal posterior, before new data."""
         v = self.scales[self.weights.max(axis=0) > 0]
-        t = min(sd * v / np.hypot(sd, v))
+        t = min(sd * (v / np.hypot(sd, v)))
         radius = cutoffs(panel, t, policy)[0]
         return float(gammainc(panel.df[0] / 2, radius / 2))
 
@@ -157,7 +157,8 @@ def tolerable_mass(
     if not 0 < q < 1:
         raise ValueError("Invalid threshold")
     with np.errstate(divide="ignore"):
-        return expit(np.log(np.maximum(0, lower - q)) - math.log(q) - log_bad_over_z)
+        odds = np.log(np.maximum(0, lower - q)) - math.log(q) - log_bad_over_z
+        return np.minimum(expit(odds), np.nextafter(1.0, 0.0))
 
 
 @dataclass(frozen=True)

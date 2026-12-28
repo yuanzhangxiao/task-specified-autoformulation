@@ -57,6 +57,14 @@ class Instrument:
         return self.sd * math.sqrt(self.rho + (1 - self.rho) / repeats)
 
 
+def norm(values: np.ndarray) -> np.ndarray:
+    """Scaled Euclidean norms, avoiding underflow when the units are small."""
+    lengths = np.hypot.reduce(values, axis=-1)
+    if not np.isfinite(lengths).all():
+        raise ArithmeticError("Nonfinite length, use different units")
+    return lengths
+
+
 def rows(values: np.ndarray, n: int) -> np.ndarray:
     """Accept one observation vector or a batch, with positions on axis one."""
     y = np.atleast_2d(np.asarray(values, float))
@@ -115,7 +123,7 @@ class Space:
         return y - (y @ self.u) @ self.u.T
 
     def distance(self, y: np.ndarray) -> np.ndarray:
-        return np.linalg.norm(self.residual(y), axis=-1) / math.sqrt(self.n)
+        return norm(self.residual(y)) / math.sqrt(self.n)
 
 
 @dataclass(frozen=True)
@@ -188,8 +196,8 @@ class Panel:
         if gaps[idx] <= 0:
             return y[0].copy()
         space = self.spaces[idx]
-        error = space.residual(y[0])
-        if np.linalg.norm(error) <= 1e-12 * np.linalg.norm(y[0]):
+        error = space.residual(space.residual(y[0]))
+        if norm(error) <= 64 * np.finfo(float).eps * norm(y[0]):
             # Pick a nonzero residual direction without a dense projector.
             ix = int(np.argmin((space.u**2).sum(axis=1)))
             direction = -space.u @ space.u[ix]
@@ -197,4 +205,4 @@ class Panel:
         else:
             direction = error
         radius = math.sqrt(self.n) * (rule.low if idx == 0 else rule.high)
-        return (y[0] - error) + (radius / np.linalg.norm(direction)) * direction
+        return (y[0] - error) + (radius / norm(direction)) * direction

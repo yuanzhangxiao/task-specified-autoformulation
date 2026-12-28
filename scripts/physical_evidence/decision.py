@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass
 import numpy as np
 
 from . import bayes, design, testing
-from .geometry import Instrument, Panel, Policy, Space, features, rows
+from .geometry import Instrument, Panel, Policy, Space, features, norm, rows
 
 
 @dataclass(frozen=True)
@@ -50,7 +50,7 @@ def calibrate(x: np.ndarray, pilot: np.ndarray, new: np.ndarray) -> ReadingMap:
         float(y[0] + y0.mean() - (start + mu) @ slopes),
         slopes.tolist(),
         y[0] + y0.mean() + (b[:, 1:] - start - mu) @ slopes,
-        float(np.linalg.norm(yc - centered @ slopes) / np.sqrt(len(y))),
+        float(norm(yc - centered @ slopes) / np.sqrt(len(y))),
         int(rank + 1),
     )
 

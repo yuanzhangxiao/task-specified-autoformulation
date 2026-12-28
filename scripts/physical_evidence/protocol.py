@@ -14,7 +14,7 @@ from scripts.graph_release.release import read_json
 from scripts.verification_feedback.revise import record
 
 from . import bayes, decision
-from .geometry import Instrument, Panel, Policy, Space
+from .geometry import Instrument, Panel, Policy, Space, norm
 
 Name = Annotated[str, Field(min_length=1, max_length=512)]
 Digest = Annotated[str, Field(pattern="^[0-9a-f]{64}$")]
@@ -121,7 +121,7 @@ def calibrated(q: Question) -> tuple[list[decision.ReadingMap], bayes.Mixture]:
     prior = bayes.centered_prior(
         np.array([link.prediction for link in maps]),
         float(pilot.mean()),
-        float(pilot.std()),
+        float(norm(pilot - pilot.mean()) / np.sqrt(len(pilot))),
     )
     return maps, prior
 
