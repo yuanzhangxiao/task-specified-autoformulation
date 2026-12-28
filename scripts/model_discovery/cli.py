@@ -6,9 +6,10 @@ import argparse
 import json
 from pathlib import Path
 
+from scripts.formal_evaluation import identity as ids
 from scripts.verification_feedback import revise
 
-from . import forecast, pipeline
+from . import explain, forecast, pipeline
 
 
 def fit_command(args: argparse.Namespace) -> dict:
@@ -20,7 +21,10 @@ def fit_command(args: argparse.Namespace) -> dict:
         order=args.order,
         verify=args.verify,
     )
-    return pipeline.summary(result)
+    tag = explain.run(
+        args.packet, args.request, args.dest, result[ids.DIGEST], verify=args.verify
+    )
+    return pipeline.summary(result) | {"interpretation": tag}
 
 
 def forecast_command(args: argparse.Namespace) -> dict:
