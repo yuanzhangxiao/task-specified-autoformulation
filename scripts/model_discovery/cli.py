@@ -9,7 +9,7 @@ from pathlib import Path
 from scripts.formal_evaluation import identity as ids
 from scripts.verification_feedback import revise
 
-from . import explain, forecast, pipeline
+from . import explain, forecast, pipeline, sensors
 
 
 def fit_command(args: argparse.Namespace) -> dict:
@@ -66,5 +66,20 @@ def main(argv: list[str]) -> None:
     predict.add_argument("dest", type=Path)
     predict.add_argument("--verify", action="store_true")
     predict.set_defaults(run=forecast_command)
+    check = commands.add_parser(
+        "sensors",
+        help="Test stored hidden states against extra measurements",
+    )
+    check.add_argument("packet", type=Path)
+    check.add_argument("request", type=Path)
+    check.add_argument("root", type=Path)
+    check.add_argument("pin")
+    check.add_argument("extra_packet", type=Path)
+    check.add_argument(
+        "reading", type=Path, help="Cited role table of the expanded training view"
+    )
+    check.add_argument("dest", type=Path)
+    check.add_argument("--verify", action="store_true")
+    check.set_defaults(run=sensors.command)
     args = parser.parse_args(argv)
     print(json.dumps(args.run(args), indent=2, sort_keys=True, allow_nan=False))
