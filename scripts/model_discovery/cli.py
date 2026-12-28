@@ -11,9 +11,9 @@ from scripts.verification_feedback import revise
 
 from . import (
     compatibility,
-    evidence,
     explain,
     forecast,
+    measurement_review,
     pipeline,
     probe_readings,
     probes,
@@ -143,6 +143,9 @@ def main(argv: list[str]) -> None:
     review.add_argument("pin")
     review.add_argument("interpretation")
     review.add_argument("--audit", nargs=2, metavar=("SENSORS", "SENSOR_PIN"))
-    review.set_defaults(run=evidence.command)
+    review.add_argument(
+        "--limits", type=Path, help="Optional absolute errors tied to the sensor audit"
+    )
+    review.set_defaults(run=measurement_review.command)
     args = parser.parse_args(argv)
     print(json.dumps(args.run(args), indent=2, sort_keys=True, allow_nan=False))
