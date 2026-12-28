@@ -6,6 +6,7 @@ import hashlib
 import json
 import sys
 import threading
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -240,7 +241,7 @@ def test_a_full_plan_keeps_every_setting_of_its_frozen_source(method):
         base = _load(source)
     if method == "spec_sindy":
         assert plan.pop("wall_timeout_seconds") > base.pop("wall_timeout_seconds")
-        assert (plan.pop("design_attempts"), base.pop("design_attempts")) == (3, 1)
+        assert (plan.pop("design_attempts"), base.pop("design_attempts")) == (5, 1)
     if method in picks.LLM_ODE:  # one process scores the systems instead of eight
         assert plan["system_selection"].pop("workers") == 1
         for p in (plan, base):
@@ -304,10 +305,9 @@ def test_the_log_counts_this_process_and_its_children(tmp_path):
 
 
 # ------------------------------------------------------------------ picks at the budget
-def _task(method, run, release, cell, seed=0) -> picks.Task:
+def _task(method, run, release, cell, seed=0, outputs=("level",)) -> picks.Task:
     folder = run / method / "results" / "0"
     folder.mkdir(parents=True, exist_ok=True)
-    outputs = ("level",)
     return picks.Task(method, run / method, 0, cell, seed, outputs, release, folder)
 
 
@@ -357,38 +357,126 @@ def test_sindy_logs_what_it_tried_and_can_be_read_at_a_budget(release, tmp_path)
         picks.common(task, 35.0)
 
 
-def test_only_the_methods_own_failures_are_booked_as_failures(release, tmp_path):
-    task = _task("sindy", tmp_path, release, SPLIT)
-    assert picks.published(task).status == "unfinished"
-    path = task.directory / "run_status.json"
-    said = f"ValueError: {picks.NO_SUPPORT[0]}: threshold 1"
-    path.write_text(json.dumps({"status": "failed", "error": said}))
-    assert picks.published(task).status == "failed"
-    for status in ("failed", "timed_out"):
+def _outcome(task: picks.Task, **result) -> None:
+    """A sealed result as the campaigns write it, in place of an earlier one."""
+    path = task.directory / "result.json"
+    path.unlink(missing_ok=True)
+    sealed_write(path, {"error": None, "equations": None} | result)
+
+
+@pytest.mark.parametrize("status", ["failed", "timed_out"])
+def test_an_error_around_sindy_or_pysr_is_not_their_failure(release, tmp_path, status):
+    for method, said in zip(picks.CLASSICAL, picks.NO_SUPPORT, strict=True):
+        task = _task(method, tmp_path, release, SPLIT)
+        assert picks.published(task).status == "unfinished"
+        path = task.directory / "run_status.json"
+        error = f"ValueError: {said}: threshold 1"
+        path.write_text(json.dumps({"status": "failed", "error": error}))
+        assert picks.published(task).status == "failed" and work.has_result(task)
         path.write_text(json.dumps({"status": status, "error": "MemoryError"}))
         with pytest.raises(picks.NeedsAttention):
             picks.published(task)
+        # A crash is repeated; a run that reached its time limit would do so again.
+        assert work.has_result(task) == (status == "timed_out")
 
 
-def test_a_state_is_read_earlier_until_its_last_step_fits():
-    import time
+def test_a_design_that_could_not_be_read_is_said_beside_the_model(release, tmp_path):
+    task = _task("spec_sindy", tmp_path, release, SPLIT)
+    _log(task.directory / "processor.jsonl", [{"stage": "selection", "seconds": 1.0}])
+    done = {"status": "complete", "equations": {"level": "inflow - level"}}
+    _outcome(task, **done, design_reply_error=None)
+    assert picks.published(task).remark == ""
+    _outcome(task, **done, design_reply_error="JSONDecodeError: blanks")
+    found = picks.published(task)
+    assert found.status == "ready" and "plain SINDy" in found.remark
+    rows = forecast.freeze(task, tmp_path / "models", 3900.0)
+    assert all("plain SINDy" in row["remark"] for row in rows)
+    _outcome(task, status="rollout_failed", error="no support", design_reply_error=None)
+    assert picks.published(task).status == "failed" and work.has_result(task)
+    _outcome(task, status="failed", error="exited with 1", design_reply_error=None)
+    with pytest.raises(picks.NeedsAttention):
+        picks.published(task)
+    assert not work.has_result(task)
 
-    def finish(state):
-        end = time.process_time() + 0.05
-        while time.process_time() < end:
-            pass
-        return {"state": state}
 
-    asked = []
+def test_d3s_failures_are_its_own_unless_the_service_failed(release, tmp_path):
+    task = _task("d3", tmp_path, release, SPLIT)
+    own = "D3AdapterError: D3 produced no valid fitted candidates. generation 0: "
+    _outcome(task, status="discovery_failed", error=f"{own}NativeD3Error: nan")
+    assert picks.published(task).status == "failed"
+    for error in (
+        f"{own}LLMProviderError: vLLM HTTP 404: Not Found",
+        f"{own}LLMResponseError: vLLM returned invalid JSON: x",
+        "RuntimeError: out of memory",
+    ):
+        _outcome(task, status="discovery_failed", error=error)
+        with pytest.raises(picks.NeedsAttention):
+            picks.published(task)
+    _outcome(task, status="native_check_failed")
+    with pytest.raises(picks.NeedsAttention):
+        picks.published(task)
 
-    def choose(limit):
-        asked.append(limit)
-        steps = int(limit / 0.02)
-        return steps, steps * 0.02
 
-    state, found, seconds = picks.settle(0.2, choose, finish)
-    assert len(asked) == 2 and asked[0] == 0.2 and 0.1 < asked[1] < 0.15
-    assert found == {"state": state} and seconds <= 0.2
+def test_a_search_of_llm_ode_that_a_fault_stopped_is_repeated(release, tmp_path):
+    task = _task("llm_ode", tmp_path, release, SPLIT)
+    done = {"status": "complete", "equations": {"level": "inflow - level"}}
+    _outcome(task, **done, accounting={"search_error": None})
+    assert picks.published(task).status == "ready" and work.has_result(task)
+    empty = picks.EMPTY_FRONTIER
+    _outcome(task, status="no_candidates", error=empty, accounting={})
+    assert picks.published(task).status == "failed" and work.has_result(task)
+    for result in (
+        {**done, "accounting": {"search_error": "OSError: No space left on device"}},
+        {"status": "no_candidates", "error": "JSONDecodeError: x", "accounting": {}},
+    ):
+        _outcome(task, **result)
+        with pytest.raises(picks.NeedsAttention, match="stopped by"):
+            picks.published(task)
+        assert not work.has_result(task)
+        assert not (task.directory / "result.json").exists()
+    assert len(list(task.directory.glob("result.fault-*.json"))) == 2
+
+
+def test_a_program_that_only_our_list_refuses_is_not_llm_srs_failure(release, tmp_path):
+    task = _task("llm_sr", tmp_path, release, ALL)
+    _outcome(task, status="no_candidates", error="no sample scored for target level")
+    assert picks.published(task).status == "failed"
+    said = "level: the attribute broadcast is not allowed: line 83"
+    _outcome(task, status="inexpressible", error=said)
+    with pytest.raises(picks.NeedsAttention, match="broadcast"):
+        picks.published(task)
+
+
+def test_the_latest_state_that_fits_is_found():
+    """The last step costs a known time per size; the best answer is found by force."""
+    rng = np.random.default_rng(3)
+    for case in range(60):
+        spent = np.cumsum(rng.uniform(1, 30, 200))
+        size = np.maximum(np.linspace(1, 150, 200) + rng.normal(0, 8, 200), 1)
+        price = float(rng.choice([0.001, 1.0, 10.0, 25.0]))
+        states = [
+            picks.State(i, float(s), float(z))
+            for i, (s, z) in enumerate(zip(spent, size, strict=True))
+        ]
+        limit, clock, tries = 2500.0, [0.0], []
+
+        def finish(i, clock=clock, size=size, price=price, tries=tries):
+            clock[0] += price * size[i]
+            tries.append(i)
+            return {"state": i}
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(picks.processor, "used", lambda clock=clock: clock[0])
+            guess = price * float(rng.uniform(0.3, 3))
+            done, found, seconds = picks.settle(limit, states, finish, guess)
+        whole = spent + price * size
+        fits = np.flatnonzero(whole <= limit)
+        assert len(tries) <= 8, case
+        if len(fits) == 0:
+            assert done is None and found.status == "failed"
+            continue
+        assert found == {"state": done} and seconds == pytest.approx(whole[done])
+        assert whole[done] <= limit and fits[-1] - done <= 3, (case, fits[-1], done)
 
 
 GENERATIONS = [0.5, None, 0.2, 0.1]
@@ -485,6 +573,39 @@ def test_llm_ode_is_read_at_an_iteration_with_its_own_rule(release, tmp_path):
     assert whole.cut is None and whole.model["equations"] == done["equations"]
 
 
+def test_two_outputs_of_llm_ode_make_one_iteration(release, tmp_path, monkeypatch):
+    names = ("level", "other")
+    task = _task("llm_ode", tmp_path, release, SPLIT, outputs=names)
+    _vendored("llm_ode", release, task.root, SPLIT)
+    for name in names:
+        lines = [
+            {
+                "iteration": i,
+                "complexity": 1,
+                "mse_val": 1,
+                "program": {"equation": f"{i}"},
+            }
+            for i in (1, 2, 3)
+        ]
+        _log(task.directory / f"{name}.complexity_pf.jsonl", lines)
+    log = [
+        {"stage": "search", "iteration": i, "output": name, "seconds": 10.0}
+        for i in (1, 2, 3)
+        for name in names
+    ]
+    _log(task.directory / "processor.jsonl", log)
+    asked = []
+
+    def rank(fronts, development, context, channels, *, seconds):
+        asked.append(fronts)
+        return [], [picks.llm_ode_driver.SystemScore("scored", {"level": "1"}, 0.5)]
+
+    monkeypatch.setattr(picks.llm_ode_driver, "rank_systems", rank)
+    found = picks.common(task, 55.0)  # two whole iterations and one half
+    assert found.cut == {"iterations": 2} and asked == [(("2",), ("2",))]
+    assert found.seconds == pytest.approx(40.0, abs=0.5)
+
+
 PROGRAMS = {
     0: "    return params[0] * level + params[1] * inflow + params[2]\n",
     2: "    return params[0] * level\n",
@@ -550,6 +671,31 @@ def test_llm_sr_is_read_at_a_sample_and_refitted_as_it_fits(release, tmp_path):
     assert np.max(np.abs(exact - runs[0].targets["level"])) < 0.02
 
 
+def test_two_outputs_of_llm_sr_share_the_budget(release, tmp_path, monkeypatch):
+    names = ("level", "other")
+    task = _task("llm_sr", tmp_path, release, ALL, outputs=names)
+    for name in names:
+        folder = task.directory / f"llmsr-{name}"
+        _log(folder / "processor.jsonl", [{"seconds": 10.0}] * 9)
+    assert picks.common(task, 200.0).status == "unfinished"  # 90 s each, below 100 s
+    table = picks._Table([], None, "", np.zeros(0), np.zeros(0), ())
+    monkeypatch.setattr(picks, "_table", lambda task: table)
+    monkeypatch.setattr(picks, "best_sample", lambda folder, last: None)
+    seen = []
+    monkeypatch.setattr(
+        picks,
+        "settle",
+        lambda limit, states, finish: (seen.append((limit, states)), (None, {}, 0.0))[
+            1
+        ],
+    )
+    picks.common(task, 100.0)
+    ((limit, states),) = seen
+    assert limit == 100.0 and states[-1].done == {"level": 5, "other": 5}
+    assert states[-1].seconds == 100.0 and states[0].done == {"level": 0, "other": 0}
+    assert all(a.seconds <= b.seconds for a, b in pairwise(states))
+
+
 def test_a_program_that_reads_later_rows_is_a_failure_of_the_method(release, tmp_path):
     record = {"look_ahead": {"reads_later_rows": True}}
     context = pcb.load_cell(release, ALL).context
@@ -613,18 +759,70 @@ def test_a_model_that_diverges_or_is_missing_fails_its_events_with_a_reason():
         forecast.answer(_record({"level": "0"}) | {"packet": "packet_x"}, _request())
 
 
+def _program(body: str, present: bool, step=0.1, parameters=(1.0,) * 10) -> dict:
+    """A frozen program of LLM-SR for the invented packet."""
+    context = picks.ValidationContext(targets=("level",), external_inputs=("inflow",))
+    source = f"def equation(level, inflow, params):\n{body}"
+    program = {"function": source, "variables": ["level", "inflow"]}
+    return {
+        "kind": "programs",
+        "programs": {"level": program | {"parameters": list(parameters)}},
+        "channels": ["level", "inflow"],
+        "step": step,
+        "reads_only_the_present": present,
+        "context": context.model_dump(mode="json"),
+    }
+
+
 def test_increments_and_programs_refuse_another_grid():
     context = picks.ValidationContext(targets=("level",), external_inputs=("inflow",))
     payload = {"candidate": _increment_candidate(0.1), "parameters": {}}
-    model = picks._increments(payload, context, 0.2)
-    with pytest.raises(ValueError, match="not on the grid"):
-        forecast.rollouts(model, [_run(1.0, 0.2)])
+    program = "    return 0 * level\n"
+    for model in (
+        picks._increments(payload, context, 0.2),
+        _program(program, present=False, step=0.2),
+    ):
+        with pytest.raises(ValueError, match="not on the grid"):
+            forecast.rollouts(model, [_run(1.0, 0.2)])
+    # A program of the present row is an equation and does not care.
+    solved = forecast.rollouts(_program(program, True, step=0.2), [_run(1.0, 0.2)])
+    assert np.all(solved[0]["level"] == 1.0)
+
+
+def test_a_program_that_refuses_some_starts_fails_only_those_runs():
+    guard = (
+        "    if np.any(level <= 0):\n"
+        "        raise ValueError('level must be positive')\n"
+        "    return inflow - 0.8 * level\n"
+    )
+    model = _program(guard, present=True)
+    good, bad = forecast.rollouts(model, [_run(1.0, 0.2), _run(-1.0, 0.2)])
+    assert isinstance(good, dict) and good["level"][0] == 1.0
+    assert "must be positive" in bad
+
+
+def test_a_steep_switch_does_not_overflow():
+    switch = "inflow - 0.8 * level / (1 + exp(5000 * (level - 0.9)))"
+    found = forecast.rollouts(_record({"level": switch})["model"], [_run(1.0, 0.2)])
+    assert isinstance(found[0], dict) and found[0]["level"][-1] > 1.0
+    program = f"    return {switch.replace('exp', 'np.exp')}\n"
+    same = forecast.rollouts(_program(program, present=True), [_run(1.0, 0.2)])
+    assert np.max(np.abs(same[0]["level"] - found[0]["level"])) < 1e-6
+    endless = forecast.rollouts(
+        _record({"level": "exp(5000 * level)"})["model"], [_run(1.0, 0.2)]
+    )
+    assert isinstance(endless[0], str)
+
+
+def test_a_forecast_reads_no_output_after_the_start():
+    run = _run(1.0, 0.2)
+    assert run.targets["level"][0] == 1.0 and np.isnan(run.targets["level"][1:]).all()
 
 
 def test_models_are_frozen_once_and_answer_a_handout(release, tmp_path):
     task = _task("spec_sindy", tmp_path / "run", release, SPLIT)
     done = {"status": "complete", "equations": {"level": "inflow - 0.8 * level"}}
-    sealed_write(task.directory / "result.json", done)
+    _outcome(task, **done, design_reply_error=None)
     _log(task.directory / "processor.jsonl", [{"stage": "selection", "seconds": 90.0}])
     models = tmp_path / "models"
     rows = forecast.freeze(task, models, 3900.0)
@@ -657,63 +855,121 @@ def test_workers_are_written_as_processors_and_kinds():
             work.workers([wrong])
 
 
-def test_a_job_waits_until_it_is_ready_and_is_repeated_after_an_outage(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setattr(work, "PAUSE", 0.0)
+def _script(code: str, *arguments) -> tuple[str, ...]:
+    return (sys.executable, "-c", f"import pathlib, sys; {code}", *map(str, arguments))
+
+
+def _makes(path: Path) -> tuple[str, ...]:
+    return _script("pathlib.Path(sys.argv[1]).write_text('x')", path)
+
+
+def test_a_job_without_a_result_is_tried_again_and_its_successor_waits(tmp_path):
     marker, sealed = tmp_path / "searched", tmp_path / "sealed"
-    code = (
-        "import pathlib, sys; p = pathlib.Path(sys.argv[1]);"
-        "n = p.with_suffix('.n');"
-        "n.write_text(n.read_text() + 'x' if n.exists() else 'x');"
-        "len(n.read_text()) > 1 and p.write_text('done')"
+    count = tmp_path / "count"
+    third = _script(
+        "n = pathlib.Path(sys.argv[2]);"
+        "n.write_text((n.read_text() if n.exists() else '') + 'x');"
+        "len(n.read_text()) > 2 and pathlib.Path(sys.argv[1]).write_text('x')",
+        marker,
+        count,
     )
-    search = work.Job(
-        "search", "programs", (sys.executable, "-c", code, str(marker)), marker.is_file
-    )
-    copy = f"import shutil; shutil.copy({str(marker)!r}, {str(sealed)!r})"
-    seal_ = work.Job(
-        "seal",
-        "programs",
-        (sys.executable, "-c", copy),
-        sealed.is_file,
-        (),
-        marker.is_file,
-    )
-    queue = work.Queue([seal_, search])
-    first = queue.take(("programs",))
-    assert first is search and queue.take(("programs",)) is None
-    assert queue.waiting(("programs",))
-    said = work.do(first, 0, tmp_path, {})
-    queue.finish()
-    assert (
-        said.startswith("done")
-        and "after try 1" in (tmp_path / "search.log").read_text()
-    )
-    assert queue.take(("programs",)) is seal_
-    assert work.do(seal_, 0, tmp_path, {}).startswith("done") and sealed.is_file()
-    assert work.do(seal_, 0, tmp_path, {}) == "was done"
+    model = tmp_path / "model"
+    jobs = [
+        work.Job(
+            "seal",
+            "programs",
+            _makes(sealed),
+            sealed.is_file,
+            _makes(model),
+            ("search",),
+        ),
+        work.Job("search", "programs", third, marker.is_file),
+    ]
+    staff = work.workers(["0x3:short,programs"])
+    assert work.work(tmp_path, jobs, staff, {}, pauses=(0.01, 0.01, 0.01), room=0) == []
+    assert count.read_text() == "xxx" and sealed.is_file() and model.is_file()
+    assert sealed.stat().st_mtime_ns > marker.stat().st_mtime_ns
+    log = (tmp_path / "logs" / "search.log").read_text()
+    assert log.count("no result, exit status 0") == 2
 
 
-def test_a_task_that_an_outage_stopped_is_put_aside(release, tmp_path):
-    task = _task("llm_ode", tmp_path, release, SPLIT)
-    path = task.directory / "result.json"
-    path.write_text(json.dumps({"status": "endpoint_unavailable"}))
-    assert not work._result(task) and not path.exists()
-    assert (task.directory / "result.outage-1.json").is_file()
-    path.write_text(json.dumps({"status": "rollout_failed"}))
-    assert work._result(task)
+def test_a_lost_job_takes_only_what_needs_it_along(tmp_path, capsys):
+    never, other = tmp_path / "never", tmp_path / "other"
+    jobs = [
+        work.Job("search", "programs", _script("sys.exit(3)"), never.is_file),
+        work.Job("seal", "programs", _makes(never), never.is_file, (), ("search",)),
+        work.Job("other", "short", _makes(other), other.is_file),
+    ]
+    staff = work.workers(["0:programs", "0:short"])
+    lost = work.work(tmp_path, jobs, staff, {}, pauses=(0.01,), room=0)
+    assert lost == ["seal", "search"] and other.is_file() and not never.exists()
+    said = capsys.readouterr().out
+    assert "LOST after 2 tries: seal, search" in said and "finished, LOST" in said
+
+
+def test_a_worker_survives_an_error_and_a_model_that_needs_a_look_is_said(
+    tmp_path, capsys, monkeypatch
+):
+    done = tmp_path / "done"
+    look = _script(f"sys.exit({work.ATTENTION})")
+    jobs = [work.Job("a", "short", _makes(done), done.is_file, look)]
+    real, calls = work.do, []
+
+    def breaks_once(*arguments):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("No space left on device")
+        return real(*arguments)
+
+    monkeypatch.setattr(work, "do", breaks_once)
+    staff = work.workers(["0:short"])
+    assert work.work(tmp_path, jobs, staff, {}, pauses=(0.01,), room=0) == []
+    said = capsys.readouterr().out
+    assert "No space left" in said and "SOMEBODY HAS TO LOOK AT IT" in said
+
+
+def test_nothing_starts_on_a_full_disk(tmp_path, capsys, monkeypatch):
+    done, free = tmp_path / "done", iter([10, 10, 5000])
+    usage = type("Usage", (), {"free": property(lambda self: next(free, 5000))})
+    monkeypatch.setattr(work.shutil, "disk_usage", lambda path: usage())
+    jobs = [work.Job("a", "short", _makes(done), done.is_file)]
+    staff = work.workers(["0:short"])
+    assert work.work(tmp_path, jobs, staff, {}, pauses=(0.01,), room=1000) == []
+    said = capsys.readouterr().out
+    assert done.is_file() and said.count("WAITS, only") == 1
+
+
+def test_a_kind_without_a_worker_is_refused_before_anything_starts(tmp_path):
+    jobs = [work.Job("a", "expressions", _script("pass"), lambda: False)]
+    with pytest.raises(ValueError, match="no worker takes expressions"):
+        work.work(tmp_path, jobs, work.workers(["0:programs,short"]), {})
+
+
+def test_the_jobs_of_a_run_hold_one_seal_per_llm_sr_task(release, tmp_path):
+    task = _task("llm_sr", tmp_path, release, ALL)
+    _vendored("llm_sr", release, task.root, ALL)
+    places = work.Places(release, tmp_path / "models", *[Path("/x")] * 5)
+    search, whole = work.jobs(tmp_path, places, ["llm_sr"])
+    assert (search.name, whole.name) == ("llm_sr-0-level", "llm_sr-0")
+    assert search.kind == whole.kind == "programs" and whole.needs == (search.name,)
+    assert search.command[-2:] == ("--target", "level") and not search.after
+    assert "--target" not in whole.command and "freeze" in whole.after
+    assert not search.done() and not whole.done()
+    (task.directory / "llmsr-level").mkdir()
+    (task.directory / "llmsr-level" / work.SEARCH_RECORD).write_text("{}")
+    assert search.done() and not whole.done()
 
 
 def test_two_workers_never_take_the_same_job():
-    done = threading.Event()
-    queue = work.Queue([work.Job(str(i), "short", (), done.is_set) for i in range(200)])
+    queue = work.Queue(
+        [work.Job(str(i), "short", (), lambda: False) for i in range(200)]
+    )
     taken: list[str] = []
 
     def take():
         while job := queue.take(("short",)):
             taken.append(job.name)
-            queue.finish()
+            queue.finish(job)
 
     threads = [threading.Thread(target=take) for _ in range(8)]
     for t in threads:
@@ -721,3 +977,4 @@ def test_two_workers_never_take_the_same_job():
     for t in threads:
         t.join()
     assert sorted(taken, key=int) == [str(i) for i in range(200)]
+    assert not queue.more(("short",))

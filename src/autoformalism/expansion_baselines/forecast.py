@@ -24,7 +24,6 @@ import io
 import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from time import monotonic
 
 import numpy as np
 
@@ -38,12 +37,14 @@ from autoformalism.expansion_baselines import inputs, picks
 from autoformalism.expressions import ValidationContext
 from autoformalism.fitting import FitConfig, simulate_trajectory
 from autoformalism.fitting.public_fitting import content_sha256
+from autoformalism.fitting.simulation import ProcessorDeadline
 from autoformalism.rebuttal.llm_sr_programs import (
     ProgramRefused,
     check_program,
     program_rollouts,
     program_solutions,
     same_step,
+    trajectory_rows,
 )
 from autoformalism.rebuttal.phase_c_baselines import load_cell
 from autoformalism.schemas import CandidateModel
@@ -60,6 +61,7 @@ LISTED = (
     "processor_minutes",
     "read_until",
     "failure",
+    "remark",
     "sha256",
 )
 
@@ -105,6 +107,7 @@ def freeze(
                     "cell": task.cell,
                     "status": pick.status,
                     "failure": pick.failure,
+                    "remark": pick.remark,
                     "processor_seconds": pick.seconds,
                     "read_until": pick.cut,
                     "model": pick.model,
@@ -127,6 +130,7 @@ def listed(path: Path) -> dict:
         "processor_minutes": f"{value['processor_seconds'] / 60:.1f}",
         "read_until": json.dumps(value["read_until"]) if value["read_until"] else "end",
         "failure": value["failure"] or "",
+        "remark": value["remark"],
         "sha256": content_sha256(value),
     }
 
@@ -191,7 +195,7 @@ def _solved(model: dict, runs: Sequence[Trajectory], seconds: float) -> list:
                     {},
                     _settings(solver),
                     reset_observed_states=False,
-                    deadline=monotonic() + seconds,
+                    deadline=ProcessorDeadline(seconds),
                 )
             except TimeoutError:
                 reasons.append(f"{solver}: over {seconds:g} s")
@@ -262,24 +266,32 @@ def _ran(model: dict, runs: Sequence[Trajectory], seconds: float) -> list:
                 programs, channels, targets, runs, step=model["step"], seconds=seconds
             )
         )
-    row = np.zeros((1, len(channels)))  # the check on all rows was made at the freeze
-    found: list = [""] * len(runs)
-    for solver in SOLVERS:
-        left = [i for i, f in enumerate(found) if isinstance(f, str)]
-        if not left:
-            break
-        _, replies = program_solutions(
-            programs,
-            channels,
-            targets,
-            [runs[i] for i in left],
-            row,
-            seconds=seconds,
-            settings=_settings(solver),
-        )
-        for i, result in zip(left, read(replies), strict=True):
-            failed = isinstance(result, str)
-            found[i] = f"{found[i]} {solver}: {result}".strip() if failed else result
+    found = []
+    for run in runs:
+        # The freeze has compared every training row alone with the whole table. The
+        # solver wants rows for the same check, so it gets the declared start.
+        start, reasons = trajectory_rows(run, channels, targets)[:1], []
+        for solver in SOLVERS:
+            alone, replies = program_solutions(
+                programs,
+                channels,
+                targets,
+                (run,),
+                start,
+                seconds=seconds,
+                settings=_settings(solver),
+            )
+            if replies is None:
+                errors = [str(a["error"]) for a in alone if a["error"]]
+                reasons = [f"it does not run at the start: {'; '.join(errors)}"]
+                break
+            (result,) = read(replies)
+            if not isinstance(result, str):
+                break
+            reasons.append(f"{solver}: {result}")
+        else:
+            result = "; ".join(reasons)
+        found.append(reasons[0] if replies is None else result)
     return found
 
 

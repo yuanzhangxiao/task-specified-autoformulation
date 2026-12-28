@@ -55,9 +55,9 @@ from autoformalism.rebuttal.phase_c_d3 import (
 from autoformalism.rebuttal.phase_c_vendored_campaign import (
     JETSTREAM2_HOSTED_MODEL,
     EndpointKind,
-    check_served_model,
     endpoint_environment,
     served_model_ids,
+    wait_for_served_model,
 )
 from autoformalism.rebuttal.prefit_replay import sealed_read, sealed_write
 from autoformalism.schemas import (
@@ -509,7 +509,12 @@ def run(
         design_path = directory / "design.json"
         if not design_path.exists():
             if transport is None and not (directory / "conversation").exists():
-                check_served_model(served_model_ids(base_url), plan.model)
+                wait_for_served_model(
+                    base_url,
+                    plan.model,
+                    patience_seconds=patience_seconds,
+                    list_models=served_model_ids,
+                )
             kept = directory / "conversation"
             while True:
                 design = design_features(

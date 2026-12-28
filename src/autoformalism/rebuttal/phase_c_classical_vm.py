@@ -16,6 +16,7 @@ SINDy and PySR keep no checkpoints.
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import subprocess
@@ -182,4 +183,14 @@ def run(
         *baseline_arguments(task, release, root, plan.rollout_seconds),
     ]
     environment = task_environment(task, julia_depot=julia_depot, base=base)
-    return subprocess.run(command, cwd=REPO, env=environment, check=False).returncode
+    folder = run_directory(root, task)
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / "task.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"task {index} is already running in another process")
+            return 4
+        return subprocess.run(
+            command, cwd=REPO, env=environment, check=False, pass_fds=(lock.fileno(),)
+        ).returncode

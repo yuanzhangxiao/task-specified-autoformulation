@@ -75,12 +75,15 @@ JETSTREAM2_HOSTED_MODEL = "gpt-oss-120b"
 #: How long a search waits out an endpoint that keeps failing before the task
 #: is recorded as an infrastructure failure. A vLLM we started does not come
 #: back once it has died. The hosted service does: it went offline for a while
-#: on 2026-10-04 (its authentication database was unreachable), and LLM-SR
-#: cannot resume a stopped search, so the hosted kind is given hours.
+#: on 2026-10-04 (its authentication database was unreachable), and neither
+#: LLM-SR nor LLM-ODE can resume a stopped search. Six hours were not enough: a
+#: longer outage in October 2026 ended ten LLM-SR searches, five of them after
+#: 8,893 to 9,697 of 10,000 samples. Waiting costs no processor time, so the
+#: hosted kind is given a week.
 OUTAGE_PATIENCE_SECONDS: dict[str, float] = {
     "job_local_vllm": 15 * 60.0,
     "vm_local_vllm": 15 * 60.0,
-    "jetstream2_hosted": 6 * 60 * 60.0,
+    "jetstream2_hosted": 7 * 24 * 60 * 60.0,
 }
 
 #: Endpoint kinds that replay a stored answer to a repeated request unless a

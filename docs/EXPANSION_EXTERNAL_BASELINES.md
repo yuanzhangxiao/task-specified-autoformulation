@@ -14,7 +14,7 @@ C. A test compares each plan with its source (`tests/test_expansion_baselines.py
 | Method | Published search, kept | What differs from the publication |
 |---|---|---|
 | `sindy` | thresholds are always tuned | 12 thresholds; library of constant, linear, pairwise products, tanh |
-| `spec_sindy` | our own variant | one model request adds up to 8 library terms; it is repeated at most twice if the reply cannot be read |
+| `spec_sindy` | our own variant | one model request adds up to 8 library terms; repeated up to four times if the reply cannot be read |
 | `pysr` | 100 iterations, expressions up to 30 nodes (defaults of PySR 1.5.9) | operators + − × ÷, tanh, exp, neg; one thread |
 | `d3` | 20 generations, 16 best models shown back, temperature 0.7 | equations instead of executed code |
 | `hdtwingen` | the same loop with its own prompts | networks are declared in a fixed form |
@@ -50,9 +50,10 @@ finished piece of work: a threshold, a generation, an iteration, a sample.
 
 - **`published`**: the method's own choice at the end.
 - **`common`**: the choice that the same search would have made with 25 processor minutes
-  per packet. The log is read up to the last piece of work that ended inside the budget. The
-  step that turns the search into a model has to fit in as well: LLM-ODE's comparison of
-  whole systems, LLM-SR's fit of the chosen program. Nothing else changes.
+  per packet. The log is read up to the latest piece of work that ended inside the budget
+  together with the step that turns the search into a model: LLM-ODE's comparison of whole
+  systems, LLM-SR's fit of the chosen program. That step is really done and timed for the
+  moment in question. Nothing else changes.
 - With two outputs, LLM-SR's two searches get half of the budget each.
 - Waiting for the language model costs nothing. Requests and tokens are reported apart.
 - **The 25 minutes are defined on the Mac mini.** The reference job of the benchmark took
@@ -66,14 +67,19 @@ run once more with the limit as its own time limit.
 
 - `failed` means that the method itself found no model, for example because no SINDy
   threshold passes a rollout. All its events then count as failed.
-- While SINDy, PySR and LLM-SR choose a model, a rollout of more than 60 seconds has failed;
-  for LLM-ODE it is 30 seconds. SINDy and PySR had no such limit before, and one stiff
-  model could use up the whole run.
+- While SINDy and PySR choose a model, a rollout of more than 60 processor seconds has
+  failed; for LLM-ODE it is 30 seconds. SINDy and PySR had no such limit before, and one
+  stiff model could use up the whole run.
 - A program of LLM-SR that reads later rows of the data is a failure of the method, as
   decided in Phase C.
-- An outage of the service is waited out for six hours and the search is then repeated. An
-  error of the program around a method stops the reading. Neither is booked as a failure of
-  the method.
+- **Nothing else is booked as a failure of the method.**
+  - Every search waits up to a week for the service to come back.
+  - A search that an outage, a full disk or a broken reply ended is repeated.
+  - What repeating cannot cure is listed for a person: an error of the program around a
+    method, a run that reached its safety limit, or a program of LLM-SR that our list of
+    allowed names refuses although it ran in LLM-SR's own evaluator.
+- The list of models has a remark where SINDy got no designed terms because no reply could
+  be read, or where D3 or HDTwinGen lost generations to errors of the service.
 
 ## Forecasts
 
@@ -83,7 +89,8 @@ writes files in the submission format of the benchmark. An entry is a method wit
 and a budget, such as `pysr.s1.common`.
 
 - Equations are solved with linear inputs between the knots at a relative accuracy of 1e-9,
-  by RK45 and, if that fails, by Radau.
+  by RK45 and, if that fails, by Radau. An overflow inside an expression is infinite, as in
+  the methods' own arithmetic, so `1 / (1 + exp(x))` is 0 for a large `x`.
 - D3's and HDTwinGen's changes are added from sample to sample, as they were fitted.
 - **A program of LLM-SR that reads the rows so far runs as it is, along the grid of its
   training runs.** In Phase C such programs were rewritten by hand as differential
@@ -106,4 +113,11 @@ bash scripts/jetstream/run_expansion_baselines.sh expansion-baselines-smoke-1 co
 Every worker owns one processor and takes the kinds of work it is told to take, in that
 order: `programs` (LLM-SR's program form), `expressions` (its expression form), `short` (all
 others). LLM-SR stops a program after 30 seconds of wall time, so no two program searches
-may share a processor. Repeating the launch continues an interrupted run.
+may share a processor. Limits on rollouts count processor time and do not depend on what
+else a processor does. The launcher refuses to start if a kind of work has no worker, if
+the disk has less than 7 GB, or if searches of an earlier launch still run. Repeating the
+launch continues an interrupted run. `run_expansion_baselines.sh --stop NAME` stops a run;
+LLM-SR and LLM-ODE cannot resume, so their unfinished searches start again afterwards.
+
+`check` runs every final model on the four held-out training runs and compares the error
+with the one that its campaign wrote down.

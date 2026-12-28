@@ -48,7 +48,7 @@ import logging
 import time
 from collections import Counter
 from collections.abc import Callable, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -250,6 +250,26 @@ def single_expression_sandbox(
     return SingleExpressionSandbox
 
 
+def _leave_out_copies(profiler: type) -> None:
+    """Keep their record of every sample, and leave out the copies nothing reads.
+
+    Their profiler writes each program to its own file, which everything here reads.
+    It also prints the program and repeats the text of the best one for TensorBoard,
+    together up to 190 MB per search. A disk that fills ends every running search.
+    """
+    profiler._write_tensorboard = lambda self: None
+    record = profiler._record_and_verbose
+    if getattr(record, "prints_nothing", False):
+        return
+
+    def quietly(self, sample_orders: int) -> None:
+        with redirect_stdout(None):
+            record(self, sample_orders)
+
+    quietly.prints_nothing = True
+    profiler._record_and_verbose = quietly
+
+
 def timed_sandbox(base: type, clock: ProcessorLog) -> type:
     """Their sandbox, with one line of processor time per sample it was given.
 
@@ -313,10 +333,7 @@ def build_searcher(
     from llmsr import config as config_lib
     from llmsr import evaluator, pipeline, profile, sampler
 
-    # Their profiler also draws curves for TensorBoard and repeats the best program's
-    # whole text for every sample, about 90 MB per search that nothing reads. The
-    # samples, which everything here reads, are written as before.
-    profile.Profiler._write_tensorboard = lambda self: None
+    _leave_out_copies(profile.Profiler)
 
     settings: dict[str, Any] = {}
     if cluster_sampling_temperature_period is not None:

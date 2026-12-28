@@ -18,8 +18,10 @@ raised for a person to look at. It is never booked as the method's failure.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections import Counter
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from math import prod
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +63,10 @@ NO_SUPPORT = (
     "no PySR equation combination passed safe validation rollout",
 )
 NO_MODEL = frozenset({"rollout_failed", "inexpressible", "no_candidates"})
+#: What LLM-ODE's campaign says if its search ran to the end and has no candidate.
+EMPTY_FRONTIER = "a target produced an empty Pareto frontier"
+#: Errors of the service that D3's loop books as a generation without a model.
+SERVICE_ERRORS = ("LLMProviderError", "vLLM returned invalid JSON")
 
 
 class NeedsAttention(RuntimeError):
@@ -98,6 +104,7 @@ class Pick:
     model: dict | None = None
     failure: str | None = None
     cut: dict | None = None  # how far the search was read, None for its end
+    remark: str = ""  # what a reader of the results has to know about the model
 
 
 # ---------------------------------------------------------------------- tasks of a run
@@ -241,15 +248,28 @@ def _spec_sindy(task: Task) -> Pick:
     result = _sealed_result(task)
     if result is None:
         return Pick("unfinished", None)
+    remark = (
+        "the reply with the designed terms could not be read, so this is plain SINDy"
+        if result["design_reply_error"]
+        else ""
+    )
     if result["status"] == "complete":
-        return _ready(_equations(result["equations"], _context(task)), _seconds(task))
+        model = _equations(result["equations"], _context(task))
+        return replace(_ready(model, _seconds(task)), remark=remark)
     if result["status"] == "rollout_failed":
-        return Pick("failed", _seconds(task), failure=result["error"][:500])
+        why = result["error"][:500]
+        return Pick("failed", _seconds(task), failure=why, remark=remark)
     raise NeedsAttention(f"{task.directory}: {result['status']}: {result['error']}")
 
 
 def _step(task: Task) -> float:
     return observation_step(load_cell(task.release, task.cell).dataset.train)
+
+
+def _records(task: Task) -> list[dict]:
+    """The generations of D3 or HDTwinGen so far."""
+    path = task.directory / "d3_checkpoint.json"
+    return json.loads(path.read_text())["records"] if path.is_file() else []
 
 
 def _d3(task: Task) -> Pick:
@@ -259,21 +279,43 @@ def _d3(task: Task) -> Pick:
     if result["status"] in ("complete", "rollout_failed"):  # the latter has a model too
         chosen = sealed_read(task.directory / "native-selection.json")["selection"]
         model = _increments(chosen["selection_payload"], _context(task), _step(task))
-        return _ready(model, _seconds(task))
-    if "produced no valid fitted candidates" in result.get("error", ""):
-        return Pick("failed", _seconds(task), failure=result["error"][:500])
-    raise NeedsAttention(f"{task.directory}: {result['status']}: {result.get('error')}")
+        errors = [r["error"] or "" for r in _records(task)]
+        lost = sum(any(name in e for name in SERVICE_ERRORS) for e in errors)
+        remark = (
+            f"{lost} generations were lost to errors of the service" if lost else ""
+        )
+        return replace(_ready(model, _seconds(task)), remark=remark)
+    error = result.get("error") or ""
+    if "produced no valid fitted candidates" in error and not any(
+        name in error for name in SERVICE_ERRORS
+    ):
+        return Pick("failed", _seconds(task), failure=error[:500])
+    raise NeedsAttention(f"{task.directory}: {result['status']}: {error}")
 
 
 def _llm_ode(task: Task) -> Pick:
     result = _sealed_result(task)
     if result is None or result["status"] == "endpoint_unavailable":
         return Pick("unfinished", None)
+    if fault := stopped_by(result):
+        raise NeedsAttention(f"{task.directory}: the search was stopped by {fault}")
     if result["status"] == "complete":
         return _ready(_equations(result["equations"], _context(task)), _seconds(task))
     if result["status"] in NO_MODEL:
         return Pick("failed", _seconds(task), failure=result["error"][:500])
     raise NeedsAttention(f"{task.directory}: {result['status']}: {result['error']}")
+
+
+def stopped_by(result: dict) -> str | None:
+    """The error that ended LLM-ODE's search before its last iteration, if one did.
+
+    Its driver keeps what the search had found until then, so the result looks like
+    any other. A full disk or a broken reply of the service is not the method's doing.
+    """
+    fault = result.get("accounting", {}).get("search_error")
+    if fault is None and result["status"] == "no_candidates":
+        fault = None if result["error"] == EMPTY_FRONTIER else result["error"]
+    return fault
 
 
 def _llm_sr(task: Task) -> Pick:
@@ -288,8 +330,10 @@ def _llm_sr(task: Task) -> Pick:
         return _ready(model, seconds)
     if result.get("equations"):
         return _ready(_equations(result["equations"], _context(task)), seconds)
-    if result["status"] in NO_MODEL:
+    if result["status"] == "no_candidates":
         return Pick("failed", seconds, failure=result["error"][:500])
+    # The best program did run in LLM-SR's own evaluator. If it does not run here, our
+    # list of allowed names is too short, or something else of ours is wrong.
     raise NeedsAttention(f"{task.directory}: {result['status']}: {result['error']}")
 
 
@@ -330,7 +374,7 @@ def common(task: Task, limit: float) -> Pick:
         **dict.fromkeys(LLM_ODE, _iterations),
         **dict.fromkeys(LLM_SR, _samples),
     }[task.method]
-    return read(task, limit)
+    return replace(read(task, limit), remark=whole.remark)
 
 
 def _passed(task: Task, limit: float) -> bool:
@@ -355,27 +399,51 @@ def _inside(lines: list[dict], limit: float) -> tuple[int, float]:
     return count, spent
 
 
+@dataclass(frozen=True)
+class State:
+    """A moment of a search: what it had done, its seconds, and its last step's size."""
+
+    done: Any
+    seconds: float
+    size: float = 1.0
+
+
 def settle(
     limit: float,
-    choose: Callable[[float], tuple[Any, float]],
+    states: Sequence[State],
     finish: Callable[[Any], Pick | dict],
-    rounds: int = 4,
+    rate: float = 0.0,
+    rounds: int = 8,
 ) -> tuple[Any, Pick | dict, float]:
-    """A state of a search that stays inside the limit together with its last step.
+    """The latest state that stays inside the limit together with its last step.
 
-    The time of the last step is only known after it was done. If it does not fit, the
-    search is read a little earlier. The last round is kept and shows its overrun.
+    The last step turns a state into a model, and its time is only known after it was
+    done. So states are tried between the latest one that fits and the earliest one that
+    does not. The time per ``size`` of the last try says which one is next, and
+    ``rate`` is a first guess.
     """
-    reserve = 0.0
+    best: tuple[int, Pick | dict, float] | None = None
+    high = sum(s.seconds <= limit for s in states)
     for _ in range(rounds):
-        state, spent = choose(limit - reserve)
-        before = processor.used()
-        found = finish(state)
-        last = processor.used() - before
-        if spent + last <= limit:
+        low = -1 if best is None else best[0]
+        if high - low <= 1:
             break
-        reserve = 1.1 * last
-    return state, found, spent + last
+        between = range(low + 1, high)
+        fits = [
+            i for i in between if states[i].seconds + rate * states[i].size <= limit
+        ]
+        number = fits[-1] if fits else (low + high) // 2
+        before = processor.used()
+        found = finish(states[number].done)
+        last = processor.used() - before
+        if states[number].seconds + last <= limit:
+            best = number, found, states[number].seconds + last
+        else:
+            high = number
+        rate = last / states[number].size
+    if best is None:
+        return None, Pick("failed", None, failure="no model inside the budget"), 0.0
+    return states[best[0]].done, best[1], best[2]
 
 
 def _tried(task: Task, limit: float) -> Pick:
@@ -402,9 +470,8 @@ def _generations(task: Task, limit: float) -> Pick:
     """D3's and HDTwinGen's best model after the generations inside the limit."""
     log = processor.read(task.directory / "processor.jsonl")
     count, seconds = _inside(log, limit)
-    records = json.loads((task.directory / "d3_checkpoint.json").read_text())["records"]
     keep = sealed_read(task.root / "plan.json")["plan"]["keep_top_samples"]
-    models, _, _ = replay(records[:count], keep)
+    models, _, _ = replay(_records(task)[:count], keep)
     cut = {"generations": count}
     if not models:
         return Pick("failed", seconds, failure="no model inside the budget", cut=cut)
@@ -420,7 +487,7 @@ def _generations(task: Task, limit: float) -> Pick:
 
 def _iterations(task: Task, limit: float) -> Pick:
     """LLM-ODE's choice from the frontiers after the iterations inside the limit."""
-    cell = load_cell(task.release, task.cell)
+    cell, names = load_cell(task.release, task.cell), task.outputs
     plan = sealed_read(task.root / "plan.json")
     row = plan["rows"][task.index]
     log = [
@@ -436,22 +503,25 @@ def _iterations(task: Task, limit: float) -> Pick:
         for name in task.outputs
     }
 
-    def choose(seconds: float) -> tuple[int, float]:
-        count, _ = _inside(log, seconds)
-        iterations = count // len(task.outputs)
-        spent = sum(line["seconds"] for line in log[: iterations * len(task.outputs)])
-        return iterations, spent
+    fronts = {name: Counter(f["iteration"] for f in frontiers[name]) for name in names}
+    states, spent = [], 0.0
+    for number in range(1, len(log) // len(names) + 1):
+        spent += sum(
+            x["seconds"] for x in log[(number - 1) * len(names) :][: len(names)]
+        )
+        systems = prod(fronts[name][number] for name in names)
+        states.append(State(number, spent, max(systems, 1)))
 
     def finish(iterations: int) -> Pick | dict:
-        fronts = []
-        for name in task.outputs:
+        chosen = []
+        for name in names:
             front = [f for f in frontiers[name] if f["iteration"] == iterations]
             front.sort(key=lambda f: f["mse_val"])
-            fronts.append(tuple(f["program"]["equation"] for f in front))
-        if not all(fronts):
+            chosen.append(tuple(f["program"]["equation"] for f in front))
+        if not all(chosen):
             return Pick("failed", None, failure="no candidate inside the budget")
         _, scores = llm_ode_driver.rank_systems(
-            tuple(fronts),
+            tuple(chosen),
             (cell.dataset.train, cell.dataset.validation),
             cell.context,
             tuple(row["channels"]),
@@ -462,8 +532,20 @@ def _iterations(task: Task, limit: float) -> Pick:
             return Pick("failed", None, failure="no candidate completed a rollout")
         return _equations(scores[best].equations, cell.context)
 
-    iterations, model, seconds = settle(limit, choose, finish)
-    return _ready(model, seconds, {"iterations": iterations})
+    iterations, model, seconds = settle(limit, states, finish, _comparison_rate(task))
+    return _ready(model, seconds, {"iterations": iterations or 0})
+
+
+def _comparison_rate(task: Task) -> float:
+    """Seconds per system in the comparison at the end of LLM-ODE's search, if any."""
+    result = _sealed_result(task)
+    spent = [
+        line["seconds"]
+        for line in processor.read(task.directory / "processor.jsonl")
+        if line["stage"] == "selection"
+    ]
+    systems = (result or {}).get("accounting", {}).get("systems")
+    return spent[-1] / systems if spent and systems else 0.0
 
 
 @dataclass(frozen=True)
@@ -516,9 +598,15 @@ def _samples(task: Task, limit: float) -> Pick:
         k: processor.read(_search(task, k) / "processor.jsonl") for k in task.outputs
     }
 
-    def choose(seconds: float) -> tuple[dict[str, int], float]:
-        found = {k: _inside(log, seconds / len(logs)) for k, log in logs.items()}
-        return {k: n for k, (n, _) in found.items()}, sum(s for _, s in found.values())
+    def after(reserve: float) -> State:
+        found = {
+            k: _inside(log, (limit - reserve) / len(logs)) for k, log in logs.items()
+        }
+        done = {k: count for k, (count, _) in found.items()}
+        return State(done, sum(seconds for _, seconds in found.values()))
+
+    # What is kept free for the last step, from ten minutes down to nothing.
+    states = [after(reserve) for reserve in range(min(600, int(limit)), -1, -2)]
 
     def finish(last: dict[str, int]) -> Pick | dict:
         picks = {k: best_sample(_search(task, k), last[k]) for k in task.outputs}
@@ -533,8 +621,8 @@ def _samples(task: Task, limit: float) -> Pick:
             labels=table.labels,
             rows=table.rows,
         )
-        if found.refused:
-            return Pick("failed", None, failure="; ".join(found.refused)[:500])
+        if found.refused:  # they ran in LLM-SR's own evaluator, so this is ours
+            raise NeedsAttention(f"{task.directory}: {'; '.join(found.refused)}")
         if len(found.equations) == len(task.outputs):
             try:
                 compiled(found.equations, table.context)
@@ -545,5 +633,5 @@ def _samples(task: Task, limit: float) -> Pick:
             found.records, table.channels, table.context, _step(task), table.values
         )
 
-    last, model, seconds = settle(limit, choose, finish)
+    last, model, seconds = settle(limit, states, finish)
     return _ready(model, seconds, {"samples": last})

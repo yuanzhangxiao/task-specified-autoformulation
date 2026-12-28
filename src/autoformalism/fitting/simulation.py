@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import pairwise
-from time import monotonic
+from time import monotonic, thread_time
 
 import numpy as np
 from scipy.integrate import solve_ivp
@@ -17,6 +17,20 @@ from autoformalism.expressions import (
     RuntimeExpressionError,
 )
 from autoformalism.fitting.models import FitConfig, SimulationResult
+
+
+class ProcessorDeadline:
+    """A limit in processor seconds of this thread, from now on.
+
+    A limit in wall time makes a result depend on what else the processor does. This
+    one does not. It can be given wherever a deadline is expected.
+    """
+
+    def __init__(self, seconds: float) -> None:
+        self._end = thread_time() + seconds
+
+    def passed(self) -> bool:
+        return thread_time() >= self._end
 
 
 @dataclass
@@ -55,7 +69,7 @@ def simulate_trajectory(
     initial_conditions: Mapping[str, float],
     config: FitConfig,
     *,
-    deadline: float | None = None,
+    deadline: float | ProcessorDeadline | None = None,
     reset_observed_states: bool | None = None,
     profile: RolloutProfile | None = None,
 ) -> SimulationResult:
@@ -387,8 +401,14 @@ def _deadline_rhs(
     return model.rhs(time, state, parameters, forcing)
 
 
-def _check_deadline(deadline: float | None) -> None:
-    if deadline is not None and monotonic() >= deadline:
+def _check_deadline(deadline: float | ProcessorDeadline | None) -> None:
+    if deadline is None:
+        return
+    if isinstance(deadline, ProcessorDeadline):
+        late = deadline.passed()
+    else:
+        late = monotonic() >= deadline
+    if late:
         raise TimeoutError("fitting wall-clock limit reached")
 
 

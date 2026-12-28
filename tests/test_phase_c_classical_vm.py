@@ -57,7 +57,7 @@ def started(monkeypatch):
     class _Done:
         returncode = 0
 
-    def fake_run(command, *, cwd, env, check):
+    def fake_run(command, *, cwd, env, check, pass_fds):
         calls.append({"command": command, "cwd": cwd, "env": env, "check": check})
         return _Done()
 

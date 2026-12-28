@@ -36,7 +36,11 @@ from autoformalism.fitting.models import (
     SimulationResult,
 )
 from autoformalism.fitting.numerical import TrackedResidual, jacobian_options
-from autoformalism.fitting.simulation import simulate_trajectory, trajectory_forcing
+from autoformalism.fitting.simulation import (
+    ProcessorDeadline,
+    simulate_trajectory,
+    trajectory_forcing,
+)
 from autoformalism.schemas import (
     ConstraintEnforcement,
     ConstraintKind,
@@ -1785,8 +1789,8 @@ def evaluate_fitted_candidate(
 ) -> tuple[Mapping[str, Mapping[str, float]], EvaluationMetrics]:
     """Evaluate frozen globals with fitted or target-free local initials.
 
-    With ``rollout_seconds`` a rollout that takes longer has failed, and the
-    evaluation ends at the first failure: such a model cannot be chosen.
+    With ``rollout_seconds`` a rollout that takes more processor time has failed, and
+    the evaluation ends at the first failure: such a model cannot be chosen.
     """
     settings = config or FitConfig()
     if settings.affine_parameter_bound_policy == "suggested":
@@ -2550,7 +2554,9 @@ def _evaluate(
                 },
                 config,
                 deadline=(
-                    None if rollout_seconds is None else monotonic() + rollout_seconds
+                    None
+                    if rollout_seconds is None
+                    else ProcessorDeadline(rollout_seconds)
                 ),
             )
         except TimeoutError as exc:  # raised only when a limit was given

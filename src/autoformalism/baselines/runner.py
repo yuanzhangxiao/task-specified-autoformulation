@@ -262,7 +262,12 @@ def _run_baseline_selection(
             record=record,
         )
         train_metrics = evaluate_equations(
-            equations, context, dataset.train, scales, identifier="pysr_train"
+            equations,
+            context,
+            dataset.train,
+            scales,
+            identifier="pysr_train",
+            rollout_seconds=config.rollout_seconds,
         )
         validation_metrics = evaluate_equations(
             equations,
@@ -270,6 +275,7 @@ def _run_baseline_selection(
             dataset.validation,
             scales,
             identifier="pysr_validation",
+            rollout_seconds=config.rollout_seconds,
         )
         hyperparameters = {
             "iterations": config.pysr_iterations,

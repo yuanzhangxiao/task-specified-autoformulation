@@ -11,7 +11,10 @@ from typing import Protocol
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from autoformalism.expressions.baseline_functions import BASELINE_FUNCTIONS
+from autoformalism.expressions.baseline_functions import (
+    BASELINE_FUNCTIONS,
+    or_infinite,
+)
 from autoformalism.expressions.diagnostics import RuntimeExpressionError
 from autoformalism.expressions.observability import infer_effective_observability
 from autoformalism.expressions.parser import ParsedExpression
@@ -472,10 +475,13 @@ def _power(base: float, exponent: float) -> float:
     second, where ``math.pow`` raises for a negative base, exactly where the
     method's own numpy evaluation would have produced a NaN.
     """
+    if exponent < 0:
+        base = _guard_denominator(base)
     if float(exponent).is_integer():
         whole = int(exponent)
-        return (_guard_denominator(base) if whole < 0 else base) ** whole
-    return math.pow(_guard_denominator(base) if exponent < 0 else base, exponent)
+        size = or_infinite(lambda: abs(base) ** whole)
+        return -size if base < 0 and whole % 2 else size
+    return or_infinite(math.pow, base, exponent)
 
 
 def _guard_denominator(value: float) -> float:
@@ -488,7 +494,7 @@ def _guard_denominator(value: float) -> float:
 def _call_function(name: str, arguments: list[float]) -> float:
     argument = arguments[0]
     if name == "exp":
-        return math.exp(argument)
+        return or_infinite(math.exp, argument)
     if name == "log":
         return math.log(argument)
     if name == "tanh":

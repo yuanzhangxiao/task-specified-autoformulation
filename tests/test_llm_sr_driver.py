@@ -72,7 +72,8 @@ def _fake_upstream(monkeypatch, tmp_path: Path, *, best: str | None, score: floa
 
     pipeline.main = main
     profile = types.ModuleType("llmsr.profile")
-    profile.Profiler = type("Profiler", (), {"_write_tensorboard": print})
+    kept = {"_write_tensorboard": print, "_record_and_verbose": print}
+    profile.Profiler = type("Profiler", (), kept)
     package = types.ModuleType("llmsr")
     for name, module in (
         ("llmsr", package), ("llmsr.sampler", sampler),

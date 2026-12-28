@@ -151,9 +151,14 @@ class NativeMap:
         )
 
     def increment(self, environment: dict) -> np.ndarray:
-        """Evaluate only restricted ASTs; never reinterpret increments as rates."""
+        """Evaluate only restricted ASTs; never reinterpret increments as rates.
+
+        An overflow or a division by zero is infinite, as in the fit, where torch
+        gives ``1 / (1 + exp(x))`` the value 0 for a large ``x``. An increment that
+        ends infinite or undefined fails.
+        """
         environment = {**environment, **self.parameters}
-        with np.errstate(over="raise", divide="raise", invalid="raise"):
+        with np.errstate(over="ignore", divide="ignore", invalid="raise"):
             if self.networks:
                 environment.update(
                     numpy_outputs(

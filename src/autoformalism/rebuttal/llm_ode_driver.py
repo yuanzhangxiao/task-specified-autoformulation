@@ -70,6 +70,7 @@ from autoformalism.expressions import (
     compile_candidate,
 )
 from autoformalism.fitting import FitConfig, simulate_trajectory
+from autoformalism.fitting.simulation import ProcessorDeadline
 from autoformalism.llm.staged_topology import atomic_json
 from autoformalism.rebuttal.final_evaluation_adapters import equation_candidate
 from autoformalism.rebuttal.llm_call_log import CallLog
@@ -193,7 +194,7 @@ def development_rollout_error(
             {},
             {},
             FitConfig(),
-            deadline=monotonic() + seconds,
+            deadline=ProcessorDeadline(seconds),
             reset_observed_states=False,
         )
         if not simulation.success:
@@ -329,7 +330,7 @@ def score_system(
                     {},
                     {},
                     FitConfig(),
-                    deadline=monotonic() + seconds,
+                    deadline=ProcessorDeadline(seconds),
                     reset_observed_states=False,
                 )
             except TimeoutError:

@@ -3,14 +3,17 @@
 # from the login.
 #
 #   run_expansion_baselines.sh NAME PLANS WORKERS...
+#   run_expansion_baselines.sh --stop NAME
 #
 #   NAME     the run's directory under ~/af/runs
 #   PLANS    a folder with one frozen plan per method
-#   WORKERS  which processors do what, for example 0-11:programs,short 12-15x3:short
+#   WORKERS  which processors do what, for example
+#            0-12:programs,short 13x15:expressions 14-15x3:short,expressions
 #
 # The staged inputs must be at ~/af/release/expansion-baselines-v1. Repeating the command
-# continues a run that was interrupted: a finished search is never repeated. The run
-# belongs to one commit, and nothing else of ours may use the same processors.
+# continues a run that was interrupted: a finished search is never repeated. LLM-SR and
+# LLM-ODE cannot resume a search that was stopped, so --stop loses what they are doing.
+# The run belongs to one commit, and nothing else of ours may use the same processors.
 
 set -euo pipefail
 
@@ -20,10 +23,24 @@ readonly repo
 readonly py="${AF_HOME}/venv/bin/python"
 readonly release="${AF_HOME}/release/expansion-baselines-v1"
 readonly hosted="https://llm.jetstream-cloud.org/gpt-oss-120b"
+readonly names='^[A-Za-z0-9._-]+$'
+
+alive() {  # every process of a run, also searches whose supervisor is gone
+  pgrep -f -- "${AF_HOME}/runs/$1([/ ]|\$)" || true
+}
+
+if [[ "${1:-}" == --stop && "${2:-}" =~ ${names} ]]; then
+  for signal in TERM TERM KILL; do
+    [[ -z "$(alive "$2")" ]] || { alive "$2" | xargs -r kill "-${signal}" 2>/dev/null || true; sleep 5; }
+  done
+  [[ -z "$(alive "$2")" ]] && echo "nothing of $2 is running" && exit 0
+  echo "these processes of $2 did not stop: $(alive "$2" | tr '\n' ' ')" >&2
+  exit 1
+fi
 
 name="${1:-}" plans="${2:-}"
-[[ "${name}" =~ ^[A-Za-z0-9._-]+$ && -d "${plans}" && $# -ge 3 ]] || {
-  sed -n '2,14p' "${BASH_SOURCE[0]}" >&2
+[[ "${name}" =~ ${names} && -d "${plans}" && $# -ge 3 ]] || {
+  sed -n '2,17p' "${BASH_SOURCE[0]}" >&2
   exit 2
 }
 shift 2
@@ -40,11 +57,18 @@ export PYTHONPATH="${repo}/src" PYTHONHASHSEED=0 OMP_NUM_THREADS=1
   echo "the staged inputs are not at ${release}" >&2
   exit 2
 }
-for other in "${AF_HOME}"/runs/*/pid; do
-  [[ -f "${other}" ]] && kill -0 "$(cat "${other}")" 2>/dev/null || continue
-  echo "$(basename "$(dirname "${other}")") is running as process $(cat "${other}")" >&2
-  exit 2
+for other in "${AF_HOME}"/runs/*/; do
+  other="$(basename "${other}")"
+  [[ -z "$(alive "${other}")" ]] || {
+    echo "${other} still has running processes: $(alive "${other}" | tr '\n' ' ')" >&2
+    exit 2
+  }
 done
+free="$(df --output=avail -BG "${AF_HOME}" | tail -n 1 | tr -dc 0-9)"
+((free >= 7)) || {
+  echo "only ${free} GB are free on the disk; a full run needs about 6 GB" >&2
+  exit 2
+}
 curl -sf --max-time 30 -o /dev/null "${hosted}/v1/models" || {
   echo "the hosted service is not answering at ${hosted}; try again later" >&2
   exit 2
@@ -59,6 +83,8 @@ fi
 echo "${commit}" >"${root}/source_commit"
 "${py}" scripts/expansion_baselines.py prepare \
   --plans "${plans}" --release "${release}" --run "${root}" >"${root}/prepare.json"
+"${py}" scripts/expansion_baselines.py work --plan --release "${release}" \
+  --run "${root}" --workers "$@"  # stops here if a kind of work has no worker
 if [[ -d "${root}/pysr" && ! -f "${root}/pysr/runtime/pysr_runtime.json.sha256" ]]; then
   mkdir -p "${root}/pysr/runtime"
   JULIA_DEPOT_PATH="${AF_HOME}/julia-depot-pysr-1.5.9" \
@@ -76,13 +102,19 @@ fi
 print(json.load(sys.stdin).get("system_fingerprint"))' 2>/dev/null || echo unknown)"
 } >>"${root}/machine.txt"
 
+touch "${root}/runner.log"
+before="$(wc -l <"${root}/runner.log")"
 nohup setsid "${py}" scripts/expansion_baselines.py work --release "${release}" \
   --run "${root}" --workers "$@" >>"${root}/runner.log" 2>&1 </dev/null &
 echo "$!" >"${root}/pid"
-sleep 5
-if ! kill -0 "$(cat "${root}/pid")" 2>/dev/null && ! grep -q finished "${root}/runner.log"; then
+for _ in $(seq 60); do  # it has begun when it says how many jobs there are
+  sleep 2
+  tail -n +"$((before + 1))" "${root}/runner.log" | grep -q ' jobs, .* workers' && break
+  kill -0 "$(cat "${root}/pid")" 2>/dev/null || break
+done
+if ! tail -n +"$((before + 1))" "${root}/runner.log" | grep -q ' jobs, .* workers'; then
   tail -n 40 "${root}/runner.log"
-  echo "the run stopped at once" >&2
+  echo "the run did not begin (log: ${root}/runner.log)" >&2
   exit 1
 fi
 echo "running ${name} as process $(cat "${root}/pid"): $(cat "${root}/prepare.json")"

@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 from autoformalism.expansion_baselines import (
@@ -49,13 +50,21 @@ def _methods(run: Path, named: list[str] | None) -> list[str]:
 
 
 def _freeze(args: argparse.Namespace) -> None:
-    limit, rows = plans.limit_seconds(BUDGET), []
+    limit, rows, look = plans.limit_seconds(BUDGET), [], []
     for method in _methods(args.run, args.methods):
         for task in picks.tasks(args.run, method, args.release):
             if args.index not in (None, task.index):
                 continue
-            rows += forecast.freeze(task, args.output, limit, args.budgets, _commit())
+            try:
+                rows += forecast.freeze(
+                    task, args.output, limit, args.budgets, _commit()
+                )
+            except (picks.NeedsAttention, picks.NeedsRun) as error:
+                look.append(f"{method} s{task.seed} {task.packet}: {error}")
     print(forecast.as_csv(rows), end="")
+    if look:
+        print("SOMEBODY HAS TO LOOK AT:", *look, sep="\n", file=sys.stderr)
+        raise SystemExit(work.ATTENTION)
 
 
 def _status(args: argparse.Namespace) -> None:
@@ -94,6 +103,9 @@ def main() -> None:
     for name in ("work", "status", "freeze", "check"):
         command[name].add_argument("--methods", nargs="+", choices=picks.METHODS)
     command["work"].add_argument("--workers", nargs="+", required=True)
+    command["work"].add_argument(
+        "--plan", action="store_true", help="only say what there is to do"
+    )
     command["status"].add_argument("--long", action="store_true")
     command["freeze"].add_argument("--output", type=Path, required=True)
     command["freeze"].add_argument("--index", type=int)
@@ -124,7 +136,16 @@ def main() -> None:
             llm_sr=HOME / "vendor/LLM-SR",
         )
         staff = work.workers(args.workers)
-        work.work(args.run, places, staff, _methods(args.run, args.methods))
+        todo = work.jobs(args.run, places, _methods(args.run, args.methods))
+        work.check_staff(todo, staff)
+        if args.plan:
+            for kind in work.KINDS:
+                count = sum(j.kind == kind for j in todo)
+                takers = sum(kind in w.kinds for w in staff)
+                print(f"{kind}: {count} jobs, {takers} workers")
+            return
+        if work.work(args.run, todo, staff, work.environment(places)):
+            raise SystemExit(1)
     elif args.command == "status":
         _status(args)
     elif args.command == "freeze":

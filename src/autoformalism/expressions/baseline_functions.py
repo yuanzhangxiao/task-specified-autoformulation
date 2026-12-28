@@ -23,6 +23,18 @@ import numpy as np
 from scipy import special
 
 
+def or_infinite(function: Callable[..., float], *arguments: float) -> float:
+    """An overflow is infinite, as in numpy, instead of an error.
+
+    ``1 / (1 + exp(x))`` is then 0 for a large ``x``. An expression that ends infinite
+    or undefined still fails, because its value has to be finite.
+    """
+    try:
+        return function(*arguments)
+    except OverflowError:
+        return math.inf
+
+
 def _sign(value: float) -> float:
     return float((value > 0.0) - (value < 0.0))
 
@@ -60,7 +72,19 @@ def _square(value: float) -> float:
 
 
 def _exp2(value: float) -> float:
-    return math.pow(2.0, value)
+    return or_infinite(math.pow, 2.0, value)
+
+
+def _expm1(value: float) -> float:
+    return or_infinite(math.expm1, value)
+
+
+def _cosh(value: float) -> float:
+    return or_infinite(math.cosh, value)
+
+
+def _sinh(value: float) -> float:
+    return math.copysign(or_infinite(math.sinh, abs(value)), value)
 
 
 UNARY = (1, 1)
@@ -81,8 +105,8 @@ BASELINE_FUNCTIONS: dict[str, tuple[tuple[int, int], Callable[..., float] | None
     "arctan": (UNARY, math.atan),
     "atan2": (BINARY, math.atan2),
     "arctan2": (BINARY, math.atan2),
-    "sinh": (UNARY, math.sinh),
-    "cosh": (UNARY, math.cosh),
+    "sinh": (UNARY, _sinh),
+    "cosh": (UNARY, _cosh),
     "asinh": (UNARY, math.asinh),
     "arcsinh": (UNARY, math.asinh),
     "acosh": (UNARY, math.acosh),
@@ -91,7 +115,7 @@ BASELINE_FUNCTIONS: dict[str, tuple[tuple[int, int], Callable[..., float] | None
     "arctanh": (UNARY, math.atanh),
     # exponential and logarithmic
     "exp2": (UNARY, _exp2),
-    "expm1": (UNARY, math.expm1),
+    "expm1": (UNARY, _expm1),
     "log10": (UNARY, math.log10),
     "log2": (UNARY, math.log2),
     "log1p": (UNARY, math.log1p),
