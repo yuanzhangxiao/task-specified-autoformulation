@@ -1,0 +1,51 @@
+"""Construct and audit a signed system from a public packet and a cited reading."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from scripts.verification_feedback import revise
+
+from . import pipeline
+
+
+def fit_command(args: argparse.Namespace) -> dict:
+    result = pipeline.run(
+        args.packet,
+        args.request,
+        args.dest,
+        controls=args.with_controls,
+        order=args.order,
+        verify=args.verify,
+    )
+    return pipeline.summary(result)
+
+
+def main(argv: list[str]) -> None:
+    """Keep experiment dispatch separate from algorithm code and output identities."""
+    parser = argparse.ArgumentParser(
+        prog="run_experiment.py discover", description=__doc__
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    new = commands.add_parser("fit", help="Fit, verify, revise, protect and select")
+    new.add_argument("packet", type=Path, help="Four-file public training directory")
+    new.add_argument(
+        "request", type=Path, help="Cited reading and optional graph sketches"
+    )
+    new.add_argument("dest", type=Path, help="Dedicated checkpoint directory")
+    new.add_argument(
+        "--order", default="static", choices=sorted(set(revise.POLICIES) - {"refit"})
+    )
+    new.add_argument(
+        "--with-controls",
+        action="store_true",
+        help="Also refit the original equations under the revision allowance",
+    )
+    new.add_argument(
+        "--verify", action="store_true", help="Rebuild decisions from existing receipts"
+    )
+    new.set_defaults(run=fit_command)
+    args = parser.parse_args(argv)
+    print(json.dumps(args.run(args), indent=2, sort_keys=True, allow_nan=False))
