@@ -3,38 +3,20 @@ import json
 import numpy as np
 import pytest
 
-from scripts.physical_evidence import decision, protocol
+from scripts.physical_evidence import decision, example, protocol
 from scripts.physical_evidence.geometry import Panel, Policy, Space
 
 
 def sample():
-    a, b = np.linspace(-1, 1, 12), np.linspace(-1, 1, 24)
+    d = example.inputs()
+    d.pop("outside_mass")
+    return d
 
-    def trace(name, f):
-        return {
-            "label": name,
-            "pilot": f(a)[:, None].tolist(),
-            "positions": f(b)[:, None].tolist(),
-        }
 
-    return {
-        "forecast_sha256": "0" * 64,
-        "role": "signed storage",
-        "sensor": "probe",
-        "link": "unique_supported",
-        "positions": [f"site_{k}" for k in range(24)],
-        "pilot_ids": [f"cal_{k}" for k in range(12)],
-        "pilot_readings": (3 - 2 * a).tolist(),
-        "proposed": trace("state", lambda z: z),
-        "rivals": [trace("proxy", np.square)],
-        "tolerance": 0.2,
-        "sd": 0.1,
-        "repeats": 2,
-        "posterior_threshold": 0.95,
-        "target_power": 0.9,
-        "alpha": 0.05,
-        "alternatives": [1, 2, 4],
-    }
+def test_standalone_example(tmp_path):
+    trial = example.run(tmp_path)
+    assert trial["decision"]["status"] == "measurement_endorsed"
+    assert trial == example.run(tmp_path, verify=True)
 
 
 def test_protocol_end_to_end_and_mutations(tmp_path):

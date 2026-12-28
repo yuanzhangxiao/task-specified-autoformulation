@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How much evidence supports a hidden state? · Autoformalism</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<style><!--STYLE--></style>
+</head>
+<body>
+<main>
+<header>
+  <div class="mast"><span>Autoformalism <b> / </b> Physical evidence</span><span>Research note &nbsp; 28 Dec 2026</span></div>
+  <h1>How much evidence supports a hidden state?</h1>
+  <p class="intro">A hidden variable can play the right role in an equation and still follow the wrong physical trajectory. We tested the variables against separately recorded quantities after locking the forecasts.</p>
+  <nav aria-label="On this page"><a href="#findings">Findings</a><a href="#observations">Trajectories</a><a href="#budgets">Measurement counts</a><a href="#causation">Causal role</a><a href="#controls">Controls</a><a href="#equations">Equations</a></nav>
+</header>
+<noscript>Enable local JavaScript to read the offline figures and tables. All results are contained in this file.</noscript>
+<section id="findings">
+  <div class="over">01 &nbsp; / &nbsp; Nine development systems · training only</div>
+  <h2>Five matches at selected times. Four over the full grid.</h2>
+  <p>All nine selected hybrid models passed the mathematical checks. Six had a unique link from a required role to an additional sensor. A match requires an RMS error <strong>below 0.10</strong> for the proposed state and <strong>above 0.10</strong> for every specified rival. Errors are in units of the sensor’s pilot standard deviation, denoted by <i>S</i>.</p>
+  <div class="scroll"><table id="main-table">
+    <caption>Clean sensor comparisons and conditional measurement counts</caption>
+    <thead><tr><th>Sensor</th><th>Selected<br>times</th><th>Closest rival<br>at those times</th><th>Full<br>grid</th><th>Clean match</th><th>Repeats per<br>position</th><th>Total<br>readings</th></tr></thead>
+    <tbody id="overview"></tbody>
+  </table></div>
+  <p class="note">Errors use the best single offset and gain on each comparison set. Counts refer only to the <strong>24 selected positions</strong>, assuming the archived trajectory is the true mean. Each total includes 12 clean pilot readings. The count answers a hypothetical noise question. The benchmark itself has clean readings.</p>
+  <details>
+    <summary>Why three systems received no physical verdict</summary>
+    <p>A7 supplied no single required internal participant for this test. A8 and chemotaxis each had a mathematical participant, but their additional measurement records contained no explicit link to the cited requirement. An attractive correlation could have chosen an identity after the fact. We left all three open.</p>
+  </details>
+</section>
+<section id="observations">
+  <div class="over">02 &nbsp; / &nbsp; Inspect the evidence</div>
+  <h2>What happened between the measurements?</h2>
+  <p>Four training events supplied three clean readings each for calibration. On each of the remaining twelve events we chose two times using only differences between the frozen predictions. Select a sensor and event to compare all 601 time points. Each sensor opens on its largest absolute discrepancy.</p>
+  <div class="settings">
+    <label>Sensor <select id="choose-sensor"></select></label>
+    <label>Training event <select id="choose-event"></select></label>
+    <label class="toggle"><input type="checkbox" id="show-pilot" checked> Show pilot calibration</label>
+    <label class="toggle"><input type="checkbox" id="show-rival"> Show closest full-grid rival</label>
+  </div>
+  <figure>
+    <h3 id="trace-title"></h3>
+    <div class="legend">
+      <span><b class="line sensor"></b> Additional sensor</span>
+      <span><b class="line fitted"></b> State calibrated on the full grid</span>
+      <span id="pilot-key"><b class="line pilot"></b> From pilot alone</span>
+      <span id="rival-key"><b class="line rival"></b> <span id="rival-name"></span></span>
+      <span><b class="point"></b> Selected reading</span>
+    </div>
+    <div id="trace"></div>
+    <h4>State minus sensor, divided by <i>S</i></h4>
+    <div id="residual"></div>
+    <figcaption aria-live="polite" id="event-caption"></figcaption>
+  </figure>
+  <p class="takeaway" id="observation-takeaway"></p>
+  <details>
+    <summary>What is calibrated, and what stays fixed?</summary>
+    <p>The model, its initial state and its parameters never change here. We allow the sensor to read <i>a + b z(t)</i> with one offset and one gain for all events, allowing either sign. Calibration on all points answers whether <em>any</em> shared map can work. Holding the pilot map fixed asks whether that particular map transfers. Each rival gets the same opportunity. The joint proxy combines all current public signals and elapsed time linearly.</p>
+    <p id="maps" class="math"></p>
+    <div class="scroll"><table><caption>Choice of sampling times and tolerance for this sensor</caption>
+      <thead><tr><th>Time locations</th><th>Positions</th><th>State</th><th>Closest rival</th><th>At 0.03</th><th>At 0.10</th><th>At 0.30</th></tr></thead><tbody id="sensitivity"></tbody>
+    </table></div>
+    <p>Each design tests a different set of positions. A larger tolerance also makes it easier for a rival to qualify. The primary design and threshold stayed fixed.</p>
+  </details>
+  <details>
+    <summary>How much of a trajectory must we observe?</summary>
+    <p>If one unknown position can hide an arbitrarily large discrepancy, uniformly valid inference is expensive. With a false endorsement level of 0.05/9 and a detection goal of 90%, a worst-case guarantee would require a budget for at least 7,168 distinct positions out of 7,212. This lower bound allows adaptive sampling. It assumes an unrestricted mean and a strict cap on positions.</p>
+    <p>A justified bound on how rapidly the sensor residual bends can permit interpolation. We estimated that bound retrospectively to study sensitivity. It would have to come from independent information to support a prospective claim.</p>
+    <p id="coverage-note"></p>
+  </details>
+</section>
+<section id="budgets">
+  <div class="over">03 &nbsp; / &nbsp; A hypothetical noisy instrument</div>
+  <h2 id="power-title"></h2>
+  <p>At each selected event and time, suppose individual readings have independent Gaussian errors with known standard deviation <strong>0.10 <i>S</i></strong>. We seek a 90% chance of endorsement under a stated mean. Each point below is a separate fixed-budget experiment. We never stop when a curve first looks favorable.</p>
+  <p id="budget-summary" class="takeaway"></p>
+  <figure>
+    <h3>Probability of endorsement at the archived sensor mean</h3>
+    <div class="legend">
+      <span><b class="line fitted"></b> Both checks</span>
+      <span><b class="line pilot"></b> Also allowing 1% arbitrary prior mass</span>
+      <span><b class="line rival"></b> Posterior alone</span>
+    </div>
+    <div id="power"></div>
+    <figcaption>Each point uses 2,048 simulated experiments. The curves join separate designs. Overlapping curves have equal or very similar simulated rates. The integer counts in the opening table use additional analytic bounds.</figcaption>
+  </figure>
+  <div class="settings">
+    <label>Repeats per position <select id="choose-budget"></select></label>
+    <label>Prior weight on the proposal <select id="choose-prior"><option value="0">10%</option><option value="1" selected>50%</option><option value="2">90%</option></select></label>
+    <a class="back" href="#observations">Change sensor ↑</a>
+  </div>
+  <div class="paired">
+    <div><h3>Before new measurements</h3>
+       <p id="prior-result" aria-live="polite"></p>
+       <p class="note">The planner receives only the pilot readings and predictions. It draws 16,384 possible means satisfying the claim per prior. Intervals account for Monte Carlo error across the comparisons.</p>
+    </div>
+    <div><h3>At the archived mean</h3>
+      <p id="trial-result" aria-live="polite"></p>
+      <p class="note">Here we instead hold the actual clean measurement curve fixed and simulate noise. These figures can differ sharply from average detection for a hypothetical population.</p>
+    </div>
+  </div>
+  <details>
+    <summary>Inspect one simulated dataset and the two checks</summary>
+    <p>The posterior evaluates the joint event that a shared calibration fits and each rival misses. The decision requires a lower probability of at least 95% across the prior range. A second check uses the worst one-sided p-value across the necessary clauses. It must be at most 0.05/9. Under the stated observation law this limits the chance of any false measurement endorsement across the nine fixed questions to 5%.</p>
+    <p class="note">The first draw at the selected budget is illustrative. No favorable example was chosen.</p>
+    <div class="scroll"><table><caption>Posterior bounds for the first simulated draw</caption><thead><tr><th>Proposal weight</th><th>Prior event</th><th>Posterior event</th><th>With 1% outside</th></tr></thead><tbody id="example"></tbody></table></div>
+    <p id="example-note"></p>
+    <p>The prior puts equal weight on narrow and broad discrepancies around each pilot prediction, with standard deviations 0.05 and 0.20 <i>S</i>. It shares the remaining mass between rivals as a group and an unrestricted Gaussian with standard deviation <i>S</i>. The proposal weight differs from the prior probability of the joint event.</p>
+  </details>
+  <details>
+    <summary>Why the repeat count depends on the assumptions</summary>
+    <div class="scroll"><table><caption>First qualifying budget for each question</caption><thead><tr><th>Planning question</th><th>Repeats</th><th>Scope</th></tr></thead><tbody id="budgets-table"></tbody></table></div>
+    <p>Additional arbitrary prior mass lets the least favorable response concentrate at the nearest mean that violates a clause. Even a small amount can require substantially more readings. This calculation keeps the instrument law and the rivals fixed. A new causal explanation can agree with the same mean.</p>
+    <p id="robust-note"></p>
+  </details>
+</section>
+<section id="causation">
+  <div class="over">04 &nbsp; / &nbsp; Independent mathematical control</div>
+  <h2>A sensor can measure a perfect copy.</h2>
+  <p>Three systems start at zero and give the same output <i>y</i> for every ordinary input <i>u</i>. We measure <i>z</i>. Swapping the order of two processes changes <i>z</i>. A passive copy can match it exactly while a different state drives the output.</p>
+  <div class="scroll"><table>
+    <caption>Three possible mechanisms with identical input–output behavior</caption>
+    <thead><tr><th>Hypothesis</th><th>Internal dynamics</th><th>Output dynamics</th><th>Does measured z drive y?</th></tr></thead>
+    <tbody>
+      <tr><th>Driver</th><td>ż = u − z</td><td>ẏ = z − 2y</td><td>Yes</td></tr>
+      <tr><th>Swapped</th><td>ż = u − 2z</td><td>ẏ = z − y</td><td>Yes</td></tr>
+      <tr><th>Copy</th><td>ż = u − z, ċ = u − c</td><td>ẏ = c − 2y</td><td>No</td></tr>
+    </tbody>
+  </table></div>
+  <p>Under equal priors, the driver’s posterior can reach at most <strong>50%</strong> using these passive readings alone. A selective unit displacement of <i>z</i> gives a change of 0.25 in <i>y</i> after log 2 time units in both driving systems. The copy predicts zero.</p>
+  <figure>
+    <h3>How to split a fixed number of observations</h3>
+    <div class="legend"><span><b class="line fitted"></b>54 pairs</span><span><b class="line pilot"></b>53 pairs</span></div>
+    <div id="allocation"></div>
+    <label class="slider">Sensor pairs out of 54 <output id="pair-count"></output><input id="choose-pairs" aria-label="Sensor pairs out of 54" type="range" min="0" max="54" step="1" value="17"></label>
+    <figcaption id="pair-summary" aria-live="polite"></figcaption>
+  </figure>
+  <p class="takeaway">The first qualifying budget is <strong>54 pairs, or 108 raw readings</strong>. At that cost, 17 sensor pairs and 37 intervention pairs give the highest detection probability, 90.44%. The best 53-pair split gives 89.90%. This is a relative posterior comparison among three specified mechanisms.</p>
+  <details>
+    <summary>Assumptions behind the 108 readings</summary>
+    <p>One sensor pair measures <i>z</i> after a unit step at log 2 and log 4. One intervention pair compares <i>y</i> with a matched, independently noisy sham. Each reading has Gaussian standard deviation 0.25. We assume known calibration, independent pairs, exact selective intervention and equal prior weights. The target is a posterior of at least 95% for the driver in 90% of experiments when it is true.</p>
+    <p>The driver versus swapped comparison alone needs 11 sensor pairs. Driver versus copy alone needs 33 intervention pairs. Together these counts reach only 81.56% in the three-way comparison. If the driver and copy responses can each shift by 0.05 toward one another, the second binary count rises to 91 pairs. At 0.125 on each side, the responses can coincide. The entire absolute fit still needs separate scrutiny.</p>
+  </details>
+</section>
+<section id="controls">
+  <div class="over">05 &nbsp; / &nbsp; Assumption checks</div>
+  <h2>Independent repetitions must add information.</h2>
+  <p>In a control on the rival threshold with 16 repetitions, the true within-position error correlation was 0.25. Using the correct variance gave <strong>0.34%</strong> false endorsements. Treating the same measurements as independent gave <strong>38.11%</strong>.</p>
+  <div class="scroll"><table><caption>Paired controls · 16,384 synthetic experiments per row</caption>
+    <thead><tr><th>Control</th><th>Posterior alone</th><th>Statistical check</th><th>Both</th></tr></thead><tbody id="fixed"></tbody>
+  </table></div>
+  <p class="note">At either boundary the strict claim is false. Rows show observed frequencies, which fluctuate around their probabilities. The bias control offsets a nonqualifying trace by 0.08 toward a match. Declaring this possible bias tightens both tolerances.</p>
+  <details>
+    <summary>Calibration under the working priors</summary>
+    <div class="scroll"><table><caption>32,768 simulated experiments per prior · Brier score is mean squared probability error</caption><thead><tr><th>Weight</th><th>True fraction</th><th>Mean posterior</th><th>Prior Brier</th><th>Posterior Brier</th></tr></thead><tbody id="calibration"></tbody></table></div>
+    <p>The truth is known in these simulations. Scores use the midpoint of the probability bounds. Checking the calculation under its own data-generating assumptions cannot establish whether those assumptions describe a real sensor.</p>
+  </details>
+</section>
+<section id="equations">
+  <div class="over">06 &nbsp; / &nbsp; Locked forecasts</div>
+  <h2>The nine equations and their stated roles</h2>
+  <p>The equations below use the original normalized variables. The physical assessment leaves every coefficient, forecast and mathematical verdict intact.</p>
+  <div id="models"></div>
+  <details><summary>Reproducibility record</summary><p>Frozen revision tag <code>phase-c-verification-revision-v1</code> at <code>a5be392b7091e5085a3edffb306f7fe86df84d59</code>. The following digests identify the source records, comparison and controls. The same cases had already been explored. This is a retrospective development study.</p><dl id="pins"></dl></details>
+</section>
+<footer>Autoformalism &nbsp; / &nbsp; Physical evidence for latent states <a href="#">Back to top ↑</a></footer>
+</main>
+<script type="application/json" id="payload"><!--DATA--></script>
+<script><!--APP--></script>
+</body>
+</html>
