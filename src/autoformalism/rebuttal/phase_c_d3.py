@@ -58,6 +58,7 @@ from autoformalism.llm.staged_topology import atomic_json
 from autoformalism.rebuttal.hosted_models import (
     ReasoningEffort,
     check_hosted_plan,
+    hosted_schema,
     request_place,
 )
 from autoformalism.rebuttal.llm_call_log import CallLog
@@ -412,8 +413,11 @@ class EndpointChat:
         self._transport = patient_transport(
             self._log, patience_seconds=patience_seconds, bypass_cache=bypass_cache
         )
-        self._schema = _ollama_compatible_schema(
-            self.reply_type.model_json_schema(mode="validation")
+        self._schema = hosted_schema(
+            _ollama_compatible_schema(
+                self.reply_type.model_json_schema(mode="validation")
+            ),
+            plan.model,
         )
 
     def _body(self, messages: list[dict[str, str]], *, structured: bool) -> dict:

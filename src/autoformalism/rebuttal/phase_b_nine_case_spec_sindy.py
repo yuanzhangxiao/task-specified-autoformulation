@@ -42,7 +42,11 @@ from autoformalism.llm.exceptions import LLMResponseError
 from autoformalism.llm.ollama import _ollama_compatible_schema
 from autoformalism.llm.staged_topology import atomic_json
 from autoformalism.rebuttal import phase_b_nine_case as nine
-from autoformalism.rebuttal.hosted_models import ReasoningEffort, check_hosted_plan
+from autoformalism.rebuttal.hosted_models import (
+    ReasoningEffort,
+    check_hosted_plan,
+    hosted_schema,
+)
 from autoformalism.rebuttal.llm_call_log import CallLog
 from autoformalism.rebuttal.phase_b_d3 import accounting
 from autoformalism.rebuttal.phase_b_nine_case_d3 import NineCaseCell
@@ -315,8 +319,11 @@ def design_features(
     as a cache hit.
     """
     messages = design_messages(plan, cell)
-    schema = _ollama_compatible_schema(
-        ProposerCandidateV2.model_json_schema(mode="validation")
+    schema = hosted_schema(
+        _ollama_compatible_schema(
+            ProposerCandidateV2.model_json_schema(mode="validation")
+        ),
+        plan.model,
     )
     body: dict[str, Any] = {
         "model": plan.model,

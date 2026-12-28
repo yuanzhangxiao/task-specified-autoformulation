@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 import subprocess
 import sys
 import time
@@ -21,10 +23,13 @@ from autoformalism.rebuttal.hosted_models import (
     PLACES,
     check_hosted_plan,
     check_route,
+    hosted_schema,
     make_places,
     request_place,
 )
 from autoformalism.rebuttal.llm_call_log import CallLog
+from autoformalism.rebuttal.phase_b_nine_case_d3 import HybridModelReply
+from autoformalism.rebuttal.phase_b_nine_case_spec_sindy import ProposerCandidateV2
 from autoformalism.rebuttal.phase_c_vendored_campaign import (
     resolve_endpoint,
     wait_for_served_model,
@@ -67,6 +72,34 @@ def test_every_model_has_its_own_route():
     local = "http://127.0.0.1:8000"
     served = lambda _: ("gpt-oss-120b",)  # noqa: E731
     wait_for_served_model(local, "gpt-oss-120b", patience_seconds=0, list_models=served)
+
+
+def test_a_length_moves_into_the_pattern_where_the_server_wants_that():
+    limits = {"minLength": 1, "maxLength": 80}
+    name = {"type": "string", "pattern": hosted_models.NAME, **limits}
+    schema = {"$defs": {"A": {"properties": {"name": name, "pattern": {"x": 1}}}}}
+    assert hosted_schema(schema, "qwen4-35b-a3b") is schema
+    found = hosted_schema(schema, "gemma-4-31b-it")["$defs"]["A"]["properties"]
+    assert found["pattern"] == {"x": 1}  # a field of that name, not a keyword
+    pattern = "^[A-Za-z][A-Za-z0-9_]{0,79}$"
+    assert found["name"] == {"type": "string", "pattern": pattern}
+    for text in ("a", "a" * 80, "a" * 81, "", "1a", "a-b", "x_1"):
+        old = re.search(name["pattern"], text) and 1 <= len(text) <= 80
+        assert bool(re.search(found["name"]["pattern"], text)) == bool(old)
+    assert name["maxLength"] == 80  # the original is untouched
+    plain = {"type": "string", **limits}
+    assert hosted_schema(plain, "gemma-4-31b-it") == plain
+    with pytest.raises(ValueError, match="no length"):
+        hosted_schema({"pattern": "^x+$", "maxLength": 3}, "gemma-4-31b-it")
+
+
+@pytest.mark.parametrize(
+    "reply", [phase_c_d3.D3ModelReply, HybridModelReply, ProposerCandidateV2]
+)
+def test_no_format_of_ours_has_a_pattern_beside_a_length(reply):
+    schema = phase_c_d3._ollama_compatible_schema(reply.model_json_schema())
+    text = json.dumps(hosted_schema(schema, "gemma-4-31b-it"))
+    assert hosted_models.NAME not in text and "{0," in text
 
 
 HOLD = """

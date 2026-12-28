@@ -11,7 +11,10 @@ model through both interfaces:
   ``enable_thinking=false`` works for chat completions only and is ignored without a
   message by the other interface, and an effort of ``off`` is refused by both;
 * the service answered 11 of 28 simultaneous requests to qwen4-35b-a3b and refused the
-  others with status 429, so a run keeps to a limit of its own.
+  others with status 429, so a run keeps to a limit of its own;
+* the server of gemma-4-31b-it refuses an answer format in which one string has both a
+  pattern and a limit on its length. The limit then goes into the pattern
+  (``hosted_schema``), which allows exactly the same strings.
 
 The service can replace a model at any time, and its revision cannot be verified.
 """
@@ -41,6 +44,7 @@ class HostedModel:
     name: str
     reasoning_effort: ReasoningEffort | None = None
     at_once: int | None = None  # requests in flight over all searches of a run
+    joins_lengths: bool = False  # its server wants lengths inside patterns
 
     @property
     def base_url(self) -> str:
@@ -52,7 +56,7 @@ HOSTED_MODELS = {
     model.name: model
     for model in (
         HostedModel("gpt-oss-120b"),
-        HostedModel("gemma-4-31b-it"),
+        HostedModel("gemma-4-31b-it", joins_lengths=True),
         HostedModel("qwen4-35b-a3b", reasoning_effort="none", at_once=8),
     )
 }
@@ -77,6 +81,32 @@ def check_route(base_url: str, model: str) -> None:
     """The route of one hosted model must not be used for another one."""
     if base_url.startswith(HOST) and base_url != HOSTED_MODELS[model].base_url:
         raise ValueError(f"{model} is not served at {base_url}")
+
+
+# -------------------------------------------------------------------- answer formats
+#: The pattern of all names in our formats: a letter, then letters, digits and "_".
+NAME = "^[A-Za-z][A-Za-z0-9_]*$"
+
+
+def hosted_schema(schema: object, model: str) -> object:
+    """A JSON schema as the server of a model accepts it, with the same meaning."""
+    known = HOSTED_MODELS.get(model)
+    if known is None or not known.joins_lengths:
+        return schema
+    if isinstance(schema, list):
+        return [hosted_schema(item, model) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    found = {key: hosted_schema(item, model) for key, item in schema.items()}
+    limited = "minLength" in found or "maxLength" in found
+    if limited and isinstance(found.get("pattern"), str):
+        if found["pattern"] != NAME:
+            raise ValueError(f"no length can be put into {found['pattern']!r}")
+        least = max(int(found.pop("minLength", 1)) - 1, 0)
+        most = found.pop("maxLength", None)
+        limit = "" if most is None else int(most) - 1
+        found["pattern"] = NAME.replace("*", f"{{{least},{limit}}}")
+    return found
 
 
 # ------------------------------------------------------------- requests in flight
