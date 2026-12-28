@@ -9,7 +9,7 @@ from pathlib import Path
 from scripts.formal_evaluation import identity as ids
 from scripts.verification_feedback import revise
 
-from . import explain, forecast, pipeline, sensors
+from . import compatibility, explain, forecast, pipeline, sensors
 
 
 def fit_command(args: argparse.Namespace) -> dict:
@@ -81,5 +81,12 @@ def main(argv: list[str]) -> None:
     check.add_argument("dest", type=Path)
     check.add_argument("--verify", action="store_true")
     check.set_defaults(run=sensors.command)
+    compare = commands.add_parser(
+        "order", help="Summarize order violations in a sealed sensor audit"
+    )
+    compare.add_argument("dest", type=Path, help="Directory containing sensors.json")
+    compare.add_argument("pin", help="Digest returned by discover sensors")
+    compare.add_argument("--verify", action="store_true")
+    compare.set_defaults(run=compatibility.command)
     args = parser.parse_args(argv)
     print(json.dumps(args.run(args), indent=2, sort_keys=True, allow_nan=False))
