@@ -59,3 +59,85 @@ def test_wrong_sensor_record_cannot_inform_a_frozen_selection(monkeypatch, tmp_p
     monkeypatch.setattr(report.ids, "read", substitute)
     with pytest.raises(ValueError, match="Different measurement"):
         report.report_data(tmp_path, "source")
+
+
+def test_supplements_require_primary_pins_and_both_conditions(monkeypatch, tmp_path):
+    data = {
+        "source": {"orders": "a", "parity": "b"},
+        "systems": {"s": {"cards": {"h": {}}}},
+    }
+    panel = {"orders": "z", "primary": "z"}
+    monkeypatch.setattr(report.ids, "read", lambda path, tag: panel)
+    with pytest.raises(ValueError, match="unit panel"):
+        report.supplements.scalings(tmp_path, "audit", data)
+    with pytest.raises(ValueError, match="allocation panel"):
+        report.supplements.allocations(tmp_path, "audit", data)
+    panel.update(primary="b", assessment={})
+    with pytest.raises(ValueError, match="conditions"):
+        report.supplements.allocations(tmp_path, "audit", data)
+
+
+def test_supplements_check_overlapping_fits_and_forecasts(monkeypatch, tmp_path):
+    original = {
+        "name": "move",
+        "models": {"h/initial": {"nmse": 0}, "h/revision": {"nmse": 0}},
+    }
+    strategies = {k: {"digest": "fit"} for k in ("initial", "revision")}
+    case = {"validation": [original], "cards": {"h": {"strategies": strategies}}}
+    data = {"source": {"parity": "p"}, "systems": {"s": case}}
+    values = {"fit": "fit", "events": {"move": 0}}
+    options = {"stop": values, "spend": dict(values)}
+    item = {"paired": {"s": options}, "training": {"s": {"trigger": True}}}
+    panel = {"primary": "p", "assessment": {"h": item}}
+    monkeypatch.setattr(report.ids, "read", lambda path, tag: panel)
+    assert report.supplements.allocations(tmp_path, "tag", data) == panel["assessment"]
+    for key, value in (("fit", "other"), ("events", {"move": 0.1})):
+        options["spend"] = values | {key: value}
+        with pytest.raises(ValueError, match="forecasts"):
+            report.supplements.allocations(tmp_path, "tag", data)
+
+
+def test_exports_include_only_linked_coordinates_and_exact_positive_bounds():
+    bound = {
+        "error": {"exact": "1/3", "value": 1 / 3},
+        "fraction_of_range": None,
+        "gain_at_floor": None,
+        "attained": False,
+        "witness": [{"index": -1}, {"event": "a", "sample": 2}],
+    }
+    record = {"hidden": {"fixed": bound, "relaxed": None}}
+    sensors = {"seen": {"coordinates": record}, "unknown": {"coordinates": {}}}
+    rows = report.supplements.unit_rows({"s": {"hybrid": sensors}})
+    assert len(rows) == 1 and rows[0]["exact_error_floor"] == "1/3"
+    assert not rows[0]["attained"] and rows[0]["at_samples"] == "a[2]"
+    assert rows[0]["gain_lower"] is None
+
+
+def test_uniform_schedules_tally_extra_work_and_supported_results():
+    data = {
+        "policies": {
+            "uniform": {
+                "weights": {"a": 0.5, "b": 0.5},
+                "mean": 1.5,
+                "passed": 0.5,
+                "endorsed": 0,
+            }
+        },
+        "paired": {
+            k: {
+                "stop": {"starts": 0, "passed": False, "endorsed": False},
+                "spend": {"starts": 20, "passed": k == "b", "endorsed": False},
+            }
+            for k in "ab"
+        },
+        "second_calls": {"a": 123, "b": 124},
+        "comparisons": {
+            "schedules": [
+                {"extended": [k], "mean": v} for k, v in zip("ab", (1, 2), strict=True)
+            ]
+        },
+    }
+    table = report.supplements.allocation_rows({"h": data})
+    assert table["allocation.csv"][0]["numerical_calls"] == 123.5
+    assert [z["executable_checks"] for z in table["schedules.csv"]] == [0, 1]
+    assert all(z["starts"] == 20 for z in table["schedules.csv"])

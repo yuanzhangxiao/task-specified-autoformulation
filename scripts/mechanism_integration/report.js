@@ -105,8 +105,27 @@ function overview(){
    return [[btn(s), ...vals.map(v=>fmt(v,5)),short,used?(diff>.9999?'&gt;99.99%':pct(diff)):'unchanged',used||'—']];
  });
  put('systems',table(['Select a system','Initial','Refit','Revision','Reduction vs refit','Reduction','Extra starts'],rows));
- renderSensors();
+ renderSensors();showAllocation();
 }
+function showAllocation() {
+ if(!study.allocation)return;
+ const m=view.comparison, q=study.allocation[m], rel=q.comparisons.relative_to.trigger;
+ const labels=[['stop','Stop'],['trigger','Unmet checks'],['training_loss','Largest training errors'],['uniform','Uniform draw, expectation'],['all','Revise all'],['hindsight','Best in hindsight']];
+ const rows=labels.map(([policy,title])=>{
+   const pick=q.policies[policy],all=entries(pick.weights),n=all.reduce((v,[,p])=>v+p,0);
+   const who=all.filter(([,p])=>p===1).map(([k])=>k==='chemotaxis'?'Chemotaxis':e(k)).join(', ');
+   const use=policy==='all'?'All nine':policy==='uniform'?'Any '+q.count:who||'—';
+   const starts=all.reduce((acc,[k,p])=>acc+q.paired[k].spend.starts*p,0);
+   const calls=all.reduce((acc,[k,p])=>acc+q.second_calls[k]*p,0);
+   return [[title, use, fmt(starts), n?fmt(calls,6):'—',fmt(pick.mean,6),fmt(pick.passed,3),fmt(pick.endorsed,3)],policy==='trigger'?'active':''];
+ });
+ const supported=q.comparisons.schedules.filter(v=>names.every(k=>q.paired[k][v.extended.includes(k)?'spend':'stop'].passed)).length;
+ let html='<h3>Which four systems merit a second search?</h3><p>We ran the same second search for every system in a separate comparison, after locking the original choices. The only decision here is where to spend the extra starts. The uniform row averages every way to choose four systems. Hindsight uses validation scores and is only a reference.</p>';
+ html+='<div class="tablebox">'+table(['Allocation · '+mtitle(m),'Systems revised','Extra starts','Fitter calls','Mean validation','Checks passed','Full support'],rows)+'</div>';
+ html+='<p class="note">Of '+q.size+' allocations, '+supported+' passed every executable check on every system. Compared with revising on unmet checks, '+rel.better+' had lower forecast error, '+rel.equal+' had equal error and '+rel.worse+' had higher error. Counts describe this fixed panel. Actual fitter calls varied because optimization could finish early.</p>';
+ put('allocation',html);
+}
+
 function sensorRows(need){
  const rows=[];
  for(const s of names){
@@ -119,10 +138,11 @@ function sensorRows(need){
    const old=need?take("initial").role.affine:take("initial").exploratory_any_coordinate.affine;
    const range=entries(v.coordinate).filter(([key])=>!v.linked||v.eligible.includes(key)).map(([,q])=>q.relaxed.fraction_of_range).filter(x=>x!=null);
    const id=Object.keys(v.selection).join(', '), sign=v.polarity.includes(-1)?' (−)':'';
-   rows.push([[btn(s,name,name),s==='chemotaxis'?'Chemotaxis':s,e(id+sign),old==null?'No witness':fmt(old),`<b>${fmt(v.nmse)}</b>`,fmt(v.contrast),fmt(ref.observed),fmt(ref.clock),range.length?pct(Math.min(...range)):'—']]);
+   const units=need&&study.units?vals(study.units[s][m][name].coordinates).map(x=>x.relaxed?.fraction_of_range?.value).filter(x=>x!=null):[];
+   rows.push([[btn(s,name,name),s==='chemotaxis'?'Chemotaxis':s,e(id+sign),old==null?'No witness':fmt(old),`<b>${fmt(v.nmse)}</b>`,fmt(v.contrast),fmt(ref.observed),fmt(ref.clock),range.length?pct(Math.min(...range)):'—',...(need&&study.units?[units.length?pct(Math.min(...units)):'—']:[])]]);
   }
  }
- return table(['Sensor','System','Coordinate','Initial','Revised','Contrast','Observed proxy','Clock','Worst error*'],rows);
+ return table(['Sensor','System','Coordinate','Initial','Revised','Contrast','Observed proxy','Clock','Monotone*',...(need&&study.units?['Units only*']:[])],rows);
 }
 function renderSensors(){
  controls('sfilter',methods,view.comparison,k=>{view.comparison=k;overview()});
@@ -227,10 +247,58 @@ function boundHtml(sensor){
   const r=q.relaxed, best=r.orientations[0],pair=r.directions[best].pair;
   if(!pair){html+=`<p>For ${e(z)}, no forced order contradiction remains. A successful calibration alone cannot establish physical identity.</p>`;continue;}
   html+=`<details><summary>${e(z)} · two observations that force at least ${fmt(r.error,5)} absolute error</summary><p>Even in the more favorable ${e(best)} direction, these ordered intervals force a measurement discrepancy. Sample numbers start at zero.</p>`;
-  html+=table(['Event','Sample','Coordinate interval','Sensor reading'],pair.map(el=>[[e(el.event),el.sample,`[${fmt(el.low,9)}, ${fmt(el.high,9)}]`,fmt(el.observation,8)]]));
+  html+=table(['Event','Time','Sample','Coordinate interval','Sensor reading'],pair.map(el=>[[e(el.event),fmt(cases[view.system].train.find(t=>t.name===el.event).time[el.sample],7),el.sample,`[${fmt(el.low,9)}, ${fmt(el.high,9)}]`,fmt(el.observation,8)]]));
   html+=`<p>At least one prediction must miss by half the measurement gap, ${fmt(r.error,6)}. This is conditional on the supplied coordinate intervals. No alternate fit or mechanism is excluded.</p></details>`;
  }
  return html;
+}
+// Compare a typed decimal to the exact rational error, including an open boundary.
+function errorBudget(text) {
+ const token=text.trim();
+ const parts=/^\+?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d{1,3}))?$/.exec(token);
+ if(!parts||token.length>48)return null;
+ const fraction=parts[3]||parts[2]||'';
+ const scale=fraction.length-Number(parts[4]||0);
+ return [BigInt((parts[1]||'0')+fraction)*10n**BigInt(Math.max(-scale,0)),10n**BigInt(Math.max(scale,0))];
+}
+function withinBudget(budget,fit) {
+ const [n,d=1n]=fit.error.exact.split('/').map(BigInt);
+ const gap=budget[0]*d-budget[1]*n;
+ return gap>0n||(fit.attained&&gap===0n);
+}
+function reviewUnits(c,mode,name) {
+ const measurements=study.units?.[view.system][mode][name].coordinates;
+ if(!measurements||!Object.keys(measurements).length){put('units','');return;}
+ const checked=entries(measurements).filter(([,q])=>q.fixed&&q.relaxed);
+ let html='<h4>Could this be the measured quantity in different units?</h4>';
+ html+='<p>Test one positive multiplier for all events and times, with zero offset. The two rows responsible for the largest unavoidable error can come from different events. This calculation uses all readings and keeps the equations and parameters fixed.</p>';
+ const witness=(key,fit)=>fit.witness.filter(w=>w.event!=null).map(w=>{
+   const t=c.train.find(event=>event.name===w.event).time[w.sample];
+   return [[e(key),e(w.event),fmt(t,7),fmt(w.lower,9),fmt(w.reading,9)]];
+ });
+ for(const [key,q] of checked){
+   const f=q.fixed,r=q.relaxed;
+   const g=f.gain_at_floor;
+   const ratio=v=>{const [n,d=1]=v.split('/').map(Number);return fmt(n/d,7)};
+   const gain=g&&g.lower===g.upper?(' at a multiplier of <b>'+ratio(g.lower)+'</b>'):'';
+   html+='<p>For <b>'+e(key)+'</b>, the smallest possible worst error is <b>'+fmt(f.error.value,8)+'</b>'+gain+'. With the numerical allowance the bound is '+fmt(r.error.value,10)+' ('+pct(r.fraction_of_range?.value)+' of the sensor range).</p>';
+   html+='<div class="tablebox">'+table(['Coordinate','Event','Time','Fitted value',e(name)],witness(key,f))+'</div>';
+ }
+ if(checked.length){
+   html+='<div class="review"><label>Allowed absolute error <input id="unitBudget" type="text" maxlength="48" inputmode="decimal" autocomplete="off" placeholder="sensor units"></label><p id="unitResult" aria-live="polite"></p></div>';
+ }
+ put('units',html);
+ if(!checked.length)return;
+ const update=()=>{
+   const text=by('unitBudget').value.trim(),budget=errorBudget(text),dest=by('unitResult');
+   const qualify=(method)=>checked.some(([,q])=>withinBudget(budget,q[method]));
+   if(!text){dest.dataset.verdict='open';dest.textContent='No error tolerance was supplied. Try one to test compatibility without changing any fit.';return;}
+   if(!budget){dest.dataset.verdict='invalid';dest.textContent='Enter a finite nonnegative decimal, optionally with an exponent.';return;}
+   if(qualify('fixed')){dest.dataset.verdict='compatible';dest.textContent='At least one positive multiplier meets this tolerance on the fitted trajectories. The physical interpretation remains a hypothesis.';}
+   else if(qualify('relaxed')){dest.dataset.verdict='sensitive';dest.textContent='Only the relaxed intervals admit a multiplier. The result depends on numerical resolution.';}
+   else{dest.dataset.verdict='incompatible';dest.textContent='No positive multiplier meets this tolerance, even with the numerical allowance. A different fitted state or a different observation model could still work.';}
+ };
+ by('unitBudget').oninput=update;update();
 }
 function renderSensor(reset=false){
  const c=cases[view.system],m=view.mode,name=by('sensor').value,s=c.sensors[name],z=s.methods[m];
@@ -252,7 +320,7 @@ function renderSensor(reset=false){
  const pos=extraChecks[c.system][m][name];
  if(z.linked)v+=`<p>The affine error is ${fmt(z.nmse)}. Restricting the map to a nonnegative multiple with no offset gives ${fmt(d.role.positive_origin)}. On ${z.pairs} command pairs the contrast ratio is ${fmt(z.contrast)}. Holding both command groups out prevents using their sensor readings to calibrate that difference.</p>`;
  else v+=`<p>No required participant was bound to this sensor. An excellent match can suggest a hypothesis, but cannot supply the missing link. A nonnegative map through the origin gives NMSE ${fmt(pos.nmse)} and selects ${e(Object.keys(pos.selection_counts).join(', '))}. The exploratory contrast ratio is ${fmt(z.contrast)} on ${z.pairs} pairs.</p>`;
- put('sensorNote',v);put('bound',boundHtml(z));
+ put('sensorNote',v);put('bound',boundHtml(z));reviewUnits(c,m,name);
 }
 
 

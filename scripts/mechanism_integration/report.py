@@ -11,6 +11,8 @@ from autoformalism.fitting.public_fitting import _lock
 from scripts.formal_evaluation import identity as ids
 from scripts.verification_feedback.report import safe
 
+from . import supplements
+
 HERE = Path(__file__).parent
 
 
@@ -125,11 +127,22 @@ def tables(data: dict) -> dict:
                             "clock_nmse": s["references"]["clock"],
                         }
                     )
-    return {"forecasts.csv": events, "sensors.csv": sensors, "decisions.csv": summary}
+    result = {"forecasts.csv": events, "sensors.csv": sensors, "decisions.csv": summary}
+    if "units" in data:
+        result["unit-conversion.csv"] = supplements.unit_rows(data["units"])
+    if "allocation" in data:
+        result.update(supplements.allocation_rows(data["allocation"]))
+    return {k: v for k, v in result.items() if v}
 
 
-def run(root: Path, tag: str, *, smoke=False) -> str:
+def run(root: Path, tag: str, *, smoke=False, units=None, allocations=None) -> str:
     data = report_data(root, tag)
+    if units:
+        data["units"] = supplements.scalings(root, units, data)
+        data["source"]["measurements"] = units
+    if allocations:
+        data["allocation"] = supplements.allocations(root, allocations, data)
+        data["source"]["allocation"] = allocations
     path = root / ("checks/browser-test.html" if smoke else "REPORT.html")
     with _lock(root / "review"):
         path.parent.mkdir(exist_ok=True)
@@ -150,4 +163,6 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("tag")
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--units", help="Optional positive-scale assessment pin")
+    parser.add_argument("--allocations", help="Optional post-score allocation pin")
     print(run(**vars(parser.parse_args())))

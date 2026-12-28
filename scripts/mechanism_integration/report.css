@@ -97,7 +97,15 @@ blockquote{font:19px/1.45 var(--ed)}
 .mini .sign{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
 ul{padding-left:1.15em}
 li{padding:4px 0}
-#bound{overflow-x:auto}#bound p,#sensorNote p{max-width:none;font-size:14px}
+#bound,#units{overflow-x:auto}#bound p,#sensorNote p,#units p{max-width:none;font-size:14px}
+#units .review{margin:15px 0;padding:15px;border:1px solid #c8ddd5;border-radius:8px;background:#f7fbf9}
+#units .review h4{margin-top:0}
+#units .review p{margin-bottom:10px}
+#units .review label{flex-wrap:wrap;gap:8px}
+#units input{font:inherit;color:inherit;background:white;border:1px solid #9db9b1;padding:6px 9px;border-radius:5px;max-width:100%;width:9em}
+#units output{font-weight:640;color:#1f4e44;font-size:14px}
+#units details{margin:12px 0 0}
+#units details table{margin:10px 0 0}
 #hashes{font:12px/1.6 monospace;overflow-wrap:anywhere}
 #hashes div{margin:5px 0}
 footer{margin-top:22px;padding:23px 0 50px;border-top:1px solid var(--line);font-size:13px;color:var(--dim)}
