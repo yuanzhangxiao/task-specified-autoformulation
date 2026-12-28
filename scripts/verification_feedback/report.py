@@ -172,6 +172,7 @@ def prior_results(root: Path, spec: dict, prior: tuple[Path, str, str]) -> dict:
 
 def response_losses(records: dict) -> dict:
     """A retained requirement can still hide a lost individual response."""
+
     def key(r):
         return (r["panel"], r["system"], r["parent"], r["method"], r["slot"])
 
@@ -190,7 +191,38 @@ def response_losses(records: dict) -> dict:
     }
 
 
-def study(root: Path, pin: str, cases_pin: str, tab: str, prior=None):
+def singles(rows: list[dict], samples: dict) -> dict:
+    """Join auxiliary choices by both pool and anchor. Slot names alone recur."""
+    cases = {(c["panel"], c["system"], c["parent"]): c for c in samples.values()}
+    if len(cases) != len(samples):
+        raise ValueError("Repeated anchor")
+    expected = {(*key, arm) for key, c in cases.items() for arm in c["details"]}
+    found = {}
+    for row in rows:
+        key = tuple(row[k] for k in ("panel", "system", "parent", "method"))
+        if key not in expected:
+            raise ValueError("Duplicate or unexpected isolated decision")
+        expected.remove(key)
+        c = cases[key[:-1]]
+        if (
+            row["starting_grade"] != c["before"]["grade"]
+            or float(row["parent_loss"]) != c["before"]["loss"]
+            or row["selected_grade"] not in {"supported", "unresolved", "conflicting"}
+        ):
+            raise ValueError("Different starting fit or grade")
+        found.setdefault(key[:-1], {})[key[-1]] = {
+            "choice": row["choice"],
+            "grade": row["selected_grade"],
+            "loss": float(row["selected_loss"]),
+        }
+    if expected:
+        raise ValueError("Incomplete isolated decisions")
+    return {
+        k: found[(c["panel"], c["system"], c["parent"])] for k, c in samples.items()
+    }
+
+
+def study(root: Path, pin: str, cases_pin: str, tab: str, prior=None, isolated=None):
     spec, records, datasets = review.read(root, pin)
     index = ids.read(root / "tables/index.json", tab)
     if index["review"] != pin or any(
@@ -217,8 +249,23 @@ def study(root: Path, pin: str, cases_pin: str, tab: str, prior=None):
     old = prior_results(root, spec, prior) if prior else None
     if old and {r["system"] for r in old["models"]} != set(datasets):
         raise ValueError("Different systems in the original comparison")
+    trial, extra = None, {}
+    if isolated:
+        base = root / "isolated"
+        info = ids.read(base / "index.json", isolated)
+        path = base / "one_parent.csv"
+        if (
+            info["account"] != spec["account"]
+            or info["lock"] != spec["lock"]
+            or ids.sha(path) != info["files"][path.name]
+        ):
+            raise ValueError("Isolated study does not match the training comparison")
+        with path.open(newline="", encoding="utf-8") as fp:
+            trial = singles(list(csv.DictReader(fp)), samples)
+        extra["isolated"] = isolated
     return {
         "prior": old,
+        "isolated": trial,
         "overlap": overlap.analyze(records)[1],
         "lost": response_losses(records),
         "titles": public_titles(root, datasets),
@@ -253,7 +300,7 @@ def study(root: Path, pin: str, cases_pin: str, tab: str, prior=None):
             }
             for r in calls
         ],
-        "seals": spec | {"casebook": cases_pin, "tables": tab, "review": pin},
+        "seals": spec | extra | {"casebook": cases_pin, "tables": tab, "review": pin},
     }
 
 
@@ -306,7 +353,9 @@ if __name__ == "__main__":
     cli.add_argument("cases")
     cli.add_argument("tables")
     cli.add_argument("--smoke", action="store_true")
+    cli.add_argument("--isolated")
     cli.add_argument("--compare", nargs=3, metavar=("ROOT", "REVIEW", "PAIR"))
     a = cli.parse_args()
     old = (Path(a.compare[0]), *a.compare[1:]) if a.compare else None
-    print(output(a.root, study(a.root, a.review, a.cases, a.tables, old), a.smoke))
+    data = study(a.root, a.review, a.cases, a.tables, old, a.isolated)
+    print(output(a.root, data, a.smoke))

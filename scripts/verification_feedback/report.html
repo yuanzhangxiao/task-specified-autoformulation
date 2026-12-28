@@ -69,6 +69,12 @@
 <p>“Conflict” means the checker found contrary evidence for a fitted candidate. “Unresolved” means there was insufficient evidence to decide. Only repairable findings trigger this equation search. Missing measurements and missing interpretations are tracked separately.</p>
 <div class="sheet" id="byGrade"></div>
 <p class="small">Each entry counts starting models with a passing descendant inside the parent's training tolerance. A parent is a model in a particular pool. The two pools share systems. Only operational interventions can influence the final forecasts. The denominator for each row includes all enrolled parents with that initial grade.</p>
+<details id="alone" hidden>
+<summary>Would the selector actually return a passing model for a single submitted parent?</summary>
+<p>We replayed the choice for each failed parent using only that parent and its own protected descendants. These counts refer to the chosen forecast after applying the usual accuracy band and simplicity preference. A passing alternative may remain outside this choice.</p>
+<div class="sheet" id="singleGrade"></div>
+<p class="small">This additional training analysis uses the same fits. It supplies no new candidate to the nine-system forecasts. Only two systems have a complete formal reading. A passing result here concerns executable checks.</p>
+</details>
 <h3>Inspect a group of starting models</h3>
 <p>The best failed parent in each category is an extra diagnostic. A parent can also be a selected forecast or one of the distinct missing-route controls. These rows overlap. Keep their denominators separate.</p>
 <div class="controls two">

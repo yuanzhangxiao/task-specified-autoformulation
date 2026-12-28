@@ -71,3 +71,32 @@ def test_unresolved_path_is_not_described_as_a_witness():
         "Matched return directions on 3 of 6 pairs."
     ]
     assert not report.why({"status": "unresolved"})
+
+
+def test_join_preserves_separate_anchors_and_rejects_unmatched_comparisons():
+    case = {
+        "panel": "P",
+        "system": "S",
+        "parent": "q",
+        "before": {"grade": "conflicting", "loss": 1.2},
+        "details": {"arm": {}},
+    }
+    a = {
+        "panel": "P",
+        "system": "S",
+        "parent": "q",
+        "method": "arm",
+        "starting_grade": "conflicting",
+        "parent_loss": "1.2",
+        "choice": "input",
+        "selected_grade": "conflicting",
+        "selected_loss": "1.2",
+    }
+    b = a | {"panel": "other", "choice": "new-00-0", "selected_grade": "supported"}
+    examples = {"x": case, "y": case | {"panel": "other"}}
+    joined = report.singles([b, a], examples)
+    assert joined["x"]["arm"]["grade"] == "conflicting"
+    assert joined["y"]["arm"]["grade"] == "supported"
+    for rows in ([a, a], [a], [b, a | {"parent_loss": "2.3"}]):
+        with pytest.raises(ValueError):
+            report.singles(rows, examples)

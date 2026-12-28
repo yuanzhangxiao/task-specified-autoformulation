@@ -60,7 +60,7 @@ function replication(){
  const prior=data.prior, audit=prior.audit, counts=audit.menus.counts;
  $("version").textContent=" / Corrected ranking · exploratory";
  $("replication").hidden=false;
- $("contrast").textContent="The first comparison treated "+counts.changed+" missing regression errors as measured zeros. We retained all "+counts.entries.toLocaleString('en-US')+" entries in "+counts.menus+" menus and changed only those missing scores. The "+audit.fits.identical.toLocaleString('en-US')+" numerical fits common to both versions agreed exactly. Each row refers to a nine-system pool.";
+ $("contrast").textContent="The first comparison treated "+counts.changed+" missing regression errors as measured zeros. We kept all "+counts.entries.toLocaleString('en-US')+" entries in "+counts.menus+" menus and placed unmeasured proposals after measured ones within each group. The "+audit.fits.identical.toLocaleString('en-US')+" numerical fits common to both versions agreed exactly. Each row refers to a nine-system pool.";
  const rows=data.summary.filter(r=>["static","feedback","guard"].includes(r.method));
  show("previous",table(["Pool and method","Checks before","Checks after","Mean NMSE before","Mean NMSE after","Changed NMSE"],rows.map(r=>{
    const a=prior.summary.find(q=>q.panel===r.panel&&q.method===r.method);
@@ -273,7 +273,9 @@ function trace(){
  const changes=r.change;
  const message= changes&&!changes.changed_representation?
    '<p class="small">From the starting model, '+changes.kept+' process terms kept, '+changes.removed.length+' removed and '+changes.added.length+' added in these coordinates. Gains were refitted. Separate terms can have the same net effect.</p>':'';
- show("trace",header+'<div class="'+(mid?'cards':'pair')+'">'+example(c.before,'Starting model · '+c.parent)+mid+next+'</div>'+message);
+ const single=data.isolated?.[$('case').value]?.[method];
+ const isolated=single?'<p class="single">With this parent alone, the selector chose <strong>'+esc(single.choice==='input'?'the original model':single.choice)+'</strong> · '+esc(grade[single.grade])+' · Training NMSE '+fmt(single.loss)+'.</p>':'';
+ show("trace",header+isolated+'<div class="'+(mid?'cards':'pair')+'">'+example(c.before,'Starting model · '+c.parent)+mid+next+'</div>'+message);
 }
 function resources(){
  const controls=methods('joint').slice(1);
@@ -283,6 +285,14 @@ function resources(){
     ...controls.map(m=>ratio(rows.filter(c=>c.details[m].competitive).length,rows.length))];
  });
  show('byGrade',table(['Initial finding','Parents','Systems','Operational',...controls.map(m=>arms[m])],groups));
+ if(data.isolated){
+   $("alone").hidden=false;
+   const selected=['conflicting','unresolved'].map(g=>{
+     const ids=Object.keys(data.cases).filter(k=>data.cases[k].before.grade===g);
+     return [grade[g],...controls.map(m=>ratio(ids.filter(k=>data.isolated[k][m].grade==='supported').length,ids.length))];
+   });
+   show('singleGrade',table(['Initial finding',...controls.map(m=>arms[m])],selected));
+ }
  const rows=data.work.filter(v=>v.group==='all');
  const receipts=rows.filter(r=>r.method==='feedback');
  const shared=data.counts.filter(v=>v.group==='operational'&&v.method==='feedback');

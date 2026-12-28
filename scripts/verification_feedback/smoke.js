@@ -6,6 +6,8 @@
  try{
    check(tasks.length===9&&data.summary.length===12,"enrollment");
    check($("replication").hidden===!data.prior,"earlier results visibility");
+   check($("alone").hidden===!data.isolated,"single-parent replay visibility");
+   if(data.isolated)check($("singleGrade").querySelectorAll("tbody tr").length===2,"individual choices by grade");
    if(data.prior){
      check($("previous").querySelectorAll("tbody tr").length===6,"paired table");
      check($("contrast").textContent.includes(String(data.prior.audit.menus.counts.changed)),"correction");
@@ -64,6 +66,10 @@
          for(const arm of methods(panel).slice(1)){
            choice("arm",arm);
            const r=data.cases[code].after[arm];
+           if(data.isolated){
+             const item=data.isolated[code][arm], single=$("trace").querySelector(".single");
+             check(single.textContent.includes(grade[item.grade])&&single.textContent.includes(fmt(item.loss)),"single-parent decision");
+           }
            check($("trace").querySelectorAll("pre").length===1+Number(!!r.prior)+Number(!!r.slot),"equation ancestry");
            total++;
          }
