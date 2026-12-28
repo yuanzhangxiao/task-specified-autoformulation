@@ -1,6 +1,6 @@
 {
   "schema_version": "phase-c-vendored-campaign-plan-1",
-  "status": "proposed_pending_review",
+  "status": "frozen_before_calls",
   "development_only": true,
   "release_protocol": "expansion-baseline-inputs-1",
   "release_summary_sha256": "293c70fb381eb4f08e3d0eefc508034baa219e11af5c9a16739167da9abb4496",
@@ -23,7 +23,7 @@
     "description": "LLM-SR specifications natively embed a problem description, so supplying the public task specification matches its own protocol."
   },
   "islands": 10,
-  "scope_note": "LLM-SR with the settings of its paper, on the nine clean, named, hard packets of benchmark expansion v2.4. It has no step that needs held-out runs, so it fits all 16 training events of a packet. Every setting of the search is the one of the frozen plan phase_c_llm_sr_hosted_120b_v1. One search per output. The model kept is LLM-SR's own choice, the sample that its evaluator scored highest on the training derivatives. The user asked for nine packets and three seeds on 2026-12-27.",
+  "scope_note": "LLM-SR with the settings of its paper, on the nine clean, named, hard packets of benchmark expansion v2.4. It has no step that needs held-out runs, so it fits all 16 training events of a packet. Every setting of the search is the one of the frozen plan phase_c_llm_sr_hosted_120b_v1. One search per output. The model kept is LLM-SR's own choice, the sample that its evaluator scored highest on the training derivatives. If that program cannot be computed in a forecast, because it reads later rows of the data or does not run on the first rows of a run, the best sample that can is kept instead (decided by the user on 2026-12-28, before the searches). The user asked for nine packets and three seeds on 2026-12-27.",
   "endpoint": "jetstream2_hosted",
   "model": "gpt-oss-120b",
   "reasoning_model_adaptation": {

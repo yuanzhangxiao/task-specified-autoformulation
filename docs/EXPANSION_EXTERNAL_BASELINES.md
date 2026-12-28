@@ -1,6 +1,7 @@
 # External baselines on the benchmark expansion
 
-27 December 2026 · **Plans proposed, not frozen. No full run has started.**
+28 December 2026 · **Plans frozen on the project lead's word, before the first search of the
+full run.** Orion can still object to a setting; only the searches it touches would be repeated.
 
 Nine external baselines run on the nine clean, named, hard packets of benchmark expansion
 v2.4. This page says what each method gets, what it may use, how its model is read at two
@@ -70,8 +71,11 @@ run once more with the limit as its own time limit.
 - While SINDy and PySR choose a model, a rollout of more than 60 processor seconds has
   failed; for LLM-ODE it is 30 seconds. SINDy and PySR had no such limit before, and one
   stiff model could use up the whole run.
-- A program of LLM-SR that reads later rows of the data is a failure of the method, as
-  decided in Phase C.
+- **LLM-SR keeps its best program that can forecast.** Its evaluator gives a program the
+  whole table at once, so a program may use values that a forecast does not have yet. Such a
+  program is passed over, and the next best one is tried. The project lead decided this on
+  28 December, before the searches; Phase C counted it as a failure. The rule reads finished
+  searches only. Its code comes after the start of the full run.
 - **Nothing else is booked as a failure of the method.**
   - Every search waits up to a week for the service to come back.
   - A search that an outage, a full disk or a broken reply ended is repeated.

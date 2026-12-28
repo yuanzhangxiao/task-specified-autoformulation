@@ -1,6 +1,6 @@
 {
   "schema_version": "phase-c-public-baseline-plan-1",
-  "status": "proposed_pending_review",
+  "status": "frozen_before_baseline_calls",
   "purpose": "SINDy on the nine clean, named, hard packets of benchmark expansion v2.4. It fits 12 of the 16 training events of a packet and chooses its model on the other four (configs/expansion_baseline_inputs_v1.json). Every setting of the search is the one of the frozen plan phase_c_public_baseline_jetstream_cpu_v1. SINDy always gives the same result, so one run is enough. A task has one processor. While a model is chosen, a rollout of more than 60 seconds has failed, as it has for LLM-SR, so that one stiff model cannot use up the run; the limit of the whole task is only a safeguard. The user asked for nine packets and three seeds on 2026-12-27.",
   "development_only": true,
   "release_protocol": "expansion-baseline-inputs-1",

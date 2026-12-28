@@ -257,7 +257,7 @@ def test_a_full_plan_keeps_every_setting_of_its_frozen_source(method):
     registered = inputs.load_inputs(REPO / "configs/expansion_baseline_inputs_v1.json")
     assert sorted(names) == sorted(f"{p}_{view}" for p in registered.packets)
     assert plan["repetitions"] == ([0] if method == "sindy" else [0, 1, 2])
-    assert plan["status"] == "proposed_pending_review"
+    assert plan["status"].startswith("frozen_before_")
 
 
 def test_pysr_runs_its_published_number_of_iterations():
@@ -268,7 +268,9 @@ def test_pysr_runs_its_published_number_of_iterations():
 def test_a_plan_that_is_not_frozen_or_has_another_name_does_not_run(tmp_path, release):
     folder = tmp_path / "plans"
     folder.mkdir()
-    (folder / "sindy.json").write_text((FULL / "sindy.json").read_text())
+    plan = json.loads((FULL / "sindy.json").read_text())
+    plan["status"] = "proposed_pending_review"
+    (folder / "sindy.json").write_text(json.dumps(plan))
     with pytest.raises(ValueError, match="not frozen"):
         plans.prepare(folder, release, tmp_path / "run")
     (folder / "sindy.json").rename(folder / "pysr.json")
