@@ -92,6 +92,13 @@ def test_the_allowlist_accepts_what_the_pilots_programs_use() -> None:
         ("import numpy.lib\nreturn x", "import numpy.lib is not allowed"),
         ("m = __import__('os')\nreturn x", "the name __import__"),
         ("f = getattr(np, 'load')\nreturn x", "getattr is not allowed"),
+        ("f = getattr(x, '__class__')\nreturn x", "getattr is not allowed"),
+        ("n = 'ti' + 'me'\nf = getattr(x, n)\nreturn x", "getattr is not allowed"),
+        ("g = getattr\nf = g(x, 'time')\nreturn x", "getattr is not allowed"),
+        ("equation._x = x\nreturn x", "the attribute _x"),
+        ("equation.memory += 1\nreturn x", "the attribute memory"),
+        ("equation.memory = x\nreturn equation.memory", "the attribute memory"),
+        ("np.memory = x\nreturn x", "the attribute memory"),
         ("eval('1')\nreturn x", "eval is not allowed"),
         ("open('f', 'w')\nreturn x", "open is not allowed"),
         ("np.load('f')\nreturn x", "the attribute load"),
@@ -114,6 +121,18 @@ def test_the_allowlist_accepts_what_the_pilots_programs_use() -> None:
 def test_the_allowlist_refuses_by_name(body: str, reason: str) -> None:
     with pytest.raises(ProgramRefused, match=reason):
         check_program(_program(body), VARIABLES)
+
+
+def test_two_harmless_forms_run() -> None:
+    """A question to an array that has no such attribute, and a result that is kept."""
+    body = (
+        "t = getattr(x, 'time') if hasattr(x, 'time') else getattr(x, 'dt', 2.0)\n"
+        "equation.delayed = np.union1d(x, u)\n"
+        "return t * x + getattr(x, 'size') * np.r_[u, u][: len(x)]"
+    )
+    program = check_program(_program(body), VARIABLES)
+    reply = _raw(program.source)
+    assert reply["outputs"] == [2.0 + 4.0] * 4
 
 
 def test_only_one_function_with_the_specifications_signature_is_run() -> None:
@@ -153,7 +172,10 @@ def _raw(source: str, mode: str = "evaluate", **request) -> dict:
         ("import os\nreturn x", "import of 'os' is not allowed"),
         ("import subprocess\nreturn x", "import of 'subprocess' is not allowed"),
         ("open('f', 'w')\nreturn x", "name 'open' is not defined"),
-        ("getattr(np, 'load')\nreturn x", "name 'getattr' is not defined"),
+        ("getattr(np, 'load')\nreturn x", "only arrays and numbers"),
+        ("getattr(equation, 'time')\nreturn x", "only arrays and numbers"),
+        ("getattr(x, '__class__')\nreturn x", "this name is not offered"),
+        ("g = globals()['__builtins__']['getattr']\nreturn g(np, 'pi')", "only arrays"),
         ("return eval('x')", "name 'eval' is not defined"),
     ],
 )

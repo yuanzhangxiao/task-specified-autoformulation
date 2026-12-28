@@ -53,13 +53,22 @@ decided on 28 December, before the searches, that LLM-SR then keeps the best pro
 can be computed. Phase C had counted such a program as a failure.
 
 - The samples are taken in the order of LLM-SR's own scores. As in a forecast, a program
-  gets one training run, and of that run the rows up to some row. It is passed over if it
-  does not run there, if its value is not finite, or if later rows of the run change it.
-  Accuracy plays no part.
+  gets one training run, and of that run the rows up to some row. It is passed over if the
+  true later rows would change one of its values, if it does not run, or if a value is not
+  finite. Accuracy plays no part.
+- **Copies of the present row stand in for the later ones**, as many as a run is long, in
+  this test and in every forecast. LLM-SR's own evaluator always hands a program a long
+  table, and some programs need one: a delay of five rows stops on four. The copies hold
+  nothing that is not known yet, and a program that does not look ahead gives the same value
+  with and without them.
 - A first look at a few rows with fixed coefficients comes before the fit, because LLM-SR
-  throws its coefficients away. What passes it is fitted and tried at every row.
-- The time of these looks and fits counts at both budgets.
-- The list of models says how many better programs were passed over, and both scores.
+  throws its coefficients away. What passes it is fitted and tried at about 65 rows of every
+  run, among them the first five and those right before the largest changes of an input.
+- LLM-SR is charged with all looks and with the fit of the program it keeps. The fit of a
+  program that is passed over repeats what the search was charged with, so it does not
+  count twice.
+- The list of models says how many better programs were passed over, for which of the two
+  reasons, and both scores.
 - A few programs use names that our list refuses. If one of them is better than the program
   to keep, `freeze` stops, a person reads it, and `llm_sr_read_by_hand.json` in
   `configs/expansion_baselines` says what they found.
@@ -115,9 +124,9 @@ and a budget, such as `pysr.s1.common`.
   the methods' own arithmetic, so `1 / (1 + exp(x))` is 0 for a large `x`.
 - D3's and HDTwinGen's changes are added from sample to sample, as they were fitted.
 - **A program of LLM-SR that reads the rows so far runs as it is, along the grid of its
-  training runs.** In Phase C such programs were rewritten by hand as differential
-  equations. Here nobody rewrites a model. If a program needs the present row only, it is
-  solved like an equation.
+  training runs**, on these rows and copies of the present one. In Phase C such programs
+  were rewritten by hand as differential equations. Here nobody rewrites a model. If a
+  program needs the present row only, it is solved like an equation.
 - A rollout of more than 300 seconds or with a value that is not finite has failed. Nothing
   is clipped or replaced.
 

@@ -11,7 +11,8 @@ A model is run as what it is:
   linear inputs between the knots, by RK45 and, if that fails, by Radau, both at a
   relative accuracy of 1e-9 and an absolute one of 1e-12;
 * D3's and HDTwinGen's increments are added from sample to sample, as they were fitted;
-* a program that reads the rows so far runs along the grid of its training runs.
+* a program that reads the rows so far runs along the grid of its training runs, on
+  these rows and copies of the present one (``samples``).
 
 A rollout that is not finite or takes more than 300 seconds is reported as failed.
 Nothing replaces it, and no value is clipped.
@@ -263,7 +264,13 @@ def _ran(model: dict, runs: Sequence[Trajectory], seconds: float) -> list:
         _on_the_training_grid(model, runs)
         return read(
             program_rollouts(
-                programs, channels, targets, runs, step=model["step"], seconds=seconds
+                programs,
+                channels,
+                targets,
+                runs,
+                step=model["step"],
+                seconds=seconds,
+                padding=model["padding"],
             )
         )
     found = []
@@ -390,6 +397,9 @@ def compare(task: picks.Task, models: Path) -> dict:
         record, data.validation.trajectories, target_scales(data.train, task.outputs)
     )
     wrote = picks.recorded_error(task)  # None if a rollout failed in the campaign
+    if wrote is None and record["model"].get("padding") and np.isfinite(found):
+        # The campaign hands a program the rows so far only, which can be too few.
+        return line | {"status": "runs here, stopped in the campaign"}
     same = np.isclose(found, np.inf if wrote is None else wrote, rtol=1e-3, atol=1e-9)
     line["status"] = "same" if same else "DIFFERENT"
     return line | {"campaign": wrote, "forecast": found if np.isfinite(found) else None}

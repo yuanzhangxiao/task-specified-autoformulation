@@ -99,9 +99,19 @@ def _import(name, globals=None, locals=None, fromlist=(), level=0):
     raise ImportError(f"import of {name!r} is not allowed")
 
 
+def _getattr(item, name, *default):
+    """``getattr`` for public names of arrays and numbers, and of nothing else."""
+    if type(name) is not str or name.startswith("_"):
+        raise AttributeError("this name is not offered")
+    if type(item) is not np.ndarray and not isinstance(item, (np.generic, int, float)):
+        raise AttributeError("only arrays and numbers can be asked")
+    return getattr(item, name, *default)
+
+
 def _builtins() -> dict:
     allowed = {name: getattr(builtins, name) for name in BUILTIN_NAMES}
     allowed["__import__"] = _import
+    allowed["getattr"] = _getattr
     return allowed
 
 
@@ -188,18 +198,33 @@ def _evaluate(function, request: dict) -> dict:
     return {"outputs": whole.tolist(), "changes": changes, "errors": errors}
 
 
+def _so_far(run: np.ndarray, rows: int, padding: int) -> np.ndarray:
+    """The rows of a run so far, followed by copies of the last one.
+
+    LLM-SR's evaluator hands a program a long table, and some programs need one: a
+    delay of five rows stops on four. The copies hold nothing that is not known yet,
+    and a program that does not look ahead gives the same value with and without them.
+    """
+    if not padding:
+        return run[:rows]
+    copies = np.repeat(run[rows - 1 : rows], padding, axis=0)
+    return np.concatenate([run[:rows], copies])
+
+
 def _rollout(functions, request: dict) -> dict:
     """Step each trajectory along its grid with the trapezoid (Heun) rule.
 
     The programs see only the trajectory's rows so far: the simulated targets
     and the supplied channels. The output for the last row is the derivative
     there. A predictor step adds the next row, the derivative is taken again
-    on it, and the two derivatives are averaged.
+    on it, and the two derivatives are averaged. With ``padding`` the rows so
+    far are followed by that many copies of the last one (``_so_far``).
     """
     targets = list(request["target_columns"])
     params = [np.asarray(item, dtype=float) for item in request["parameters"]]
     step = float(request["step"])
     seconds = float(request["seconds_per_trajectory"])
+    padding = int(request.get("padding", 0))
     results = []
     for values in request["trajectories"]:
         history = np.array(values, dtype=float)
@@ -209,7 +234,7 @@ def _rollout(functions, request: dict) -> dict:
             if time.monotonic() > deadline:
                 raise TimeoutError(f"the rollout ran past {seconds:g} s")
             derivative = np.array([
-                _rows(function, history[:rows], vector)[-1]
+                _rows(function, _so_far(history, rows, padding), vector)[rows - 1]
                 for function, vector in zip(functions, params, strict=True)
             ])
             if not np.isfinite(derivative).all():
@@ -277,41 +302,34 @@ def _runs(request: dict) -> list[np.ndarray]:
     return np.split(np.asarray(request["inputs"], dtype=float), ends)
 
 
-def _obstacle(function, runs, params, rows, tolerance, fitted) -> dict | None:
+def _obstacle(function, runs, params, rows, request, fitted) -> dict | None:
     """Why a program cannot be computed in a forecast, or None if nothing says so.
 
-    As in a forecast, it gets one run, and of that run the rows up to some row. There
-    it has to give the value that it gives with all rows of the run (``ahead``), and it
-    has to run and to give a finite value (``stops``). ``rows`` says which rows of every
-    run are tried. Before the fit a value that is not finite says nothing.
+    As in a forecast, it gets one run, and of that run the rows up to some row with
+    copies of that row behind them. It has to give the values that it gives with the
+    true later rows (``ahead``), it has to run, and its values have to be finite
+    (``stops``). ``rows`` says up to which rows every run is tried. Before the fit, a
+    value that is not finite says nothing.
     """
+    tolerance, padding = float(request["tolerance"]), int(request["padding"])
     for number, (run, wanted) in enumerate(zip(runs, rows, strict=True)):
-        stops = whole = None
         try:
             whole = np.array(_rows(function, run, params))
+            finite = np.isfinite(whole)
+            if fitted and not finite.all():
+                raise FloatingPointError("a value is not finite")
+            scale = float(np.max(np.abs(whole[finite]), initial=0.0)) or 1.0
+            for row in wanted:
+                table = _so_far(run, row + 1, padding)
+                found = _rows(function, table, params)[: row + 1]
+                with np.errstate(invalid="ignore"):
+                    same = np.abs(found - whole[: row + 1]) <= tolerance * scale
+                if not (same | ~finite[: row + 1]).all():
+                    return {"ahead": {"run": number, "row": row}}
         except OURS:
             raise
         except Exception as exc:
-            stops = {"row": len(run) - 1, "reason": f"{type(exc).__name__}: {exc}"}
-        if whole is not None and not np.isfinite(whole).all() and not fitted:
-            continue
-        for row in wanted if whole is not None else ():
-            try:
-                last = _rows(function, run[: row + 1], params)[-1]
-            except OURS:
-                raise
-            except Exception as exc:
-                reason = f"{type(exc).__name__}: {exc}"
-                stops = stops or {"row": row, "reason": reason}
-                continue
-            if not np.isfinite(last):
-                stops = stops or {"row": row, "reason": "its value is not finite"}
-                continue
-            scale = float(np.max(np.abs(whole[np.isfinite(whole)]), initial=0.0)) or 1.0
-            if not abs(last - whole[row]) <= tolerance * scale:
-                return {"ahead": {"run": number, "row": row}}
-        if stops:
-            return {"stops": {"run": number, **stops, "reason": stops["reason"][:200]}}
+            return {"stops": f"{type(exc).__name__}: {exc}"[:200]}
     return None
 
 
@@ -322,15 +340,14 @@ def _screen(functions, request: dict) -> dict:
     them shows that it reads later rows, or if it stops with all of them. ``None`` ends
     the list: nothing was found, or the program could not be judged so.
     """
-    runs, rows = _runs(request), request["look_at"]
+    runs, rows, usual = _runs(request), request["look_at"], np.geterr()
     vectors = [np.asarray(vector, dtype=float) for vector in request["vectors"]]
-    usual, tolerance = np.geterr(), float(request["tolerance"])
     signal.signal(signal.SIGPROF, _too_long)
 
     def judged(function) -> dict | None:
         found = []
         for params in vectors:
-            found.append(_obstacle(function, runs, params, rows, tolerance, False))
+            found.append(_obstacle(function, runs, params, rows, request, False))
             if found[-1] and "ahead" in found[-1]:
                 return found[-1]
         return found[0] if all(found) else None
@@ -351,12 +368,10 @@ def _screen(functions, request: dict) -> dict:
 
 
 def _causal(function, request: dict) -> dict:
-    """The full look at a fitted program: at every row of every run."""
-    runs = _runs(request)
-    rows = [range(len(run)) for run in runs]
+    """The full look at a fitted program, at many rows of every run."""
     params = np.asarray(request["parameters"], dtype=float)
-    tolerance = float(request["tolerance"])
-    return {"found": _obstacle(function, runs, params, rows, tolerance, True)}
+    rows = request["look_at"]
+    return {"found": _obstacle(function, _runs(request), params, rows, request, True)}
 
 
 def _solve(functions, request: dict) -> dict:

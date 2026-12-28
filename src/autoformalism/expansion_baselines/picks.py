@@ -166,7 +166,8 @@ def _programs(
     """Programs of LLM-SR, which can read the rows of a run so far.
 
     A program that gives every training row the same rate alone as within the table
-    is a differential equation and is solved as one. The others run along the grid.
+    is a differential equation and is solved as one. The others run along the grid, on
+    the rows so far and as many copies of the present row as a run is long.
     """
     found = {
         k: (check_program(r["function"], tuple(r["variables"])), r["parameters"])
@@ -192,6 +193,7 @@ def _programs(
         },
         "channels": list(table.channels),
         "step": step,
+        "padding": table.padding,
         "reads_only_the_present": solved is not None,
         "context": context.model_dump(mode="json"),
     }
@@ -594,7 +596,7 @@ def _best_programs(
 ) -> tuple[Pick | dict, float]:
     """Each output's best program among its first samples, as one model.
 
-    The seconds are those of all looks and fits that were needed for it.
+    The seconds are those of the last step, as ``samples`` counts them.
     """
     kept, seconds, searches = {}, 0.0, _searches(task)
     for output, search in searches.items():
@@ -620,7 +622,8 @@ def _best_programs(
     model["samples"] = {k: one.sample for k, one in kept.items()}
     remark = "; ".join(
         f"{k}: passed over {one.passed_over} better programs that cannot be computed "
-        f"in a forecast (best score {one.best_score:.4g}, kept {one.score:.4g})"
+        f"in a forecast: {one.ahead} read later rows, {one.stops} do not run on a "
+        f"single run (best score {one.best_score:.4g}, kept {one.score:.4g})"
         for k, one in kept.items()
         if one.passed_over
     )

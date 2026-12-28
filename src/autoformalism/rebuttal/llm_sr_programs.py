@@ -182,6 +182,11 @@ FORBIDDEN_NAMES = frozenset({
 })
 
 
+#: Attributes that programs look for on their arrays, which do not have them, as in
+#: ``if hasattr(level, "time"): t = getattr(level, "time")``.
+SOUGHT_ON_ARRAYS = frozenset({"time", "index", "columns", "name", "values", "dt"})
+
+
 class ProgramRefused(InexpressibleProgram):
     """A program outside the allowlist, or one that failed to run."""
 
@@ -234,11 +239,44 @@ def check_program(source: str, variables: Sequence[str]) -> CheckedProgram:
     nodes = list(ast.walk(module))
     if len(nodes) > MAX_NODES:
         raise ProgramRefused("the program is too large", f"{len(nodes)} nodes")
+    harmless = _harmless_forms(function, nodes)
     for node in nodes:
-        _check_node(node)
+        if id(node) not in harmless:
+            _check_node(node)
     return CheckedProgram(
         source=textwrap.dedent(source), name=function.name, variables=tuple(variables)
     )
+
+
+def _harmless_forms(function: ast.FunctionDef, nodes: Sequence[ast.AST]) -> set[int]:
+    """Two forms whose names are refused elsewhere, as the ids of the nodes concerned.
+
+    ``getattr`` with a written-out name that a program may use anyway; the worker's own
+    ``getattr`` answers for arrays and numbers only. And a result that is stored on the
+    function itself under a public name. Reading it back stays refused, because that
+    would carry something from one call to the next.
+    """
+    found = set()
+    for node in nodes:
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "getattr"
+            and len(node.args) in (2, 3)
+            and not node.keywords
+            and isinstance(node.args[1], ast.Constant)
+            and node.args[1].value in ALLOWED_ATTRIBUTES | SOUGHT_ON_ARRAYS
+        ):
+            found.add(id(node.func))
+        for target in node.targets if isinstance(node, ast.Assign) else ():
+            if (
+                isinstance(target, ast.Attribute)
+                and isinstance(target.value, ast.Name)
+                and target.value.id == function.name
+                and not target.attr.startswith("_")
+            ):
+                found.add(id(target))
+    return found
 
 
 def _check_node(node: ast.AST) -> None:
@@ -479,6 +517,32 @@ FIRST_LOOK = (
     (1.0,) * MAX_NPARAMS,
     tuple(0.31 + 0.17 * number for number in range(MAX_NPARAMS)),
 )
+#: One of the two reasons why a program cannot be computed in a forecast. The other is
+#: that it does not run on a single run, or gives a value there that is not finite.
+READS_LATER_ROWS = "it reads later rows"
+
+
+def _look_request(
+    mode: str,
+    programs: Sequence[CheckedProgram],
+    values: NDArray[np.float64],
+    rows_per_trajectory: Sequence[int],
+    look_at: Sequence[Sequence[int]],
+    **more,
+) -> dict:
+    if sum(rows_per_trajectory) != len(values):
+        raise ValueError("the trajectories' rows do not add up to the table")
+    return {
+        "mode": mode,
+        "sources": [program.source for program in programs],
+        "names": [program.name for program in programs],
+        "inputs": np.asarray(values, dtype=float).tolist(),
+        "rows": list(rows_per_trajectory),
+        "look_at": [list(rows) for rows in look_at],
+        "padding": max(rows_per_trajectory),
+        "tolerance": LOOK_AHEAD_TOLERANCE,
+        **more,
+    }
 
 
 def screen_programs(
@@ -492,21 +556,20 @@ def screen_programs(
     """Why programs cannot be computed in a forecast, as far as a first look says.
 
     The list ends with the first program for which it is None: nothing was found, or
-    only ``forecast_obstacle`` can tell. There is no fit, only some rows of every run
-    are tried (``look_at``), and all programs share one process, so thousands of them
-    take minutes. If one of them ends that process, each is looked at alone.
+    only ``forecast_obstacle`` can tell. There is no fit, every run is tried up to a
+    few rows only (``look_at``), and all programs share one process, so thousands of
+    them take minutes. If one of them ends that process, each is looked at alone.
     """
-    request = {
-        "mode": "screen",
-        "sources": [program.source for program in programs],
-        "names": [program.name for program in programs],
-        "inputs": np.asarray(values, dtype=float).tolist(),
-        "rows": list(rows_per_trajectory),
-        "look_at": [list(rows) for rows in look_at],
-        "vectors": [list(vector) for vector in FIRST_LOOK],
-        "tolerance": LOOK_AHEAD_TOLERANCE,
-        "seconds_each": seconds,
-    }
+    vectors = [list(vector) for vector in FIRST_LOOK]
+    request = _look_request(
+        "screen",
+        programs,
+        values,
+        rows_per_trajectory,
+        look_at,
+        vectors=vectors,
+        seconds_each=seconds,
+    )
     try:
         reply = run_worker(request, seconds=(seconds + 5.0) * len(programs) + 60.0)
         return [None if item is None else _said(item) for item in reply["found"]]
@@ -526,8 +589,8 @@ def screen_programs(
 def _said(item: dict) -> str:
     """A worker's finding in words."""
     if "ahead" in item:
-        return "it reads later rows"
-    return f"it does not run on the rows of a run so far: {item['stops']['reason']}"
+        return READS_LATER_ROWS
+    return f"it does not run on a single run: {item['stops']}"
 
 
 def forecast_obstacle(
@@ -535,29 +598,21 @@ def forecast_obstacle(
     parameters: Sequence[float],
     values: NDArray[np.float64],
     rows_per_trajectory: Sequence[int],
+    look_at: Sequence[Sequence[int]],
     *,
     seconds: float = 3600.0,
 ) -> str | None:
     """Why a fitted program cannot be computed in a forecast, or None if it can.
 
-    It can if it gives a finite value at every row of every training run from the rows
-    of that run so far, and if the later rows of the run do not change that value.
+    It can if it gives finite values on every training run alone, and if no value up to
+    a row in ``look_at`` changes when copies of that row replace the later ones.
     """
-    if sum(rows_per_trajectory) != len(values):
-        raise ValueError("the trajectories' rows do not add up to the table")
-    reply = run_worker(
-        {
-            "mode": "causal",
-            "sources": [program.source],
-            "names": [program.name],
-            "parameters": list(parameters),
-            "inputs": np.asarray(values, dtype=float).tolist(),
-            "rows": list(rows_per_trajectory),
-            "tolerance": LOOK_AHEAD_TOLERANCE,
-        },
-        seconds=seconds,
+    parameters = list(parameters)
+    request = _look_request(
+        "causal", [program], values, rows_per_trajectory, look_at, parameters=parameters
     )
-    return None if reply["found"] is None else _said(reply["found"])
+    found = run_worker(request, seconds=seconds)["found"]
+    return None if found is None else _said(found)
 
 
 # --- rolling out along the observation grid --------------------------------
@@ -631,11 +686,13 @@ def program_rollouts(
     *,
     step: float,
     seconds: float = 60.0,
+    padding: int = 0,
 ) -> list[dict]:
     """Each trajectory rolled out along its grid, or why it could not be.
 
     Only the first row of the targets is read. ``seconds`` bounds each trajectory.
     The worker as a whole can refuse the request, which raises ``ProgramRefused``.
+    ``padding`` copies of the present row follow the rows so far (see the worker).
     """
     ordered = [programs[target] for target in targets]
     reply = run_worker(
@@ -651,6 +708,7 @@ def program_rollouts(
             "target_columns": [list(channels).index(target) for target in targets],
             "step": step,
             "seconds_per_trajectory": seconds,
+            "padding": padding,
         },
         seconds=seconds * len(trajectories) + 60.0,
     )

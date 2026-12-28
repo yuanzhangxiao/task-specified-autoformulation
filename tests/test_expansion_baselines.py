@@ -764,10 +764,10 @@ AHEAD = {
     ),
 }
 STOPS = {
-    "two rows are needed": "    return params[0] * (level + level[1])\n",
-    "a shape that only a long run has": (
-        "    old = np.concatenate([np.zeros(2), level[:-2]])\n"
-        "    return params[0] * level + params[1] * old\n"
+    "a row that a single run does not have": "    return level + inflow[700]\n",
+    "nothing without the whole table": (
+        "    if len(level) < 900:\n        raise ValueError('too short')\n"
+        "    return params[0] * level\n"
     ),
 }
 FINE = {
@@ -787,6 +787,16 @@ FINE = {
         "    change = np.diff(inflow, prepend=inflow[0])\n"
         "    return params[0] * change + params[1] * np.cumsum(inflow) / 1000\n"
     ),
+    "a delay that stops on few rows": (
+        "    old = np.concatenate([np.zeros(5), level[:-5]])\n"
+        "    return params[0] * level + params[1] * old\n"
+    ),
+    "a second row that is always there": (
+        "    return params[0] * level + 0 * level[1]\n"
+    ),
+    "values without end before the fit": (
+        "    return params[0] * level + np.exp(9999 * params[1] * level)\n"
+    ),
     "a causal filter": (
         "    kernel = np.exp(-np.arange(20) / 5)\n"
         "    return params[0] * np.convolve(inflow, kernel)[: len(inflow)]\n"
@@ -800,35 +810,63 @@ def _first_look(table: samples.Table, *programs, seconds=30.0) -> list[str | Non
     )
 
 
+def _close_look(table: samples.Table, program, parameters=(1.0,) * 10) -> str | None:
+    rows = table.look_at(closely=True)
+    return forecast_obstacle(program, parameters, table.values, table.rows, rows)
+
+
 @pytest.mark.parametrize("name", [*AHEAD, *STOPS, *FINE])
 def test_both_looks_know_what_can_be_computed_in_a_forecast(name):
     """The quick look before the fit, and the look at every row with coefficients."""
     table, body = _table(), {**AHEAD, **STOPS, **FINE}[name]
     program = check_program(HEAD + body, ("level", "inflow"))
-    parameters = tuple(0.2 + 0.1 * i for i in range(10))
+    parameters = (0.2, -0.3, *(0.4 + 0.1 * i for i in range(8)))
     (first,) = _first_look(table, program)
-    full = forecast_obstacle(program, parameters, table.values, table.rows)
+    full = _close_look(table, program, parameters)
     if name in FINE:
         assert first is None and full is None
     elif name in STOPS:
-        assert "does not run on the rows" in first and "does not run" in full
+        assert "does not run on a single run" in first and "does not run" in full
     else:
         assert "reads later rows" in first and "reads later rows" in full
 
 
-def test_the_look_at_every_row_finds_what_the_first_look_cannot():
+def test_the_close_look_finds_what_the_first_look_cannot():
     """A look ahead at one row only, and a run that starts at an infinite value."""
     table = _table()
     once = (
         "    after = np.append(level[1:], level[-1])\n"
-        "    return params[0] * np.where(np.arange(len(level)) == 12, after, level)\n"
+        "    return params[0] * np.where(np.arange(len(level)) == 40, after, level)\n"
     )
     infinite = "    return params[0] * level / (level[0] - 0.6)\n"
     for body, reason in ((once, "reads later rows"), (infinite, "not finite")):
         program = check_program(HEAD + body, ("level", "inflow"))
         assert _first_look(table, program) == [None]
-        said = forecast_obstacle(program, (1.0,) * 10, table.values, table.rows)
-        assert reason in said
+        assert reason in _close_look(table, program)
+
+
+def test_the_looks_try_the_rows_before_an_input_changes():
+    table = _table()
+    first, close = table.look_at(), table.look_at(closely=True)
+    inflow = table.values[:, 1].reshape(16, -1)
+    assert table.padding == 61 and len(first) == len(close) == 16
+    for run, some, many in zip(inflow, first, close, strict=True):
+        assert {0, 1, 2, 30} <= set(some) <= set(many) | {30}
+        assert {0, 1, 2, 3, 4, 10, 20, 60} <= set(many) and max(many) == 60
+        steps = np.flatnonzero(np.abs(np.diff(run)) > 1e-9)
+        assert set(steps[:1]) <= set(some) and set(steps) <= set(many)
+
+
+def test_a_delay_starts_its_forecast_with_the_rows_that_there_are():
+    """Without the copies of the present row it stops at once."""
+    body = FINE["a delay that stops on few rows"]
+    parameters = (-0.5, -0.2, *(1.0,) * 8)
+    model = _program(body, present=False, parameters=parameters)
+    run = _run(1.0, 0.2)
+    level = forecast.rollouts(model, [run])[0]["level"]
+    slope = np.diff(level[:4]) / 0.1  # nothing has arrived from five rows ago
+    assert np.allclose(slope, -0.5 * (level[:3] + level[1:4]) / 2, rtol=2e-2)
+    assert "row 0: ValueError" in forecast.rollouts(model | {"padding": 0}, [run])[0]
 
 
 def test_a_name_that_only_we_do_not_offer_is_not_the_programs_fault():
@@ -838,7 +876,7 @@ def test_a_name_that_only_we_do_not_offer_is_not_the_programs_fault():
     program = check_program(HEAD + body, ("level", "inflow"))
     assert _first_look(table, program) == [None]
     with pytest.raises(ProgramRefused, match="NameError"):
-        forecast_obstacle(program, (1.0,) * 10, table.values, table.rows)
+        _close_look(table, program)
 
 
 def test_the_first_look_ends_with_the_first_program_that_has_no_obstacle():
@@ -890,7 +928,7 @@ def test_llm_sr_keeps_its_best_program_that_can_be_computed_in_a_forecast(tmp_pa
         (-0.1, AHEAD["a central difference"]),
         (None, FINE["a memory"]),
         (-0.3, FINE["a memory"]),
-        (-0.2, STOPS["a shape that only a long run has"]),
+        (-0.2, STOPS["a row that a single run does not have"]),
         (-0.05, AHEAD["the next input, which is constant nearly everywhere"]),
         (-0.3, FINE["the row before"]),
     ]
@@ -900,15 +938,43 @@ def test_llm_sr_keeps_its_best_program_that_can_be_computed_in_a_forecast(tmp_pa
         "sample_order"
     ]
     kept = search.best()
-    assert (kept.sample, kept.passed_over, kept.best_score) == (3, 3, -0.05)
+    assert (kept.sample, kept.ahead, kept.stops) == (3, 2, 1)
+    assert (kept.score, kept.best_score) == (-0.3, -0.05)
     assert kept.equation is None and kept.record["name"] == "equation"
-    assert [n for n, _ in search.obstacles()] == [5, 1, 4]
     assert 0.1 < kept.seconds < 60
     assert search.best() == kept  # looked at once, and charged again in full
     early = search.best(last=2)
     assert (early.sample, early.passed_over, early.best_score) == (0, 1, -0.1)
     assert early.equation is not None and early.seconds < kept.seconds
     assert _search(tmp_path / "none", [(None, FINE["a memory"])]).best() is None
+
+
+def test_the_fit_of_a_program_that_is_passed_over_does_not_count_twice(
+    tmp_path, monkeypatch
+):
+    old = "    old = np.roll(level, 1)\n    return params[0] * level + 0 * old\n"
+    search = _search(tmp_path / "s", [(-0.5, FINE["a memory"]), (-0.1, old)])
+    clock = [0.0]
+    monkeypatch.setattr(samples.processor, "used", lambda: clock[0])
+    real = samples.recover_picks, samples.forecast_obstacle, samples.screen_programs
+
+    def costs(function, seconds):
+        def call(*arguments, **named):
+            clock[0] += seconds
+            return function(*arguments, **named)
+
+        return call
+
+    monkeypatch.setattr(samples, "recover_picks", costs(real[0], 1000.0))
+    monkeypatch.setattr(
+        samples,
+        "forecast_obstacle",
+        costs(lambda program, *_: "stops" if "old" in program.source else None, 10.0),
+    )
+    monkeypatch.setattr(samples, "screen_programs", costs(real[2], 1.0))
+    kept = search.best()
+    assert (kept.sample, kept.ahead, kept.stops) == (0, 0, 1)
+    assert kept.seconds == 2 * 1.0 + 2 * 10.0 + 1000.0
 
 
 def test_a_better_program_that_our_list_refuses_is_read_by_a_person(
@@ -955,6 +1021,7 @@ def test_a_model_of_llm_sr_says_what_was_passed_over(release, tmp_path):
     whole = picks.published(task)
     assert whole.status == "ready" and whole.model["samples"] == {"level": 2}
     assert "passed over 1 better programs that cannot be computed" in whole.remark
+    assert "1 read later rows, 0 do not run on a single run" in whole.remark
     assert "best score -0.1, kept -0.4" in whole.remark
     assert whole.cut is None and 75.0 < whole.seconds < 200.0
     same = picks.common(task, 1e4)
@@ -1046,6 +1113,7 @@ def _program(body: str, present: bool, step=0.1, parameters=(1.0,) * 10) -> dict
         "programs": {"level": program | {"parameters": list(parameters)}},
         "channels": ["level", "inflow"],
         "step": step,
+        "padding": 61,
         "reads_only_the_present": present,
         "context": context.model_dump(mode="json"),
     }

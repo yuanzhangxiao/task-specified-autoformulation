@@ -7,16 +7,19 @@ forecast. The project lead decided on 28 December 2026, before the searches, tha
 then keeps the best program that can be computed in a forecast.
 
 The samples of a search are taken in the order of LLM-SR's own scores. As in a forecast,
-a program gets one run, and of that run the rows up to some row. It is passed over if it
-does not run there, if its value is not finite, or if later rows of the run change that
-value. Accuracy plays no part. The program that every search starts from can always be
-computed, so there is always one to keep.
+a program gets one run, and of that run the rows up to some row. Copies of that row
+follow, because LLM-SR always hands a program a long table, and some programs need one:
+a delay of five rows stops on four. A program is passed over if it does not run, if a
+value is not finite, or if the true later rows would change a value. Accuracy plays no
+part. The program that every search starts from can always be computed, so there is
+always one to keep.
 
 LLM-SR throws the coefficients of its fits away, and a new fit of thousands of programs
 would take hours. So a first look at a few rows comes before the fit
-(``screen_programs``), and only what passes it is fitted and tried at every row
-(``forecast_obstacle``). All of this is processor time that LLM-SR needs for its model,
-and it counts as such.
+(``screen_programs``), and only what passes it is fitted and tried at many rows
+(``forecast_obstacle``). LLM-SR is charged with all looks and with the fit of the
+program it keeps. The fit of a program that is passed over only repeats what the search
+has done and been charged with, so it does not count twice.
 
 A few programs use names that our list of allowed names refuses, so they cannot run
 here. None of them is dropped silently: if one is better than the program to keep, a
@@ -36,6 +39,7 @@ import numpy as np
 from autoformalism.expansion_baselines import processor
 from autoformalism.rebuttal.llm_sr_driver import recover_picks
 from autoformalism.rebuttal.llm_sr_programs import (
+    READS_LATER_ROWS,
     ProgramRefused,
     check_program,
     forecast_obstacle,
@@ -76,19 +80,35 @@ class Table:
     labels: np.ndarray
     rows: tuple[int, ...]
 
-    def look_at(self) -> list[list[int]]:
-        """The rows of every run at which the first look tries a program.
+    @property
+    def padding(self) -> int:
+        """How many copies of the present row follow the rows so far: one run."""
+        return max(self.rows)
 
-        They are the first three, the middle, and the last row before the largest change
-        of every input: a program that reads one row ahead shows itself there, though an
-        input is constant elsewhere.
+    def look_at(self, closely: bool = False) -> list[list[int]]:
+        """Up to which rows a program is tried on every run.
+
+        The first look takes the first three, the middle, and the last row before the
+        largest change of every input: a program that reads one row ahead shows itself
+        there, though an input is constant elsewhere. The close look takes the first
+        five, every tenth, and the rows before the five largest changes.
         """
         found, start = [], 0
         inputs = [i for i, c in enumerate(self.channels) if c not in self.targets]
         for rows in self.rows:
             change = np.abs(np.diff(self.values[start : start + rows, inputs], axis=0))
-            before = {int(c.argmax()) for c in change.T if c.max() > 0}
-            found.append(sorted({*range(min(3, rows)), rows // 2, *before}))
+            order = np.argsort(-change, axis=0, kind="stable")[: 5 if closely else 1]
+            before = {
+                int(row)
+                for column in range(len(inputs))
+                for row in order[:, column]
+                if change[row, column] > 0
+            }
+            if closely:
+                usual = {*range(min(5, rows)), *range(0, rows, 10), rows - 1}
+            else:
+                usual = {*range(min(3, rows)), rows // 2}
+            found.append(sorted(usual | before))
             start += rows
         return found
 
@@ -101,9 +121,26 @@ class Kept:
     score: float
     record: dict
     equation: str | None  # if it is an equation of the present values
-    passed_over: int  # better samples that cannot be computed in a forecast
+    ahead: int  # better samples that read later rows
+    stops: int  # better samples that do not run on a single run
     best_score: float  # of all samples, also of those
-    seconds: float  # processor time of the looks and fits that led to it
+    seconds: float  # processor time of all looks and of its own fit
+
+    @property
+    def passed_over(self) -> int:
+        """Better samples that cannot be computed in a forecast."""
+        return self.ahead + self.stops
+
+
+@dataclass(frozen=True)
+class Fitted:
+    """A sample with LLM-SR's own fit, and why it cannot be computed in a forecast."""
+
+    record: dict
+    equation: str | None
+    obstacle: str | None
+    fit_seconds: float
+    look_seconds: float
 
 
 @dataclass
@@ -111,7 +148,7 @@ class Search:
     """The samples of one output, in the order of their scores.
 
     Every sample is looked at once, also if the search is read at several moments. The
-    seconds are remembered, so that each reading is charged with all it needs.
+    seconds are remembered, so that each reading is charged in full.
     """
 
     folder: Path
@@ -121,7 +158,7 @@ class Search:
     _looks: dict[int, tuple[str | ProgramRefused | None, float]] = field(
         default_factory=dict
     )
-    _fits: dict[int, tuple[str | dict, float]] = field(default_factory=dict)
+    _fits: dict[int, Fitted] = field(default_factory=dict)
 
     def ranked(self, last: int | None = None) -> list[dict]:
         """Samples with a score, best first; equal scores in the order of their files.
@@ -145,7 +182,7 @@ class Search:
 
     def best(self, last: int | None = None) -> Kept | None:
         """The best sample that can be computed in a forecast; None without a sample."""
-        ranked, seconds, unread = self.ranked(last), 0.0, []
+        ranked, seconds, unread, over = self.ranked(last), 0.0, [], []
         for place, sample in enumerate(ranked):
             order = sample["sample_order"]
             if order not in self._looks:
@@ -155,33 +192,31 @@ class Search:
             if isinstance(obstacle, ProgramRefused):
                 unread.append(f"{order} ({obstacle}; {digest(sample)})")
                 continue
+            if obstacle is None:
+                one = self._fitted(sample)
+                obstacle, seconds = one.obstacle, seconds + one.look_seconds
             if obstacle is not None:
+                over.append(obstacle)
                 continue
-            found, spent = self._fitted(sample)
-            seconds += spent
-            if isinstance(found, dict):
-                if unread:
-                    raise RefusedHere(
-                        f"{self.folder}: our list refuses {len(unread)} programs that "
-                        f"are better than sample {order}: {'; '.join(unread)}"
-                    )
-                record, equation = found["record"], found["equation"]
-                best = float(ranked[0]["score"])
-                score = float(sample["score"])
-                return Kept(order, score, record, equation, place, best, seconds)
+            if unread:
+                raise RefusedHere(
+                    f"{self.folder}: our list refuses {len(unread)} programs that "
+                    f"are better than sample {order}: {'; '.join(unread)}"
+                )
+            ahead = sum(said == READS_LATER_ROWS for said in over)
+            return Kept(
+                sample=order,
+                score=float(sample["score"]),
+                record=one.record,
+                equation=one.equation,
+                ahead=ahead,
+                stops=len(over) - ahead,
+                best_score=float(ranked[0]["score"]),
+                seconds=seconds + one.fit_seconds,
+            )
         if unread:
             raise RefusedHere(f"{self.folder}: our list refuses {'; '.join(unread)}")
         return None
-
-    def obstacles(self, last: int | None = None) -> list[tuple[int, str]]:
-        """The samples that were passed over so far, and why."""
-        why = {n: str(said) for n, (said, _) in self._looks.items() if said}
-        why |= {n: said for n, (said, _) in self._fits.items() if isinstance(said, str)}
-        return [
-            (s["sample_order"], why[s["sample_order"]])
-            for s in self.ranked(last)
-            if s["sample_order"] in why
-        ]
 
     def _look(self, coming: Sequence[dict]) -> None:
         """A first look at the next samples, up to the first without an obstacle."""
@@ -203,34 +238,40 @@ class Search:
         each = (processor.used() - before) / len(found)
         self._looks |= {number: (obstacle, each) for number, obstacle in found.items()}
 
-    def _fitted(self, sample: dict) -> tuple[str | dict, float]:
-        """LLM-SR's own fit of a sample and the look at every row, or what is wrong."""
+    def _fitted(self, sample: dict) -> Fitted:
+        """LLM-SR's own fit of a sample, and the close look."""
         number, table = sample["sample_order"], self.table
-        if number not in self._fits:
-            before = processor.used()
-            found = recover_picks(
-                picks={self.output: {**sample, "score": float(sample["score"])}},
-                channels=table.channels,
-                targets=(self.output,),
-                description=table.description,
-                values=table.values,
-                labels=table.labels[:, [table.targets.index(self.output)]],
-                rows=table.rows,
-            )
-            if found.refused:  # it ran in LLM-SR's own evaluator, so this is ours
-                raise RefusedHere(f"{self.folder}, sample {number}: {found.refused[0]}")
-            equation = found.equations.get(self.output)
-            obstacle = None
-            if equation is None:
-                program, parameters = found.programs[self.output]
-                try:
-                    obstacle = forecast_obstacle(
-                        program, parameters, table.values, table.rows
-                    )
-                except ProgramRefused as refusal:
-                    raise RefusedHere(
-                        f"{self.folder}, sample {number}: {refusal}"
-                    ) from refusal
-            record = {"record": found.records[self.output], "equation": equation}
-            self._fits[number] = obstacle or record, processor.used() - before
+        if number in self._fits:
+            return self._fits[number]
+        times = [processor.used()]
+        found = recover_picks(
+            picks={self.output: {**sample, "score": float(sample["score"])}},
+            channels=table.channels,
+            targets=(self.output,),
+            description=table.description,
+            values=table.values,
+            labels=table.labels[:, [table.targets.index(self.output)]],
+            rows=table.rows,
+        )
+        times.append(processor.used())
+        # It ran in LLM-SR's own evaluator, so what fails here is ours.
+        if found.refused:
+            raise RefusedHere(f"{self.folder}, sample {number}: {found.refused[0]}")
+        equation, obstacle = found.equations.get(self.output), None
+        if equation is None:
+            try:
+                obstacle = forecast_obstacle(
+                    *found.programs[self.output],
+                    table.values,
+                    table.rows,
+                    table.look_at(closely=True),
+                )
+            except ProgramRefused as refusal:
+                said = f"{self.folder}, sample {number}: {refusal}"
+                raise RefusedHere(said) from refusal
+        times.append(processor.used())
+        fit, look = np.diff(times).tolist()
+        self._fits[number] = Fitted(
+            found.records[self.output], equation, obstacle, fit, look
+        )
         return self._fits[number]
