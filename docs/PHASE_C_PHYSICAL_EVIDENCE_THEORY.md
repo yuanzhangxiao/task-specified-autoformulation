@@ -203,3 +203,42 @@ With two rivals and nonsingular covariance a one-dimensional conditional Gaussia
 If an alternative agrees on every accessible distribution, its posterior odds against 0 remain at the prior odds. The posterior for 0 cannot exceed its share among observationally identical worlds. This persists under adaptive choices of indistinguishable experiments. An independently measured copy and a true driver can therefore be impossible to distinguish. A causal conclusion depends on the observation map, the specificity of the intervention and the supplied competing predictions. Even a small unintended perturbation can have a large effect if an unmeasured transfer gain is unbounded.
 
 The three-world example in the study illustrates this conditional calculation. Its minimum is for **relative posterior preference** among fully specified worlds. The separate absolute-error gate in Section 3, extra unidentified alternatives and interference budgets define different decisions. The optional goodness-of-fit veto for a fixed prediction can detect a gross miss. Failure to reject that prediction does not certify the RMS tolerance. Do not multiply a measurement posterior by a causal posterior computed from the same observations.
+
+## 7. How much can one experiment endorse?
+
+The same observation can support an association while failing to distinguish two explanations. Fix an ordered sequence of rival sets $\mathcal R_1\subseteq \dots\subseteq\mathcal R_K$ before measuring. The first may consist only of a constant. The researcher may add successively richer hypotheses. For the same target $T$, tolerance, bias allowance, readings and priors, define
+
+$$
+ E_i=\left\{d_T(\mu)<l,\quad
+     \min_{R\in\mathcal R_i}d_R(\mu)>h\right\}.
+$$
+
+These events satisfy $E_1\supseteq\dots\supseteq E_K$. [Evaluate](../scripts/physical_evidence/nested.py) them in order using the two gates of Section 3. Stop on the first failure, including any missing or unsupported calculation. Return the strongest consecutive claim, or abstain if the first fails. A stopped comparison says nothing by itself about which clause failed.
+
+**Proposition 4.** For a fixed experiment the probability of issuing any false claim along this sequence is at most $\alpha$. For any observed vector resulting in at least one endorsement, the posterior probability that all issued claims hold is at least $q$ under every prior covered by the joint lower bound.
+
+**Proof.** For a fixed true mean, either all claims are true or there is a first false claim $E_j$. Any false endorsement requires passing $j$. By Proposition 2 this has probability at most $\alpha$, without assuming independence across comparisons. For the second statement, conditional on the observed vector the issued depth $k$ is known and the intersection of issued events is precisely $E_k$. Its posterior cleared the cutoff. This proves both statements. The Bayesian conclusion conditions on the complete observation and declared model for the sensor.
+
+One can allocate $\alpha_i$ across separately assessed states and sum those error bounds. The sequence itself needs no further division. This does not protect an investigation that picks the tolerance, list of rival groups, physical link or most favorable design after looking at the same readings. A series of measurements with optional stopping also needs its own procedure. The empirical study used related follow-ups on familiar systems. Its results illustrate the sensitivity to those decisions.
+
+### When two interpretations use the same information
+
+Suppose $\dot y=(a+bz)y$ with shared coefficients, $b\ne0$, $y(0)\ne0$ and locally integrable $z$. The solution preserves sign, and almost everywhere
+
+$$
+ g=(\log|y|)'=a+bz.
+$$
+
+Known $a,b$ and a continuous exact trajectory determine the realized $z$ almost everywhere. With both unknown, this relation alone leaves affine ambiguity. The target calibration spaces $\mathrm{span}(\mathbf1,z)$ and $\mathrm{span}(\mathbf1,g)$ coincide. At $y(0)=0$ the output is identically zero and at $b=0$ it carries no information on $z$ through this equation.
+
+**Proposition 5.** Let $R$ contain an intercept and let $\eta+\beta z$ be a best common calibration of the proposed state to $\mu$. Then
+
+$$
+ d_R(\mu)-d_T(\mu)\le |\beta|\,d_R(z).
+$$
+
+**Proof.** Approximate $\mu$ by $\eta+\beta P_R z\in R$ and apply the triangle inequality. Thus $|\beta|d_R(z)>2B$ is necessary for the bias-protected pair of strict inequalities. If $R$ contains the exact growth rate and an intercept, then $T\subseteq R$. In that case no amount of replication distinguishes the representations by this test. The weaker measurement claim can still hold.
+
+The exact identity uses the **model's** $y$. Applying a backward log difference to the **recorded** public signal is an empirical comparison. For a true solution and $h_i=t_i-t_{i-1}>0$, the difference divided by $h_i$ is $a+b\bar z_i$, where $\bar z_i$ is the interval mean. Any within-interval perturbation of zero integral preserves the endpoints in this equation. Equality to instantaneous $z(t_i)$ therefore requires more information. With independent additive errors on the log scale of variance $\sigma_y^2$, the rate errors have variance $2\sigma_y^2/h_i^2$ and adjacent covariance $-\sigma_y^2/(h_i h_{i+1})$ by differencing. Level noise, especially near zero, needs an observation model on the original scale. A transformed record never supplies a second independent likelihood.
+
+Finally let $\dot z=u-z$ and measure $z$. Replace $z$ in the growth equation by $c$ with $\dot c=u-c$ and $c(0)=z(0)$. All public and sensor records agree under every common input by uniqueness. A selective instantaneous change $\delta$ to $z$ versus a sham shifts $\log|y(t)|$ by $b\delta(1-e^{-t})$ under the first mechanism and by zero under the second. If the perturbation also changes $c$ by the same amount, this distinction vanishes. The information calculation in Section 6 must therefore describe actual selectivity and the competing mechanisms. A good observation map alone cannot establish a mediator.

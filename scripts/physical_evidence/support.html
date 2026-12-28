@@ -1,0 +1,35 @@
+<section id="support">
+  <div class="over">Main result &nbsp; / &nbsp; Nine development systems · Training observations only</div>
+  <h2>Four states tracked a separate measurement over the full grid.</h2>
+  <p>All nine models passed the mathematical checks. Six had a unique link from the required role to a separately recorded quantity. We left the other three interpretations open. Of the six linked states, five tracked that quantity at selected times and four did so over the entire sampled trajectory. None ruled out every tested representation at <em>both</em> resolutions.</p>
+  <p class="takeaway"><strong>What can we endorse?</strong> A stable relationship between a fitted state and a measured quantity under stated conditions. Whether another formula also works, whether the state can be forecast and whether the quantity causes the output are separate questions.</p>
+  <p>Four training events supplied 12 pilot readings. We took the sensor’s standard deviation on this pilot as one unit, <i>S</i>. We then checked 12 other events at two times each, and separately at all 601 recorded times. A match requires pooled RMS error below 0.10 <i>S</i> for one common calibration across events, with every listed alternative above 0.10 <i>S</i>. Each resolution gets its own calibration.</p>
+  <figure>
+    <img width="2025" height="1590" style="width:100%;height:auto" alt="Four states track the full grid. A calculation from photon growth can reproduce inversion although the frozen ODE is far more accurate." src="data:image/png;base64,<!--SUPPORT_PNG-->">
+    <figcaption>Clean simulator readings. We test whether one shared offset and gain can work. A shared match retains the simpler tracking claim. The bottom example deliberately shows the event with the largest reconstruction error. The threshold applies to all events pooled.</figcaption>
+  </figure>
+  <h3>How many independent readings would suffice?</h3>
+  <p>The following counts answer a hypothetical question. Suppose the recorded trajectory is the true mean, and each new sensor reading has independent Gaussian error of known SD 0.10 <i>S</i>. How many repeats at each of 24 positions give at least 90% probability of correctly endorsing a true claim?</p>
+  <!--COSTS-->
+  <p class="note">Tracking requires that the fitted state works and a constant does not. The stronger question also rules out the original alternative states and a linear combination of current observations and time. Both total columns include the 12 clean pilot readings. A miss means the fitted state exceeds tolerance even on the clean panel. The benchmark measurements are clean. We used the same posterior lower bound of 95% and error level of 0.05/9 for each question. These counts apply only to the selected positions, stated tolerance and prior family.</p>
+  <p>For Y, 60 readings are enough to support tracking. Ruling out the original alternatives takes 228. Adding a quadratic rival changes the question again. That rival also meets tolerance at the selected times, so taking more repeats there cannot establish the stronger claim. Changing what we measure can help. Over all 601 times the quadratic rival fails.</p>
+  <details>
+    <summary>How the decision stops at the strongest defensible claim</summary>
+    <p>We start by testing tracking. Each next step keeps all earlier comparisons and adds a group of alternatives. First come the original linear combinations and alternative states. Next come products of current signals and a separate proxy with one lag. Finally, we test backward rates of change, including log rates for signals of strictly constant sign. The same rule is applied to every system. We stop at the first unresolved level. Each forecast stays available.</p>
+    <p>At every level the joint claim needs a posterior lower bound of at least 95% over the specified prior family. We also test its opposite at level 0.05/9. In one prespecified experiment, a false endorsement at any level would require passing the first false claim. This bounds the probability of any false endorsement across all nine questions by 5%, given the assumed noise law. Specify the measurement locations, rival sequence and budget before seeing the assessment readings. This development analysis explored alternatives after earlier results.</p>
+    <!--PASS_COUNTS-->
+    <p class="note">16,384 fresh simulated experiments per linked state. The count of repeats comes from the original pilot-only planner, before conditioning on each actual mean. The percentage shows how often the procedure reached at least the indicated level. These frequencies describe the decision under the archived mean. They are distinct from the probability of the claim given one set of readings.</p>
+    <!--POSTERIOR-->
+    <p class="note">The first simulated measurement array for each case illustrates what a user would receive. Each cell gives a posterior range over the working priors. An em dash means that an earlier check stopped the assessment. A positive decision also needs to pass the statistical check.</p>
+  </details>
+  <h3>Why measuring a state does not make it unique</h3>
+  <p>The laser equation has the form <i>y′ = (a + bz)y</i>. With a positive photon count <i>y</i>, its log growth rate equals <i>a + bz</i>. The average over the previous interval can be calculated from the current and previous photon counts. That calculation is another way to estimate the same quantity. It provides no independent measurement.</p>
+  <p>Both the ODE state and the growth calculation tracked measured inversion over the grid. Their pooled errors were below 0.00001 <i>S</i> and 0.08325 <i>S</i>, respectively. With calibration fixed on only the pilot, the ODE state still had error below 0.00001 <i>S</i>. Growth error rose to 0.15742 <i>S</i>. The ODE also forecasts without seeing subsequent photon counts.</p>
+  <details>
+    <summary>What changes with observation frequency and noise?</summary>
+    <!--RATES-->
+    <p>We tested each raw rate separately, and also log rates for sign-stable signals. We used no future samples and no differences across event boundaries. We shortened the window near the start, using zero at the very first sample. The shortest log-rate grid error was 0.08332 when event starts were omitted with the map unchanged.</p>
+    <p>All rates use the recorded public signals. With noisy readings, a difference can amplify error. For independent log-reading noise of SD <i>s</i> at interval <i>h</i>, the variance of a one-step rate is 2<i>s</i>²/<i>h</i>² and adjacent rates share noise. A derived signal cannot count as an independent likelihood term.</p>
+  </details>
+  <p class="note"><strong>Reading the supporting studies.</strong> The growth-rate comparison was motivated by inspecting the fitted equation and tested on all six linked systems. The next section documents what we found before adding that comparison. The remaining sections retain the earlier study designs and counts. All are retrospective. The causal example uses separate synthetic systems.</p>
+</section>
