@@ -70,6 +70,10 @@ fi
   echo "launch $(date -u +%FT%TZ) $*"
   echo "flavor $(curl -s --max-time 3 http://169.254.169.254/latest/meta-data/instance-type || echo unknown)"
   echo "model $(lscpu | sed -n 's/^Model name: *//p' | head -n 1), $(getconf _NPROCESSORS_ONLN) processors"
+  echo "service $(curl -s --max-time 60 -H 'Content-Type: application/json' \
+    -d '{"model":"gpt-oss-120b","messages":[{"role":"user","content":"Say yes."}],"max_tokens":64,"cache":{"no-cache":true}}' \
+    "${hosted}/v1/chat/completions" | "${py}" -c 'import json, sys
+print(json.load(sys.stdin).get("system_fingerprint"))' 2>/dev/null || echo unknown)"
 } >>"${root}/machine.txt"
 
 nohup setsid "${py}" scripts/expansion_baselines.py work --release "${release}" \

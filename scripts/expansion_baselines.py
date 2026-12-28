@@ -6,6 +6,7 @@
     work      do all searches of a run, each on its own processor
     status    say how far a run is
     freeze    write the models that are ready, and the list of their digests
+    check     run the final models on training runs, beside their campaigns' own errors
     forecast  answer the requests of a study with frozen models
 
 ``docs/EXPANSION_EXTERNAL_BASELINES.md`` explains the rules.
@@ -31,6 +32,7 @@ from autoformalism.expansion_baselines import (
 REPO = Path(__file__).resolve().parents[1]
 BUDGET = REPO / "configs/expansion_baselines/budget.json"
 HOME = Path(os.environ.get("AF_HOME", Path.home() / "af"))
+COMMANDS = ("stage", "prepare", "work", "status", "freeze", "check", "forecast")
 
 
 def _commit() -> str:
@@ -86,17 +88,14 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    command = {
-        name: commands.add_parser(name)
-        for name in ("stage", "prepare", "work", "status", "freeze", "forecast")
-    }
+    command = {name: commands.add_parser(name) for name in COMMANDS}
     command["stage"].add_argument("--packets", type=Path, required=True)
     command["stage"].add_argument("--output", type=Path, required=True)
     command["prepare"].add_argument("--plans", type=Path, required=True)
-    for name in ("prepare", "work", "status", "freeze"):
+    for name in ("prepare", "work", "status", "freeze", "check"):
         command[name].add_argument("--run", type=Path, required=True)
         command[name].add_argument("--release", type=Path, required=True)
-    for name in ("work", "status", "freeze"):
+    for name in ("work", "status", "freeze", "check"):
         command[name].add_argument("--methods", nargs="+", choices=picks.METHODS)
     command["work"].add_argument("--workers", nargs="+", required=True)
     command["status"].add_argument("--long", action="store_true")
@@ -105,7 +104,8 @@ def main() -> None:
     command["freeze"].add_argument(
         "--budgets", nargs="+", choices=picks.BUDGETS, default=list(picks.BUDGETS)
     )
-    command["forecast"].add_argument("--models", type=Path, required=True)
+    for name in ("check", "forecast"):
+        command[name].add_argument("--models", type=Path, required=True)
     command["forecast"].add_argument("--handout", type=Path, required=True)
     command["forecast"].add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -133,6 +133,10 @@ def main() -> None:
         _status(args)
     elif args.command == "freeze":
         _freeze(args)
+    elif args.command == "check":
+        for method in _methods(args.run, args.methods):
+            for task in picks.tasks(args.run, method, args.release):
+                print(json.dumps(forecast.compare(task, args.models)), flush=True)
     else:
         for row in forecast.answer_all(args.models, args.handout, args.output):
             print("{entry} {packet}: {failed} of {requested} failed".format(**row))

@@ -28,6 +28,7 @@ from time import monotonic
 
 import numpy as np
 
+from autoformalism.baselines.core import target_scales
 from autoformalism.baselines.d3_rollout import NativeMap
 from autoformalism.baselines.d3_rollout import predict as add_increments
 from autoformalism.baselines.hybrid_networks import NetworkSpec
@@ -44,6 +45,7 @@ from autoformalism.rebuttal.llm_sr_programs import (
     program_solutions,
     same_step,
 )
+from autoformalism.rebuttal.phase_c_baselines import load_cell
 from autoformalism.schemas import CandidateModel
 
 FORMAT = "expansion-forecast-1"  # the benchmark's submission format
@@ -357,11 +359,35 @@ def answer_all(models: Path, handout: Path, output: Path) -> list[dict]:
 
 
 # ------------------------------------------------------------- a check on training runs
+def compare(task: picks.Task, models: Path) -> dict:
+    """A final model run by this module, beside the error its campaign wrote down.
+
+    Both are on the four held-out training runs. This finds a model that was read or
+    is run differently from the way its method meant it.
+    """
+    entry = f"{task.method}.s{task.seed}.published"
+    path = models / entry / f"{task.packet}.json"
+    line = {"entry": entry, "packet": task.packet}
+    record = read_seal(path) if path.is_file() else {"status": "unfinished"}
+    if record["status"] != "ready":
+        return line | {"status": record["status"]}
+    data = load_cell(task.release, task.cell).dataset
+    found = replay_error(
+        record, data.validation.trajectories, target_scales(data.train, task.outputs)
+    )
+    wrote = picks.recorded_error(task)
+    same = wrote is not None and np.isclose(found, wrote, rtol=1e-3, atol=1e-9)
+    return line | {
+        "status": "same" if same else "DIFFERENT",
+        "campaign": wrote,
+        "forecast": found,
+    }
+
+
 def replay_error(record: dict, runs: Sequence[Trajectory], scales: dict) -> float:
     """Mean over runs and outputs of the squared error over the variance.
 
-    It uses the forecast code on runs of the packet, so that a model can be compared
-    with the error that its own campaign wrote down. Infinite if a rollout fails.
+    Infinite if a rollout fails.
     """
     errors = []
     for run, found in zip(runs, rollouts(record["model"], runs), strict=True):

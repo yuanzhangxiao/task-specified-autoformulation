@@ -293,6 +293,24 @@ def _llm_sr(task: Task) -> Pick:
     raise NeedsAttention(f"{task.directory}: {result['status']}: {result['error']}")
 
 
+def recorded_error(task: Task) -> float | None:
+    """The error on the four held-out runs that the campaign itself wrote down.
+
+    It comes from the campaign's own rollout of its final model, so it can be compared
+    with the same model run by the forecast code.
+    """
+    result = json.loads((task.directory / "result.json").read_text())
+    if task.method in D3_FAMILY:
+        return (
+            result.get("evaluation", {})
+            .get("phase_b_rollout", {})
+            .get("normalized_mse")
+        )
+    if task.method in (*LLM_ODE, *LLM_SR):
+        return result.get("development_rollout_error")
+    return result.get("validation_normalized_mse")
+
+
 # ----------------------------------------------------------------- at the common budget
 def common(task: Task, limit: float) -> Pick:
     """The choice of the same search with ``limit`` processor seconds on this machine.
