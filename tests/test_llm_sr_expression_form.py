@@ -141,11 +141,13 @@ def _fake_upstream(monkeypatch, tmp_path: Path, seen: dict):
         sampler.Sampler._global_samples_nums = max_sample_nums + 1
 
     pipeline.main = main
+    profile = types.ModuleType("llmsr.profile")
+    profile.Profiler = type("Profiler", (), {"_write_tensorboard": print})
     package = types.ModuleType("llmsr")
     for name, module in (
         ("llmsr", package), ("llmsr.sampler", sampler),
         ("llmsr.evaluator", evaluator), ("llmsr.config", config),
-        ("llmsr.pipeline", pipeline),
+        ("llmsr.pipeline", pipeline), ("llmsr.profile", profile),
     ):
         monkeypatch.setitem(sys.modules, name, module)
     return checkout

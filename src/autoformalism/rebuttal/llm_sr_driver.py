@@ -311,7 +311,12 @@ def build_searcher(
     if str(resolved) not in sys.path:
         sys.path.insert(0, str(resolved))
     from llmsr import config as config_lib
-    from llmsr import evaluator, pipeline, sampler
+    from llmsr import evaluator, pipeline, profile, sampler
+
+    # Their profiler also draws curves for TensorBoard and repeats the best program's
+    # whole text for every sample, about 90 MB per search that nothing reads. The
+    # samples, which everything here reads, are written as before.
+    profile.Profiler._write_tensorboard = lambda self: None
 
     settings: dict[str, Any] = {}
     if cluster_sampling_temperature_period is not None:

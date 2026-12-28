@@ -54,11 +54,7 @@ def _freeze(args: argparse.Namespace) -> None:
         for task in picks.tasks(args.run, method, args.release):
             if args.index not in (None, task.index):
                 continue
-            found = forecast.freeze(task, args.output, limit, args.budgets, _commit())
-            rows += found
-            finished = all(r["status"] != "unfinished" for r in found)
-            if method in picks.LLM_SR and finished and "published" in args.budgets:
-                work.pack(task)
+            rows += forecast.freeze(task, args.output, limit, args.budgets, _commit())
     print(forecast.as_csv(rows), end="")
 
 

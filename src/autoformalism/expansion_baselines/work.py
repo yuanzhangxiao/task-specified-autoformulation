@@ -18,7 +18,6 @@ import os
 import re
 import subprocess
 import sys
-import tarfile
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -104,26 +103,6 @@ def _result(task: picks.Task) -> bool:
         number += 1
     path.rename(aside)
     return False
-
-
-def pack(task: picks.Task) -> None:
-    """Compress the curves that LLM-SR's searches logged; the samples stay as is."""
-    for output in task.outputs:
-        folder = task.directory / f"llmsr-{output}"
-        curves = [
-            p
-            for p in folder.iterdir()
-            if p.name.startswith(("events.out", "Total Sample", "Legal_Illegal"))
-        ]
-        if curves and (folder / SEARCH_RECORD).is_file():
-            target = folder / "tensorboard.tar.gz"
-            with tarfile.open(target, "w:gz") as archive:
-                for path in curves:
-                    archive.add(path, arcname=path.name)
-            for path in curves:
-                for inner in sorted(path.rglob("*"), reverse=True):
-                    inner.unlink()
-                path.rmdir() if path.is_dir() else path.unlink()
 
 
 def jobs(run: Path, places: Places, methods: Sequence[str]) -> list[Job]:

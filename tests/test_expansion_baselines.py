@@ -704,21 +704,6 @@ def test_a_task_that_an_outage_stopped_is_put_aside(release, tmp_path):
     assert work._result(task)
 
 
-def test_the_curves_of_a_finished_search_are_packed(release, tmp_path):
-    task = _task("llm_sr", tmp_path, release, ALL)
-    folder = task.directory / "llmsr-level"
-    (folder / "Total Sample_Evaluate Time_x").mkdir(parents=True)
-    (folder / "Total Sample_Evaluate Time_x" / "events.out.1").write_text("a" * 1000)
-    (folder / "events.out.tfevents.1").write_text("b" * 1000)
-    (folder / "processor.jsonl").write_text("")
-    work.pack(task)
-    assert (folder / "events.out.tfevents.1").is_file()  # the search has not ended
-    (folder / work.SEARCH_RECORD).write_text("{}")
-    work.pack(task)
-    kept = {p.name for p in folder.iterdir()}
-    assert kept == {"processor.jsonl", work.SEARCH_RECORD, "tensorboard.tar.gz"}
-
-
 def test_two_workers_never_take_the_same_job():
     done = threading.Event()
     queue = work.Queue([work.Job(str(i), "short", (), done.is_set) for i in range(200)])
