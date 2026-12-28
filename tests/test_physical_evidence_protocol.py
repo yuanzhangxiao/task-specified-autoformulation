@@ -44,6 +44,8 @@ def test_protocol_end_to_end_and_mutations(tmp_path):
     a.write_text(json.dumps(q))
     v = protocol.run(root, a)
     assert v["status"] == "planned"
+    plan = json.loads((root / "plan.json").read_text())
+    assert plan["integer_bracket"]["first_sufficient"] == 1
     assert protocol.run(root, a, verify=True) == v
     assert json.loads((root / "plan.json").read_text())["pilot_coefficients"][0] == (
         pytest.approx([3, -2])

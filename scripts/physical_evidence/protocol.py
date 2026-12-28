@@ -13,7 +13,7 @@ from scripts.formal_evaluation import identity as ids
 from scripts.graph_release.release import read_json
 from scripts.verification_feedback.revise import record
 
-from . import bayes, decision
+from . import assurance, bayes, decision
 from .geometry import Instrument, Panel, Policy, Space, norm
 
 Name = Annotated[str, Field(min_length=1, max_length=512)]
@@ -51,6 +51,7 @@ class Question(Strict):
     posterior_threshold: float
     target_power: float
     alternatives: list[int]
+    integer_cap: int = Field(default=128, ge=1, le=4096)
     rho: float = 0.0
     bias: float = 0.0
     outside_mass: float = 0.0
@@ -75,6 +76,7 @@ def code() -> dict:
                 "testing",
                 "bayes",
                 "design",
+                "assurance",
                 "decision",
                 "protocol",
             )
@@ -135,6 +137,24 @@ def plan_body(q: Question) -> dict:
         return head | {"status": "withheld", "reason": reason}
     try:
         maps, prior = calibrated(q)
+        integer = assurance.bracket(
+            panel,
+            prior,
+            maps[0].prediction,
+            device,
+            rule,
+            q.target_power,
+            q.integer_cap,
+        )
+        forecast = decision.prospect(
+            panel,
+            prior,
+            maps[0].prediction,
+            device,
+            [q.repeats, *q.alternatives],
+            rule,
+            q.target_power,
+        )
     except (ArithmeticError, ValueError) as exc:
         return head | {"status": "withheld", "reason": str(exc)}
     return head | {
@@ -143,15 +163,8 @@ def plan_body(q: Question) -> dict:
         "prospective_means": [link.prediction.tolist() for link in maps],
         "labels": panel.labels,
         "df": panel.df.tolist(),
-        **decision.prospect(
-            panel,
-            prior,
-            maps[0].prediction,
-            device,
-            [q.repeats, *q.alternatives],
-            rule,
-            q.target_power,
-        ),
+        "integer_bracket": integer,
+        **forecast,
     }
 
 

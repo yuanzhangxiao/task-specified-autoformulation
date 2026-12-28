@@ -11,3 +11,11 @@ A first assessment of the registered panels found five clean matches at the sele
 * Quantify the gap between the sufficient and necessary repeat counts when the registered brackets are wide. Additional trial budgets are exploratory. Use fresh random draws or analytic probability bounds for them. Do not stop an actual experiment when a preselected fixed-budget analysis first looks favorable.
 
 These are secondary studies. None may choose a new forecast, change the registered measurement locations or retune an acceptance threshold.
+
+### Integer budget check
+
+The powers of two in the first table are a measurement grid. Conditional on the clean assessment mean, bound the first possible and first sufficient number of independent repeats from 1 through 128. For the primary criterion, run 32,768 new Gaussian averages at the proposed minimum and at its predecessor as a numerical check. This check follows the analytic calculation and has no role in choosing the count. Repeat the analytic calculation for alternative panel lengths as a sensitivity study.
+
+For the 1% prior sensitivity condition we can also integrate the registered decision by Monte Carlo. Exclude counts whose analytic upper bound is below 0.90. At other counts, use fresh cumulative totals of 4,096, 32,768 and 262,144 averages until an exact binomial interval lies entirely on one side of 0.90. Split total numerical error 0.01 over both tails, all three totals, 128 budgets and all nine systems. Stop exploring larger costs once a qualifying count has been established. Report a bracket if the smallest qualifying count is unresolved. These are repeated numerical calculations on simulated data. They do not allow repeated inspection of an actual experiment.
+
+For the secondary synthetic calibration plot, sample 32,768 independent prior predictive datasets for each of the three specified prior vertices, with fixed synthetic pilot centers. Compare the frequency of true events with the average posterior bounds in bins. Use an independent draw set of 16,384 for each fixed artificial control. All methods see the same errors within each paired control.

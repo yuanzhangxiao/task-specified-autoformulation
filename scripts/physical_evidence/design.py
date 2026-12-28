@@ -9,9 +9,12 @@ import numpy as np
 from scipy.special import logsumexp, ndtr, ndtri
 from scipy.stats import chi, chi2, ncx2
 
-from .bayes import Mixture
+from .bayes import Mixture, prior_bounds
 from .geometry import Instrument, Panel, Policy, norm, rows
 from .testing import Power, test_power
+
+# Reserve a small part of the error budget for unusual instrument draws.
+DOMAIN_RISK = 1e-10
 
 
 def spherical_ceiling(k: int, radius: float, alpha: float) -> float:
@@ -83,6 +86,31 @@ def _lower_log_evidence(prior: Mixture, mean: np.ndarray, sd: float, b: float) -
     return float(logsumexp(prior.log_weights + log_z, axis=1).min())
 
 
+def _check_domain(
+    panel: Panel, prior: Mixture, mean: np.ndarray, sd: float, rule: Policy
+) -> None:
+    """Keep the planned high-probability ball inside the evaluator's domain.
+
+    These checks cover explicit numerical cutoffs. They do not certify
+    floating-point arithmetic or third-party special functions.
+    """
+    n = panel.n
+    radius = sd * float(chi.isf(DOMAIN_RISK, n))
+    bound = float(abs(mean).max()) + radius
+    v = float(prior.scales.min())
+    t = sd * (v / math.hypot(sd, v))
+    if (
+        not 1e-200 < t <= sd < 1e200
+        or not np.isfinite(bound)
+        or bound > 0.9999e10 * min(rule.low, sd)
+        or math.sqrt(n) * (rule.high / t + 1) + 10 >= 1e4
+        or _lower_log_evidence(prior, mean, sd, radius / math.sqrt(n)) < -9.999e7
+    ):
+        raise ArithmeticError("Requested power outside the numerical domain")
+    # This is a fixed part of the public receipt with its own numerical limits.
+    prior_bounds(panel, prior, rule)
+
+
 def guaranteed_power(
     prior: Mixture,
     mean: np.ndarray,
@@ -146,6 +174,7 @@ def plan(
     d = panel.distances(mu)
     gap = float(panel.margins(d, rule)[0])
     s = device.effective(repeats)
+    _check_domain(panel, prior, mu[0], s, rule)
     bound = any_rule_ceiling(panel, d[0], s, rule)
     guard = test_power(panel, d[0], s, rule)
     posterior_max = prior.ceiling(panel, s, rule)
@@ -153,4 +182,12 @@ def plan(
     lower = guaranteed_power(prior, mu[0], gap, s, rule, guard.lower)
     if lower > upper + 1e-9:
         raise ArithmeticError("Inconsistent power bounds")
-    return Plan(repeats, s, bound, guard, posterior_max, min(lower, upper), upper)
+    return Plan(
+        repeats,
+        s,
+        bound,
+        guard,
+        posterior_max,
+        max(0.0, min(lower, upper) - DOMAIN_RISK),
+        upper,
+    )
