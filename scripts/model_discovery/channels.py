@@ -63,6 +63,21 @@ def trace(t: training.Training, trial: dict, parts: int) -> dict[str, np.ndarray
     }
 
 
+def schedule_key(request: dict) -> str:
+    """Identify groups by numerical schedules, independent of JSON representation."""
+
+    def canonical(x):
+        if isinstance(x, dict):
+            return {k: canonical(v) for k, v in x.items()}
+        if isinstance(x, list):
+            return [canonical(v) for v in x]
+        if type(x) not in (int, float) or not np.isfinite(float(x)):
+            raise ValueError("Non-numeric schedule")
+        return float(x) if x else 0.0
+
+    return ids.content_hash(canonical(request))
+
+
 def channels(t: training.Training, rich: public.Brief, rows: list[dict]) -> tuple:
     """Require the same clocks, preparation, commands and shared observations."""
     b = t.brief
@@ -104,10 +119,15 @@ def channels(t: training.Training, rich: public.Brief, rows: list[dict]) -> tupl
                 type(x) not in (int, float) or not np.isfinite(x) for x in v
             ):
                 raise ValueError("Need complete finite sensor observations")
+            domain = other[k].domain
+            if (domain == "positive" and min(v) <= 0) or (
+                domain == "nonnegative" and min(v) < 0
+            ):
+                raise ValueError("Sensor outside declared domain")
             values[k].extend(v)
         # Grouping uses only the schedules and the original task's measured starts.
         request = integrate.inputs(r)
-        groups.append(ids.content_hash(request))
+        groups.append(schedule_key(request))
         signals = r["inputs"] | r["auxiliaries"] | r["covariates"] | r["targets"]
         for k, name in b.keys.items():
             v = signals[name]
