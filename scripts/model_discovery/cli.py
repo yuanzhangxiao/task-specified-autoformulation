@@ -6,6 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
+from scripts.discovery_llm import cli as hosted
 from scripts.formal_evaluation import identity as ids
 from scripts.verification_feedback import revise
 
@@ -23,6 +24,16 @@ from . import (
 
 
 def fit_command(args: argparse.Namespace) -> dict:
+    if any(
+        (
+            args.model,
+            args.repetition is not None,
+            args.reply,
+            args.live,
+            args.llm_feedback,
+        )
+    ):
+        return hosted.run(args)
     result = pipeline.run(
         args.packet,
         args.request,
@@ -44,13 +55,24 @@ def forecast_command(args: argparse.Namespace) -> dict:
     return {"forecasts": tag}
 
 
+def review_command(args: argparse.Namespace) -> dict:
+    """Keep the source of proposals distinct from the scientific verdicts."""
+    report = measurement_review.command(args)
+    result = ids.read(args.root / "result.json", args.pin)
+    if "language" in result:
+        report["language"] = result["language"]
+    return report
+
+
 def main(argv: list[str]) -> None:
     """Keep experiment dispatch separate from algorithm code and output identities."""
     parser = argparse.ArgumentParser(
         prog="run_experiment.py discover", description=__doc__
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    new = commands.add_parser("fit", help="Fit, verify, revise, protect and select")
+    new = commands.add_parser(
+        "fit", help="Fit, verify, revise, protect and select", allow_abbrev=False
+    )
     new.add_argument("packet", type=Path, help="Four-file public training directory")
     new.add_argument(
         "request", type=Path, help="Cited reading and optional graph sketches"
@@ -68,6 +90,7 @@ def main(argv: list[str]) -> None:
         "--verify", action="store_true", help="Rebuild decisions from existing receipts"
     )
     new.set_defaults(run=fit_command)
+    hosted.register(commands, new)
     predict = commands.add_parser("forecast", help="Issue sealed open-loop forecasts")
     predict.add_argument("packet", type=Path)
     predict.add_argument("root", type=Path, help="Completed discovery directory")
@@ -146,6 +169,6 @@ def main(argv: list[str]) -> None:
     review.add_argument(
         "--limits", type=Path, help="Optional absolute errors tied to the sensor audit"
     )
-    review.set_defaults(run=measurement_review.command)
+    review.set_defaults(run=review_command)
     args = parser.parse_args(argv)
     print(json.dumps(args.run(args), indent=2, sort_keys=True, allow_nan=False))

@@ -1,0 +1,33 @@
+{
+  "protocol": "jetstream2-discovery-v1",
+  "provider": "jetstream2",
+  "models": {
+    "gpt-oss-120b": {
+      "base_url": "https://llm.jetstream-cloud.org/gpt-oss-120b/v1",
+      "thinking": "service_default",
+      "extra_body": {}
+    },
+    "gemma-4-31b-it": {
+      "base_url": "https://llm.jetstream-cloud.org/gemma-4-31b-it/v1",
+      "thinking": "service_default",
+      "extra_body": {}
+    },
+    "qwen4-35b-a3b": {
+      "base_url": "https://llm.jetstream-cloud.org/qwen4-35b-a3b/v1",
+      "thinking": "off",
+      "extra_body": {"chat_template_kwargs": {"enable_thinking": false}}
+    }
+  },
+  "fresh_draw": {"cache": {"no-cache": true}},
+  "discovery": {
+    "api": "chat/completions",
+    "n": 1,
+    "temperature": 0.7,
+    "max_tokens": 1760,
+    "strict_json_schema": true,
+    "slots": [617, 829, 1063, 1237],
+    "repetitions": [0, 1, 2],
+    "seed_stride": 10000,
+    "revision_seeds": [5001, 5002]
+  }
+}

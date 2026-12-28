@@ -1,6 +1,6 @@
 # Run a public discovery task
 
-For the method, results and limits see [construction with scientific verification](PHASE_C_MECHANISM_INTEGRATION.md). The `discover` command is opt-in. Its default path builds the pool, checks the fitted equations, revises when appropriate and records physical hypotheses. Controls and extra observations are optional. There is no request to a remote model in this command.
+For the method, results and limits see [construction with scientific verification](PHASE_C_MECHANISM_INTEGRATION.md). The `discover` command is opt-in. Its default path builds the pool, checks the fitted equations, revises when appropriate and records physical hypotheses. Controls and extra observations are optional. The default path is offline. See [hosted model settings and the optional feedback loop](PHASE_C_DISCOVERY_LLM.md) for `--model`, `--reply`, `--llm-feedback` and explicit `--live` access.
 
 For a first run, the [two-instrument example](PHASE_C_COORDINATE_AMBIGUITY.md) generates all necessary inputs on a clean checkout.
 
