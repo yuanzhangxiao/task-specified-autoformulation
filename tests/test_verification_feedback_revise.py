@@ -7,6 +7,7 @@ import pytest
 from autoformalism.benchmarks.audited_release import read_seal, seal
 from autoformalism.fitting.public_fitting import content_sha256
 from scripts.verification_feedback import revise
+from tests.test_flow_verifier_engine import reading
 from tests.test_flow_verifier_public import example
 
 
@@ -57,6 +58,19 @@ def test_unrepresented_interpretation_blocks_endorsement_without_cosmetic_edit(
     assert s["decision"] == "interpretation_gap" and not s["forecast_supported"]
     assert s["before"]["grade"] == "supported" and s["residuals"]["L2"]
     assert s["action"] == "retain_partial_reading" and s["charged"] == 0
+
+
+def test_no_matching_training_inputs_requires_data_instead_of_an_equation(tmp_path):
+    packet, request, dest = setup(tmp_path)
+    obj = json.loads(request.read_text())
+    obj["reading"] = reading("opposing_recovery")
+    request.write_text(json.dumps(obj))
+    answer = revise.run(packet, request, dest)
+    finding = answer["before"]["checks"][1]
+    assert finding["basis"] == "no_matched_steps" and finding["status"] == "unresolved"
+    assert answer["action"] == "needs_more_evidence" and answer["charged"] == 0
+    assert not answer["forecast_supported"] and not (dest / "menu.json").exists()
+    assert revise.run(packet, request, dest, verify=True) == answer
 
 
 def test_noisy_input_and_post_forecast_fields_do_not_enter_clean_search(tmp_path):

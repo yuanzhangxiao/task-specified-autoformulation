@@ -10,12 +10,18 @@
 <body>
 <header><div class="wrap mast"><a href="#top">AUTOFORMALISM <span> / RESEARCH</span></a><nav aria-label="Report sections"><a href="#scores">Outcomes</a><a href="#curves">Trajectories</a><a href="#repairs">Repairs</a><a href="#effort">Budget</a></nav></div></header>
 <main class="wrap" id="top">
-<div class="kicker">Expanded suite &nbsp; / &nbsp; 28 December 2026 &nbsp; / &nbsp; Development validation</div>
+<div class="kicker">Expanded suite &nbsp; / &nbsp; 28 December 2026 &nbsp; / &nbsp; Development validation <span id="version"></span></div>
 <h1>When a requirement<br>changes an equation</h1>
 <p class="lead" id="takeaway">Loading the sealed trajectories…</p>
 <noscript>This interactive review needs JavaScript. The companion Markdown report and CSV tables work offline without it.</noscript>
 <div id="headline" class="cards"></div>
 <div class="note" id="scope"></div>
+<details id="replication" hidden>
+<summary>What changed after fixing the screening scores?</summary>
+<p id="contrast"></p>
+<div class="sheet" id="previous"></div>
+<p class="small">This is an exploratory replication on the same development tasks. We investigated the scoring issue after seeing the earlier validation errors. Every comparison below uses the new ranking throughout. The original results remain separate.</p>
+</details>
 <section id="scores">
 <div class="eyebrow">01 &nbsp; Comparative experiment</div>
 <h2>What improved, and why?</h2>
@@ -60,6 +66,10 @@
 <section id="repairs">
 <div class="eyebrow">03 &nbsp; Mechanism checks</div>
 <h2>Could the failed models be repaired?</h2>
+<p>“Conflict” means the checker found contrary evidence for a fitted candidate. “Unresolved” means there was insufficient evidence to decide. Only repairable findings trigger this equation search. Missing measurements and missing interpretations are tracked separately.</p>
+<div class="sheet" id="byGrade"></div>
+<p class="small">Each entry counts starting models with a passing descendant inside the parent's training tolerance. A parent is a model in a particular pool. The two pools share systems. Only operational interventions can influence the final forecasts. The denominator for each row includes all enrolled parents with that initial grade.</p>
+<h3>Inspect a group of starting models</h3>
 <p>The best failed parent in each category is an extra diagnostic. A parent can also be a selected forecast or one of the distinct missing-route controls. These rows overlap. Keep their denominators separate.</p>
 <div class="controls two">
 <label>Starting pool<select id="sample"></select></label>
@@ -76,7 +86,7 @@
 <div class="controls two"><label>Parent and finding<select id="case"></select></label><label>Search method<select id="arm"></select></label></div>
 <div id="trace"></div>
 <details><summary>What was protected?</summary><p>Each admitted descendant must retain every previously supported binding requirement and introduce no new conflict. The check applies both to the immediate predecessor and to the starting model. This protects the verdict on each requirement. It cannot guarantee retention of every matched step within an unresolved response.</p>
-<p>Among the original three fitting methods, 25 otherwise retained starts lost at least one previously matched response direction. All were outside the starting parent's accuracy tolerance. None passed all executable checks or became a selected forecast.</p></details>
+<p id="returnLosses"></p></details>
 </section>
 <section id="effort">
 <div class="eyebrow">04 &nbsp; Accounting and scope</div>

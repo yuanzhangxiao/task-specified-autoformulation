@@ -9,7 +9,7 @@ from pathlib import Path
 
 from scripts.formal_evaluation import identity as ids
 
-from . import panels, prefix, review, tables
+from . import overlap, panels, prefix, review, tables
 
 HERE = Path(__file__).parent
 
@@ -24,6 +24,43 @@ def public_titles(root: Path, tasks: dict):
             if r["panel"] == "archive"
         }
     return {k: titles[k] for k in tasks}
+
+
+def why(row: dict) -> list[str]:
+    """Describe concrete witnesses, keeping a possible route distinct from proof."""
+    e = row.get("evidence") or {}
+    show = []
+    if "matched" in e and "reproduced" in e:
+        show.append(
+            f"Matched return directions on {e['reproduced']} of {e['matched']} pairs."
+        )
+    if "witness" in e:
+        candidates = [("Witness", e["witness"])]
+    else:
+        candidates = [("Candidate", q) for q in e.get("alternatives", [])]
+    for label, trial in candidates:
+        if not isinstance(trial, dict):
+            continue
+        if trial.get("legs") and trial.get("path"):
+            route = " → ".join(trial["path"])
+            signs = " then ".join(trial["legs"])
+            show.append(f"{label} route {route} with signs {signs}.")
+        if "integrator" in trial:
+            noun = "an accumulator" if trial["integrator"] else "no pure accumulator"
+            show.append(f"{label} {trial['actor']} has {noun} in this realization.")
+    if e.get("basis") == "same_loss_rate":
+        show.append(
+            f"Process {e['index'] + 1} depletes {row['target']} and {e['actor']} "
+            "with one active rate."
+        )
+    for hit in e.get("entries", []):
+        if isinstance(hit, dict) and {"donor", "entry", "result"} <= hit.keys():
+            desc = hit["result"].replace("_", " ")
+            show.append(f"Entry {hit['donor']} → {hit['entry']} was {desc}.")
+    for q in e.get("routes", []):
+        if isinstance(q, dict) and q.get("path") and q.get("polarity"):
+            show.append(f"Route {' → '.join(q['path'])} has sign {q['polarity']}.")
+    return list(dict.fromkeys(show))
 
 
 def summary(r: dict):
@@ -41,7 +78,7 @@ def summary(r: dict):
             "missing",
         )
         if k in r
-    } | {"refined": bool(r.get("refinement"))}
+    } | {"refined": bool(r.get("refinement")), "details": why(r)}
 
 
 def digest_fit(r):
@@ -113,7 +150,47 @@ def compact(packet: dict):
     }
 
 
-def study(root: Path, pin: str, cases_pin: str, tab: str):
+def prior_results(root: Path, spec: dict, prior: tuple[Path, str, str]) -> dict:
+    """Only juxtapose scores tied to the two training runs in the comparison."""
+    first, pin, check = prior
+    pair = ids.read(root / "comparison/fits.json", check)
+    old, _, systems = review.read(first, pin)
+    for path, config, key in ((first, old, "original"), (root, spec, "corrected")):
+        lock = ids.read(path / "development/lock.json", config["lock"])
+        audit = ids.read(path / "repeated/index.json", pair[key])
+        if lock["selection"] != audit["fit"] or lock["supplement"] != audit["control"]:
+            raise ValueError("Unpaired forecast and training replication")
+    models = [x for k, row in systems.items() for x in tables.errors(k, row)[2]]
+    return {
+        "audit": pair["comparison"],
+        "review": pin,
+        "pair": check,
+        "models": [row for row in models if row["role"] == "forecast"],
+        "summary": tables.main_scores(models, set(systems)),
+    }
+
+
+def response_losses(records: dict) -> dict:
+    """A retained requirement can still hide a lost individual response."""
+    def key(r):
+        return (r["panel"], r["system"], r["parent"], r["method"], r["slot"])
+
+    lost = {
+        key(r)
+        for r in records["findings"]
+        if r["lost_returns"] and r["protected"] and r["method"] != "guard"
+    }
+    starts = [r for r in records["attempts"] if key(r) in lost]
+    if len(starts) != len(lost):
+        raise ValueError("Unmatched return evidence")
+    return {
+        "count": len(starts),
+        "passing": sum(r["passes"] for r in starts),
+        "competitive": sum(r["competitive"] for r in starts),
+    }
+
+
+def study(root: Path, pin: str, cases_pin: str, tab: str, prior=None):
     spec, records, datasets = review.read(root, pin)
     index = ids.read(root / "tables/index.json", tab)
     if index["review"] != pin or any(
@@ -137,7 +214,13 @@ def study(root: Path, pin: str, cases_pin: str, tab: str):
             raise ValueError("Incomplete case record")
         samples[k] = digest_case(v, cap)
     calls = [r for r in records["attempts"] if r["operational"]]
+    old = prior_results(root, spec, prior) if prior else None
+    if old and {r["system"] for r in old["models"]} != set(datasets):
+        raise ValueError("Different systems in the original comparison")
     return {
+        "prior": old,
+        "overlap": overlap.analyze(records)[1],
+        "lost": response_losses(records),
         "titles": public_titles(root, datasets),
         "tasks": {k: compact(v) for k, v in datasets.items()},
         "cases": samples,
@@ -223,5 +306,7 @@ if __name__ == "__main__":
     cli.add_argument("cases")
     cli.add_argument("tables")
     cli.add_argument("--smoke", action="store_true")
+    cli.add_argument("--compare", nargs=3, metavar=("ROOT", "REVIEW", "PAIR"))
     a = cli.parse_args()
-    print(output(a.root, study(a.root, a.review, a.cases, a.tables), a.smoke))
+    old = (Path(a.compare[0]), *a.compare[1:]) if a.compare else None
+    print(output(a.root, study(a.root, a.review, a.cases, a.tables, old), a.smoke))

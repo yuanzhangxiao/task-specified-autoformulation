@@ -21,3 +21,53 @@ def test_local_page_and_smoke_mode_are_distinct():
     assert "<x>" not in plain and "@DATA@" in plain
     assert "<script src" not in plain and "http://" not in plain
     assert all(k not in plain for k in ("@CSS@", "@JS@", "@SMOKE@"))
+
+
+def test_count_lost_responses_per_charged_attempt_even_for_repeated_claims():
+    item = {
+        "panel": "joint",
+        "system": "S",
+        "parent": "p",
+        "method": "feedback",
+        "slot": "new-01-1",
+        "protected": True,
+    }
+    loss = item | {"lost_returns": 3}
+    row = item | {"passes": True, "competitive": False}
+    aud = {
+        "findings": [
+            loss,
+            loss,
+            loss | {"slot": "new-02-1", "protected": False},
+            loss | {"method": "guard"},
+        ],
+        "attempts": [row, row | {"method": "guard"}],
+    }
+    assert report.response_losses(aud) == {"count": 1, "passing": 1, "competitive": 0}
+    with pytest.raises(ValueError, match="Unmatched"):
+        report.response_losses(aud | {"attempts": []})
+
+
+def test_report_declines_unrelated_scoring_results(tmp_path, monkeypatch):
+    index = {"lock": "sha"}
+    monkeypatch.setattr(report.review, "read", lambda *_: (index, {}, {}))
+    files = {
+        "fits.json": {"original": "a", "corrected": "b"},
+        "lock.json": {"selection": "fit", "supplement": "extra"},
+        "index.json": {"fit": "other", "control": "extra"},
+    }
+    monkeypatch.setattr(report.ids, "read", lambda file, _: files[file.name])
+    with pytest.raises(ValueError, match="Unpaired"):
+        report.prior_results(tmp_path, index, (tmp_path, "old", "pair"))
+
+
+def test_unresolved_path_is_not_described_as_a_witness():
+    path = {"actor": "z", "path": ["x", "z", "x"], "legs": ["+", "-"]}
+    before = report.why({"evidence": {"alternatives": [path, path]}})
+    assert before == ["Candidate route x → z → x with signs + then -."]
+    after = report.why({"evidence": {"witness": path}})
+    assert after == ["Witness route x → z → x with signs + then -."]
+    assert report.why({"evidence": {"reproduced": 3, "matched": 6}}) == [
+        "Matched return directions on 3 of 6 pairs."
+    ]
+    assert not report.why({"status": "unresolved"})

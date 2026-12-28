@@ -5,6 +5,15 @@
  const choice=(id, v)=>{$(id).value=v;$(id).dispatchEvent(new Event("change"));};
  try{
    check(tasks.length===9&&data.summary.length===12,"enrollment");
+   check($("replication").hidden===!data.prior,"earlier results visibility");
+   if(data.prior){
+     check($("previous").querySelectorAll("tbody tr").length===6,"paired table");
+     check($("contrast").textContent.includes(String(data.prior.audit.menus.counts.changed)),"correction");
+   }
+   check($("returnLosses").textContent.includes(String(data.lost.count)),"matched responses");
+   const rows=[...$("byGrade").querySelectorAll("tbody tr")];
+   check(rows.length===2&&rows.reduce((n,r)=>n+Number(r.children[1].textContent),0)===Object.keys(data.cases).length,"disjoint starting grades");
+   check(rows.reduce((n,r)=>n+Number(r.children[3].textContent),0)===data.counts.filter(r=>r.method==="feedback"&&r.group==="operational").reduce((n,r)=>n+r.parents,0),"operational totals");
    check(!document.querySelector("script[src],link[rel=stylesheet],img[src]"),"network asset");
    for(const panel of Object.keys(panels)){
      choice("pool",panel);

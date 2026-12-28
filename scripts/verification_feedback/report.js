@@ -35,15 +35,20 @@ const poolText={
  current:'The strongest archived pool contains 760 selectable vectors. Only one primary check remained unresolved. Repeating its intervention test with a finer integration grid and a second solver resolved the numerical disagreement at fixed coefficients. All forecast trajectories stayed identical. No new graph needed a fit here.'
 };
 function setup(){
- const keep=cohort("joint","keep"), guard=cohort("joint","guard"), adapt=cohort("joint","feedback"), full=cohort("current","refined");
- const delta=tasks.map(s=>[s,metrics(s,"keep")-metrics(s,"guard")]).sort((a,b)=>b[1]-a[1]);
+ const keep=cohort("joint","keep"), fixed=cohort("joint","static"), adapt=cohort("joint","feedback"), full=cohort("current","refined");
+ const agreement=tasks.filter(s=>score(s,mk("joint","static")).fit===score(s,mk("joint","feedback")).fit).length;
+ const delta=tasks.map(s=>[s,metrics(s,"keep")-metrics(s,"feedback")]).sort((a,b)=>b[1]-a[1]);
  const [last,portion]=delta[0], total=sum(delta,r=>r[1]);
  const other=m=>avg(tasks.filter(s=>s!==last).map(s=>metrics(s,m)));
- $("takeaway").textContent="Revising equations repaired failed checks that additional fitting could not resolve. A fixed search using the same scientific requirements matched the guarded search on all nine starting forecasts. The stronger existing pool still gave the lowest mean validation error.";
- show("headline",card(keep.supported+' → '+guard.supported+' / '+guard.systems,'Passed the executable checks','Selected forecasts in the earlier pool. Adaptive search without the guard reached '+ratio(adapt.supported,adapt.systems)+'.')+
- card(fmt(keep.mean_validation,4)+' → '+fmt(guard.mean_validation,4),'Mean validation NMSE','Fixed and guarded edits. The current pool scored '+fmt(full.mean_validation,4)+' with unchanged forecasts.')+
- card(ratio(full.endorsed,full.systems),'Fully supported formal readings','Seven readings still require a scientific interpretation or property that the verifier cannot establish.'));
- show("scope",'<strong>'+esc(names[last])+' contributed '+Math.round(100*portion/total)+'% of the reduction in mean error.</strong> On the other eight systems the mean changed from '+fmt(other('keep'),4)+' to '+fmt(other('guard'),4)+'. The nine-system median was '+fmt(guard.median_validation,4)+' both before and after the edits. A reduction concentrated in one case gives limited evidence about new systems.');
+ $("takeaway").textContent="Editing equations repaired failed checks that additional fitting could not resolve. The adaptive and fixed searches selected the same fitted model on "+agreement+" of "+tasks.length+" systems in the earlier pool. Both searches used the scientific requirements.";
+ show("headline",card(keep.supported+' → '+adapt.supported+' / '+adapt.systems,'Passed the executable checks','Earlier pool with adaptive edits. Refitting alone reached '+ratio(cohort('joint','refit').supported,adapt.systems)+' and fixed edits reached '+ratio(fixed.supported,fixed.systems)+'.')+
+ card(fmt(keep.mean_validation,4)+' → '+fmt(adapt.mean_validation,4),'Mean validation NMSE','Fixed edits scored '+fmt(fixed.mean_validation,4)+'. The existing full pool scored '+fmt(full.mean_validation,4)+' with unchanged forecasts.')+
+ card(ratio(adapt.endorsed,adapt.systems),'Fully supported formal readings','Seven readings still require a scientific interpretation or property that the verifier cannot establish.'));
+ const concentration=total>0?esc(names[last])+' contributed '+Math.round(100*portion/total)+'% of the reduction in mean error.':'The largest individual reduction was on '+esc(names[last])+'.';
+ show("scope",'<strong>'+concentration+'</strong> On the other eight systems the mean changed from '+fmt(other('keep'),4)+' to '+fmt(other('feedback'),4)+'. The nine-system median went from '+fmt(keep.median_validation,4)+' to '+fmt(adapt.median_validation,4)+'. This comparison measures performance on familiar development tasks.');
+ if(data.prior)replication();
+ const lost=data.lost;
+ $("returnLosses").textContent="Across refitting, fixed edits and adaptive edits, "+lost.count+" otherwise retained starts lost at least one previously matched response direction. Of those, "+lost.passing+" passed all executable checks and "+lost.competitive+" also met the starting parent's accuracy tolerance.";
  options("task",tasks.map(s=>[s,title(s)]),last);
  options("pool",Object.entries(panels));
  options("sample",Object.entries(panels).filter(([k])=>k!=='current'));
@@ -51,13 +56,25 @@ function setup(){
  renderPanel("joint");
  modelMenu();groupMenu();resources();
 }
+function replication(){
+ const prior=data.prior, audit=prior.audit, counts=audit.menus.counts;
+ $("version").textContent=" / Corrected ranking · exploratory";
+ $("replication").hidden=false;
+ $("contrast").textContent="The first comparison treated "+counts.changed+" missing regression errors as measured zeros. We retained all "+counts.entries.toLocaleString('en-US')+" entries in "+counts.menus+" menus and changed only those missing scores. The "+audit.fits.identical.toLocaleString('en-US')+" numerical fits common to both versions agreed exactly. Each row refers to a nine-system pool.";
+ const rows=data.summary.filter(r=>["static","feedback","guard"].includes(r.method));
+ show("previous",table(["Pool and method","Checks before","Checks after","Mean NMSE before","Mean NMSE after","Changed NMSE"],rows.map(r=>{
+   const a=prior.summary.find(q=>q.panel===r.panel&&q.method===r.method);
+   const changed=prior.models.filter(v=>v.panel===r.panel&&v.method===r.method&&v.validation!==metrics(v.system,r.method,r.panel)).map(v=>esc(names[v.system]));
+   return [panels[r.panel]+' · '+arms[r.method],ratio(a.supported,a.systems),ratio(r.supported,r.systems),fmt(a.mean_validation),fmt(r.mean_validation),changed.join(', ')||'None'];
+ })));
+}
 function renderPanel(panel){
  show("panels",Object.entries(panels).map(([k,v])=>'<button data-panel="'+k+'" aria-pressed="'+(panel===k)+'">'+v+'</button>').join(''));
  $("panels").querySelectorAll("button").forEach(b=>b.onclick=()=>{renderPanel(b.dataset.panel);$('pool').value=b.dataset.panel;modelMenu()});
  $("panelInfo").textContent=poolText[panel];
  const why={
-   joint:'<strong>Why the guarded row is exploratory.</strong> Adaptive search used nine nominations on one family for respiration. Its best passing fit scored 0.19987 on training, outside the parent limit of 0.17142. The fixed search kept a slot for a supply edit and reached 0.15480. After observing this training failure we tested requiring competitive progress before reallocating slots. It recovered the same supply edit. Two of its four validation events improved and two worsened.',
-   small:'<strong>Why 8 of 9 selected when all nine had passes.</strong> On respiration, the selected one-hidden-state model and a two-state alternative both fell within the accuracy tolerance. The formal reading left the identity of one substance open. The selector therefore kept the simpler forecast and reported the passing model separately.',
+   joint:'<strong>What changed between the searches?</strong> The fixed search ranks all ten proposals from the requirements and training evidence. Adaptive search also uses the failed findings and first five pairs of fits. The guarded rule requires competitive progress before reallocating slots. We introduced it after seeing an adaptive training failure in the first study.',
+   small:'<strong>How can a forecast differ from the passing alternative?</strong> On a partial reading the forecast selector can prefer a simpler fit in the accuracy band. The best model passing the available checks is reported separately. Only forecasts count in the means.',
    current:'<strong>Why a grade changed without a new fit.</strong> The chemotaxis model already reproduced the required return direction in all twelve training comparisons. The numerical attribution of one return to the hidden state was unreliable. Two higher-accuracy integrations agreed at the same coefficients across all twelve comparisons.'
  };
  show("why",why[panel]);
@@ -75,7 +92,7 @@ function renderPanel(panel){
 function modelMenu(){
   const s=$("task").value, p=$("pool").value, task=data.tasks[s];
   const opts=methods(p).flatMap(m=>["forecast","alternative"].map(r=>mk(p,m,r))).filter(k=>task.policies[k]&&k!==mk(p,methods(p)[0]));
-  const prior=$("method").value; const initial=mk(p,methods(p).at(-1));
+ const prior=$("method").value; const initial=mk(p,p==="current"?"refined":"feedback");
   options("method",opts.map(k=>[k,nameOf(k)]), opts.includes(prior)?prior:initial);
   eventMenu();
 }
@@ -173,7 +190,8 @@ function findings(rows){
  return rows.map(q=>{
    const route=q.kind==='formal_paths'?'':[q.source,q.actor==='none'?'':q.actor,q.target].filter(x=>x).join(' → ');
    const desc=[q.citation||'',route,plain(q.basis||''),q.refined?'reviewed at finer numerical resolution':''].filter(x=>x).join(' · ');
-   return '<div class="find"><span class="between"><b>'+esc(types[q.kind]||plain(q.kind))+'</b>'+verdict(q.status)+'</span>'+(desc?'<div>'+esc(desc)+'</div>':'')+'</div>';
+   const evidence=q.details.map(x=>'<div class="small">'+esc(x)+'</div>').join('');
+   return '<div class="find"><span class="between"><b>'+esc(types[q.kind]||plain(q.kind))+'</b>'+verdict(q.status)+'</span>'+(desc?'<div>'+esc(desc)+'</div>':'')+evidence+'</div>';
  }).join("");
 }
 function fitPanel(t,k,name){
@@ -258,19 +276,32 @@ function trace(){
  show("trace",header+'<div class="'+(mid?'cards':'pair')+'">'+example(c.before,'Starting model · '+c.parent)+mid+next+'</div>'+message);
 }
 function resources(){
+ const controls=methods('joint').slice(1);
+ const groups=['conflicting','unresolved'].map(g=>{
+   const rows=Object.values(data.cases).filter(c=>c.before.grade===g);
+   return [grade[g],rows.length,new Set(rows.map(c=>c.system)).size,rows.filter(c=>c.details.feedback.operational).length,
+    ...controls.map(m=>ratio(rows.filter(c=>c.details[m].competitive).length,rows.length))];
+ });
+ show('byGrade',table(['Initial finding','Parents','Systems','Operational',...controls.map(m=>arms[m])],groups));
  const rows=data.work.filter(v=>v.group==='all');
  const receipts=rows.filter(r=>r.method==='feedback');
  const shared=data.counts.filter(v=>v.group==='operational'&&v.method==='feedback');
  const firstShared=sum(shared,v=>v.first_common),slots=sum(shared,v=>v.parents)*5;
+ const use=data.overlap.filter(v=>v.group==="operational"&&v.method==="feedback");
+ const picks=sum(use,r=>r.selected_child), both=sum(use,r=>r.selected_child_tried_by_fixed);
+ const hit=m=>sum(data.overlap.filter(v=>v.group==='all'&&v.method===m),r=>r.new_in_band);
  const n=sum(receipts,v=>v.parents);
  show("resource",'<p>Each of the '+n+' construction interventions received ten nominations with two starts per method. Each start used at most 108 optimizer evaluations, including local windows. Failed and duplicate starts counted. A repeated numerical problem reused an immutable fit. “Calls” counts charged optimizer evaluations. Additional scientific and integration checks also took computation.</p>'+
-  '<p>The adaptive and fixed methods shared <strong>'+ratio(firstShared,slots)+' first-round nominations</strong> across the operational interventions. Both methods knew the scientific requirements. This comparison isolates the added value of ranking by the observed failures and adapting to the first round.</p>');
- show('budget',table(['Pool and method','Starts','Eligible','Protected','Passed','Calls','Audit integrations'],
+  '<p>The adaptive and fixed methods shared <strong>'+ratio(firstShared,slots)+' first-round nominations</strong> across the operational interventions. The fixed search also tried '+both+' of the '+picks+' exact fits that adaptive search selected as new forecasts.</p>'+
+  '<p>Across all '+n+' interventions, '+hit('static')+' fixed and '+hit('feedback')+' adaptive searches found a passing model inside the updated pool tolerance on a graph absent from the starting pool. These interventions overlap across systems.</p>'+
+  '<p>Some graphs have a starting vector from a preliminary regression. Others use shorter windows before full trajectories. The window and whole-trajectory columns count objective evaluations, including reused fits.</p>');
+ show('budget',table(['Pool and method','Starts','Eligible','Protected','Passed','Window','Whole','Calls','Audit integrations'],
   ['joint','small'].flatMap(p=>methods(p).slice(1).map(m=>{
    const r=rows.find(v=>v.panel===p&&v.method===m);
-   return [panels[p]+' · '+arms[m],r.starts,r.eligible,r.protected,r.passes,r.calls.toLocaleString('en-US'),r.audit_integrations.toLocaleString('en-US')];
+   return [panels[p]+' · '+arms[m],r.starts,r.eligible,r.protected,r.passes,...[r.window,r.whole,r.calls,r.audit_integrations].map(x=>x.toLocaleString('en-US'))];
  }))));
- show('seals',Object.entries(data.seals).map(([k,h])=>'<p>'+esc(k)+'<br><code>'+esc(h)+'</code></p>').join(''));
+ const references=data.prior?{earlierReview:data.prior.review,comparison:data.prior.pair}:{};
+ show('seals',Object.entries({...data.seals,...references}).map(([k,h])=>'<p>'+esc(k)+'<br><code>'+esc(h)+'</code></p>').join(''));
 }
 function listen(){
  for(const k of ['task','pool'])$(k).onchange=()=>{
