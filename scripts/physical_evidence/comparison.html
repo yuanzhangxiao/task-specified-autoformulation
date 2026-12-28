@@ -1,0 +1,48 @@
+<section id="competition">
+  <div class="over">Synthesis &nbsp; / &nbsp; Primary study and follow-up</div>
+  <h2>One state remained distinct in both comparisons.</h2>
+  <p>Laser inversion tracked the separately recorded population variable. None of the tested alternatives could match it within tolerance at either resolution. This supports interpreting the hidden state as a proxy for inversion under these conditions. Whether the population drives the output is a separate question.</p>
+  <p>Of nine systems, six had a unique link between a required role and an additional measurement. We checked all six after freezing the forecasts. Each comparison allows a single offset and gain across 12 training events. We measure error in units of <i>S</i>, the standard deviation of 12 pilot readings from four other events. A distinctive match requires the state’s RMS error to be below 0.10 <i>S</i> and every rival’s error to be above it.</p>
+  <div class="scroll"><table>
+    <caption>How many of the six linked states met each condition?</caption>
+    <thead><tr><th>Question</th><th>24 selected positions</th><th>7,212 positions</th></tr></thead>
+    <tbody>
+      <tr><th>Does the proposed state track the sensor?</th><td>5</td><td>4</td></tr>
+      <tr><th>Does it also exclude the original rivals?</th><td>5</td><td>4</td></tr>
+      <tr><th>Does it also exclude the two new rivals?</th><td>2</td><td>3</td></tr>
+    </tbody>
+  </table></div>
+  <p>For the follow-up we added two competing explanations. One augments the current signals and time with their products and squares. The other adds the previous observed value of each signal, resetting at the start of each event. Neither uses future observations. Each rival may choose its best shared coefficients for the whole comparison.</p>
+  <figure>
+    <img width="2025" height="1102" style="width:100%;height:auto" alt="The new rivals match phase at both resolutions and chlorite and Y at selected times. Only inversion remains distinct at both resolutions." src="data:image/png;base64,<!--FIGURE-->">
+    <figcaption>Two selected times distinguish F6P and inversion. The complete grid distinguishes chlorite, Y and inversion. The state itself can miss the tolerance, or a rival can also satisfy it. These outcomes have different scientific implications.</figcaption>
+  </figure>
+  <p class="takeaway"><strong>When does collecting more help?</strong> At the recorded inversion trajectory, two independent readings per selected position suffice for 90% detection under the assumed Gaussian noise of 0.10 <i>S</i>. That is 48 readings plus 12 clean pilot readings. Repeating the same measurements cannot exclude a rival whose clean prediction also meets tolerance. F6P illustrates another risk. A panel can fail to reveal an error between its measurement times.</p>
+  <details>
+    <summary>Compare all six sensors with the two new rivals</summary>
+    <!--ERRORS-->
+    <p>Every error here is divided by the pilot sensor SD. The reference threshold is 0.10. “Shared” means any of the rivals can also meet tolerance, even if it has a larger error than the state. The comparison asks about possible explanations, without a complexity penalty. A flexible proxy can be hard to estimate from a small pilot.</p>
+  </details>
+  <details>
+    <summary>How much does the tolerance matter?</summary>
+    <p>Find the larger of the two state errors and the smallest rival error across both comparisons. A common tolerance must lie strictly between them. Each comparison still estimates its own calibration. The margin is the smaller signed distance to the two limits. A positive margin shows how much room remains at the original threshold. We kept 0.10 throughout.</p>
+    <!--RANGE-->
+    <p>For F6P the state misses by only 0.00312 <i>S</i> on the complete grid. For Y no single tolerance can fix the result. Its best rival at the selected times already has less error than the state itself. These ranges describe the clean measurements and provide no additional probability guarantee.</p>
+  </details>
+  <details>
+    <summary>How well does each calibration transfer to new events?</summary>
+    <!--TRANSFER-->
+    <p>A dash indicates that the pilot could not identify a stable mapping. In the phase example, the history proxy’s best full-grid error is 0.0387. Calibrating only on the pilot raises that error to 0.7045, while the proposed phase state transfers at 0.0013. The phase equation can therefore have practical value even when the measurement admits a second explanation.</p>
+  </details>
+  <details>
+    <summary>Can we do better by choosing different measurement times?</summary>
+    <p>We reran the timing algorithm using all rivals. Each pair of times competed on the expected distance between the frozen state and its nearest rival. We also covered all five available fractions. All three schedules distinguished the same two states. The target is accuracy at the listed times only.</p>
+    <!--LOCATIONS-->
+    <p>A range brackets the first sufficient number of repeats under the primary decision. These are conditional design calculations on the recorded mean. Each schedule is a separate experiment. We kept the original prior over response means and added the two rival exclusions to the assessed event. This avoids treating unidentifiable pilot regressions as calibrated priors.</p>
+  </details>
+  <details>
+    <summary>What happened at the unresolved 62-repeat budget?</summary>
+    <p>The stricter 1% outside-mass check under the original rivals left an open interval of 62–63 repeats for Y. A separately planned run used 2,097,152 new noise draws at 62. The estimated probability of endorsement was 89.9358%. The 99.9% numerical interval was 89.8673–90.0040%. Sixty-three remains sufficient. The numerical precision at 62 is insufficient to exclude that smaller count. Under the expanded set, the quadratic rival itself fits the selected positions.</p>
+  </details>
+  <p class="note"><strong>Reading the original study below.</strong> All subsequent repeat counts and posterior curves use the original rivals. The clean comparisons above include the follow-up. No count here establishes causal participation. These are retrospective simulations, with no change to the frozen model selection.</p>
+</section>
