@@ -80,8 +80,9 @@ def base_key(row: dict):
     """Rank within a family, allowing numerical and structural complexity to differ."""
     distance = row["distance"]
     return (
+        row["screen"] is None,
         row.get("rank", 0),
-        row["screen"] if row["screen"] is not None else 0.0,
+        row["screen"],
         distance["total"] if distance else 0,
         tuple(row["cost"]),
         row["key"],

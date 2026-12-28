@@ -61,3 +61,19 @@ def test_partial_progress_can_trigger_a_second_edit_but_prior_success_is_protect
     assert priority.history(parent, {"a": hit})[0]["success"]
     trial["change"]["protected"] = False
     assert not priority.branch(parent, {"a": trial})
+
+
+@pytest.mark.parametrize("feedback", [True, False])
+def test_missing_error_cannot_outrank_a_measured_error_in_the_same_group(feedback):
+    menu, r = opportunity()
+    a, b, c = menu["options"].values()
+    for x in (a, b, c):
+        x.update(family="join")
+    b["screen"] = 1.3
+    c["screen"] = 0.0
+    evidence = r if feedback else None
+    assert priority.choose(menu, set(), 3, evidence=evidence) == [c, b, a]
+    assert priority.choose(menu, {"1", "2"}, 1, evidence=evidence) == [a]
+    # A genuinely better scientific tier still takes precedence.
+    b["miss"] = c["miss"] = [0]
+    assert priority.choose(menu, set(), 3, evidence=evidence) == [a, c, b]

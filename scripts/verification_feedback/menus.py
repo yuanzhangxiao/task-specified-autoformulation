@@ -17,6 +17,9 @@ from . import decisions, edits, library, panels, screen
 def protocol(receipt: str) -> dict:
     return {
         "enrolled": receipt,
+        "correction": ids.sha(
+            ids.PROJECT / "docs/PHASE_C_VERIFICATION_FEEDBACK_CORRECTION.md"
+        ),
         "source": {
             Path(p).name: ids.sha(Path(p))
             for p in (__file__, library.__file__, edits.__file__, screen.__file__)

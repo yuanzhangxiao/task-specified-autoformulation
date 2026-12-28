@@ -98,7 +98,11 @@ def extras(task: Task, counts: Counter):
             counts["stock_regressions"] += total
             stocks.add(y)
             for r in rows:
-                yield {k: r[k] for k in ("model", "seeds", "screen")} | {
+                # Reversing the factors can make the hidden stock nonlinear.
+                # _losses groups such rows separately with a placeholder zero.
+                # Only the other rows have an actual regression error.
+                yield {k: r[k] for k in ("model", "seeds")} | {
+                    "screen": None if r["family"] == "reversed" else r["screen"],
                     "source": "rebuild",
                     "family": "shared_balance",
                 }
