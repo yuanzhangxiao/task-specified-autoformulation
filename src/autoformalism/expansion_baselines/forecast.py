@@ -2,9 +2,10 @@
 
 ``freeze`` writes one sealed file per entry and packet, and a list of all digests. An
 entry is a method with a seed and a budget, for example ``pysr.s1.common``. It names its
-language model if it has one. The list is what gets published before anybody locks a
-schedule. ``forecast`` reads these files and a handout, and nothing else: packets,
-declared starts, clocks and commanded inputs.
+language model if it has one. The list is what gets published before anybody draws a
+schedule. It also names the program that forecasts, which is the one of the commit that
+froze the models. ``forecast`` reads these files and a handout, and nothing else:
+packets, declared starts, clocks and commanded inputs.
 
 A model is run as what it is:
 
@@ -74,7 +75,9 @@ LISTED = (
     "failure",
     "remark",
     "sha256",
+    "program",
 )
+PROGRAM = "commit {}: python scripts/expansion_baselines.py forecast"
 
 
 # ------------------------------------------------------------------------ frozen models
@@ -164,6 +167,7 @@ def listed(path: Path) -> dict:
         "failure": value["failure"] or "",
         "remark": value["remark"],
         "sha256": content_sha256(value),
+        "program": PROGRAM.format(value["reader"]),
     }
 
 

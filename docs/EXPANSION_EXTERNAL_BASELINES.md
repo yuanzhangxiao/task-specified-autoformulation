@@ -168,8 +168,10 @@ run once more with the limit as its own time limit.
 
 ## Forecasts
 
-`freeze` writes one sealed file per model and a list of all digests, for publication before
-the schedules are known. A file names the code that read the search, the budget, the plan
+`freeze` writes one sealed file per model and a list of all digests. The list goes into the
+announcement of the final test, which benchmark v2.5 draws from a public random number
+afterwards. It also names the commit and the command that forecast, so that others can repeat
+every forecast. A file names the code that read the search, the budget, the plan
 and the digest of the time logs. **Another reader, budget or search is refused in the same
 folder** (review). `forecast` reads these files and the handout of a study and writes files
 in the submission format of the benchmark. An entry is a method with a seed and a budget,

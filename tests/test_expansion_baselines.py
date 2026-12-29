@@ -1317,6 +1317,7 @@ def test_models_are_frozen_once_and_answer_a_handout(release, tmp_path):
     assert [r["entry"] for r in rows] == [f"{name}.common", f"{name}.published"]
     assert {r["status"] for r in rows} == {"ready"}
     assert rows[0]["processor_minutes"] == "1.5"
+    assert rows[0]["program"].startswith("commit a: python scripts/expansion_")
     assert rows == forecast.freeze(task, models, 3900.0, commit="a")  # read once
     for changes, what in (
         ({"limit": 1.0, "commit": "a"}, "budget_seconds"),
