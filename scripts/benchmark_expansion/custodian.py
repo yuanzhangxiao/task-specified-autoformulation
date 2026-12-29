@@ -137,7 +137,9 @@ def _training_packet(c: grid.Condition, train, packets: Path | None) -> release.
             "digits. In that case name a folder with the published packets (--packets)"
         )
     known = release.read_learner(packets / name)
-    _, places = agreement.compare(vars(made), vars(known), {"fingerprint"})
+    _, places = agreement.compare(
+        vars(made), vars(known), {"fingerprint"}, floor=agreement.CURVES
+    )
     if places:
         raise ValueError(f"{c.system}: the published packet has other numbers")
     return known

@@ -5,7 +5,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 
-from scripts.benchmark_expansion import provenance
+from scripts.benchmark_expansion import lock_schedules, provenance
 
 ROUND = 14_000_000
 VALUE = {  # as two relays gave it on 29 December 2026
@@ -46,6 +46,14 @@ def table(path, models, name="entry"):
 
 
 def clean(monkeypatch):
-    """The checkout says of itself that it is clean, whatever is being edited."""
+    """An invented commit holds the present code, whatever is being edited."""
     state = provenance.record() | {"commit": "a" * 40, "clean": True}
+
+    def ask(commit, question, *words):
+        assert commit == "a" * 40
+        return lock_schedules.schedule_digests(*words) if words else state["files"]
+
     monkeypatch.setattr(provenance, "record", lambda: json.loads(json.dumps(state)))
+    monkeypatch.setattr(provenance, "trees", lambda *_: dict(state["trees"]))
+    monkeypatch.setattr(provenance, "changed_files", lambda *_: [])
+    monkeypatch.setattr(provenance, "ask", ask)

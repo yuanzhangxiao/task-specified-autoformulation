@@ -17,8 +17,8 @@ sentence states from stronger readings of it, refuses windows that leave their r
 the purpose, the list of methods and the code to a study, and declares the largest
 possible value of every fraction. Revision 2.5 draws the final test from a public random
 number that is announced together with all finished models, so nobody has to keep a secret,
-and lets everybody repeat it with one command on any computer. It also counts a fallback as a
-failed event and averages the repetitions of a method.
+and lets everybody repeat it with one command on any Mac or Linux computer. It also counts a
+fallback as a failed event and averages the repetitions of a method.
 **The systems and all 136 training packets are those of revision 2.1**, bit for bit; tests
 pin the identities of the nine primary packets.
 
@@ -185,15 +185,14 @@ Every error is measured against the key, so a faulty key still gives a plausible
 - **`protocol.json` holds the purpose of the study, the complete list of methods and the
   code.** A method that hands in nothing stays in every table with all events missing. A
   folder of a method that was not registered stops the scoring. The code is recorded as
-  Git's digests of the folders with code and configurations, the digest of every file that
-  decides a schedule, a packet, a truth or a score, the digest of a trial draw, the
-  versions of Python and the numerical packages, the library that multiplies matrices, and
-  the last digits of four fixed solutions. The same record is published with the locked
-  schedules and compared when a study is built and when it is scored. The commit itself
-  stands in the announcement only. A later commit that only adds a document, such as a
-  published digest, therefore changes no file of a study. Every module that Python has
-  loaded has to be the file of this checkout that belongs to its name, and an ignored file
-  that could be a module counts as a change.
+  Git's digests of everything at the top of the project except `docs`, the digest of every
+  file that decides a schedule, a packet, a truth or a score, the versions of Python and the
+  numerical packages, the library that multiplies matrices, and the last digits of four
+  fixed solutions. The same record is published with the locked schedules and compared when
+  a study is built and when it is scored. The commit itself stands in the announcement only.
+  A later commit that only adds a document, such as a published digest, therefore changes no
+  file of a study. Every module that Python has loaded has to be the file of this checkout
+  that belongs to its name, and an ignored file that could be a module counts as a change.
 
 A fault stops the scoring with a diagnostic and leaves no partial result. It is never
 booked as a method's failure.
@@ -222,6 +221,12 @@ The largest difference of a true answer between those two, or between a Mac and 
 2.5e-13 training SD, but thousands of last digits differ and so does every digest. `repeat`
 therefore compares numbers, which have to agree to nine digits, and reads the nine training
 packets from the published study. On the same kind of computer all digests are the same.
+
+**`repeat` makes every published file again and compares it as a whole.** Its first version
+skipped fields that depend on last digits, and believed what the result said of itself. That
+left holes: two events could exchange their true answers, because the names of events were
+skipped. Now whatever can differ is checked in another way, and the events are drawn by the
+code of the announced commit in a copy of its own, not by the present code.
 
 ## Forecast error and coverage
 
@@ -488,7 +493,7 @@ particular hidden state.
 | Beacon of the final test | two relays of different operators give the same round. The signature of one past round is valid under the chain's public key, checked with an independent library, and not valid for the next round. The same signature plus a point outside the group, which a pairing alone accepts, is refused |
 | Time stamp of the announcement | our reader and the official client lead four stamps to the same blocks, one of them made on 28 December. Two explorers of the chain confirm them |
 | A complete final test with a round of the past and invented hand-ins, repeated from its files | on the same Mac with later commits in between: all digests the same. With another official version of numpy, and on Linux with another Python: the same numbers, largest difference 8e-15 of a curve, tables identical |
-| Attack on revision 2.5 by a separate agent | nine groups of findings, among them a signature check that accepted forged values, digests that changed with a later commit, and true answers that could be altered after the build. All are repaired and have tests |
+| Two attacks on revision 2.5 by separate agents | nine and seven groups of findings. Among the first were a signature check that accepted forged values, digests that changed with a later commit, and true answers that could be altered after the build. Among the second were exchanged true answers and a correction with other events that `repeat` did not see. All are repaired and have tests |
 | 864 forecast records of a separate development pilot | validity, start flags and errors agree with an independently written checker (errors within 1e-15 relative) |
 | Rehearsal of the custodian's workflow on a throwaway schedule, nine systems | the truth matches every informative component without error and a constant output none; a lost control fails exactly the components that use it and no forecast event; a method that hands in nothing stays in every table; a repeat leaves every file unchanged |
 

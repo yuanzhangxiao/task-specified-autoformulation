@@ -13,9 +13,9 @@ A list of models has one line for each packet of a method, with the columns ``pa
 ``sha256``, ``program`` and ``entry`` or ``method``. Other columns are ignored. Several
 lists can be given. If a method found no model for a packet, its line has the digest of
 the record that says so. ``program`` holds the full commit and the command that forecast
-with the model, because everybody has to be able to run it again. A method that needs no
-model, such as holding the start, is named with ``--no-model``, and its program belongs
-to the announced code.
+with the model, because everybody has to be able to run it again. Only holding the start
+(``persistence``) needs no model. It is named with ``--no-model``, and its program
+belongs to the announced code.
 
 A part ``.s0``, ``.s1`` and so on of a name, as in ``pysr.s0.common``, means one of
 several repetitions of a method (see :func:`study.repeated`).
@@ -42,6 +42,7 @@ NOTICE = timedelta(hours=24)  # to publish the file and to get a public time sta
 COLUMNS = {"packet", "sha256", "program"}
 METHOD = {"models_sha256", "program"}
 OWN = "the announced code"  # the program of a method without a model
+WITHOUT = ("persistence",)  # the methods that this code has and that need no model
 COMMIT = re.compile(r"\b[0-9a-f]{40}\b")
 
 
@@ -80,13 +81,6 @@ def _listed(known: Mapping) -> dict:
     return {"models_sha256": digest, "program": known["program"]}
 
 
-def other_models(announced: Mapping, methods: Mapping[str, Mapping]) -> list[str]:
-    """Methods whose published list of models is not the announced one."""
-    ours = {name: _listed(known) for name, known in methods.items()}
-    theirs = {k: v for k, v in announced["methods"].items() if v["program"] != OWN}
-    return [k for k in sorted({*ours, *theirs}) if ours.get(k) != theirs.get(k)]
-
-
 def announcement(
     methods: Mapping[str, Mapping],
     without: Iterable[str],
@@ -95,6 +89,8 @@ def announcement(
 ) -> dict:
     """What gets published before the round comes out."""
     needed, without = study.primary_packets().keys(), list(without)
+    if odd := sorted(set(without) - set(WITHOUT)):
+        raise ValueError(f"{odd[0]} needs a list of its models")
     for method, known in methods.items():
         if odd := sorted(known["models"].keys() ^ needed):
             raise ValueError(f"{method} needs one model for each packet: {odd[0]}")
@@ -123,6 +119,14 @@ def announcement(
     }
 
 
+def made_again(found: Mapping, lists: Iterable[Path]) -> dict:
+    """The announcement that the published lists give for the same time and round."""
+    without = [n for n, m in found["methods"].items() if m["models_sha256"] is None]
+    moment = beacon.time_of(found["beacon"]["round"])
+    now = beacon.read_time(found["written"])
+    return announcement(read_models(lists), without, moment, now)
+
+
 def read(path: Path) -> dict:
     """An announcement that was published, checked against the rules above."""
     found = study.read_json(path)
@@ -137,7 +141,7 @@ def read(path: Path) -> dict:
         if not isinstance(entry, dict) or entry.keys() != METHOD:
             raise ValueError(f"{path}: {name} needs its models and its program")
         digest, program = entry["models_sha256"], entry["program"]
-        if digest is None and program == OWN:
+        if digest is None and program == OWN and name in WITHOUT:
             continue
         if not study.DIGEST.fullmatch(str(digest)):
             raise ValueError(f"{path}: {name} has no digest of its models")
@@ -153,7 +157,8 @@ def read(path: Path) -> dict:
         raise ValueError(f"{path}: the round does not belong to its time or chain")
     if moment < beacon.read_time(found["written"]) + NOTICE:
         raise ValueError(f"{path}: the round came out too soon after the announcement")
-    if not provenance.usable(found["source"]) or not found["source"].get("commit"):
+    source = found["source"]
+    if not provenance.usable(source) or not COMMIT.fullmatch(str(source.get("commit"))):
         raise ValueError(f"{path} does not say which code belongs to it")
     return found
 

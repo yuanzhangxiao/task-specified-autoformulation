@@ -5,15 +5,12 @@ change a score without touching them. The record made here is published when sch
 are locked and compared again when the study is built and when it is scored:
 
 * ``commit`` and ``clean``: the Git revision, and whether the checkout holds exactly it.
-* ``trees``: Git's own digests of the folders with code and configurations at that
-  commit. They cover every file of the project that Python can load. A later commit that
-  only adds a document or a published digest leaves them as they are.
+* ``trees``: Git's own digests of everything at the top of the project except ``docs``.
+  So a later commit may add a document or a published digest there, and nothing else.
 * ``files``: digests of the files that decide a schedule, a packet, a truth or a score:
   the generator, the scripts of the custodian and of the scorer, the registered
   configurations, and the shared helpers that they use for seals, slots, noise and the
   request format. They name what has changed.
-* ``draw``: the digest of the events that this code draws for a key that everybody
-  knows. It is the same on every computer.
 * ``environment``: Python, the numerical packages, the kind of machine, the library that
   multiplies matrices, and the last digits of a few fixed solutions.
 
@@ -34,15 +31,21 @@ old installation in the virtual environment, is refused like one beside it.
 
 from __future__ import annotations
 
+import io
+import json
+import os
 import platform
+import re
 import subprocess
 import sys
+import tarfile
 from collections.abc import Mapping
 from copy import deepcopy
 from functools import cache
 from hashlib import sha256
 from importlib import machinery, metadata
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -50,10 +53,10 @@ from autoformalism.benchmarks.expansion import holdout
 from autoformalism.benchmarks.expansion.release import file_sha256
 from autoformalism.benchmarks.expansion.simulate import integrate
 from autoformalism.benchmarks.expansion.systems import SYSTEMS
-from autoformalism.fitting.public_fitting import content_sha256
 
 ROOT = Path(__file__).resolve().parents[2]
-TREES = ("configs", "scripts", "src")
+CODE = ("configs", "scripts", "src")
+DOCUMENTS = "docs"  # the only place that a later commit may change
 TOP = ":(glob)*"  # what lies directly in the project, for Git
 SCOPE = (  # files and patterns, relative to the project
     "configs/phase_c_expansion_grouped_halves.json",
@@ -70,9 +73,9 @@ SCOPE = (  # files and patterns, relative to the project
     "src/autoformalism/staged_topology.py",
 )
 PACKAGES = ("numpy", "scipy", "pydantic")
-IDENTITY = ("clean", "trees", "files", "draw", "environment")
+IDENTITY = ("clean", "trees", "files", "environment")
 SENSITIVE = ("A3", "chemotaxis")  # their last digits differ most often
-TRIAL_KEY = sha256(b"expansion-trial-draw").hexdigest()  # known to everybody
+FIXED_KEY = sha256(b"expansion-trial-draw").hexdigest()  # known to everybody
 
 
 # ------------------------------------------------------------------- what is on disk
@@ -87,12 +90,6 @@ def files(root: Path = ROOT) -> dict[str, str]:
     return dict(sorted(out.items()))
 
 
-def trial_draw() -> str:
-    """Which events the code draws, for a key that everybody knows."""
-    drawn = {k: holdout.draw(s, TRIAL_KEY) for k, s in SYSTEMS.items()}
-    return content_sha256({k: [e.as_json() for e in v] for k, v in drawn.items()})
-
-
 def arithmetic() -> str:
     """The last digits of four fixed solutions. Takes about half a second.
 
@@ -102,7 +99,7 @@ def arithmetic() -> str:
     """
     found = sha256()
     for name in SENSITIVE:
-        rows = [e for e in holdout.draw(SYSTEMS[name], TRIAL_KEY) if e.split == "test"]
+        rows = [e for e in holdout.draw(SYSTEMS[name], FIXED_KEY) if e.split == "test"]
         run = integrate(SYSTEMS[name], "canonical", rows[:2])
         for k in sorted(run.outputs):
             found.update(run.outputs[k].tobytes())
@@ -154,7 +151,7 @@ def changes(root: Path = ROOT) -> list[str]:
         for line in _git(root, "ls-files", "-v")
         if line[0].islower() or line[0] == "S"
     ]
-    where = [t for t in TREES if (root / t).is_dir()]
+    where = [t for t in CODE if (root / t).is_dir()]
     ignored = _git(
         root,
         *("ls-files", "--others", "--ignored", "--exclude-standard", "--"),
@@ -163,8 +160,28 @@ def changes(root: Path = ROOT) -> list[str]:
     return found + hidden + [name for name in ignored if _importable(name)]
 
 
+def _named(commit: object, root: Path) -> str:
+    """A commit that this checkout holds. The name often comes from a file."""
+    if commit == "HEAD":
+        return "HEAD"
+    if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError(f"{commit!r} is no full name of a commit")
+    try:
+        _git(root, "cat-file", "-e", f"{commit}^{{commit}}")
+    except subprocess.CalledProcessError:
+        raise ValueError(f"commit {commit} is not in this checkout; fetch it") from None
+    return commit
+
+
+def trees(commit: str = "HEAD", root: Path = ROOT) -> dict[str, str]:
+    """Git's digests of everything at the top of a commit, without the documents."""
+    lines = _git(root, "ls-tree", _named(commit, root))
+    listed = [line.split(maxsplit=3) for line in lines]
+    return {name: digest for _, _, digest, name in listed if name != DOCUMENTS}
+
+
 def revision(root: Path = ROOT) -> dict:
-    """The commit, its folders with code, and whether the checkout is exactly it.
+    """The commit, what it holds, and whether the checkout is exactly it.
 
     Without Git, or for a copy inside another repository, nothing is known.
     """
@@ -173,14 +190,39 @@ def revision(root: Path = ROOT) -> dict:
         if not Path(top).samefile(root):
             raise ValueError("a copy inside another repository")
         (commit,) = _git(root, "rev-parse", "HEAD")
-        listed = [line.split(maxsplit=3) for line in _git(root, "ls-tree", "HEAD")]
-        clean = not changes(root)
+        return {
+            "commit": commit,
+            "clean": not changes(root),
+            "trees": trees(root=root),
+        }
     except (OSError, ValueError, subprocess.CalledProcessError):
         return {"commit": None, "clean": None, "trees": {}}
-    trees = {name: digest for _, _, digest, name in listed if name in TREES}
-    top_level = [f"{d} {n}" for _, _, d, n in listed if n.endswith(".py")]
-    trees["*.py"] = sha256("\n".join(top_level).encode()).hexdigest()
-    return {"commit": commit, "clean": clean, "trees": trees}
+
+
+def ask(commit: str, question: str, *words: str) -> object:
+    """What the code of a certain commit answers, as JSON, in a copy of its own.
+
+    So nobody has to take the word of the present code for what an earlier one does.
+    """
+    copy = ["git", "-C", str(ROOT), "archive", "--format=tar", _named(commit, ROOT)]
+    try:
+        packed = subprocess.run([*copy, *CODE], capture_output=True, check=True).stdout
+    except subprocess.CalledProcessError:
+        raise ValueError(f"commit {commit} does not hold {', '.join(CODE)}") from None
+    with TemporaryDirectory() as folder:
+        with tarfile.open(fileobj=io.BytesIO(packed)) as archive:
+            archive.extractall(folder, filter="data")
+        done = subprocess.run(
+            [sys.executable, "-c", question, *words],
+            cwd=folder,
+            env=os.environ | {"PYTHONPATH": f"{folder}/src{os.pathsep}{folder}"},
+            capture_output=True,
+            text=True,
+        )
+    if done.returncode:
+        said = done.stderr.strip().splitlines() or ["no reason given"]
+        raise ValueError(f"the code of commit {commit} stops: {said[-1]}")
+    return json.loads(done.stdout)
 
 
 # ------------------------------------------------------------------- what is running
@@ -215,8 +257,7 @@ def foreign() -> str:
 
 @cache
 def _record() -> dict:
-    code = {**revision(), "files": files(), "draw": trial_draw()}
-    return code | {"environment": environment()}
+    return {**revision(), "files": files(), "environment": environment()}
 
 
 def record() -> dict:
@@ -264,40 +305,33 @@ def environment_changes(before: Mapping, now: Mapping | None = None) -> list[str
 def code_changes(before: Mapping, now: Mapping | None = None) -> list[str]:
     """What is different about the code, in words, from the two records alone."""
     now = record() if now is None else now
-    files = _changed(before["files"], now["files"])
-    trees = _changed(before["trees"], now["trees"])
-    out = [f"{k} has changed" for k in files]
-    out += [f"something in {k} has changed" for k in trees]
-    if before["draw"] != now["draw"]:
-        out.append("the events that are drawn have changed")
-    return out
+    known = _changed(before["files"], now["files"])
+    rest = [
+        k
+        for k in _changed(before["trees"], now["trees"])
+        if not any(name.startswith(f"{k}/") for name in known)
+    ]
+    return [f"{k} has changed" for k in known + rest]
 
 
-def differences(before: object, now: Mapping | None = None) -> list[str]:
+def differences(
+    before: object, now: Mapping | None = None, same_computer: bool = True
+) -> list[str]:
     """What has changed since a record was made, in words. Empty if nothing has.
 
-    The commit itself may differ, as long as no folder with code has changed.
+    The commit itself may differ, as long as only documents have changed. Whoever
+    repeats a study may use another computer, so that can be left out.
     """
     if not usable(before):
         return ["the earlier record of the code is not complete"]
-    return code_changes(before, now) + environment_changes(before, now)
+    computer = environment_changes(before, now) if same_computer else []
+    return code_changes(before, now) + computer
 
 
-def changed_files(before: Mapping, root: Path = ROOT) -> list[str]:
-    """Every file with code or a configuration that differs from an earlier commit."""
-    if before["trees"] == record()["trees"] and before["files"] == record()["files"]:
-        return []
-    where = [*TREES, f"{TOP}.py"]
-    try:
-        found = _git(
-            root, "diff", "--name-only", "--no-renames", before["commit"], "--", *where
-        )
-    except (TypeError, subprocess.CalledProcessError):
-        raise ValueError(
-            f"commit {before['commit']} is not in this checkout, so nobody can say "
-            "what has changed since then; fetch it"
-        ) from None
-    return sorted(found)
+def changed_files(commit: str, root: Path = ROOT) -> list[str]:
+    """Every file outside the documents that differs from an earlier commit."""
+    names = ("diff", "--name-only", "--no-renames", _named(commit, root), "--")
+    return sorted(_git(root, *names, ".", f":(exclude){DOCUMENTS}"))
 
 
 def unfit(state: Mapping) -> str:

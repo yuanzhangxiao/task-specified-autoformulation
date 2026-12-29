@@ -298,7 +298,7 @@ def _drawn(value: object) -> None:
         raise KeyFault("the round of a final test does not belong to its time")
 
 
-def _protocol(root: Path, design: Mapping, same_code: bool) -> str:
+def _protocol(root: Path, design: Mapping, same_code: bool, same_computer: bool) -> str:
     """One usable protocol for all packets and, if asked, the same code. The purpose."""
     digests = {v["sha256"]["protocol"] for v in design.values()}
     if len(digests) != 1:
@@ -332,8 +332,8 @@ def _protocol(root: Path, design: Mapping, same_code: bool) -> str:
     source = value["source"]
     if not provenance.usable(source) or "commit" in source:
         raise KeyFault("the protocol file does not say which code built the study")
-    changed = provenance.differences(source) if same_code else []
-    if changed:
+    changed = provenance.differences(source, same_computer=same_computer)
+    if changed and same_code:
         more = f", and {len(changed) - 1} more" if len(changed) > 1 else ""
         raise KeyFault(f"the study was built by other code: {changed[0]}{more}")
     return purpose
@@ -543,25 +543,31 @@ def _case(root: Path, name: str, entry: Mapping, purpose: str = EXAMPLE) -> Case
 
 
 def load(
-    root: Path, expected: str | None = None, same_code: bool = True
+    root: Path,
+    expected: str | None = None,
+    same_code: bool = True,
+    same_computer: bool = True,
 ) -> tuple[list[Case], str]:
     """Every packet of a study, checked, with the digest of its design file.
 
     ``expected`` is the digest that the custodian published before any forecast. With
-    ``same_code`` the study has to come from the code and the environment that read it.
+    ``same_code`` the study has to come from the code that reads it, and with
+    ``same_computer`` also from the same versions with the same last digits.
     """
     code = provenance.foreign()
     if code:
         raise ValueError(f"two checkouts are mixed: {code}")
     try:
-        return _load(root, expected, same_code)
+        return _load(root, expected, same_code, same_computer)
     except KeyFault:
         raise
     except FAULTS as error:  # no check foresaw it, but it is still our mistake
         raise KeyFault(f"malformed custodian file: {error!r:.200}") from error
 
 
-def _load(root: Path, expected: str | None, same_code: bool) -> tuple[list[Case], str]:
+def _load(
+    root: Path, expected: str | None, same_code: bool, same_computer: bool
+) -> tuple[list[Case], str]:
     try:
         design = read_json(root / "design.json")
     except FAULTS as error:
@@ -577,7 +583,7 @@ def _load(root: Path, expected: str | None, same_code: bool) -> tuple[list[Case]
         raise KeyFault("a study holds one packet per system")
     if len({v["phase"] for v in design.values()}) != 1:
         raise KeyFault("a study holds one phase")
-    purpose = _protocol(root, design, same_code)
+    purpose = _protocol(root, design, same_code, same_computer)
     phase = next(iter(design.values()))["phase"]
     if PHASES.get(purpose, phase) != phase:
         raise KeyFault(f"a study of the kind {purpose!r} has no phase {phase!r}")

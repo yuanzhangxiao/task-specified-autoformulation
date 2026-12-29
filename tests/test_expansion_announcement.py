@@ -157,15 +157,26 @@ def test_an_announcement_names_every_model_the_code_and_the_round(models, tmp_pa
     path = tmp_path / "announcement.json"
     path.write_text(json.dumps(found))
     assert announce.read(path) == found
-    assert announce.other_models(found, models) == []
     changed = models["own"]["models"] | {next(iter(models["own"]["models"])): "0" * 64}
     for later in ({"models": changed}, {"program": f"commit {'2' * 40}"}):
         other = models | {"own": models["own"] | later}
         assert _announced(other) != found
-        assert announce.other_models(found, other) == ["own"]
-    fewer = {k: v for k, v in models.items() if k != "own"}
-    assert announce.other_models(found, fewer) == ["own"]
-    assert announce.other_models(_announced(fewer), models) == ["own"]
+
+
+def test_an_announcement_can_be_made_again_from_the_lists(models, tmp_path):
+    """One that was written by hand could name a method with a model too few."""
+    found, path = _announced(models), table(tmp_path / "m.csv", models)
+    assert announce.made_again(found, [path]) == found
+    digests = models["own"]["models"]
+    fewer = models | {
+        "own": models["own"] | {"models": dict(list(digests.items())[1:])}
+    }
+    by_hand = json.loads(json.dumps(found))
+    by_hand["methods"]["own"]["models_sha256"] = content_sha256(fewer["own"]["models"])
+    (tmp_path / "a.json").write_text(json.dumps(by_hand))
+    assert announce.read(tmp_path / "a.json") == by_hand  # it looks like any other
+    with pytest.raises(ValueError, match="own needs one model for each packet"):
+        announce.made_again(by_hand, [table(tmp_path / "fewer.csv", fewer)])
 
 
 def test_an_announcement_needs_all_models_and_a_day_of_notice(models):
@@ -174,10 +185,11 @@ def test_an_announcement_needs_all_models_and_a_day_of_notice(models):
     for digests in (lacking, own | {"packet_x": "0" * 64}):
         with pytest.raises(ValueError, match="own needs one model for each"):
             _announced(models | {"own": models["own"] | {"models": digests}})
+    for wrong in ("own", "pysr.common", "llm_sr"):
+        with pytest.raises(ValueError, match=f"{wrong} needs a list of its models"):
+            announce.announcement(models, ["persistence", wrong], MOMENT, EARLIER)
     with pytest.raises(ValueError, match="each of them once"):
-        announce.announcement(models, ["own"], MOMENT, EARLIER)
-    with pytest.raises(ValueError, match=r"pysr\.common is a method and the name of"):
-        announce.announcement(models, ["pysr.common"], MOMENT, EARLIER)
+        announce.announcement(models, ["persistence"] * 2, MOMENT, EARLIER)
     soon = MOMENT - announce.NOTICE + timedelta(seconds=1)
     with pytest.raises(ValueError, match="at least 24 hours from now"):
         announce.announcement(models, [], MOMENT, soon)
@@ -199,6 +211,13 @@ def test_an_announcement_needs_all_models_and_a_day_of_notice(models):
         (lambda v: v.update(written="2024-12-19"), "does not match format"),
         (lambda v: v.update(written=None), "does not match format"),
         (lambda v: v["source"].pop("commit"), "does not say which code belongs to it"),
+        (lambda v: v["source"].update(commit="--output=x"), "does not say which code"),
+        (
+            lambda v: v["methods"]["own"].update(
+                models_sha256=None, program="the announced code"
+            ),
+            "own has no digest of its models",
+        ),
         (lambda v: v["source"].pop("files"), "does not say which code belongs to it"),
         (lambda v: v["methods"]["own"].update(models_sha256=None), "no digest of its"),
         (lambda v: v["beacon"].pop("chain"), "names no round"),
@@ -389,6 +408,7 @@ def test_a_correction_after_the_announcement_is_named(
 
 def test_another_computer_after_the_announcement_is_named(models, monkeypatch):
     """The message used to say that the code had changed."""
+    clean(monkeypatch)
     announced = _announced(models)
     announced["source"]["environment"]["python"] = "3.12.0"
     with pytest.raises(ValueError, match=r"the computer is not .*\(python was 3\.12"):
@@ -398,26 +418,37 @@ def test_another_computer_after_the_announcement_is_named(models, monkeypatch):
     assert len(found["changed_environment"]) == 1
 
 
-def test_no_correction_can_change_the_events(models, monkeypatch):
-    """A milder range with the reason "a typo" used to draw other events."""
-    announced = _announced(models)
-    draw = holdout.draw
+def test_no_correction_can_change_the_events(models, tmp_path, monkeypatch):
+    """A milder range with the reason "a typo" used to draw other events.
+
+    The code of the announced commit is asked with the real key. A fixed trial would
+    not be enough, because its key would be known to whoever corrects the code.
+    """
+    clean(monkeypatch)
+    path = tmp_path / "announcement.json"
+    path.write_text(json.dumps(_announced(models)))
+    announced, draw = lock_schedules.schedule_digests(KEY), holdout.draw
 
     def milder(system, key):
         rows = draw(system, key)
-        return rows[1:] + rows[:1] if system.key == "A4" else rows
+        return rows[1:] + rows[:1] if (system.key, key) == ("A4", KEY) else rows
 
     monkeypatch.setattr(holdout, "draw", milder)
-    now = provenance.record() | {"draw": provenance.trial_draw()}
-    monkeypatch.setattr(provenance, "record", lambda: now)
-    with pytest.raises(ValueError, match="would draw other events than the announced"):
-        lock_schedules.corrected(announced, "a typo in a comment", False)
+    monkeypatch.setattr(provenance, "ask", lambda *_: announced)
+    monkeypatch.setattr(provenance, "changed_files", lambda _: ["holdout.py"])
+    monkeypatch.setattr(beacon, "fetch", lambda number: VALUE)
+    words = ["x", "--announcement", f"{path}", "--private", f"{tmp_path}/p"]
+    words += ["--commitment", f"{tmp_path}/c.json", "--correction", "a typo"]
+    monkeypatch.setattr("sys.argv", [*words, "--score-known", "no"])
+    with pytest.raises(SystemExit, match="nothing was locked: this code draws other"):
+        lock_schedules.main()
+    assert not (tmp_path / "p").exists()
 
 
 def test_a_draw_that_leaves_the_domain_is_a_sentence(models, tmp_path, monkeypatch):
     path = tmp_path / "announcement.json"
-    path.write_text(json.dumps(_announced(models)))
     clean(monkeypatch)
+    path.write_text(json.dumps(_announced(models)))
     monkeypatch.setattr(beacon, "fetch", lambda number: VALUE)
 
     def outside(system, rows):

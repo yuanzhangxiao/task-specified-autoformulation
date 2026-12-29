@@ -22,8 +22,9 @@ interruption: it changes nothing.
 The code has to be the announced one. If a mistake in it has to be corrected after the
 announcement, ``--correction`` says what was changed and why, and ``--score-known`` says
 whether anybody had seen a score by then. Both go into the public file and into the
-result, with every file that has changed. The events stay the same: the announcement
-holds a trial draw, and code that would draw other events is refused.
+result, with every file that has changed. The events stay the same: the code of the
+announced commit draws them as well, in a copy of its own, and code that draws other
+events is refused.
 
 Only a rehearsal draws a key of its own, which nobody keeps.
 """
@@ -84,6 +85,21 @@ def scheduled(system: System, key: str) -> tuple[list[Event], dict]:
     rows = holdout.draw(system, key)
     nonce = sha256(f"nonce|{system.key}|{key}".encode()).hexdigest()
     return rows, holdout.record(system, rows, nonce)
+
+
+def schedule_digests(key: str, systems: Mapping[str, System] = SYSTEMS) -> dict:
+    """The digest of every schedule that belongs to a key. Every computer agrees."""
+    return {k: content_sha256(scheduled(s, key)[1]) for k, s in systems.items()}
+
+
+def announced_digests(announced: Mapping, key: str) -> dict:
+    """What the code of the announced commit draws for a key."""
+    question = (
+        "import json, sys\n"
+        "from scripts.benchmark_expansion.lock_schedules import schedule_digests\n"
+        "print(json.dumps(schedule_digests(sys.argv[1])))"
+    )
+    return provenance.ask(announced["source"]["commit"], question, key)
 
 
 def reference_statuses(system: System, rows: list[Event]) -> dict:
@@ -200,17 +216,10 @@ def corrected(
 ) -> dict | None:
     """What changed since the announcement. A change needs a reason and an honest date.
 
-    Nothing that decides which events are drawn may change. That needs a new
-    announcement.
+    ``docs`` is the only folder that a later commit may change without this.
     """
-    before = announced["source"]
-    if before["draw"] != provenance.record()["draw"]:
-        raise ValueError(
-            "this code would draw other events than the announced one, which no "
-            "correction can do; it needs a new announcement"
-        )
-    files = provenance.changed_files(before)
-    computer = provenance.environment_changes(before)
+    files = provenance.changed_files(announced["source"]["commit"])
+    computer = provenance.environment_changes(announced["source"])
     if not files and not computer:
         if reason.strip():
             raise ValueError("the code is the announced one, so there is no correction")
@@ -263,6 +272,11 @@ def main() -> None:
         correction = corrected(announced, args.correction, known)
         value = announced_value(announced, args.value)
         drawn = drawing(announced, value)
+        if schedule_digests(drawn["key"]) != announced_digests(announced, drawn["key"]):
+            raise ValueError(
+                "this code draws other events than the announced one, which no "
+                "correction can do; it needs a new announcement"
+            )
         places = args.private.expanduser(), args.commitment.expanduser()
         public = lock(*places, drawn=drawn, correction=correction)
     except (OSError, ValueError, RuntimeError) as error:

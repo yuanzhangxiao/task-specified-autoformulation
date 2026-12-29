@@ -16,8 +16,9 @@ test again and repeat every step with one command.
 | 7. Score | after that digest is published | the result, the tables and the whole study |
 | 8. Repeat | afterwards, by somebody else | what `repeat` prints |
 
-"Publish" means a commit in the project's public repository, in the folder `docs`. A commit
-that changes `configs`, `scripts` or `src` counts as changed code and stops the next step.
+"Publish" means a commit in the project's public repository, in the folder `docs`, which is
+pushed at once. **From the announcement on, `docs` is the only folder that may change.** Any
+other change counts as changed code and stops the next step.
 
 In the commands and their messages, "custodian" is whoever runs them. Anybody can do that,
 also a developer of a method, because everything can be checked afterwards. The statement in
@@ -25,7 +26,7 @@ step 7 says who it was.
 
 ## At the start of every session
 
-Once, in the folder of a fresh checkout of the agreed commit:
+Once, in the folder of a fresh checkout of the agreed branch:
 
 ```bash
 python3.12 -m venv .venv && .venv/bin/pip install -q -e ".[dev,casadi]"
@@ -64,12 +65,17 @@ Every developer writes a CSV list with one line for each packet of a method and 
   method. The numbers begin at 0 and leave no gap, and every budget has the same number of
   repetitions. Another spelling is refused, because it would hide or double a repetition.
 
-Commit the lists to the folder `docs`. The next command wants a clean checkout.
+Publish the lists. The next command wants a clean checkout:
+
+```bash
+git add docs && git commit -m "Final test: lists of models" && git push
+```
 
 ## 2. Announce
 
-Give all lists, the methods that need no model, and a time with its zone. Leave more than 24
-hours, so that everybody can read the announcement and the time stamp is complete.
+Give all lists and a time with its zone. Leave more than 24 hours, so that everybody can read
+the announcement and the time stamp is complete. `persistence`, which holds the start, is the
+only method without a model.
 
 ```bash
 python -m scripts.benchmark_expansion.announce --models docs/final_models_pipeline.csv docs/final_models_baselines.csv --no-model persistence --at 2027-01-08T20:00Z --announcement docs/final_test_announcement.json
@@ -78,20 +84,22 @@ python -m scripts.benchmark_expansion.announce --models docs/final_models_pipeli
 The file holds every method with a digest of its models and with its program, the code of
 the benchmark, and one future round of the beacon [drand](https://drand.love).
 
-**Stamp it, then commit and push both files at once.** The stamp proves the date without
-trust in us or in a hosting service. It sends a digest only, never the file.
+**Stamp it and publish both files at once.** The stamp proves the date without trust in us or
+in a hosting service. It sends a digest only, never the file.
 
 ```bash
 python3 -m venv "$HOME/ots" && "$HOME/ots/bin/pip" install -q opentimestamps-client
 "$HOME/ots/bin/ots" stamp docs/final_test_announcement.json
+git add docs && git commit -m "Final test: announcement" && git push
 ```
 
 Some hours later the stamp is part of the Bitcoin chain. Complete it, look at the time, and
-commit the longer stamp:
+publish the longer stamp:
 
 ```bash
 "$HOME/ots/bin/ots" upgrade docs/final_test_announcement.json.ots; rm -f docs/final_test_announcement.json.ots.bak
 python -m scripts.benchmark_expansion.stamp docs/final_test_announcement.json
+git add docs && git commit -m "Final test: complete time stamp" && git push
 ```
 
 The stamp shows that the file existed, not that it was public. For that, enter the address
@@ -108,11 +116,12 @@ After the announced time:
 ```bash
 python -m scripts.benchmark_expansion.lock_schedules --announcement docs/final_test_announcement.json --private "$T/draw" --commitment "$T/commitment.json"
 cp "$T/commitment.json" docs/final_test_commitment.json
+git add docs && git commit -m "Final test: commitment" && git push
 ```
 
 The command asks two independent relays for the round, draws the schedules and writes the
-commitment. Commit and push it. The value of the round fixes everything, so a repeat gives
-the same test. **A drawn test is never replaced** because it looks easy, hard or odd.
+commitment. The value of the round fixes everything, so a repeat gives the same test. **A
+drawn test is never replaced** because it looks easy, hard or odd.
 
 If a relay does not answer, wait and repeat the command. The signature of the round can also
 be checked without any relay. That needs one more package, in an environment of its own so
@@ -127,12 +136,14 @@ python -m venv "$HOME/pairing" && "$HOME/pairing/bin/pip" install -q -e ".[dev,c
 
 ```bash
 python -m scripts.benchmark_expansion.custodian build --announcement docs/final_test_announcement.json --private "$T/draw" --commitment "$T/commitment.json" --study "$T/study" --handout "$T/handout"
+python -m scripts.benchmark_expansion.evaluate digest "$T/study/design.json" > docs/final_test_design.txt
+git add docs && git commit -m "Final test: digest of the study" && git push
 ```
 
-The command draws the events once more and compares them with the commitment. The methods are
-those of the announcement. One that hands in nothing stays in all tables with every event
-missing. Publish the printed digest. It covers the answers, the roles of the events, the list
-of methods, the code and the rules.
+The first command draws the events once more and compares them with the commitment. The
+methods are those of the announcement. One that hands in nothing stays in all tables with
+every event missing. The published digest covers the answers, the roles of the events, the
+list of methods, the code and the rules.
 
 If the message says that a training packet is not the published one, this computer gives
 other last digits. Add `--packets` with a folder that holds the nine published packets.
@@ -155,7 +166,7 @@ announced program on the announced model** (step 8).
 ## 6. Receive
 
 ```bash
-python -m scripts.benchmark_expansion.evaluate receive --study "$T/study" --design-sha256 "THE DIGEST FROM STEP 4"
+python -m scripts.benchmark_expansion.evaluate receive --study "$T/study" --design-sha256 "$(cat docs/final_test_design.txt)"
 ```
 
 The command first lists what has arrived and how many events are valid. **It seals nothing
@@ -164,13 +175,21 @@ names another packet or method.** Put that right and repeat the command. If noth
 come, add `--final`. The command then lists what it accepts as it is. What is missing or
 cannot be used counts as failed from now on.
 
-Never change the content of a file. Publish the printed digest before you go on. From now on
-no file can be exchanged.
+Never change the content of a file. **Publish the digest of the hand-ins before the first
+score.** From then on no file can be exchanged:
+
+```bash
+python -m scripts.benchmark_expansion.evaluate digest "$T/study/received.json" > docs/final_test_received.txt
+git add docs && git commit -m "Final test: digest of the hand-ins" && git push
+```
 
 ## 7. Score
 
+Change the last text: it says who ran the steps, and where and when the announcement and both
+digests were published.
+
 ```bash
-python -m scripts.benchmark_expansion.evaluate score --study "$T/study" --output "$T/results" --design-sha256 "THE DIGEST FROM STEP 4" --received-sha256 "THE DIGEST FROM STEP 6" --published "WHO RAN THE STEPS, AND WHERE THE ANNOUNCEMENT AND BOTH DIGESTS WERE PUBLISHED, WITH THE DATES"
+python -m scripts.benchmark_expansion.evaluate score --study "$T/study" --output "$T/results" --design-sha256 "$(cat docs/final_test_design.txt)" --received-sha256 "$(cat docs/final_test_received.txt)" --published "run by NAME; published in docs/ of the public repository on DATES in 2027"
 ```
 
 The command ends with `final test: formal result`. `result.json` says what kind of result
@@ -193,43 +212,63 @@ what is missing as infinite.
 A folder with other results is refused and never overwritten. Do not use `--development`,
 which gives a result that does not count.
 
-Commit `result.json` and the tables. Publish the rest as one archive, so that others can
-repeat the test. This command leaves out the hidden files that a Mac adds and that would
-break the check on another computer:
+Pack the study and the results into one archive, so that others can repeat the test. This
+command leaves out the hidden files that a Mac adds and that would break the check on another
+computer:
 
 ```bash
-COPYFILE_DISABLE=1 tar --no-xattrs -C "$T" -czf "$HOME/final_test.tar.gz" commitment.json study results
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$T" -czf "$HOME/final_test.tar.gz" study results
 ```
+
+**First do step 8 yourself.** If it ends with "the same result", publish the tables with
+`result.json` in `docs`, and the archive where everybody can load it, such as a release of
+the repository.
 
 ## 8. Repeat
 
-Somebody else takes a fresh checkout of the announced commit and the published archive, on
-**any computer**:
+Somebody else, on **any Mac or Linux computer**, takes the published archive and a fresh
+checkout of the branch. The checkout has to be the commit that published the result or a
+later one: the announced commit itself is older than the announcement and does not hold it.
+Install and start as described at the top. Then:
 
 ```bash
 mkdir -p "$HOME/published" && tar -C "$HOME/published" -xzf "$HOME/final_test.tar.gz"
-python -m scripts.benchmark_expansion.repeat --announcement docs/final_test_announcement.json --models docs/final_models_pipeline.csv docs/final_models_baselines.csv --commitment docs/final_test_commitment.json --study "$HOME/published/study" --results "$HOME/published/results" --folder "$HOME/repeat"
+python -m scripts.benchmark_expansion.repeat --announcement docs/final_test_announcement.json --models docs/final_models_pipeline.csv docs/final_models_baselines.csv --commitment docs/final_test_commitment.json --design-sha256 "$(cat docs/final_test_design.txt)" --received-sha256 "$(cat docs/final_test_received.txt)" --study "$HOME/published/study" --results "$HOME/published/results" --folder "$HOME/repeat"
 ```
 
-It takes some minutes and ends with `the final test was repeated: the same result`. It
+It takes some minutes and ends with `the final test was repeated: the same result`. **The
+command makes every published file again and compares it as a whole:**
 
-- checks that the announcement is older than the round, that the lists of models are the
-  announced ones, and that the code is the announced one,
-- asks the relays for the round, draws the events and computes the true answers and the
-  claims again,
-- checks that the hand-ins are the sealed ones, scores them again and compares every table.
+- The announcement follows from the lists of models and is older than the round. Nothing
+  outside `docs` has changed since the announced commit.
+- The relays give the published value. The code of the announced commit draws the published
+  schedules from it.
+- Requests, true answers and claims are those that the code computes.
+- The hand-ins are the ones whose digest was published before the score.
+- A new score of them gives every number in every published file.
 
 On the same kind of computer with the same versions all digests are the same. On another one
 the last digits differ, so the command compares numbers: they have to agree to nine digits.
 Between a Mac and Linux they agreed to thirteen.
 
-**Then the forecasts.** Every announced program is run once more on its announced models. It
-reads `published/study/packets` and `published/study/requests`. Save its files as
-`new/<name of the method>/<packet>.json` and add `--forecasts "$HOME/new"` to the command,
-with a new `--folder`. An event may differ by 0.001 training SD. This is the only step that
-would find a hand-in that was altered before it was sealed.
-
 If anything differs, the reason is found and explained before anybody uses the result.
+
+**After the last line the command names what nobody has checked yet:**
+
+- **The forecasts.** Every announced program is run once more on its announced models. It
+  reads `published/study/packets` and `published/study/requests`. Save its files as
+  `new/<name of the method>/<packet>.json` and repeat the command with
+  `--forecasts "$HOME/new"` and a new `--folder`. An event may differ by 0.001 training SD.
+  This is the only step that finds a hand-in that was altered before it was sealed.
+- **A correction of the code**, if there was one. The command names its reason and how to
+  look at it. Only a person can say whether it was fair.
+
+One more look is for a person. This shows when the announcement and the digests were
+published, and whether one of them was ever replaced:
+
+```bash
+git log --format="%h %ci %s" --stat -- docs/final_test_announcement.json docs/final_test_commitment.json docs/final_test_design.txt docs/final_test_received.txt
+```
 
 ## If something goes wrong
 
@@ -242,16 +281,15 @@ If anything differs, the reason is found and explained before anybody uses the r
   announce again. In 540 trial draws this never happened.
 - **If the code has to be corrected after the announcement**, publish what is changed and
   why. Then draw with the corrected code, a new name for the commitment, and the options
-  `--correction "WHAT AND WHY, AND THE NEW COMMIT"` and `--score-known no`, or `yes` if
-  anybody had seen a score by then. The events stay the same: code that would draw other
-  events is refused and needs a new announcement. The correction stands in the commitment and
-  in the result, with every file that has changed. Build with new names for both folders. If
-  there was a score, both results are published.
+  `--correction "WHAT AND WHY"` and `--score-known no`, or `yes` if anybody had seen a score
+  by then. The events stay the same: the code of the announced commit draws them as well, and
+  if the two differ, the command stops. Then only a new announcement helps. The correction
+  stands in the commitment and in the result, with every file that has changed. Build with new
+  names for both folders. If there was a score, both results are published.
 - The same options are needed if the system, Python or a library was updated.
-- The digests of the tables are those of `shasum -a 256`. For the announcement, the
-  commitment, `design.json` and `received.json` use
-  `python -m scripts.benchmark_expansion.evaluate digest FILE`, which looks at the content
-  and not at the spaces of a file.
+- The digests of the tables are those of `shasum -a 256`. Those of the announcement, the
+  commitment, `design.json` and `received.json` come from `evaluate digest`, which looks at
+  the content and not at the spaces of a file.
 
 ## What this procedure cannot show
 

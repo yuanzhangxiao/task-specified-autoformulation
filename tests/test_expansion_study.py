@@ -857,8 +857,7 @@ def test_a_study_is_scored_by_the_code_that_built_it(root, tmp_path):
         (lambda s: s["files"].update({path: "0"}), f"{path} has changed"),
         (lambda s: s["files"].pop(path), f"{path} has changed"),
         (lambda s: s["environment"].update(numpy="1.0"), "numpy was 1.0 and is"),
-        (lambda s: s["trees"].update(src="0"), "something in src has changed"),
-        (lambda s: s.update(draw="0"), "the events that are drawn have changed"),
+        (lambda s: s["trees"].update(src="0"), "src has changed"),
         (
             lambda s: s["environment"].update({"matrix library": "x"}),
             "matrix library was x and is",

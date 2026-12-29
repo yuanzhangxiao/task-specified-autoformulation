@@ -97,7 +97,7 @@ def checkout(tmp_path):
 
     assert provenance.revision(root) == UNKNOWN  # no repository yet
     git("init", "-q")
-    for name in ("src/a.py", "b.py", "notes.md"):
+    for name in ("src/a.py", "b.py", "docs/notes.md"):
         (root / name).parent.mkdir(exist_ok=True)
         (root / name).write_text("1")
     (root / ".gitignore").write_text("output/\n__pycache__/\n*.pyc\n*.so\n*.txt\n")
@@ -110,7 +110,8 @@ def test_a_clean_checkout_is_told_from_a_changed_one(checkout):
     root, _ = checkout
     found = provenance.revision(root)
     assert len(found["commit"]) == 40 and found["clean"] is True
-    assert found["trees"].keys() == {"src", "*.py"}
+    assert found["trees"].keys() == {".gitignore", "b.py", "src"}
+    assert provenance.trees(found["commit"], root) == found["trees"]
     (root / "output").mkdir()
     (root / "output" / "b.py").write_text("ignored")
     (root / "src" / "__pycache__").mkdir()
@@ -150,24 +151,48 @@ def test_an_ignored_file_that_python_would_import_counts(checkout, name):
 def test_a_correction_names_every_file(checkout):
     """Only the files of the scorer used to be named, the others as "scripts"."""
     root, git = checkout
-    before = {**provenance.revision(root), "files": {}}
-    for name in ("scripts/forecast.py", "configs/x.json", "top.py", "notes.md"):
+    before = provenance.revision(root)["commit"]
+    for name in ("scripts/forecast.py", "pyproject.toml", "docs/notes.md"):
         (root / name).parent.mkdir(exist_ok=True)
         (root / name).write_text("2")
     (root / "src" / "a.py").rename(root / "src" / "c.py")
     git("add", ".")
     git("commit", "-q", "-m", "x")
     assert provenance.changed_files(before, root) == [
-        "configs/x.json",
+        "pyproject.toml",
         "scripts/forecast.py",
         "src/a.py",
         "src/c.py",
-        "top.py",
     ]
-    for commit in (None, "0" * 40):
-        with pytest.raises(ValueError, match="is not in this checkout, so nobody can"):
-            provenance.changed_files(before | {"commit": commit}, root)
-    assert provenance.changed_files(provenance.record() | {"commit": None}) == []
+    with pytest.raises(ValueError, match="is not in this checkout; fetch it"):
+        provenance.changed_files("0" * 40, root)
+    for commit in (None, "main", before[:12], f"--output={root}/x"):
+        with pytest.raises(ValueError, match="is no full name of a commit"):
+            provenance.changed_files(commit, root)
+    assert not (root / "x").exists()
+
+
+def test_an_earlier_commit_answers_for_itself(checkout, monkeypatch):
+    """What the announced code draws cannot be asked from a corrected one."""
+    root, git = checkout
+    monkeypatch.setattr(provenance, "ROOT", root)
+    with pytest.raises(ValueError, match="does not hold configs, scripts, src"):
+        provenance.ask("HEAD", "print(1)")
+    (root / "configs").mkdir()
+    (root / "scripts").mkdir()
+    (root / "configs" / "x.json").write_text("{}")
+    commits = []
+    for word in ("old", "new"):
+        (root / "scripts" / "x.py").write_text(f"ANSWER = {word!r}\n")
+        git("add", ".")
+        git("commit", "-q", "-m", word)
+        commits.append(provenance.revision(root)["commit"])
+    question = "import json, sys; from scripts import x; "
+    question += "print(json.dumps([x.ANSWER, *sys.argv[1:]]))"
+    assert provenance.ask(commits[0], question, "a", "b") == ["old", "a", "b"]
+    assert provenance.ask(commits[1], question) == ["new"]
+    with pytest.raises(ValueError, match=f"commit {commits[0]} stops: ValueError: no"):
+        provenance.ask(commits[0], "raise ValueError('no')")
 
 
 def test_only_a_commit_that_changes_code_counts(checkout):
@@ -175,11 +200,10 @@ def test_only_a_commit_that_changes_code_counts(checkout):
     root, git = checkout
 
     def record():
-        code = {**provenance.revision(root), "files": {}, "draw": "0"}
-        return code | {"environment": {}}
+        return {**provenance.revision(root), "files": {}, "environment": {}}
 
     before = record()
-    (root / "notes.md").write_text("the digest is ...")
+    (root / "docs" / "notes.md").write_text("the digest is ...")
     git("commit", "-q", "-am", "publish")
     after = record()
     assert after["commit"] != before["commit"] and after["clean"] is True
@@ -187,14 +211,14 @@ def test_only_a_commit_that_changes_code_counts(checkout):
     (root / "src" / "helper.py").write_text("not in the list of files")
     git("add", ".")
     git("commit", "-q", "-m", "code")
-    assert provenance.differences(before, record()) == ["something in src has changed"]
+    assert provenance.differences(before, record()) == ["src has changed"]
     git("revert", "--no-edit", "-n", "HEAD")
     git("commit", "-q", "-m", "back")
     assert provenance.differences(before, record()) == []
     (root / "numpy.py").write_text("beside the project")
     git("add", ".")
     git("commit", "-q", "-m", "a module at the top")
-    assert provenance.differences(before, record()) == ["something in *.py has changed"]
+    assert provenance.differences(before, record()) == ["numpy.py has changed"]
 
 
 def test_the_words_for_an_unfit_checkout(monkeypatch):
@@ -259,17 +283,14 @@ def test_differences_are_named_and_a_broken_record_is_no_agreement():
     now = provenance.record()
     assert provenance.differences(now) == []
     assert provenance.differences(now | {"commit": "0" * 40, "clean": False}) == []
-    now["files"]["a"] = "0"
+    now["files"]["scripts/a.py"] = "0"
     now["environment"]["python"] = "2.7"
-    now["trees"]["src"] = "0"
-    now["draw"] = "0"
+    now["trees"] |= {"src": "0", "scripts": "0", "pyproject.toml": "0"}
     python = provenance.record()["environment"]["python"]
-    assert provenance.differences(now) == [
-        "a has changed",
-        "something in src has changed",
-        "the events that are drawn have changed",
-        f"python was 2.7 and is {python}",
-    ]
+    code = ["scripts/a.py has changed", "pyproject.toml has changed", "src has changed"]
+    computer = [f"python was 2.7 and is {python}"]
+    assert provenance.differences(now) == code + computer
+    assert provenance.differences(now, same_computer=False) == code
     for broken in (None, {}, [], {"files": {}}, provenance.record() | {"files": None}):
         assert provenance.differences(broken) == [
             "the earlier record of the code is not complete"

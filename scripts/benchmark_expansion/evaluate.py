@@ -528,6 +528,7 @@ def missing_conditions(
     receipt: str | None,
     published: str,
     development: bool = False,
+    same_computer: bool = True,
 ) -> list[str]:
     """What this score lacks. Empty if every step was kept."""
     built, now = study.protocol(root)["source"], provenance.record()
@@ -542,7 +543,10 @@ def missing_conditions(
             not DATE.search(published),
             "the place and date of the publications (--published, with the year)",
         ),
-        (bool(provenance.differences(built, now)), "the code that built the study"),
+        (
+            bool(provenance.differences(built, now, same_computer)),
+            "the code that built the study",
+        ),
         (built["clean"] is not True, "a study that was built from a clean checkout"),
         (
             not now["clean"],
@@ -560,19 +564,22 @@ def score(
     published: str = "",
     receipt: str | None = None,
     development: bool = False,
+    same_computer: bool = True,
 ) -> list[dict]:
     """Write every event, mean, paired comparison and consequence of a study.
 
     With ``development`` a study may come from other code. The differences are listed.
+    Somebody who repeats a score may do so on another computer (``same_computer``).
     """
-    cases, digest = load(root, expected, same_code=not development)
+    cases, digest = load(root, expected, not development, same_computer)
     verdicts, files = read_submissions(root, cases)
     received, protocol = as_received(root, digest, files), study.protocol(root)
     if receipt is not None and receipt != received:
         raise KeyFault("the sealed hand-ins differ from their published digest")
     if not (root / SCORED).exists():
         publish(root / SCORED, json.dumps({"received_sha256": received}) + "\n")
-    lacking = missing_conditions(root, expected, receipt, published, development)
+    words = (root, expected, receipt, published, development, same_computer)
+    lacking = missing_conditions(*words)
     families = {c.system: c.family for c in cases}
     records = {m: event_records(cases, v) for m, v in verdicts.items()}
     events = {m: forecast_records(r) for m, r in records.items()}
@@ -588,7 +595,7 @@ def score(
         (a, b): accuracy.paired(methods[a], methods[b])
         for a, b in combinations(methods, 2)
     }
-    changed = provenance.differences(protocol["source"])
+    changed = provenance.differences(protocol["source"], None, same_computer)
     standing = {
         "purpose": protocol["purpose"],
         "formal": protocol["purpose"] == study.FINAL and not lacking,
