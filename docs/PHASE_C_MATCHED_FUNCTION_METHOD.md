@@ -113,3 +113,6 @@ using that aggregate worker. The supplied-graph controls call
   observed sample with the unchanged rollout in training SD units.
   Failed or discrepant rollouts are labeled as fallbacks.
 
+See the [comparison results](PHASE_C_MATCHED_FUNCTION_RESULTS.md) for the
+separate graph, function and missing-input checks. The later input diagnostic
+does not participate in the registered fitting or selection procedure.
