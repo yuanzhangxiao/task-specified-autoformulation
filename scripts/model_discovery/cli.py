@@ -55,15 +55,6 @@ def forecast_command(args: argparse.Namespace) -> dict:
     return {"forecasts": tag}
 
 
-def review_command(args: argparse.Namespace) -> dict:
-    """Keep the source of proposals distinct from the scientific verdicts."""
-    report = measurement_review.command(args)
-    result = ids.read(args.root / "result.json", args.pin)
-    if "language" in result:
-        report["language"] = result["language"]
-    return report
-
-
 def main(argv: list[str]) -> None:
     """Keep experiment dispatch separate from algorithm code and output identities."""
     parser = argparse.ArgumentParser(
@@ -169,6 +160,6 @@ def main(argv: list[str]) -> None:
     review.add_argument(
         "--limits", type=Path, help="Optional absolute errors tied to the sensor audit"
     )
-    review.set_defaults(run=review_command)
+    review.set_defaults(run=measurement_review.command)
     args = parser.parse_args(argv)
     print(json.dumps(args.run(args), indent=2, sort_keys=True, allow_nan=False))

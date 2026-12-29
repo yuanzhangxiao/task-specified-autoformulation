@@ -100,12 +100,16 @@ def command(args) -> dict:
     training, result = forecast.model(args.packet, args.root, args.pin)
     dossier = ids.read(args.root / "interpretation.json", args.interpretation)
     plan = preparation.assess(training)
+    # Report proposal provenance from this same verified selection, separately
+    # from the scientific findings and any later measurement evidence.
+    metadata = {"preparation": plan}
+    if "language" in result:
+        metadata["language"] = result["language"]
     if not args.audit:
-        return evidence.review(result, dossier) | {"preparation": plan}
+        return evidence.review(result, dossier) | metadata
     source, pin = args.audit
     panel = ids.read(Path(source) / "sensors.json", pin)
-    base = evidence.review(result, dossier, panel)
-    base["preparation"] = plan
+    base = evidence.review(result, dossier, panel) | metadata
     limits = units.allowances(args.limits, pin, set(panel["observations"]))
     found = {k for items in dossier["mapping"].values() for k in items.values()}
     if found != panel["models"].keys():
