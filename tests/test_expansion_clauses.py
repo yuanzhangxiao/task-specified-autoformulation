@@ -718,9 +718,10 @@ def test_a_fallback_says_nothing_about_the_model():
     """The replacement agrees. No table may count that for or against the method."""
     system, names, found = _chemotaxis_replay(lambda curves: None)
     event = names["train_step_100"]
-    replaced = found.events | {event: replace(found.events[event], fallback=True)}
-    used = submissions.Submission(replaced, found.problems)
-    assert used.events[event].valid and used.curve(event, "kinase_activity") is not None
+    own = found.events[event]
+    failed = replace(own, status="failed", fallback=True)  # as the check says it
+    used = submissions.Submission(found.events | {event: failed}, found.problems)
+    assert own.valid and used.curve(event, "kinase_activity") is None
     sd = release.training_sd(system, trained(system.key))
     replay = clauses.replayed(system, used, names, sd, accuracy=0.0)
     rows = clauses.compare(system, _truth(system.key), replay)

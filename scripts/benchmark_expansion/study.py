@@ -16,10 +16,11 @@ content. The digest of the design file therefore covers the whole study, and pub
 it commits the custodian to all of it.
 
 ``protocol.json`` holds the complete list of methods, fixed before any forecast, what
-the study is for, the digest of the commitment that locked its schedules, and what built
-it: commit, files and environment (see :mod:`provenance`). A method that hands in
-nothing keeps its place with every event missing, and a method that was not registered
-is refused.
+the study is for, the digests of the announcement and of the commitment that belong to
+its schedules, a correction of the code after the announcement if there was one, and
+what built it: commit, files and environment (see :mod:`provenance`). A method that
+hands in nothing keeps its place with every event missing, and a method that was not
+registered is refused.
 
 Digests show that files have not changed since they were published. They do not show
 that the files were right. Every study that the builder makes is therefore also compared
@@ -62,12 +63,20 @@ from autoformalism.fitting.public_fitting import content_sha256
 from scripts.benchmark_expansion import provenance
 
 SEALED = ("requests", "answers", "claims")  # one file per packet
-PRIVATE, REHEARSAL = "private test", "rehearsal"
+FINAL, REHEARSAL = "final test", "rehearsal"
 DEVELOPMENT, EXAMPLE = "development comparison", "example"
-PURPOSES = (PRIVATE, REHEARSAL, DEVELOPMENT, EXAMPLE)
-PHASES = {PRIVATE: "test", REHEARSAL: "test", DEVELOPMENT: "validation"}
-PROTOCOL = {"purpose", "methods", "commitment_sha256", "source"}
+PURPOSES = (FINAL, REHEARSAL, DEVELOPMENT, EXAMPLE)
+PHASES = {FINAL: "test", REHEARSAL: "test", DEVELOPMENT: "validation"}
+PROTOCOL = {
+    "purpose",
+    "methods",
+    "announcement_sha256",
+    "commitment_sha256",
+    "correction",
+    "source",
+}
 METHOD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
+REPETITION = re.compile(r"\.s\d+(?=\.|$)")  # in pysr.s0.common, or at the end
 DIGEST = re.compile(r"[0-9a-f]{64}")
 FAULTS = (  # what a malformed file can raise while it is read
     OSError,
@@ -183,7 +192,22 @@ def roster(methods: Iterable[str]) -> list[str]:
             )
     if not names or len({n.lower() for n in names}) != len(names):
         raise ValueError("register at least one method, and each of them once")
+    for method, runs in repeated(names).items():
+        if method in runs and len(runs) > 1:
+            raise ValueError(f"{method} is a method and the name of its repetitions")
     return sorted(names)
+
+
+def repeated(names: Iterable[str]) -> dict[str, list[str]]:
+    """The registered names that are repetitions of one method, by its name.
+
+    ``pysr.s0.common`` and ``pysr.s1.common`` are two repetitions of ``pysr.common``. A
+    name without such a part is a method with one run.
+    """
+    found: dict[str, list[str]] = {}
+    for name in names:
+        found.setdefault(REPETITION.sub("", name, count=1), []).append(name)
+    return found
 
 
 def register(
@@ -192,12 +216,15 @@ def register(
     methods: Iterable[str],
     purpose: str = EXAMPLE,
     commitment: str | None = None,
+    announcement: str | None = None,
+    correction: Mapping | None = None,
 ) -> str:
     """Write the protocol and the design; return the digest that commits to the study.
 
-    ``commitment`` is the digest of the file that was published when the schedules were
-    locked. Every registered method gets its folder now, so that a hand-in that never
-    arrives is an empty place and not an absence that nobody notices.
+    ``announcement`` and ``commitment`` are the digests of the files that were published
+    before and after the schedules were drawn. ``correction`` says what was changed in
+    the code between the two. Every registered method gets its folder now, so that a
+    hand-in that never arrives is an empty place and not an absence that nobody notices.
     """
     names, path = roster(methods), root / "protocol.json"
     source = provenance.record()
@@ -207,7 +234,9 @@ def register(
     protocol = {
         "purpose": purpose,
         "methods": names,
+        "announcement_sha256": announcement,
         "commitment_sha256": commitment,
+        "correction": None if correction is None else dict(correction),
         "source": source,
     }
     seal(path, protocol)
@@ -255,11 +284,19 @@ def _protocol(root: Path, design: Mapping, same_code: bool) -> str:
     purpose, commitment = value["purpose"], value["commitment_sha256"]
     if purpose not in PURPOSES:
         raise KeyFault(f"the purpose of a study is one of {PURPOSES}")
-    if purpose in (PRIVATE, REHEARSAL):
+    if purpose in (FINAL, REHEARSAL):
         if not isinstance(commitment, str) or not DIGEST.fullmatch(commitment):
             raise KeyFault("a study on locked schedules names their commitment")
     elif commitment is not None:
         raise KeyFault(f"no schedule was locked for a study of the kind {purpose!r}")
+    announcement, correction = value["announcement_sha256"], value["correction"]
+    if purpose == FINAL:
+        if not isinstance(announcement, str) or not DIGEST.fullmatch(announcement):
+            raise KeyFault("a final test names its announcement")
+        if correction is not None and not isinstance(correction, dict):
+            raise KeyFault("the correction of the code is not described")
+    elif announcement is not None or correction is not None:
+        raise KeyFault("only a final test is announced")
     try:
         usable = roster(value["methods"]) == value["methods"]
     except (TypeError, ValueError) as error:
@@ -518,8 +555,8 @@ def _load(root: Path, expected: str | None, same_code: bool) -> tuple[list[Case]
     phase = next(iter(design.values()))["phase"]
     if PHASES.get(purpose, phase) != phase:
         raise KeyFault(f"a study of the kind {purpose!r} has no phase {phase!r}")
-    if purpose == PRIVATE and design.keys() != primary_packets().keys():
-        raise KeyFault("a private test covers all registered packets and no other")
+    if purpose == FINAL and design.keys() != primary_packets().keys():
+        raise KeyFault("a final test covers all registered packets and no other")
     listed = set(design) | {v["clean_packet"] for v in design.values()}
     for kind, needed in (("packets", listed), *((k, set(design)) for k in SEALED)):
         folder = root / kind

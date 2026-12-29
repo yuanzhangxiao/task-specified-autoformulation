@@ -5,13 +5,14 @@ A method can check its own file with public information only:
     python -m scripts.benchmark_expansion.evaluate check --packet PACKET_FOLDER \
         --request REQUEST.json --submission SUBMISSION.json
 
-The custodian seals what was handed in, and then scores all registered methods at once:
+Whoever runs the study, called the custodian here, seals what was handed in and then
+scores all registered methods at once:
 
     python -m scripts.benchmark_expansion.evaluate receive --study STUDY \
         --design-sha256 PUBLISHED_DIGEST
     python -m scripts.benchmark_expansion.evaluate score --study STUDY --output OUT \
         --design-sha256 PUBLISHED_DIGEST --received-sha256 PUBLISHED_RECEIPT \
-        --published "WHERE, AND THE DATE"
+        --published "WHERE, AND THE DATES"
 
 :mod:`study` describes the folder and refuses it as a whole if any custodian file is
 faulty. Every method on the registered roster is scored. One without a file for a packet
@@ -27,7 +28,7 @@ lies in the wrong place or is refused as a whole, unless the custodian says with
 ``score`` needs both published digests, the place and date of their publication, a
 receipt that is older than the first score, and the code that built the study. The
 program compares digests. It cannot check a date, so it records the publication as the
-custodian's own statement. Only the study of a private test can then be **formal**; a
+custodian's own statement. Only the study of a final test can then be **formal**; a
 development comparison or a rehearsal keeps its own name in the result.
 ``--development`` scores without these conditions, and the result says what was missing.
 
@@ -62,8 +63,10 @@ import json
 import re
 from collections.abc import Iterable, Mapping
 from hashlib import sha256
-from math import isfinite
+from itertools import combinations
+from math import inf, isfinite
 from pathlib import Path
+from statistics import fmean, median
 
 from autoformalism.benchmarks.audited_release import read_seal
 from autoformalism.benchmarks.expansion import accuracy, release, scoring
@@ -349,6 +352,40 @@ def table(scores: Mapping[str, dict], coverage: Iterable[Mapping]) -> list[dict]
     return rows
 
 
+def repetition_table(scores: Mapping[str, dict]) -> list[dict]:
+    """One row per method and system over the repetitions of the method.
+
+    The mean is withheld if one repetition has no complete error. The median counts
+    such a repetition as infinite, so it says something as long as most of them are
+    complete. ``median_system_nmse`` is the median over the systems of their medians.
+    No repetition is chosen, and none is left out.
+    """
+
+    def error(name: str, system: str) -> float | None:
+        found = scores[name]
+        part = found["suite"] if system == EVERY else found["systems"][system]
+        return part["all"]["nmse"]
+
+    rows = []
+    for method, runs in study.repeated(scores).items():
+        medians = []
+        for system in (*scores[runs[0]]["systems"], EVERY):
+            errors = [error(run, system) for run in runs]
+            done = [e for e in errors if e is not None]
+            counted = [inf if e is None else e for e in errors]
+            row = {"method": method, "system": system, "repetitions": len(errors)}
+            row |= {"complete": len(done), "nmse": None}
+            if len(done) == len(errors):
+                row["nmse"] = fmean(done)
+            row |= {"median_nmse": median(counted), "lowest_nmse": min(counted)}
+            row |= {"highest_nmse": max(counted), "median_system_nmse": None}
+            if system == EVERY:
+                row["median_system_nmse"] = median(medians)
+            medians.append(row["median_nmse"])
+            rows.append(row)
+    return rows
+
+
 def paired_table(paired: Mapping[tuple[str, str], Mapping]) -> list[dict]:
     """Two methods on the events that both forecast validly, without event names."""
     rows = []
@@ -457,7 +494,7 @@ def missing_conditions(
         (late, "a receipt that is older than the first score"),
         (
             not DATE.search(published),
-            "the place and date of the publication (--published, with the year)",
+            "the place and date of the publications (--published, with the year)",
         ),
         (bool(provenance.differences(built, now)), "the code that built the study"),
         (
@@ -500,18 +537,23 @@ def score(
     scores = {m: accuracy.suite(r, families) for m, r in events.items()}
     coverage, names = coverage_table(cases, verdicts, records), list(events)
     outcomes = consequence_table(claims)
+    methods = {
+        m: accuracy.averaged([events[run] for run in runs])
+        for m, runs in study.repeated(names).items()
+    }
     paired = {
-        (a, b): accuracy.paired(events[a], events[b])
-        for i, a in enumerate(names)
-        for b in names[i + 1 :]
+        (a, b): accuracy.paired(methods[a], methods[b])
+        for a, b in combinations(methods, 2)
     }
     changed = provenance.differences(protocol["source"])
     standing = {
         "purpose": protocol["purpose"],
-        "formal": protocol["purpose"] == study.PRIVATE and not lacking,
+        "formal": protocol["purpose"] == study.FINAL and not lacking,
         "missing_conditions": lacking,
-        "design_sha256": digest,
+        "announcement_sha256": protocol["announcement_sha256"],
         "commitment_sha256": protocol["commitment_sha256"],
+        "correction_after_the_announcement": protocol["correction"],
+        "design_sha256": digest,
         "received_sha256": received,
         "check_these_digests_with": CHECK,
         "publication_as_stated_by_the_custodian": published.strip() or None,
@@ -528,6 +570,7 @@ def score(
         "coverage": coverage,
         "events": records,
         "scores": scores,
+        "repetitions": repetition_table(scores),
         "paired": {f"{a} against {b}": found for (a, b), found in paired.items()},
         "consequences": claims,
         "consequence_counts": outcomes,
@@ -535,6 +578,7 @@ def score(
     rows = table(scores, coverage)
     tables = {
         "scores.csv": _csv(rows),
+        "repetitions.csv": _csv(result["repetitions"]),
         "coverage.csv": _csv(coverage),
         "consequences.csv": _csv(outcomes),
         "paired.csv": _csv(paired_table(paired)),

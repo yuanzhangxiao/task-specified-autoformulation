@@ -25,6 +25,12 @@ from scripts.benchmark_expansion import (
     study,
 )
 
+FINAL_TEST = {
+    "purpose": study.FINAL,
+    "announcement_sha256": "a" * 64,
+    "commitment_sha256": "c" * 64,
+}
+
 
 @pytest.fixture(scope="module")
 def example(tmp_path_factory):
@@ -538,7 +544,17 @@ def test_the_published_digest_covers_the_roster(root):
         (lambda v: v.update(note=1), "the protocol file holds exactly"),
         (lambda v: v.update(purpose="test"), "the purpose of a study is one of"),
         (lambda v: v.update(purpose=None), "the purpose of a study is one of"),
-        (lambda v: v.update(purpose=study.PRIVATE), "names their commitment"),
+        (lambda v: v.update(purpose=study.FINAL), "names their commitment"),
+        (
+            lambda v: v.update(purpose=study.FINAL, commitment_sha256="c" * 64),
+            "a final test names its announcement",
+        ),
+        (
+            lambda v: v.update(FINAL_TEST, correction="a typo"),
+            "the correction of the code is not described",
+        ),
+        (lambda v: v.update(announcement_sha256="a" * 64), "only a final test is"),
+        (lambda v: v.update(correction={"reason": "x"}), "only a final test is"),
         (lambda v: v.update(commitment_sha256="0" * 64), "no schedule was locked"),
         (lambda v: v.update(commitment_sha256=[]), "no schedule was locked"),
         (
@@ -830,8 +846,8 @@ def test_a_study_is_scored_by_the_code_that_built_it(root, tmp_path):
 
 
 @pytest.fixture
-def private(root, monkeypatch):
-    """The invented study as if it were a private test, built from a clean checkout."""
+def final(root, monkeypatch):
+    """The invented study as if it were a final test, built from a clean checkout."""
     halves = {
         v["system"]: {"packet": k} for k, v in _design(root).items()
     }  # the invented packets stand in for the registered ones
@@ -841,8 +857,7 @@ def private(root, monkeypatch):
     monkeypatch.setattr(study, "_as_registered", lambda *_: None)
     clean = provenance.record() | {"commit": "a" * 40, "clean": True}
     monkeypatch.setattr(provenance, "record", lambda: json.loads(json.dumps(clean)))
-    as_private = {"purpose": study.PRIVATE, "commitment_sha256": "c" * 64}
-    _restudy(root, lambda v: v.update(source=provenance.record(), **as_private))
+    _restudy(root, lambda v: v.update(FINAL_TEST, source=provenance.record()))
     return root
 
 
@@ -851,21 +866,21 @@ def _command(monkeypatch, *words):
     evaluate.main()
 
 
-def test_a_formal_score_needs_every_condition(private, tmp_path, monkeypatch, capsys):
+def test_a_formal_score_needs_every_condition(final, tmp_path, monkeypatch, capsys):
     """The command names what is missing. It never claims to have checked a date."""
-    _, digest = study.load(private)
-    base = ["score", "--study", f"{private}", "--output", f"{tmp_path}/out"]
+    _, digest = study.load(final)
+    base = ["score", "--study", f"{final}", "--output", f"{tmp_path}/out"]
     with pytest.raises(SystemExit) as stop:
         _command(monkeypatch, *base)
     said = str(stop.value)
     for words in ("nothing was done", "--design-sha256", "--published", "receive"):
         assert words in said
-    seal_it = ["receive", "--study", f"{private}", "--design-sha256", digest]
+    seal_it = ["receive", "--study", f"{final}", "--design-sha256", digest]
     _command(monkeypatch, *seal_it)
     printed = capsys.readouterr().out
     assert "model: 2 of 2 files" in printed
     receipt = printed.split()[-1]
-    assert len(receipt) == 64 and receipt == evaluate.receive(private, digest)
+    assert len(receipt) == 64 and receipt == evaluate.receive(final, digest)
     given = {
         "--design-sha256": digest,
         "--received-sha256": receipt,
@@ -887,7 +902,7 @@ def test_a_formal_score_needs_every_condition(private, tmp_path, monkeypatch, ca
     assert not (tmp_path / "out").exists()
     whole = [w for pair in given.items() for w in pair]
     _command(monkeypatch, *base, *whole)
-    assert capsys.readouterr().out.splitlines()[-1] == "private test: formal result"
+    assert capsys.readouterr().out.splitlines()[-1] == "final test: formal result"
     record = json.loads((tmp_path / "out" / "scores.json").read_text())["study"]
     assert record["formal"] is True and record["missing_conditions"] == []
     assert record["publication_as_stated_by_the_custodian"] == "tag x, 1 January 2027"
@@ -899,19 +914,22 @@ def test_a_formal_score_needs_every_condition(private, tmp_path, monkeypatch, ca
         _command(monkeypatch, *base, *whole)
 
 
-def test_the_tables_travel_with_their_standing(private, tmp_path):
+def test_the_tables_travel_with_their_standing(final, tmp_path):
     """The digests and the purpose used to stay in the file that is not sent."""
-    _, digest = study.load(private)
-    receipt = evaluate.receive(private, digest)
+    _, digest = study.load(final)
+    receipt = evaluate.receive(final, digest)
     out = tmp_path / "out"
-    evaluate.score(private, out, digest, "commit x, 27 December 2026", receipt)
+    evaluate.score(final, out, digest, "commit x, 27 December 2026", receipt)
     result = json.loads((out / "result.json").read_text())
-    assert result["purpose"] == study.PRIVATE and result["formal"] is True
+    assert result["purpose"] == study.FINAL and result["formal"] is True
     assert result["design_sha256"] == digest and result["received_sha256"] == receipt
     assert result["commitment_sha256"] == "c" * 64
+    assert result["announcement_sha256"] == "a" * 64
+    assert result["correction_after_the_announcement"] is None
     tables = {p.name: p for p in out.glob("*.csv")}
     assert tables.keys() == {
         "scores.csv",
+        "repetitions.csv",
         "coverage.csv",
         "consequences.csv",
         "paired.csv",
@@ -919,51 +937,52 @@ def test_the_tables_travel_with_their_standing(private, tmp_path):
     assert result["tables_sha256"] == {
         k: sha256(p.read_bytes()).hexdigest() for k, p in tables.items()
     }
-    private_names = {e for v in _design(private).values() for e in v["roles"]}
+    private_names = {e for v in _design(final).values() for e in v["roles"]}
     for path in (*tables.values(), out / "result.json"):
         assert not any(e in path.read_text() for e in private_names)
     assert out.stat().st_mode & 0o777 == 0o700
 
 
 @pytest.mark.parametrize("purpose", [study.REHEARSAL, study.DEVELOPMENT, study.EXAMPLE])
-def test_only_a_private_test_can_be_formal(private, tmp_path, monkeypatch, purpose):
+def test_only_a_final_test_can_be_formal(final, tmp_path, monkeypatch, purpose):
     """All other conditions hold. The word would still mean something else."""
     monkeypatch.setattr(study, "PHASES", {})  # the example has test events only
-    named = "c" * 64 if purpose == study.REHEARSAL else None
-    _restudy(private, lambda v: v.update(purpose=purpose, commitment_sha256=named))
-    _, digest = study.load(private)
-    receipt = evaluate.receive(private, digest)
+    named = {"commitment_sha256": "c" * 64 if purpose == study.REHEARSAL else None}
+    named |= {"purpose": purpose, "announcement_sha256": None}
+    _restudy(final, lambda v: v.update(named))
+    _, digest = study.load(final)
+    receipt = evaluate.receive(final, digest)
     out = tmp_path / "out"
-    evaluate.score(private, out, digest, "commit x, 27 December 2026", receipt)
+    evaluate.score(final, out, digest, "commit x, 27 December 2026", receipt)
     result = json.loads((out / "result.json").read_text())
     assert result["missing_conditions"] == []
     assert (result["purpose"], result["formal"]) == (purpose, False)
 
 
-def test_a_development_score_is_never_formal(private, tmp_path, monkeypatch, capsys):
+def test_a_development_score_is_never_formal(final, tmp_path, monkeypatch, capsys):
     """Everything else is given. The switch says that this score does not count."""
-    _, digest = study.load(private)
-    receipt = evaluate.receive(private, digest)
-    words = ["--study", f"{private}", "--output", f"{tmp_path}/out", "--development"]
+    _, digest = study.load(final)
+    receipt = evaluate.receive(final, digest)
+    words = ["--study", f"{final}", "--output", f"{tmp_path}/out", "--development"]
     words += ["--design-sha256", digest, "--received-sha256", receipt]
     _command(monkeypatch, "score", *words, "--published", "tag x, 1 January 2027")
-    assert capsys.readouterr().out.splitlines()[-1] == "private test: no formal result"
+    assert capsys.readouterr().out.splitlines()[-1] == "final test: no formal result"
     result = json.loads((tmp_path / "out" / "result.json").read_text())
     assert result["formal"] is False
     assert result["missing_conditions"] == ["a score without --development"]
 
 
-def test_a_purpose_has_its_own_phase(private):
-    named = {"purpose": study.DEVELOPMENT, "commitment_sha256": None}
-    _restudy(private, lambda v: v.update(named))
+def test_a_purpose_has_its_own_phase(final):
+    named = dict.fromkeys(FINAL_TEST) | {"purpose": study.DEVELOPMENT}
+    _restudy(final, lambda v: v.update(named))
     with pytest.raises(KeyFault, match="'development comparison' has no phase 'test'"):
-        study.load(private)
+        study.load(final)
 
 
-def test_a_private_test_covers_every_registered_packet(private):
-    _redesign(private, lambda d: d.pop(_named(private, "rod")))
+def test_a_final_test_covers_every_registered_packet(final):
+    _redesign(final, lambda d: d.pop(_named(final, "rod")))
     with pytest.raises(KeyFault, match="covers all registered packets"):
-        study.load(private)
+        study.load(final)
 
 
 def test_the_error_table_holds_the_tail_and_the_pairs(example):
@@ -1256,8 +1275,7 @@ def test_a_study_is_built_only_from_what_was_locked(rehearsal, tmp_path):
         path.write_text(json.dumps(locked | change))
         root = places.get("root", tmp_path / "study")
         handout = places.get("handout", tmp_path / "handout")
-        given = private, path, root, handout, ["model"], systems
-        return custodian.build(*given, study.REHEARSAL)
+        return custodian.build(private, path, root, handout, ["model"], systems)
 
     changed = "src/autoformalism/benchmarks/expansion/systems.py"
     files = locked["source"]["files"] | {changed: "0"}
@@ -1267,8 +1285,8 @@ def test_a_study_is_built_only_from_what_was_locked(rehearsal, tmp_path):
         build({"source": None})
     with pytest.raises(ValueError, match="is no commitment"):
         build({"note": "x"})
-    with pytest.raises(ValueError, match="were locked for a private test"):
-        build({"purpose": study.PRIVATE})
+    with pytest.raises(ValueError, match="were locked for a final test"):
+        build({"purpose": study.FINAL})
     swapped = dict(
         zip(systems, reversed(locked["schedule_sha256"].values()), strict=True)
     )
@@ -1307,11 +1325,10 @@ def test_the_builder_refuses_another_training_packet(rehearsal, tmp_path, monkey
             tmp_path / "handout",
             ["model"],
             systems,
-            study.REHEARSAL,
         )
 
 
-def test_the_builder_command_wants_a_clean_checkout_and_a_roster(
+def test_the_builder_command_wants_a_clean_checkout_and_an_announcement(
     rehearsal, tmp_path, monkeypatch, capsys
 ):
     folder, seen = rehearsal[0], []
@@ -1319,9 +1336,11 @@ def test_the_builder_command_wants_a_clean_checkout_and_a_roster(
     words += ["--study", f"{tmp_path}/s", "--handout", f"{tmp_path}/h"]
     monkeypatch.setattr("sys.argv", words)
     with pytest.raises(SystemExit):
-        custodian.main()  # argparse: the complete list of methods is required
-    assert "--methods" in capsys.readouterr().err
-    monkeypatch.setattr("sys.argv", [*words, "--methods", "model", "linear"])
+        custodian.main()  # argparse: the announcement holds the list of methods
+    assert "--announcement" in capsys.readouterr().err
+    monkeypatch.setattr("sys.argv", [*words, "--announcement", f"{tmp_path}/a"])
+    announced = {"methods": {"linear": "0", "model": "1"}}
+    monkeypatch.setattr(custodian.announce, "read", lambda path: announced)
     dirty = provenance.record() | {"commit": "a", "clean": False}
     monkeypatch.setattr(provenance, "record", lambda: dirty)
     with pytest.raises(SystemExit, match="nothing was built: the checkout differs"):
@@ -1329,8 +1348,20 @@ def test_the_builder_command_wants_a_clean_checkout_and_a_roster(
     monkeypatch.setattr(provenance, "record", lambda: dirty | {"clean": True})
     monkeypatch.setattr(custodian, "build", lambda *a: seen.append(a) or "digest")
     custodian.main()
-    assert seen[0][-1] == ["model", "linear"]
+    assert seen[0][-1] is announced
     assert "registered methods: linear, model" in capsys.readouterr().out
+
+
+def test_a_long_list_of_methods_can_stand_in_a_file(tmp_path, monkeypatch, capsys):
+    (tmp_path / "methods.txt").write_text("pysr.s0.common\npysr.s1.common\n")
+    words = ["x", "develop", "--study", f"{tmp_path}/s", "--handout", f"{tmp_path}/h"]
+    monkeypatch.setattr("sys.argv", [*words, "--methods", f"@{tmp_path}/methods.txt"])
+    clean, seen = provenance.record() | {"commit": "a", "clean": True}, []
+    monkeypatch.setattr(provenance, "record", lambda: clean)
+    monkeypatch.setattr(custodian, "develop", lambda *a: seen.append(a) or "digest")
+    custodian.main()
+    assert seen[0][-1] == ["pysr.s0.common", "pysr.s1.common"]
+    assert "registered methods: pysr.s0.common, pysr" in capsys.readouterr().out
 
 
 # --------------------------------------------------------- the public validation events

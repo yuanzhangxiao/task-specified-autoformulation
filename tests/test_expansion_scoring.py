@@ -746,13 +746,18 @@ def test_the_scorer_takes_checked_submissions_only():
         score(AFTEREFFECT, _reference(), late, TRUTH, 2.0)
 
 
-def test_a_fallback_is_counted_beside_its_outcome():
+def test_a_fallback_fails_its_claims_even_with_the_true_curve():
     raw = _raw(TRUTH)
     raw["control"]["fallback"] = True
     simple, replaced = TRUTH + 0.2 * TAIL, submission.check(_contract(), raw)
-    for checked, count in ((replaced, 5), (_submit(TRUTH), 0)):
-        counts = tally(score(AFTEREFFECT, _reference(), checked, simple, 2.0))
-        assert counts["from_fallback"] == count and counts["match"] == 5
+    for checked, count, outcome in (
+        (replaced, 5, "failure"),
+        (_submit(TRUTH), 0, "match"),
+    ):
+        rows = score(AFTEREFFECT, _reference(), checked, simple, 2.0)
+        counts = tally(rows)
+        assert counts["from_fallback"] == count and counts[outcome] == 5
+    assert "not the method's own model" in replaced.events["control"].reason
 
 
 def test_the_simple_control_is_judged_by_the_same_rules():

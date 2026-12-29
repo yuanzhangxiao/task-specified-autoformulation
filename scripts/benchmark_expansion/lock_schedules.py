@@ -1,21 +1,29 @@
-"""Draw and lock fresh held-out schedules before a prospective comparison.
+"""Draw the schedules of the final test from the announced round, and lock them.
 
-The development schedules are public. Before methods are compared, the custodian
-runs this once, keeps the private folder away from every learner and from the
-repository, and publishes only the commitment file. Nothing private is printed.
+The development schedules are public. The final test therefore gets fresh ones, and
+nobody may know or choose them. Their key comes from a public random number whose round
+was announced together with all finished models (see :mod:`announce`). Once the round is
+out:
 
     python -m scripts.benchmark_expansion.lock_schedules \
-        --private "$HOME/custodian/expansion-1" --commitment commitment.json
+        --announcement announcement.json \
+        --private "$HOME/final-test/draw" --commitment commitment.json
 
-A drawn panel is never replaced because its references look weak. The status of
-every reference is written to the private folder for the later report. The command can
-be repeated, also after an interruption: it keeps the first key and changes nothing.
-With corrected code and a new commitment file it keeps the schedules as well. Only the
-statuses are written anew, beside the old ones.
+The command asks two relays for the value, draws the schedules, and writes a public file
+with the value, the digests of the schedules and the code. Everybody who repeats it gets
+the same test. The folder called private holds nothing that a third person could not
+compute by then. It is still kept away from the programs that forecast. A value can also
+come from a file. Then its signature is checked, which needs the package ``py_ecc``.
 
-The commitment also names the commit, the files and the environment that drew the
-schedules. The study has to be built and scored with the same ones, so the command wants
-a clean checkout of the agreed commit.
+A drawn panel is never replaced because its references look weak. The status of every
+reference is written for the later report. The command can be repeated, also after an
+interruption: it changes nothing.
+
+The code has to be the announced one. If a mistake in it has to be corrected after the
+announcement, ``--correction`` says what was changed and why. It goes into the public
+file and into the result. The round, and so the key, stay the same.
+
+Only a rehearsal draws a key of its own, which nobody keeps.
 """
 
 from __future__ import annotations
@@ -27,17 +35,24 @@ from collections.abc import Mapping
 from hashlib import sha256
 from pathlib import Path
 
-from autoformalism.benchmarks.expansion import consequences, holdout, scoring
+from autoformalism.benchmarks.expansion import beacon, consequences, holdout, scoring
 from autoformalism.benchmarks.expansion.events import Event, training
 from autoformalism.benchmarks.expansion.release import publish
 from autoformalism.benchmarks.expansion.simple_controls import forecast
 from autoformalism.benchmarks.expansion.simulate import integrate
 from autoformalism.benchmarks.expansion.systems import LAWS, SYSTEMS, System
 from autoformalism.fitting.public_fitting import content_sha256
-from scripts.benchmark_expansion import provenance
-from scripts.benchmark_expansion.study import PRIVATE
+from scripts.benchmark_expansion import announce, provenance
+from scripts.benchmark_expansion.study import FINAL, REHEARSAL
 
-COMMITMENT = {"protocol", "purpose", "schedule_sha256", "source"}
+COMMITMENT = {
+    "protocol",
+    "purpose",
+    "schedule_sha256",
+    "drawn_from",
+    "correction",
+    "source",
+}
 
 
 def in_repository(path: Path) -> bool:
@@ -96,28 +111,44 @@ def statuses_file(private: Path, source: Mapping) -> Path:
     return private / "reference_statuses" / f"{version}.json"
 
 
+def drawing(announced: Mapping, value: Mapping) -> dict:
+    """The key of the final test and where it comes from."""
+    value = beacon.check(value, announced["beacon"]["round"])
+    origin = {"announcement_sha256": content_sha256(announced), "value": value}
+    return {"key": beacon.key(value), "purpose": FINAL, "drawn_from": origin}
+
+
+def _throwaway() -> dict:
+    """A key for a rehearsal."""
+    return {"key": secrets.token_hex(32), "purpose": REHEARSAL, "drawn_from": None}
+
+
 def lock(
     private: Path,
     commitment: Path,
     systems: Mapping[str, System] | None = None,
-    purpose: str = PRIVATE,
+    drawn: Mapping | None = None,
+    correction: Mapping | None = None,
 ) -> dict:
-    """Lock private schedules once and return their public commitment.
+    """Lock the schedules of one key once and return their public commitment.
 
-    The key is drawn first and everything follows from it. A repeat, also after an
-    interruption, therefore continues with the same key and never draws another test.
-    The key and the commitment name the ``purpose``, so that the schedules of a
-    rehearsal can never serve a private test.
+    ``drawn`` is the :func:`drawing` of the final test. Without it this is a rehearsal
+    with a key that nobody has seen. The key comes first and everything follows from it.
+    A repeat, also after an interruption, therefore continues with the same key and
+    never draws another test. The key and the commitment name their purpose, so that
+    the schedules of a rehearsal can never serve the final test.
     """
     systems = SYSTEMS if systems is None else systems
     path, source = private / "key.json", provenance.record()
     if in_repository(private):
         raise ValueError("keep the private folder outside every Git repository")
+    purpose = REHEARSAL if drawn is None else FINAL
     if path.exists():
         known = json.loads(path.read_text())
         if known.get("purpose") != purpose:
             raise ValueError(f"{private} belongs to a {known.get('purpose')}")
-        key = known["key"]
+        if drawn is not None and known != dict(drawn):
+            raise ValueError(f"{private} belongs to another round or announcement")
     else:
         if any(p.suffix != ".tmp" for p in private.glob("[!.]*")):
             raise ValueError("the private folder must be new")
@@ -125,8 +156,8 @@ def lock(
             raise ValueError("a commitment was already published at this path")
         private.mkdir(parents=True, exist_ok=True)
         private.chmod(0o700)
-        drawn = {"key": secrets.token_hex(32), "purpose": purpose}
-        key = _private(path, drawn)["key"]
+        known = _private(path, _throwaway() if drawn is None else dict(drawn))
+    key = known["key"]
     digests, statuses = {}, {}
     for name, system in systems.items():
         rows = holdout.draw(system, key)
@@ -146,6 +177,8 @@ def lock(
         "protocol": holdout.PROTOCOL,
         "purpose": purpose,
         "schedule_sha256": digests,
+        "drawn_from": known["drawn_from"],
+        "correction": None if correction is None else dict(correction),
         "source": source,
     }
     if commitment.exists():  # a later commit without a change of code is a repeat
@@ -156,19 +189,58 @@ def lock(
     return public
 
 
+def corrected(announced: Mapping, reason: str) -> dict | None:
+    """What changed in the code since the announcement. A change needs a reason."""
+    changes = provenance.differences(announced["source"])
+    if changes and not reason.strip():
+        raise ValueError(
+            f"the code changed since the announcement: {changes[0]}. Use the announced "
+            "commit, or say with --correction what had to be changed and why"
+        )
+    if reason.strip() and not changes:
+        raise ValueError("the code is the announced one, so there is no correction")
+    return {"reason": reason.strip(), "changes": changes} if changes else None
+
+
+def announced_value(announced: Mapping, path: Path | None = None) -> dict:
+    """The value of the announced round from two relays, or from a file if signed."""
+    number = announced["beacon"]["round"]
+    if path is None:
+        return beacon.fetch(number)
+    value = beacon.check(json.loads(path.read_text()), number)
+    if not beacon.signed(value):
+        raise ValueError(f"the signature of round {number} is not valid")
+    return value
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--announcement", required=True, type=Path)
     parser.add_argument("--private", required=True, type=Path)
     parser.add_argument("--commitment", required=True, type=Path)
+    parser.add_argument("--correction", default="", help="what was changed, and why")
+    parser.add_argument(
+        "--value", type=Path, help="a file with the round, instead of asking the relays"
+    )
     args = parser.parse_args()
     try:
         if why := provenance.unfit(provenance.record()):
-            raise ValueError(f"nothing was locked: {why}")
-        public = lock(args.private.expanduser(), args.commitment.expanduser())
+            raise ValueError(why)
+        announced = announce.read(args.announcement)
+        correction = corrected(announced, args.correction)
+        value = announced_value(announced, args.value)
+        drawn = drawing(announced, value)
+        places = args.private.expanduser(), args.commitment.expanduser()
+        public = lock(*places, drawn=drawn, correction=correction)
     except (OSError, ValueError) as error:
-        raise SystemExit(str(error)) from None
+        raise SystemExit(f"nothing was locked: {error}") from None
+    print(f"round {value['round']}: {value['randomness']}")
     print(f"locked {len(public['schedule_sha256'])} schedules; {args.commitment}")
-    print(f"compare with the agreed commit: {public['source']['commit']}")
+    print(f"commit {public['source']['commit']}")
+    if correction:
+        print(f"corrected after the announcement: {len(correction['changes'])} changes")
 
 
 if __name__ == "__main__":

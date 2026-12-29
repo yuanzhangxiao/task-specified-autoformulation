@@ -11,6 +11,10 @@ declared constraint at every sampled time. Nothing is repaired, clipped or fille
 in. A missing or invalid event stays on the roster as a failure. A complete curve
 that breaks its start or its constraint keeps its numbers, so that a raw error can be
 reported beside the failure, never instead of it.
+
+A method marks a forecast with ``fallback`` if it does not come from its own model, for
+example because the model diverged and the start was held instead. Such an event has
+failed, however good its curve is: the comparison is one of models.
 """
 
 from __future__ import annotations
@@ -126,7 +130,7 @@ class Forecast:
     issues: tuple[Issue, ...] = ()
     time: np.ndarray | None = None
     targets: Mapping[str, np.ndarray] = field(default_factory=dict)
-    fallback: bool = False  # the method replaced its own model for this event
+    fallback: bool = False  # the method replaced its own model, so the event failed
 
     @property
     def valid(self) -> bool:
@@ -158,8 +162,8 @@ class Submission:
         """The curve of a valid event, and None for any other event.
 
         An invalid event can hold complete numbers, for example a curve that goes below
-        zero. They serve a raw error only. Whatever reads a shape or a behaviour has to
-        take its curves from here.
+        zero, and so can a fallback. They serve a raw error only. Whatever reads a shape
+        or a behaviour has to take its curves from here.
         """
         found = self.events[event]
         return found.targets[channel] if found.valid else None
@@ -266,6 +270,9 @@ def _event(contract: Contract, name: str, record: object) -> Forecast:
     for k, y in curves.items():
         issues += _physical(y, contract.starts[name][k], contract.domains[k], k)
     status = "invalid" if issues else "valid"
+    if fallback and not issues:
+        status = "failed"
+        issues = [Issue("fallback", "the forecast is not the method's own model")]
     return Forecast(status, tuple(issues), clock, curves, fallback)
 
 
@@ -273,9 +280,9 @@ def check(contract: Contract, submitted: object) -> Submission:
     """Judge every requested event of ``{event: record}``.
 
     A record is ``{"time": [...], "targets": {channel: [...]}}``, with ``"fallback":
-    true`` if the method did not use its own model, or ``{"failed": reason}``. An
-    event that was never requested means that the submission answers another
-    request, so the whole submission is refused.
+    true`` if the method did not use its own model, or ``{"failed": reason}``. Both of
+    the latter are failed events. An event that was never requested means that the
+    submission answers another request, so the whole submission is refused.
     """
     problems = []
     if not isinstance(submitted, Mapping):

@@ -1,20 +1,26 @@
-"""The custodian's workflow: build a study from locked schedules, and rehearse it.
+"""The final test: build a study from the drawn schedules, and rehearse the workflow.
 
-The custodian develops no method. Once the protocol is fixed:
+Nobody has to be trusted with a secret. Once every model is finished:
 
-1. ``lock_schedules`` draws and locks fresh schedules and publishes their digests.
-2. ``custodian build`` registers the complete list of methods, writes the study and a
-   handout, and prints one digest to publish.
-3. Every method gets the handout and nothing else. It returns one file per packet, which
+1. ``announce`` writes down all methods with the digests of their models, the code, and
+   a future round of a public random beacon. The file is published before that round.
+2. ``lock_schedules`` draws fresh schedules from the round and publishes their digests.
+3. ``custodian build`` writes the study of the announced methods and a handout, and
+   prints one digest to publish.
+4. Every method gets the handout and nothing else. It returns one file per packet, which
    goes to ``STUDY/submissions/<method>/<packet>.json``.
-4. ``evaluate receive`` reports and seals what was handed in and prints a digest to
+5. ``evaluate receive`` reports and seals what was handed in and prints a digest to
    publish.
-5. ``evaluate score`` scores both the forecast error and the consequences.
+6. ``evaluate score`` scores both the forecast error and the consequences.
+
+Everything after the first step follows from published files, so another person can do
+it again and has to get the same digests. In this module the custodian is whoever runs
+the commands.
 
     python -m scripts.benchmark_expansion.custodian build \
-        --private "$HOME/custodian/expansion-1" --commitment commitment.json \
-        --study "$HOME/custodian/study-1" --handout "$HOME/custodian/handout-1" \
-        --methods METHOD METHOD METHOD
+        --announcement announcement.json --private "$HOME/final-test/draw" \
+        --commitment commitment.json --study "$HOME/final-test/study" \
+        --handout "$HOME/final-test/handout"
 
 ``rehearse`` runs all steps on a throwaway schedule with invented submissions, and then
 a second time to show that a repeat changes nothing. It opens no private schedule and
@@ -26,8 +32,10 @@ fits no method:
 private schedule and gives a development result only:
 
     python -m scripts.benchmark_expansion.custodian develop \
-        --study "$HOME/custodian/validation" --handout "$HOME/custodian/handout-v" \
+        --study "$HOME/validation/study" --handout "$HOME/validation/handout" \
         --methods METHOD METHOD METHOD
+
+A long list of methods can stand in a file, one name per line: ``--methods @FILE``.
 
 Every step can be repeated after an interruption. Files that exist have to be identical,
 and the code has to be the one that locked the schedules.
@@ -58,7 +66,7 @@ from autoformalism.benchmarks.expansion.simulate import initial_state, integrate
 from autoformalism.benchmarks.expansion.submission import FORMAT
 from autoformalism.benchmarks.expansion.systems import SYSTEMS, System
 from autoformalism.fitting.public_fitting import content_sha256
-from scripts.benchmark_expansion import evaluate, package, provenance, study
+from scripts.benchmark_expansion import announce, evaluate, package, provenance, study
 from scripts.benchmark_expansion.lock_schedules import (
     in_repository,
     lock,
@@ -221,17 +229,19 @@ def build(
     commitment: Path,
     root: Path,
     handout: Path,
-    methods: Iterable[str],
+    announced: Mapping | Iterable[str],
     systems: Mapping[str, System] = SYSTEMS,
-    purpose: str = study.PRIVATE,
 ) -> str:
     """Build the study of the primary packets; return the digest to publish.
 
-    ``methods`` is the complete list of methods. It is part of what the digest commits
-    to and cannot grow or shrink afterwards. Only clean primary packets are built. Noisy
-    or sparse conditions are studies of their own and need a private noise seed.
+    ``announced`` is the announcement of the final test. A rehearsal has none and gets a
+    plain list of methods. The list is part of what the digest commits to and cannot
+    grow or shrink afterwards. Only clean primary packets are built. Noisy or sparse
+    conditions are studies of their own and need a private noise seed.
     """
-    methods = study.roster(methods)
+    final = isinstance(announced, Mapping)
+    methods = study.roster(announced["methods"] if final else announced)
+    purpose = study.FINAL if final else study.REHEARSAL
     if in_repository(root) or in_repository(private):
         raise ValueError("keep the private folders outside every Git repository")
     _apart(private=private, study=root, handout=handout)
@@ -240,6 +250,9 @@ def build(
         raise ValueError(f"the code changed since the lock: {changed[0]}")
     if public["purpose"] != purpose:
         raise ValueError(f"these schedules were locked for a {public['purpose']}")
+    origin = content_sha256(announced) if final else None
+    if final and public["drawn_from"]["announcement_sha256"] != origin:
+        raise ValueError("these schedules were drawn for another announcement")
     if public["schedule_sha256"].keys() != systems.keys():
         raise ValueError("the commitment covers other systems")
     folder, digests = private / "schedules", public["schedule_sha256"]
@@ -255,8 +268,10 @@ def build(
             rows, locked = schedules[c.system], statuses[c.system]
             name, entry = _enter(c, rows, PHASE, root, handout, salt, locked)
             design[name] = entry
-    registration = methods, purpose, content_sha256(public)
-    return _publish(root, handout, design, schedules, *registration)
+    registration = methods, purpose, content_sha256(public), origin
+    return _publish(
+        root, handout, design, schedules, *registration, public["correction"]
+    )
 
 
 def develop(
@@ -412,12 +427,10 @@ def rehearse(folder: Path, systems: Mapping[str, System] = SYSTEMS) -> list[str]
         raise ValueError("use a new folder for the rehearsal")
     private, commitment = folder / "private", folder / "commitment.json"
     root, handout, output = (folder / k for k in ("study", "handout", "results"))
-    lock(private, commitment, systems, study.REHEARSAL)
+    lock(private, commitment, systems)
     lines, before = [], {}
     for repeat in (False, True):
-        digest = build(
-            private, commitment, root, handout, INVENTED, systems, study.REHEARSAL
-        )
+        digest = build(private, commitment, root, handout, INVENTED, systems)
         first, lost = invented_submissions(root, handout)
         receipt = evaluate.receive(root, digest, final=True)
         evaluate.score(root, output, digest, receipt=receipt)
@@ -436,18 +449,20 @@ def rehearse(folder: Path, systems: Mapping[str, System] = SYSTEMS) -> list[str]
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     one = commands.add_parser("build", help="build the study and its handout")
-    for name in ("private", "commitment"):
+    for name in ("announcement", "private", "commitment"):
         one.add_argument(f"--{name}", required=True, type=Path)
-    public = commands.add_parser("develop", help="the public validation events")
+    public = commands.add_parser(
+        "develop", help="the public validation events", fromfile_prefix_chars="@"
+    )
+    public.add_argument("--methods", required=True, nargs="+", help="the complete list")
     for command in (one, public):
         for name in ("study", "handout"):
             command.add_argument(f"--{name}", required=True, type=Path)
-        command.add_argument(
-            "--methods", required=True, nargs="+", help="the complete list"
-        )
     two = commands.add_parser("rehearse", help="run everything on a throwaway schedule")
     two.add_argument("--folder", required=True, type=Path)
     args = parser.parse_args()
@@ -461,14 +476,17 @@ def main() -> None:
             raise ValueError(f"nothing was built: {why}")
         places = [args.study.expanduser(), args.handout.expanduser()]
         if args.command == "develop":
-            digest = develop(*places, args.methods)
+            methods = args.methods
+            digest = develop(*places, methods)
         else:
+            announced = announce.read(args.announcement)
+            methods = announced["methods"]
             private = (args.private.expanduser(), args.commitment.expanduser())
-            digest = build(*private, *places, args.methods)
+            digest = build(*private, *places, announced)
     except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from None
     print(f"publish this digest before any forecast: {digest}")
-    print(f"registered methods: {', '.join(study.roster(args.methods))}")
+    print(f"registered methods: {', '.join(study.roster(methods))}")
     print(f"give methods {args.handout} and nothing else")
 
 

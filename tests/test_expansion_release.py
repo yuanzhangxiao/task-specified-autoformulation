@@ -26,11 +26,9 @@ from autoformalism.fitting.public_fitting import content_sha256
 from autoformalism.research.formal_task import Task
 from autoformalism.schemas.public_fitting import PublicSplit
 from scripts.benchmark_expansion import (
-    custodian,
     lock_schedules,
     package,
     provenance,
-    study,
 )
 from tests.expansion_runs import held, trained
 
@@ -453,30 +451,23 @@ def test_a_locked_schedule_is_bound_to_its_commitment(tmp_path):
         holdout.load(system, path, digest)
 
 
-def test_locking_keeps_private_files_out_of_reach(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(lock_schedules, "SYSTEMS", {"A8": SYSTEMS["A8"]})
-    monkeypatch.setattr(provenance, "unfit", lambda state: "")  # a clean checkout
-    monkeypatch.setattr(
-        "sys.argv",
-        ["x", "--private", f"{tmp_path}/p", "--commitment", f"{tmp_path}/c.json"],
-    )
-    lock_schedules.main()
-    public = json.loads((tmp_path / "c.json").read_text())
+def test_locking_keeps_private_files_out_of_reach(tmp_path):
+    systems, places = {"A8": SYSTEMS["A8"]}, (tmp_path / "p", tmp_path / "c.json")
+    public = lock_schedules.lock(*places, systems)
+    assert json.loads(places[1].read_text()) == public
     private = tmp_path / "p" / "schedules" / "A8.json"
     assert stat.S_IMODE(private.stat().st_mode) == 0o600
     assert stat.S_IMODE((tmp_path / "p").stat().st_mode) == 0o700
     rows = holdout.load(SYSTEMS["A8"], private, public["schedule_sha256"]["A8"])
     key = json.loads((tmp_path / "p" / "key.json").read_text())["key"]
-    printed = capsys.readouterr().out
-    assert str(public["source"]["commit"]) in printed  # to compare with the agreed one
-    said = printed + json.dumps(public)
+    said = json.dumps(public)
     assert key not in said and not any(e.event_id in said for e in rows)
     before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
-    lock_schedules.main()  # a repeat keeps the key and draws nothing new
+    lock_schedules.lock(*places, systems)  # a repeat keeps the key, nothing is new
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
     (tmp_path / "p" / "key.json").unlink()
-    with pytest.raises(SystemExit, match="must be new"):
-        lock_schedules.main()
+    with pytest.raises(ValueError, match="must be new"):
+        lock_schedules.lock(*places, systems)
     inside = release.PACKAGE / "private"
     with pytest.raises(ValueError, match="outside every Git repository"):
         lock_schedules.lock(inside, tmp_path / "d.json")
@@ -536,45 +527,11 @@ def test_a_correction_that_changes_a_reference_can_be_locked_again(
     assert len(changed) <= 1 and old["A8"].keys() == new["A8"].keys()
 
 
-def test_the_schedules_of_a_rehearsal_cannot_serve_a_private_test(tmp_path):
-    """Its key was thrown away, but the folder may still be there."""
-    systems, private = {"A8": SYSTEMS["A8"]}, tmp_path / "p"
-    public = lock_schedules.lock(private, tmp_path / "c.json", systems, study.REHEARSAL)
-    assert public["purpose"] == study.REHEARSAL
-    with pytest.raises(ValueError, match="belongs to a rehearsal"):
-        lock_schedules.lock(private, tmp_path / "c2.json", systems)
-    assert not (tmp_path / "c2.json").exists()
-    with pytest.raises(ValueError, match="were locked for a rehearsal"):
-        custodian.build(
-            private,
-            tmp_path / "c.json",
-            tmp_path / "study",
-            tmp_path / "handout",
-            ["model"],
-            systems,
-        )
-    assert not (tmp_path / "study").exists()
-
-
 @pytest.mark.parametrize("text", ["[]", "{}", '{"source": 1}'])
 def test_a_file_that_is_no_commitment_is_named(tmp_path, text):
     (tmp_path / "c.json").write_text(text)
     with pytest.raises(ValueError, match="is no commitment"):
         lock_schedules.read_commitment(tmp_path / "c.json")
-
-
-def test_nothing_is_locked_from_a_modified_checkout(tmp_path, monkeypatch):
-    places = ["--private", f"{tmp_path}/p", "--commitment", f"{tmp_path}/c.json"]
-    monkeypatch.setattr("sys.argv", ["x", *places])
-    for state, words in (
-        ({"commit": "a", "clean": False}, "differs from its commit"),
-        ({"commit": None, "clean": None}, "is no Git checkout"),
-    ):
-        now = provenance.record() | state
-        monkeypatch.setattr(provenance, "record", lambda now=now: now)
-        with pytest.raises(SystemExit, match=f"nothing was locked: .*{words}"):
-            lock_schedules.main()
-    assert not list(tmp_path.iterdir())
 
 
 def test_a_packet_that_was_interrupted_can_be_written_again(tmp_path, monkeypatch):

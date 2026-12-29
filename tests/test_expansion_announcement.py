@@ -1,0 +1,516 @@
+"""The final test is announced with all models and drawn from a public random number."""
+
+import csv
+import importlib.util
+import json
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from math import inf
+
+import pytest
+
+from autoformalism.benchmarks.expansion import accuracy, beacon, holdout
+from autoformalism.benchmarks.expansion.systems import SYSTEMS
+from autoformalism.fitting.public_fitting import content_sha256
+from scripts.benchmark_expansion import (
+    announce,
+    check_round,
+    custodian,
+    evaluate,
+    lock_schedules,
+    provenance,
+    study,
+)
+
+ROUND = 14_000_000
+VALUE = {  # as two relays gave it on 29 December 2026
+    "round": ROUND,
+    "randomness": "ca9f08da726097882e6dc6df234d084e0d61eab7ba6c6d8616eb0467d6456b11",
+    "signature": "a76a3e707bcb1f4938641c22fca65cf9f11687ae191585e6f45facdd18d08c3d"
+    "9e88f214732b2bc557ef74f9c20043d5",
+}
+KEY = "000e6c0db26acb571ceba6cd571296d61659b2617475164ec9cdaaf103b12ef2"
+MOMENT = datetime(2024, 12, 21, 17, 49, 24, tzinfo=UTC)  # when that round came out
+EARLIER = MOMENT - timedelta(days=2)
+
+
+# --------------------------------------------------------------------- the beacon
+def test_a_round_and_its_time_belong_together():
+    assert beacon.time_of(ROUND) == MOMENT and beacon.first_round(MOMENT) == ROUND
+    assert beacon.first_round(MOMENT + timedelta(seconds=1)) == ROUND + 1
+    assert beacon.first_round(MOMENT - timedelta(seconds=3)) == ROUND - 1
+    assert beacon.time_of(1).timestamp() == beacon.GENESIS
+    with pytest.raises(ValueError, match="with its zone"):
+        beacon.first_round(datetime(2027, 1, 6, 20))
+    for wrong in (0, -1, 1.5, True, "1"):
+        with pytest.raises(ValueError, match="is no round"):
+            beacon.time_of(wrong)
+
+
+@pytest.mark.parametrize(
+    ("value", "words"),
+    [
+        (VALUE | {"round": ROUND + 1}, "this is not round 14000000"),
+        ([VALUE], "this is not round 14000000"),
+        ({k: v for k, v in VALUE.items() if k != "signature"}, "has no signature"),
+        (VALUE | {"randomness": "ab"}, "has no randomness"),
+        (VALUE | {"randomness": KEY}, "is not that of its signature"),
+        (VALUE | {"signature": "0" * 96}, "is not that of its signature"),
+    ],
+)
+def test_a_value_has_to_belong_to_its_round(value, words):
+    with pytest.raises(ValueError, match=words):
+        beacon.check(value, ROUND)
+
+
+def test_the_key_depends_on_the_round_only():
+    assert beacon.key(VALUE | {"relay": "x"}) == beacon.key(VALUE) == KEY
+    other = "0" * 96
+    value = {"round": ROUND, "signature": other}
+    value["randomness"] = sha256(bytes.fromhex(other)).hexdigest()
+    assert beacon.key(value) != KEY
+
+
+def test_every_relay_has_to_give_the_same_value():
+    asked = []
+
+    def agree(url):
+        asked.append(url)
+        return VALUE | {"note": len(asked)}
+
+    assert beacon.fetch(ROUND, agree) == VALUE
+    assert len(asked) == 2 and all(
+        f"/{beacon.CHAIN}/public/{ROUND}" in u for u in asked
+    )
+    other = {"round": ROUND, "signature": "0" * 96}
+    other["randomness"] = sha256(bytes(48)).hexdigest()
+    with pytest.raises(ValueError, match="give different values"):
+        beacon.fetch(ROUND, lambda url: VALUE if "cloudflare" in url else other)
+
+    def silent(url):
+        raise OSError("no route")
+
+    with pytest.raises(ValueError, match="gave no answer, try again: no route"):
+        beacon.fetch(ROUND, silent)
+    future = beacon.first_round(datetime.now(UTC) + timedelta(days=1))
+    with pytest.raises(ValueError, match=f"round {future} comes out at"):
+        beacon.fetch(future, agree)
+
+
+# --------------------------------------------------------------- the announcement
+@pytest.fixture
+def models():
+    """Two repetitions of a method and one other, each with nine models."""
+    packets = sorted(study.primary_packets())
+    return {n: _method(n, packets) for n in ("pysr.s0.common", "pysr.s1.common", "own")}
+
+
+def _method(name, packets):
+    digests = {p: sha256(f"{name}{p}".encode()).hexdigest() for p in packets}
+    return {"models": digests, "program": f"commit 1, forecast {name}"}
+
+
+def _table(path, models, name="entry"):
+    with path.open("w", newline="") as stream:
+        table = csv.writer(stream)
+        table.writerow(["system", name, "packet", "sha256", "program"])
+        for method, known in models.items():
+            table.writerows(
+                ["A1", method, p, d, known["program"]]
+                for p, d in known["models"].items()
+            )
+    return path
+
+
+def _announced(models, **changes):
+    return announce.announcement(models, ["persistence"], MOMENT, EARLIER) | changes
+
+
+def test_lists_of_models_are_read_as_the_methods_write_them(models, tmp_path):
+    parts = ({k: models[k] for k in ks} for ks in (["own"], sorted(models)[1:]))
+    first = _table(tmp_path / "a.csv", next(parts), "method")
+    second = _table(tmp_path / "b.csv", next(parts))
+    assert announce.read_models([first, second]) == models
+    with pytest.raises(ValueError, match="own is listed twice"):
+        announce.read_models([first, second, first])
+    head, good = "entry,packet,sha256,program", "0" * 64
+    for lines, words in (
+        (["m,p,n/a,x"], "m has no digest for p"),
+        ([f"m,p,{good},"], "m needs one program for all packets"),
+        ([f"m,p,{good},x", f"m,q,{good},y"], "m needs one program for all packets"),
+    ):
+        (tmp_path / "c.csv").write_text("\n".join([head, *lines]))
+        with pytest.raises(ValueError, match=words):
+            announce.read_models([tmp_path / "c.csv"])
+    for text in ("", f"entry,packet,sha256\nm,p,{good}\n"):
+        (tmp_path / "d.csv").write_text(text)
+        with pytest.raises(ValueError, match="needs the columns"):
+            announce.read_models([tmp_path / "d.csv"])
+
+
+def test_an_announcement_names_every_model_the_code_and_the_round(models, tmp_path):
+    found = _announced(models)
+    assert found["purpose"] == study.FINAL
+    assert list(found["methods"]) == sorted([*models, "persistence"])
+    assert found["methods"]["persistence"] == {
+        "models_sha256": None,
+        "program": "the announced code",
+    }
+    assert found["methods"]["own"] == {
+        "models_sha256": content_sha256(models["own"]["models"]),
+        "program": "commit 1, forecast own",
+    }
+    assert (found["beacon"]["round"], found["beacon"]["time"]) == (
+        ROUND,
+        "2024-12-21T17:49:24Z",
+    )
+    assert found["source"] == provenance.record()
+    path = tmp_path / "announcement.json"
+    path.write_text(json.dumps(found))
+    assert announce.read(path) == found
+    changed = models["own"]["models"] | {next(iter(models["own"]["models"])): "0" * 64}
+    for later in ({"models": changed}, {"program": "commit 2, forecast own"}):
+        assert _announced(models | {"own": models["own"] | later}) != found
+
+
+def test_an_announcement_needs_all_models_and_a_day_of_notice(models):
+    own = models["own"]["models"]
+    lacking = dict(list(own.items())[1:])
+    for digests in (lacking, own | {"packet_x": "0" * 64}):
+        with pytest.raises(ValueError, match="own needs one model for each"):
+            _announced(models | {"own": models["own"] | {"models": digests}})
+    with pytest.raises(ValueError, match="each of them once"):
+        announce.announcement(models, ["own"], MOMENT, EARLIER)
+    with pytest.raises(ValueError, match=r"pysr\.common is a method and the name of"):
+        announce.announcement(models, ["pysr.common"], MOMENT, EARLIER)
+    soon = MOMENT - announce.NOTICE + timedelta(seconds=1)
+    with pytest.raises(ValueError, match="at least 24 hours from now"):
+        announce.announcement(models, [], MOMENT, soon)
+    with pytest.raises(ValueError, match="at least 24 hours from now"):
+        announce.announcement(models, [], MOMENT)  # long ago
+
+
+@pytest.mark.parametrize(
+    ("change", "words"),
+    [
+        (lambda v: v.pop("source"), "is no announcement"),
+        (lambda v: v.update(purpose=study.REHEARSAL), "announces something else"),
+        (lambda v: v.update(methods=[]), "no usable list of methods"),
+        (lambda v: v["methods"].update(a="0" * 64), "no usable list of methods"),
+        (lambda v: v["methods"].update(own=None), "own needs its models and its"),
+        (lambda v: v["methods"]["own"].update(program=" "), "own names no program"),
+        (lambda v: v["methods"]["own"].update(models_sha256=None), "no digest of its"),
+        (lambda v: v["beacon"].pop("chain"), "names no round"),
+        (lambda v: v["beacon"].update(chain="0"), "does not belong to its time or"),
+        (lambda v: v["beacon"].update(round=ROUND + 1), "does not belong to its time"),
+        (lambda v: v["beacon"].update(round="x"), "is no round"),
+    ],
+)
+def test_an_announcement_that_was_changed_is_refused(models, tmp_path, change, words):
+    found = _announced(models)
+    change(found)
+    (tmp_path / "a.json").write_text(json.dumps(found))
+    with pytest.raises(ValueError, match=words):
+        announce.read(tmp_path / "a.json")
+
+
+def _clean(monkeypatch):
+    state = provenance.record() | {"commit": "a" * 40, "clean": True}
+    monkeypatch.setattr(provenance, "record", lambda: json.loads(json.dumps(state)))
+
+
+def test_the_command_announces_once_from_a_clean_checkout(
+    models, tmp_path, monkeypatch, capsys
+):
+    path, table = tmp_path / "announcement.json", _table(tmp_path / "m.csv", models)
+    at = f"{datetime.now(UTC) + timedelta(days=2):%Y-%m-%dT%H:%M}"
+    words = ["x", "--models", f"{table}", "--announcement", f"{path}"]
+    dirty = provenance.record() | {"commit": "a" * 40, "clean": False}
+    monkeypatch.setattr("sys.argv", [*words, "--at", f"{at}Z"])
+    with monkeypatch.context() as now:
+        now.setattr(provenance, "record", lambda: dirty)
+        with pytest.raises(SystemExit, match="nothing was announced: the checkout"):
+            announce.main()
+    _clean(monkeypatch)
+    announce.main()
+    assert "3 methods, commit aaaa" in capsys.readouterr().out
+    assert announce.read(path)["methods"].keys() == models.keys()
+    with pytest.raises(SystemExit, match="an announcement is final"):
+        announce.main()
+    monkeypatch.setattr("sys.argv", [*words, "--at", at])
+    with pytest.raises(SystemExit):
+        announce.main()
+    assert "add the zone" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------- the draw
+A8 = {"A8": SYSTEMS["A8"]}
+
+
+@pytest.fixture
+def drawn(models):
+    return lock_schedules.drawing(_announced(models), VALUE)
+
+
+def test_everybody_draws_the_same_test(drawn, tmp_path):
+    one, two = (
+        lock_schedules.lock(tmp_path / f"p{i}", tmp_path / f"c{i}.json", A8, drawn)
+        for i in range(2)
+    )
+    assert one == two and one["purpose"] == study.FINAL and one["correction"] is None
+    assert one["drawn_from"]["value"] == VALUE
+    files = [p for p in tmp_path.rglob("*") if p.is_file()]
+    for path in files:
+        if "p0" in path.parts:
+            twin = tmp_path / "p1" / path.relative_to(tmp_path / "p0")
+            assert path.read_bytes() == twin.read_bytes()
+    rows = holdout.load(
+        A8["A8"], tmp_path / "p0/schedules/A8.json", one["schedule_sha256"]["A8"]
+    )
+    assert rows == holdout.draw(A8["A8"], KEY) != holdout.development(A8["A8"])
+
+
+def test_a_draw_belongs_to_one_announcement_and_to_no_rehearsal(
+    models, drawn, tmp_path
+):
+    lock_schedules.lock(tmp_path / "p", tmp_path / "c.json", A8, drawn)
+    other = _announced({"own": models["own"]})
+    assert lock_schedules.drawing(other, VALUE)["key"] == drawn["key"]  # the same test
+    with pytest.raises(ValueError, match="another round or announcement"):
+        lock_schedules.lock(
+            tmp_path / "p",
+            tmp_path / "c.json",
+            A8,
+            lock_schedules.drawing(other, VALUE),
+        )
+    places = tmp_path / "study", tmp_path / "handout"
+    with pytest.raises(ValueError, match="drawn for another announcement"):
+        custodian.build(tmp_path / "p", tmp_path / "c.json", *places, other, A8)
+    with pytest.raises(ValueError, match="were locked for a final test"):
+        custodian.build(tmp_path / "p", tmp_path / "c.json", *places, ["m"], A8)
+    lock_schedules.lock(tmp_path / "r", tmp_path / "d.json", A8)
+    with pytest.raises(ValueError, match="belongs to a rehearsal"):
+        lock_schedules.lock(tmp_path / "r", tmp_path / "e.json", A8, drawn)
+    with pytest.raises(ValueError, match="were locked for a rehearsal"):
+        custodian.build(
+            tmp_path / "r", tmp_path / "d.json", *places, _announced(models), A8
+        )
+    assert not places[0].exists()
+
+
+def test_a_draw_needs_the_announced_round(models):
+    with pytest.raises(ValueError, match="this is not round 14000000"):
+        lock_schedules.drawing(_announced(models), VALUE | {"round": ROUND + 1})
+
+
+def test_a_correction_after_the_announcement_is_named(
+    models, tmp_path, monkeypatch, capsys
+):
+    """The key stays. The public file says what was changed and why."""
+    monkeypatch.setattr(lock_schedules, "SYSTEMS", A8)
+    _clean(monkeypatch)
+    monkeypatch.setattr(beacon, "fetch", lambda number: VALUE)
+    path = tmp_path / "announcement.json"
+    path.write_text(json.dumps(_announced(models)))
+    words = ["x", "--announcement", f"{path}", "--private", f"{tmp_path}/p"]
+    monkeypatch.setattr("sys.argv", [*words, "--commitment", f"{tmp_path}/c.json"])
+    lock_schedules.main()
+    assert VALUE["randomness"] in capsys.readouterr().out
+    first = lock_schedules.read_commitment(tmp_path / "c.json")
+    said = ["--correction", "a typo in a unit"]
+    monkeypatch.setattr("sys.argv", [*words, "--commitment", f"{tmp_path}/d", *said])
+    with pytest.raises(SystemExit, match="so there is no correction"):
+        lock_schedules.main()
+    now = provenance.record()
+    name = "src/autoformalism/benchmarks/expansion/scoring.py"
+    now["files"][name] = "0"
+    monkeypatch.setattr(provenance, "record", lambda: json.loads(json.dumps(now)))
+    monkeypatch.setattr("sys.argv", [*words, "--commitment", f"{tmp_path}/d.json"])
+    with pytest.raises(SystemExit, match=f"changed since the announcement: {name}"):
+        lock_schedules.main()
+    monkeypatch.setattr(
+        "sys.argv", [*words, "--commitment", f"{tmp_path}/d.json", *said]
+    )
+    lock_schedules.main()
+    assert "corrected after the announcement: 1 changes" in capsys.readouterr().out
+    second = lock_schedules.read_commitment(tmp_path / "d.json")
+    assert second["schedule_sha256"] == first["schedule_sha256"]
+    assert second["correction"] == {
+        "reason": "a typo in a unit",
+        "changes": [f"{name} has changed"],
+    }
+
+
+def test_nothing_is_drawn_from_a_modified_checkout(models, tmp_path, monkeypatch):
+    path = tmp_path / "announcement.json"
+    path.write_text(json.dumps(_announced(models)))
+    places = ["--private", f"{tmp_path}/p", "--commitment", f"{tmp_path}/c.json"]
+    monkeypatch.setattr("sys.argv", ["x", "--announcement", f"{path}", *places])
+    for state, words in (
+        ({"commit": "a", "clean": False}, "differs from its commit"),
+        ({"commit": None, "clean": None}, "is no Git checkout"),
+    ):
+        now = provenance.record() | state
+        monkeypatch.setattr(provenance, "record", lambda now=now: now)
+        with pytest.raises(SystemExit, match=f"nothing was locked: .*{words}"):
+            lock_schedules.main()
+    assert list(tmp_path.iterdir()) == [path]
+
+
+# ------------------------------------------------- from the announcement to the score
+def test_a_final_test_runs_from_the_announcement_to_a_formal_score(
+    tmp_path, monkeypatch
+):
+    """Two systems stand in for nine. Nothing but the announcement names the methods."""
+    systems = {k: SYSTEMS[k] for k in ("A8", "chemotaxis")}
+    known = {p: s for p, s in study.primary_packets().items() if s in systems}
+    halves = tmp_path / "halves.json"
+    halves.write_text(
+        json.dumps({"halves": {s: {"packet": p} for p, s in known.items()}})
+    )
+    monkeypatch.setattr(study, "REGISTERED", halves)
+    _clean(monkeypatch)
+    names = ("pysr.s0.common", "pysr.s1.common", "model")
+    models = {n: _method(n, known) for n in names}
+    announced = announce.announcement(models, ["persistence"], MOMENT, EARLIER)
+    private, commitment = tmp_path / "draw", tmp_path / "commitment.json"
+    lock_schedules.lock(
+        private, commitment, systems, lock_schedules.drawing(announced, VALUE)
+    )
+    root, handout = tmp_path / "study", tmp_path / "handout"
+    digest = custodian.build(private, commitment, root, handout, announced, systems)
+    protocol = study.protocol(root)
+    assert protocol["methods"] == sorted([*names, "persistence"])
+    assert protocol["announcement_sha256"] == content_sha256(announced)
+    shared = " ".join(p.read_text() for p in handout.rglob("*") if p.is_file())
+    assert KEY not in shared and VALUE["randomness"] not in shared
+    first, _ = custodian.invented_submissions(root, handout)
+    made = root / "submissions"
+    for name, source in zip(
+        [*names, "persistence"], ("truth", "still", "truth", "still"), strict=True
+    ):
+        for path in sorted((made / source).glob("*.json")):
+            document = json.loads(path.read_text()) | {"method": name}
+            (made / name / path.name).write_text(json.dumps(document))
+    for invented in custodian.INVENTED:
+        folder = made / invented
+        if folder.exists():
+            for path in folder.iterdir():
+                path.unlink()
+            folder.rmdir()
+    lost = json.loads((made / "pysr.s0.common" / f"{first}.json").read_text())
+    slot = next(iter(lost["events"]))
+    receipt = evaluate.receive(root, digest)
+    out = tmp_path / "results"
+    evaluate.score(root, out, digest, "commit x, 6 January 2027", receipt)
+    result = json.loads((out / "result.json").read_text())
+    assert (result["purpose"], result["formal"]) == (study.FINAL, True)
+    assert result["announcement_sha256"] == content_sha256(announced)
+    with (out / "repetitions.csv").open(newline="") as stream:
+        rows = {(r["method"], r["system"]): r for r in csv.DictReader(stream)}
+    whole = rows["pysr.common", evaluate.EVERY]
+    assert (whole["repetitions"], whole["complete"]) == ("2", "2")
+    still = float(rows["persistence", evaluate.EVERY]["nmse"])
+    assert float(whole["nmse"]) == pytest.approx(still / 2) and still > 0
+    assert (float(whole["lowest_nmse"]), float(whole["highest_nmse"])) == (0.0, still)
+    with (out / "paired.csv").open(newline="") as stream:
+        pairs = {(r["first"], r["second"]) for r in csv.DictReader(stream)}
+    assert pairs == {
+        ("model", "persistence"),
+        ("model", "pysr.common"),
+        ("persistence", "pysr.common"),
+    }
+    assert slot  # every request has a slot
+
+
+# ---------------------------------------------------------------------- repetitions
+def test_repetitions_are_read_from_the_names():
+    names = ["llm_sr.gemma-4.s0.common", "llm_sr.gemma-4.s1.common", "pipeline.s2"]
+    assert study.repeated([*names, "a.sx", "s0"]) == {
+        "llm_sr.gemma-4.common": names[:2],
+        "pipeline": names[2:],
+        "a.sx": ["a.sx"],
+        "s0": ["s0"],
+    }
+    with pytest.raises(ValueError, match="is a method and the name of its repetitions"):
+        study.roster(["pysr", "pysr.s0", "pysr.s1"])
+
+
+def _record(event, nmse, status="valid", fallback=False):
+    return {
+        "system": "A1",
+        "event": event,
+        "status": status,
+        "nmse": nmse,
+        "raw_nmse": nmse,
+        "fallback": fallback,
+    }
+
+
+def test_an_event_has_the_mean_error_of_its_repetitions():
+    one = [_record("a", 1.0), _record("b", 2.0)]
+    two = [_record("a", 3.0), _record("b", None, "failed", fallback=True)]
+    a, b = accuracy.averaged([one, two])
+    assert (a["nmse"], a["status"], a["fallback"]) == (2.0, "valid", False)
+    assert (b["nmse"], b["status"], b["fallback"]) == (None, "failed", True)
+    assert accuracy.averaged([one]) == one
+    with pytest.raises(ValueError, match="answered different requests"):
+        accuracy.averaged([one, one[::-1]])
+
+
+def test_a_failed_repetition_withholds_the_mean_and_counts_in_the_median():
+    def scored(*errors):
+        systems = {"A1": {"all": {"nmse": errors[0]}}, "A2": {"all": {"nmse": 1.0}}}
+        whole = None if errors[0] is None else (errors[0] + 1) / 2
+        return {"systems": systems, "suite": {"all": {"nmse": whole}}}
+
+    rows = evaluate.repetition_table(
+        {"m.s0": scored(3.0), "m.s1": scored(None), "m.s2": scored(5.0)}
+    )
+    first, second, whole = rows
+    assert (first["system"], first["repetitions"], first["complete"]) == ("A1", 3, 2)
+    assert (first["nmse"], first["median_nmse"]) == (None, 5.0)
+    assert (first["lowest_nmse"], first["highest_nmse"]) == (3.0, inf)
+    assert (second["nmse"], second["complete"]) == (1.0, 3)
+    assert (whole["system"], whole["nmse"]) == (evaluate.EVERY, None)
+    assert whole["median_nmse"] == 3.0
+    assert whole["median_system_nmse"] == 3.0  # of 5 and 1
+    assert first["median_system_nmse"] is None
+
+
+# ---------------------------------------------------------- the signature of a round
+def _invented():
+    """Anybody can make a value that is the digest of some signature."""
+    signature = "a7" * 48
+    digest = sha256(bytes.fromhex(signature)).hexdigest()
+    return {"round": ROUND, "signature": signature, "randomness": digest}
+
+
+def test_a_value_from_a_file_needs_a_valid_signature(models, tmp_path, monkeypatch):
+    announced, path = _announced(models), tmp_path / "value.json"
+    for value, valid in ((VALUE, True), (_invented(), False)):
+        assert beacon.check(value, ROUND) == value  # this check alone cannot tell them
+        path.write_text(json.dumps(value))
+        monkeypatch.setattr(beacon, "signed", lambda value, valid=valid: valid)
+        if valid:
+            assert lock_schedules.announced_value(announced, path) == VALUE
+            continue
+        with pytest.raises(ValueError, match="signature of round 14000000 is not"):
+            lock_schedules.announced_value(announced, path)
+
+
+def test_the_signature_is_checked_with_the_public_key(
+    drawn, tmp_path, monkeypatch, capsys
+):
+    """Needs ``py_ecc``, which nothing else in the project uses."""
+    path = tmp_path / "c.json"
+    lock_schedules.lock(tmp_path / "p", path, A8, drawn)
+    monkeypatch.setattr("sys.argv", ["x", f"{path}"])
+    if importlib.util.find_spec("py_ecc") is None:
+        with pytest.raises(SystemExit, match="only be checked with the package py_ecc"):
+            check_round.main()
+        pytest.skip("py_ecc is not installed")
+    check_round.main()
+    assert "round 14000000 of drand quicknet is signed" in capsys.readouterr().out
+    assert not beacon.signed(VALUE | {"round": ROUND + 1})
+    assert not beacon.signed(_invented())

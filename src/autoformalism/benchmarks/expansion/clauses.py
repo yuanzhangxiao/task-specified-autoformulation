@@ -1045,8 +1045,7 @@ def replayed(
         raise TypeError("check the replay before reading it")
 
     def curves(event: str, output: str) -> np.ndarray | None:
-        replaced = submission.events[names[event]].fallback
-        return None if replaced else submission.curve(names[event], output)
+        return submission.curve(names[event], output)
 
     return readings(system, curves, sd, contrasts, accuracy)
 

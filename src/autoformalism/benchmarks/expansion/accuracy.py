@@ -214,6 +214,29 @@ def coverage(key: Key, submission: Submission) -> dict[str, dict]:
     }
 
 
+def averaged(runs: Sequence[Sequence[Mapping]]) -> list[dict]:
+    """One record per event for a method with several repetitions.
+
+    The error of an event is the mean over the repetitions. One repetition without a
+    valid forecast withholds it, as one missing event withholds a mean over events. The
+    status is then the one of the first repetition that failed.
+    """
+    out = []
+    for records in zip(*runs, strict=True):
+        if len({(r["system"], r["event"]) for r in records}) != 1:
+            raise ValueError("the repetitions answered different requests")
+        lost = [r for r in records if r["status"] != "valid"]
+        out.append(
+            dict(lost[0] if lost else records[0])
+            | {
+                "fallback": any(r["fallback"] for r in records),
+                "nmse": _mean(r["nmse"] for r in records),
+                "raw_nmse": _mean(r["raw_nmse"] for r in records),
+            }
+        )
+    return out
+
+
 # ------------------------------------------------------------------------- means
 def beyond_range(record: Mapping) -> bool:
     """Is this event valid although it exceeds the largest possible value?"""

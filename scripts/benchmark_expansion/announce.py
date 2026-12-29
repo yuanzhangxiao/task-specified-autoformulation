@@ -1,0 +1,167 @@
+"""Announce the final test: all finished models, and the round that will draw it.
+
+    python -m scripts.benchmark_expansion.announce --models FINAL_MODELS.csv \
+        --no-model persistence --at 2027-01-06T20:00Z --announcement announcement.json
+
+The file is published before the round comes out. From then on nothing can change: not
+the list of methods, not a model, not a program that forecasts, not the code that draws
+the schedules and scores the forecasts, and not the round. Nobody knows the test at that
+time, because the value of the round does not exist yet.
+
+A list of models has one line for each packet of a method, with the columns ``packet``,
+``sha256``, ``program`` and ``entry`` or ``method``. Other columns are ignored. Several
+lists can be given. If a method found no model for a packet, its line has the digest of
+the record that says so. ``program`` says which commit and command forecast with the
+model, because everybody has to be able to run it again. A method that needs no model,
+such as holding the start, is named with ``--no-model``, and its program belongs to the
+announced code.
+
+A part ``.s0``, ``.s1`` and so on of a name, as in ``pysr.s0.common``, means one of
+several repetitions of a method (see :func:`study.repeated`).
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+from collections.abc import Iterable, Mapping
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from autoformalism.benchmarks.expansion import beacon
+from autoformalism.benchmarks.expansion.release import publish
+from autoformalism.fitting.public_fitting import content_sha256
+from scripts.benchmark_expansion import provenance, study
+
+PROTOCOL = "expansion-announcement-1"
+FIELDS = {"protocol", "purpose", "methods", "beacon", "source"}
+NOTICE = timedelta(hours=24)  # to publish the file and to get a public time stamp
+COLUMNS = {"packet", "sha256", "program"}
+METHOD = {"models_sha256", "program"}
+OWN = "the announced code"  # the program of a method without a model
+
+
+def read_models(paths: Iterable[Path]) -> dict[str, dict]:
+    """The model of every method for every packet, and the program that uses them."""
+    found: dict[str, dict] = {}
+    for path in paths:
+        with path.open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        columns = set(rows[0]) if rows else set()
+        name = "entry" if "entry" in columns else "method"
+        if not {name, *COLUMNS} <= columns:
+            raise ValueError(f"{path} needs the columns {name}, {', '.join(COLUMNS)}")
+        for row in rows:
+            method, packet, digest = row[name], row["packet"], row["sha256"]
+            program = (row["program"] or "").strip()
+            if not study.DIGEST.fullmatch(digest or ""):
+                raise ValueError(f"{path}: {method} has no digest for {packet}")
+            known = found.setdefault(method, {"models": {}, "program": program})
+            if packet in known["models"]:
+                raise ValueError(f"{method} is listed twice for {packet}")
+            if not program or program != known["program"]:
+                raise ValueError(f"{path}: {method} needs one program for all packets")
+            known["models"][packet] = digest
+    return found
+
+
+def announcement(
+    methods: Mapping[str, Mapping],
+    without: Iterable[str],
+    moment: datetime,
+    now: datetime | None = None,
+) -> dict:
+    """What gets published before the round comes out."""
+    needed, without = study.primary_packets().keys(), list(without)
+    for method, known in methods.items():
+        if odd := sorted(known["models"].keys() ^ needed):
+            raise ValueError(f"{method} needs one model for each packet: {odd[0]}")
+    names, listed = study.roster([*methods, *without]), {}
+    for n in names:
+        models = content_sha256(dict(methods[n]["models"])) if n in methods else None
+        program = methods[n]["program"] if n in methods else OWN
+        listed[n] = {"models_sha256": models, "program": program}
+    number, now = beacon.first_round(moment), now or datetime.now(UTC)
+    if beacon.time_of(number) < now + NOTICE:
+        hours = NOTICE // timedelta(hours=1)
+        raise ValueError(f"the round has to come out at least {hours} hours from now")
+    return {
+        "protocol": PROTOCOL,
+        "purpose": study.FINAL,
+        "methods": listed,
+        "beacon": {
+            "name": beacon.NAME,
+            "chain": beacon.CHAIN,
+            "public_key": beacon.PUBLIC_KEY,
+            "round": number,
+            "time": f"{beacon.time_of(number):%Y-%m-%dT%H:%M:%SZ}",
+        },
+        "source": provenance.record(),
+    }
+
+
+def read(path: Path) -> dict:
+    """An announcement that was published, checked against the rules above."""
+    found = study.read_json(path)
+    if not isinstance(found, dict) or found.keys() != FIELDS:
+        raise ValueError(f"{path} is no announcement: it holds {sorted(FIELDS)}")
+    if (found["protocol"], found["purpose"]) != (PROTOCOL, study.FINAL):
+        raise ValueError(f"{path} announces something else")
+    methods, drawn = found["methods"], found["beacon"]
+    if not isinstance(methods, dict) or study.roster(methods) != list(methods):
+        raise ValueError(f"{path} has no usable list of methods")
+    for name, entry in methods.items():
+        if not isinstance(entry, dict) or entry.keys() != METHOD:
+            raise ValueError(f"{path}: {name} needs its models and its program")
+        digest, program = entry["models_sha256"], entry["program"]
+        if not isinstance(program, str) or not program.strip():
+            raise ValueError(f"{path}: {name} names no program")
+        if digest is None and program == OWN:
+            continue
+        if not study.DIGEST.fullmatch(str(digest)):
+            raise ValueError(f"{path}: {name} has no digest of its models")
+    known = {"name": beacon.NAME, "chain": beacon.CHAIN}
+    known["public_key"] = beacon.PUBLIC_KEY
+    if not isinstance(drawn, dict) or drawn.keys() != {*known, "round", "time"}:
+        raise ValueError(f"{path} names no round of {beacon.NAME}")
+    known["time"] = f"{beacon.time_of(drawn['round']):%Y-%m-%dT%H:%M:%SZ}"
+    if any(drawn[k] != v for k, v in known.items()):
+        raise ValueError(f"{path}: the round does not belong to its time or chain")
+    return found
+
+
+def _moment(text: str) -> datetime:
+    moment = datetime.fromisoformat(text)
+    if moment.tzinfo is None:
+        raise argparse.ArgumentTypeError("add the zone, as in 2027-01-06T20:00Z")
+    return moment
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--models", nargs="+", required=True, type=Path)
+    parser.add_argument("--no-model", nargs="+", default=[], metavar="METHOD")
+    parser.add_argument("--at", required=True, type=_moment, help="time with its zone")
+    parser.add_argument("--announcement", required=True, type=Path)
+    args = parser.parse_args()
+    try:
+        if why := provenance.unfit(provenance.record()):
+            raise ValueError(why)
+        if args.announcement.exists():
+            raise ValueError(f"{args.announcement} exists; an announcement is final")
+        found = announcement(read_models(args.models), args.no_model, args.at)
+        publish(args.announcement, json.dumps(found, indent=1) + "\n")
+        read(args.announcement)
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"nothing was announced: {error}") from None
+    drawn = found["beacon"]
+    print(f"{len(found['methods'])} methods, commit {found['source']['commit']}")
+    print(f"the test will be drawn from round {drawn['round']} at {drawn['time']}")
+    print(f"publish {args.announcement} and the lists of models now, and stamp it")
+
+
+if __name__ == "__main__":
+    main()

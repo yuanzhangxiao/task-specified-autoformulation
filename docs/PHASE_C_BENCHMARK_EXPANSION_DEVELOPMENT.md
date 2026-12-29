@@ -1,6 +1,6 @@
 # Benchmark expansion: development generator
 
-27 December 2026, revision 2.4 · Development only. No frozen data, prompt, split,
+28 December 2026, revision 2.5 · Development only. No frozen data, prompt, split,
 catalog or evaluation result changes. Nothing here is a release.
 
 `src/autoformalism/benchmarks/expansion/` generates nine driven, partially
@@ -15,8 +15,11 @@ what a replay shows from what a model's equations contain, and registers the gro
 halves. Revision 2.4 gives credit for behaviour to valid curves only, separates what a
 sentence states from stronger readings of it, refuses windows that leave their run, binds
 the purpose, the list of methods and the code to a study, and declares the largest
-possible value of every fraction. **The systems and all 136 training packets are those of
-revision 2.1**, bit for bit; tests pin the identities of the nine primary packets.
+possible value of every fraction. Revision 2.5 draws the final test from a public random
+number that is announced together with all finished models, so nobody has to keep a secret.
+It also counts a fallback as a failed event and averages the repetitions of a method.
+**The systems and all 136 training packets are those of revision 2.1**, bit for bit; tests
+pin the identities of the nine primary packets.
 
 ## What the suite can support
 
@@ -110,8 +113,9 @@ the request and the task, so a method can run the same check on its own file fir
   (1e-9 relative); the constraint is literal.
 - A missing, failed or invalid event stays on the roster as a failure. An event that
   was never requested refuses the whole submission.
-- `"fallback": true` marks a forecast that did not come from the method's own model.
-  It is scored and counted apart.
+- `"fallback": true` marks a forecast that did not come from the method's own model, for
+  example a start that is held because the model diverged. **Such an event has failed**,
+  however good its curve is. Its number stays as a raw error, and it is counted apart.
 - **Only a valid curve can show a behaviour.** An invalid event may hold complete numbers
   for a raw error. `Submission.curve` returns nothing for such an event. The behaviour of
   a replay is read through it, and the withheld consequences fail before they are read.
@@ -188,14 +192,20 @@ Every error is measured against the key, so a faulty key still gives a plausible
 A fault stops the scoring with a diagnostic and leaves no partial result. It is never
 booked as a method's failure.
 
-**Only the score of a private test can be formal.** It needs the published digests of the
-design and of the hand-ins, a statement where and when they were published, hand-ins that
-were sealed before the first score, and a clean checkout with the code that built the
-study. The program compares digests. It cannot check a date, and the result says so. The
-same command scores a development comparison or a rehearsal, and the result keeps that
-name. The schedules of a rehearsal are marked and cannot serve a private test.
-`result.json` holds the purpose, the missing conditions, the hand-ins that could not be
-used and the digests of all tables, and it leaves custody together with them.
+**Only the score of a final test can be formal.** It needs an announcement, the published
+digests of the design and of the hand-ins, a statement where and when they were published,
+hand-ins that were sealed before the first score, and a clean checkout with the code that
+built the study. The program compares digests. It cannot check a date, and the result says
+so. The same command scores a development comparison or a rehearsal, and the result keeps
+that name. The schedules of a rehearsal are marked and cannot serve a final test.
+`result.json` holds the purpose, the missing conditions, a correction of the code after the
+announcement, the hand-ins that could not be used and the digests of all tables.
+
+**Repetitions.** `pysr.s0.common` and `pysr.s1.common` are two repetitions of
+`pysr.common`. `scores.csv` lists each of them. `repetitions.csv` gives every method its
+mean over them, which is withheld if one of them is incomplete, and a median that counts an
+incomplete one as infinite. `paired.csv` compares methods after averaging their repetitions
+event by event.
 
 ## Forecast error and coverage
 
@@ -455,6 +465,8 @@ particular hidden state.
 | Revision 2.2 against 2.1 | 136 of 136 packet identities unchanged. No reference changes its status, among 288 on the development schedules and 6,300 on 540 new throwaway panels. Extreme times of informative references move by at most 10%, because they are now the middle of the tied stretch |
 | Revision 2.3 against 2.2 | 136 of 136 packet identities, all 288 reference statuses and all outcomes of the simple control unchanged, and all 6,300 reference statuses on 540 new throwaway panels. The references of returns and declines move by about 0.01%, because these now have to hold throughout the last readings |
 | Revision 2.4 against 2.3 | 136 of 136 packet identities, all 288 reference statuses, all outcomes of the simple control and all split counts unchanged, and all 6,300 reference statuses on 540 new throwaway panels |
+| Revision 2.5 against 2.4 | the files that make systems, packets, schedules, truths, claims and readings are the same. Changed are the key of the final test, the rule for a fallback and the tables over repetitions |
+| Beacon of the final test | two relays of different operators give the same round. The signature of one past round is valid under the chain's public key, checked with an independent library, and not valid for the next round |
 | 864 forecast records of a separate development pilot | validity, start flags and errors agree with an independently written checker (errors within 1e-15 relative) |
 | Rehearsal of the custodian's workflow on a throwaway schedule, nine systems | the truth matches every informative component without error and a constant output none; a lost control fails exactly the components that use it and no forecast event; a method that hands in nothing stays in every table; a repeat leaves every file unchanged |
 
@@ -470,7 +482,8 @@ python -m pytest -q tests/test_benchmark_expansion.py tests/test_expansion_scori
   tests/test_expansion_release.py tests/test_expansion_submission.py \
   tests/test_expansion_answer_key.py tests/test_expansion_accuracy.py \
   tests/test_expansion_study.py tests/test_expansion_clauses.py \
-  tests/test_expansion_folds.py tests/test_expansion_provenance.py
+  tests/test_expansion_folds.py tests/test_expansion_provenance.py \
+  tests/test_expansion_announcement.py
 python -m scripts.benchmark_expansion.invented_example --output "$EXAMPLE_FOLDER"
 python -m scripts.benchmark_expansion.describe --output "$TABLES_FOLDER"
 python -m scripts.benchmark_expansion.qualify --output "$NEW_FOLDER" \
@@ -487,32 +500,20 @@ python -m scripts.benchmark_expansion.evaluate check --packet PACKET_FOLDER \
   --request REQUEST.json --submission SUBMISSION.json
 ```
 
-A prospective comparison has five steps. The custodian runs all of them except the
-forecasts. The first draws schedules from a random private key and publishes only digests
-and the identity of the code. The second registers all methods, builds the study, checks it
-as the scorer will and writes a handout with packets and requests. Private folders inside
-a Git repository are refused, and so is a handout that would hold the study or the key.
-The generator is public, so the private key also decides the order of the requests. After
-the last forecast all hand-ins are sealed, and only then scored. Sealing first lists what
-has arrived. It stops at a missing file, at one in the wrong place and at one that is
-refused as a whole, until the custodian says that nothing more will come. All commands can
-be repeated after an interruption, and files that exist have to be identical.
-`docs/PHASE_C_CUSTODIAN.md` is a guide for the person.
+**The final test needs no custodian.** All methods, with the digests of their finished
+models, the code and one future round of a public random beacon are announced first. The
+round then gives the key, from which everything follows: schedules, answers and the order
+of the requests. Nobody can know or choose the test before the models are fixed, and
+everybody can repeat every step. The study is built and checked as the scorer will check
+it, and a handout with packets and requests is written. Folders inside a Git repository are
+refused, and so is a handout that would hold the study or the key. After the last forecast
+all hand-ins are sealed, and only then scored. Sealing first lists what has arrived. It
+stops at a missing file, at one in the wrong place and at one that is refused as a whole,
+until whoever runs it says that nothing more will come. All commands can be repeated after
+an interruption, and files that exist have to be identical.
 
-```bash
-C="$HOME/custodian/expansion-1"
-python -m scripts.benchmark_expansion.lock_schedules \
-  --private "$C/private" --commitment "$C/commitment.json"
-python -m scripts.benchmark_expansion.custodian build --private "$C/private" \
-  --commitment "$C/commitment.json" --study "$C/study" --handout "$C/handout" \
-  --methods pipeline state_space linear persistence
-# methods forecast from the handout; their files go to study/submissions/<method>/
-python -m scripts.benchmark_expansion.evaluate receive --study "$C/study" \
-  --design-sha256 "$PUBLISHED_DIGEST"
-python -m scripts.benchmark_expansion.evaluate score --study "$C/study" \
-  --output "$C/results" --design-sha256 "$PUBLISHED_DIGEST" \
-  --received-sha256 "$PUBLISHED_RECEIPT" --published "$WHERE_AND_DATE"
-```
+`docs/PHASE_C_FINAL_TEST.md` is the guide with all commands: `announce`, `lock_schedules`,
+`custodian build`, `evaluate receive` and `evaluate score`.
 
 `python -m scripts.benchmark_expansion.custodian rehearse --folder NEW_FOLDER` runs all
 steps on a throwaway schedule with invented submissions, one of them without a control and
@@ -526,12 +527,14 @@ kind of study for the 36 public validation events, without withheld consequences
 - Model selection uses training events only. Validation requests exist for historical
   methods that need them; those runs form a separate, labelled track with locked
   candidates and an equal, logged number of queries.
-- Someone who develops no method locks the private schedules once the protocol is fixed.
+- The final test is drawn from a public random number, announced after all models are
+  frozen. The project lead decided this on 28 December, in place of a custodian who
+  develops no method.
 - The next internal comparison uses the registered grouped halves. The alternating halves
   stay as the record of earlier studies.
 - An independently written state-space baseline has qualified on the nine clean packets,
   with its latent size chosen on training events (`docs/PHASE_C_STATE_SPACE_BASELINE.md`).
-  A comparison with it needs a common budget, agreed before it starts.
+  It was fitted before the common budget was agreed and is a historical reference there.
 - A development comparison on the 36 public validation events follows once every method,
   model, rule, budget and failure policy is fixed
   (`docs/PHASE_C_EXPANSION_VALIDATION_PLAN.md`). It is reported apart from the grouped
