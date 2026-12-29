@@ -21,8 +21,8 @@ the project's public repository. Put the files into the folder `docs`. A commit 
 `configs`, `scripts` or `src` counts as changed code and stops the next step.
 
 In the commands and their messages, "custodian" is whoever runs them. Anybody can do that,
-also a developer of a method, because everything can be checked afterwards. The result says
-who it was.
+also a developer of a method, because everything can be checked afterwards. The statement in
+step 7 says who it was.
 
 ## At the start of every session
 
@@ -147,7 +147,7 @@ no file can be exchanged.
 ## 7. Score
 
 ```bash
-python -m scripts.benchmark_expansion.evaluate score --study "$T/study" --output "$T/results" --design-sha256 "THE DIGEST FROM STEP 4" --received-sha256 "THE DIGEST FROM STEP 6" --published "WHERE THE ANNOUNCEMENT AND BOTH DIGESTS WERE PUBLISHED, WITH THE DATES"
+python -m scripts.benchmark_expansion.evaluate score --study "$T/study" --output "$T/results" --design-sha256 "THE DIGEST FROM STEP 4" --received-sha256 "THE DIGEST FROM STEP 6" --published "WHO RAN THE STEPS, AND WHERE THE ANNOUNCEMENT AND BOTH DIGESTS WERE PUBLISHED, WITH THE DATES"
 ```
 
 The command ends with `final test: formal result`. Publish `result.json` with the tables:
