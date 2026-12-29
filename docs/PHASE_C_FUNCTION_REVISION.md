@@ -8,7 +8,8 @@ The runtime can also decline the proposal. With a free gain and centering,
 duplicate a direction already available in the library.
 
 This is an opt-in continuation of [equation discovery](PHASE_C_DISCOVERY_LLM.md).
-It keeps the frozen method available. It is deliberately bounded to one new
+The [version guide](PIPELINE_VERSIONS.md) separates the frozen method from
+the later experiments. The function stage is deliberately bounded to one new
 scalar rate term, using only active incoming signals. Graph revision handles
 missing inputs, states or pathways earlier. This stage cannot repair an
 absent mechanism by introducing a new edge.
@@ -27,15 +28,19 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 discover_task() { python scripts/run_experiment.py discover "$@"; }
 
-run=output/discovery-example
+run=output/discovery-function-example
 args=(fit "$packet" "$request" "$run" --model gpt-oss-120b --repetition 0
-      --llm-feedback --function-expansion)
+      --function-expansion auto)
 discover_task "${args[@]}"
 ~~~
 
-- Omit `--llm-feedback` to keep graph edits deterministic after the four
-  initial language proposals. That option allows up to two additional graph
-  requests within the established graph fitting budget.
+- In this example the model suggests four initial graphs. The algorithm
+  revises the graph and can ask the model for a function after fitting.
+  This is the two-role setup used in the end-to-end function study.
+- For the separate graph dialogue experiment, add `--llm-feedback` to the
+  arguments and use a fresh run directory. This allows up to two more
+  graph requests within the existing graph fitting budget. The two flags
+  are independent.
 - `--function-expansion` or `--function-expansion auto` enables a subsequent
   request for functions if the training evidence qualifies.
   `--function-expansion library` uses the same numerical allowances and
@@ -60,7 +65,7 @@ Copy the worker's response file back and retain its digest independently.
 Repeat the original command with the appropriate flag, once per pending plan.
 
 ~~~bash
-# stage=graph
+# stage=graph (initial proposals, plus any optional graph dialogue)
 discover_task "${args[@]}" --reply "$reply_file" "$reply_pin"
 # stage=function
 discover_task "${args[@]}" --function-reply "$reply_file" "$reply_pin"
@@ -179,8 +184,8 @@ scientifically important without supporting this particular expansion.
 The [argument search](PHASE_C_FUNCTION_ARGUMENTS.md) chooses among up to
 18 combinations including weighted sums, products, interaction terms,
 squares and ratios. It screens constants on a bounded grid. The grammar
-allows bounded compositions of 36 unary primitives, arithmetic and an
-optional scalar C. The parser accepts a bare unary name or an expression
+allows bounded compositions of [36 unary functions](PIPELINE_VERSIONS.md#the-36-functions),
+arithmetic and an optional scalar C. The parser accepts a bare unary name or an expression
 in T. It rejects supplied driver names, arbitrary programs, oversized trees,
 poles and settings that fail domain checks over the whole coordinate box.
 A symbolic implementation and a numerical evaluator share the checked

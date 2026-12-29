@@ -1,5 +1,9 @@
 # Autoformalism
 
+**Choosing a pipeline?** See the [version and results guide](docs/PIPELINE_VERSIONS.md)
+for the official 28-variant evaluation, the frozen discovery procedure,
+and the optional language-model experiments.
+
 Autoformalism discovers and validates continuous-time dynamical-system
 structures from benchmark trajectories and task prompts. The Phase 1 pipeline
 uses restricted expression parsing, bounded numerical fitting, whole-term
