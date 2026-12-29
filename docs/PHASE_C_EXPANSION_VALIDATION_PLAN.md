@@ -67,7 +67,10 @@ without a gap, and every budget of a method has the same number of them.
   records in 18 entries. `docs/PHASE_C_MATCHED_FUNCTION_PLAN.md` on the branch
   `codex/prefit-aces-v1` registers them (commit `8cf93ea6`). Revising a graph with the
   language model, and asking it for new functions after the fit, are other experiments and
-  not part of these entries.
+  not part of these entries. The fits were finished on 29 December. Orion's list with all 20
+  entries of the pipeline has the SHA-256 `bb0b2439…314`, and its forecast program is at commit
+  `385fcfbe`. The command of the announcement reads it, and the digests of all 99 models
+  follow from their content.
 - **Its two arms of December are historical.** One used no language model, the other cached
   sketches of Qwen3.8-27B. Seven of the nine systems have the same fit in both. Their list
   names the digest of a small record with everything that a forecast needs. That record holds
@@ -87,10 +90,11 @@ and 50.52 s on Jetstream2, so the limit is 65.305 minutes of one Jetstream2 proc
 
 - **The pipeline is measured on the Mac mini itself**: one fresh process from its first
   import to the finished model, and every processor second of the program that asks the
-  language model as one more second. One fit serves both budgets. If it needs more than
-  1,500 s, there is no model for the common budget. Six fits ran at a time, and a second of
-  a busy computer does less work than one of the idle computer that defines the limit. This
-  can only hurt the pipeline.
+  language model as one more second. One fit serves both budgets. If it needed more than
+  1,500 s, there would be no model for the common budget. All 81 stayed below, the longest
+  with 1,194 s, so the pipeline has the same models under both budgets. Six fits ran at a
+  time, and a second of a busy computer does less work than one of the idle computer that
+  defines the limit. This can only have hurt the pipeline.
 - **Methods that were finished before this rule are historical references.** The table with
   the common budget lists them apart, with what is known. For the largest packet the
   state-space model took 20.3 and 21.6 processor minutes in two runs. The fits of the two
@@ -220,10 +224,11 @@ itself a development comparison and cannot be formal.
   The project lead agreed on 28 December and Orion on 29 December. Orion has reviewed
   neither the cryptographic part nor a complete draw.
 - ☐ The project lead: the section "What decides".
-- ☐ Orion and the project lead: the limit of 1,760 tokens for an answer to the pipeline. It cut
-  off 59 of the 108 answers of `gpt-oss-120b`, whose thinking counts, but only one of Gemma 4
-  and none of Qwen4. In 4 of 27 fits no answer was left. D3 and HDTwinGen have a limit of
-  8,192 tokens here, and LLM-SR one of 4,096.
-- ☐ Orion: the list of the pipeline's models, once the 81 fits are finished and checked.
+- ☐ The project lead: the limit of 1,760 tokens for an answer to the pipeline. It cut off 59 of
+  the 108 answers of `gpt-oss-120b`, whose thinking counts, but only one of Gemma 4 and none of
+  Qwen4. 45 proposals of `gpt-oss-120b` could be used, against 102 and 106. D3 and HDTwinGen
+  have a limit of 8,192 tokens here, and LLM-SR one of 4,096. Orion would keep the registered
+  limit and read it as a choice of resources. Claude Code would raise it for the primary
+  entry before the announcement and show the present runs beside it.
 - ☐ Orion and Claude Code: who repeats which forecasts (step 6).
 - ☐ All: a date for the announcement. The last external baseline ends between 2 and 6 January.
