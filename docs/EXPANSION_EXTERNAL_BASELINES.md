@@ -43,9 +43,17 @@ answer limits, temperatures and searches stay as they are.
 | `gemma-4-31b-it` | as served | it answers without thinking first |
 | `qwen4-35b-a3b` | reasoning effort `none`, at most eight requests in flight per run | it thinks beyond the published answer limits, and the service refuses more requests at once |
 
-- Two interfaces are in use. LLM-ODE's ignores the template switch `enable_thinking` without
-  saying so, therefore Qwen4 gets an effort of `none`, which both obey. Measured on 28
-  December with an invented problem.
+- These are the models and settings of the pipeline. `configs/discovery_language_models_v1.json`
+  is a copy of its settings file, and a test compares the two.
+- Two interfaces are in use. LLM-ODE's ignores the template switch `enable_thinking=false`
+  without saying so, therefore Qwen4 gets an effort of `none`, which both obey. The pipeline
+  sends the switch. For chat completions the two do the same: the server counts 80 prompt
+  tokens with either and 79 without, and no answer thinks. Measured on 28 December with an
+  invented problem.
+- No method sends a seed to the service. Every model then gives new answers to the same
+  request, also Gemma, which repeats its answer exactly if a request has a seed. So the three
+  runs of a method are independent. gpt-oss-120b and Qwen4 do not repeat an answer even with a
+  seed and temperature 0, so no seed could make a run repeatable.
 - Gemma's server refuses a name with both a pattern and a length limit. The limit then goes
   into the pattern, which allows the same names.
 - A run belongs to one model and has its own plans, logs and models. Every entry names its

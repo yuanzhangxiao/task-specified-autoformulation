@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
 import sys
 import time
 from contextlib import nullcontext
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -36,6 +38,7 @@ from autoformalism.rebuttal.phase_c_vendored_campaign import (
 )
 
 HOST = "https://llm.jetstream-cloud.org"
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_a_plan_needs_a_model_of_the_service_with_its_one_setting():
@@ -48,6 +51,20 @@ def test_a_plan_needs_a_model_of_the_service_with_its_one_setting():
         check_hosted_plan("qwen4-35b-a3b", "low")
     with pytest.raises(ValueError, match="reasoning effort of None, not none"):
         check_hosted_plan("gpt-oss-120b", "none")
+
+
+def test_the_pipeline_and_the_baselines_ask_the_same_models_the_same_way():
+    """The settings file is a copy of the pipeline's, with the announced digest."""
+    text = (ROOT / "configs/discovery_language_models_v1.json").read_bytes()
+    assert hashlib.sha256(text).hexdigest() == (
+        "9e0e02a6070ab5cd86ddb47f9a0848aa4452131be9c602a30b8a2115a462b46f"
+    )
+    pipeline = json.loads(text)["models"]
+    assert pipeline.keys() == HOSTED_MODELS.keys()
+    efforts = {"service_default": None, "off": "none"}
+    for name, model in HOSTED_MODELS.items():
+        assert pipeline[name]["base_url"] == f"{model.base_url}/v1"
+        assert efforts[pipeline[name]["thinking"]] == model.reasoning_effort
 
 
 def test_every_model_has_its_own_route():

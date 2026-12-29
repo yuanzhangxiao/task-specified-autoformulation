@@ -8,8 +8,10 @@ model through both interfaces:
 * qwen4-35b-a3b thinks first. With 4,096 tokens per answer, 30 of 32 answers to
   LLM-SR's request were cut off. An effort of ``none`` turns that off for chat
   completions and for the responses interface that LLM-ODE uses. The template switch
-  ``enable_thinking=false`` works for chat completions only and is ignored without a
-  message by the other interface, and an effort of ``off`` is refused by both;
+  ``enable_thinking=false``, which the pipeline sends, does the same for chat
+  completions: with either one the server counts the same number of prompt tokens, one
+  more than without. The other interface ignores the switch without a message, and both
+  refuse an effort of ``off``;
 * the service answered 11 of 28 simultaneous requests to qwen4-35b-a3b and refused the
   others with status 429, so a run keeps to a limit of its own;
 * the server of gemma-4-31b-it refuses an answer format in which one string has both a
