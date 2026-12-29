@@ -69,6 +69,10 @@ CIRCUMSTANCES = {  # of a score, which are other ones for a repeat
 Step = tuple[str, list[str]]  # what was found to be the same, and what was not
 
 
+def _say(line: str) -> None:
+    print(line, flush=True)  # the steps take minutes
+
+
 def in_time(announced: Mapping, moment: datetime) -> Step:
     """Did the announcement exist before anybody could know the value of the round?"""
     drawn = beacon.time_of(announced["beacon"]["round"])
@@ -246,7 +250,7 @@ def repeat(
     stamped: Callable[[], datetime] | None,
     new: Path | None = None,
     systems: Mapping[str, System] = SYSTEMS,
-    say: Callable[[str], None] = print,
+    say: Callable[[str], None] = _say,
 ) -> bool:
     """All steps, one line for each. True if nothing differs.
 
