@@ -28,7 +28,7 @@ step 7 says who it was.
 Once, in the folder of a fresh checkout of the agreed commit:
 
 ```bash
-python3.12 -m venv .venv && .venv/bin/pip install -q -e ".[dev]"
+python3.12 -m venv .venv && .venv/bin/pip install -q -e ".[dev,casadi]"
 ```
 
 Then in every new terminal, in the same folder. Without these lines a command answers
@@ -119,7 +119,7 @@ be checked without any relay. That needs one more package, in an environment of 
 that nothing here changes:
 
 ```bash
-python -m venv "$HOME/pairing" && "$HOME/pairing/bin/pip" install -q -e ".[dev]" "py_ecc>=8"
+python -m venv "$HOME/pairing" && "$HOME/pairing/bin/pip" install -q -e ".[dev,casadi]" "py_ecc>=8"
 "$HOME/pairing/bin/python" -m scripts.benchmark_expansion.check_round docs/final_test_commitment.json
 ```
 
