@@ -887,9 +887,7 @@ FINE = {
         "    past = np.convolve(inflow, weights / weights.sum())[: len(inflow)]\n"
         "    return params[0] * level + params[1] * past\n"
     ),
-    "a row vector": (
-        "    return params[:2][None, :] @ np.vstack([level, inflow])\n"
-    ),
+    "a row vector": ("    return params[:2][None, :] @ np.vstack([level, inflow])\n"),
     "rounding in a run at rest": (
         "    noise = 1e-13 * np.gradient(level)\n"
         "    return np.where(inflow == inflow[0], noise, params[0] * inflow)\n"
@@ -1396,11 +1394,13 @@ def test_models_on_a_fixed_grid_are_repeated(monkeypatch):
 def test_the_effort_beside_processor_time_is_counted(release, tmp_path):
     task = _planned(_task("d3", tmp_path, release, SPLIT))
     answer = {"event": "llm_response", "usage": {"total_tokens": 70}}
-    calls = [answer, answer | {"cache_hit": True}, {"event": "llm_failure"}]
+    four = answer | {"finish_reasons": ["stop", "length", "stop", "max_output_tokens"]}
+    calls = [four, answer | {"cache_hit": True}, {"event": "llm_failure"}]
     _log(task.directory / "llm_calls.jsonl", calls)
     _log(task.directory / "llmsr-x.interrupted-1" / "llm_calls.jsonl", calls)
     found = forecast.effort(task)
-    assert (found["answers"], found["failed_requests"], found["tokens"]) == (2, 1, 140)
+    assert (found["requests"], found["failed_requests"], found["tokens"]) == (2, 1, 140)
+    assert (found["answers"], found["cut_off"]) == (5, 2)
     assert found["from_cache"] == 1 and found["language_model"] == "gpt-oss-120b"
 
 

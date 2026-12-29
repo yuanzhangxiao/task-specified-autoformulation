@@ -61,6 +61,8 @@ FORMAT = "expansion-forecast-1"  # the benchmark's submission format
 SECONDS = 300.0
 SOLVERS = ("RK45", "Radau")
 ACCURACY = 1e-3  # how far a more accurate solution may lie away, in training SDs
+#: What the service's two interfaces say of an answer that reached its token limit.
+CUT_OFF = ("length", "max_output_tokens")
 LISTED = (
     "entry",
     "packet",
@@ -166,14 +168,19 @@ def listed(path: Path) -> dict:
 
 
 def effort(task: picks.Task) -> dict:
-    """What one search used beside processor time: waiting, requests and tokens."""
+    """What one search used beside processor time: requests, answers, tokens, waiting.
+
+    One request of LLM-SR brings four answers. An answer that was cut off is lost for
+    the method, and no request is repeated because of it.
+    """
     calls = [
         json.loads(line)
         for path in sorted(task.directory.rglob("llm_calls.jsonl"))
         if ".interrupted-" not in str(path)
         for line in path.read_text().splitlines()
     ]
-    answers = [c for c in calls if c.get("event") == "llm_response"]
+    answered = [c for c in calls if c.get("event") == "llm_response"]
+    ends = [reason for c in answered for reason in c.get("finish_reasons") or [""]]
     files = [p for p in task.directory.rglob("*") if p.is_file()]
     times = [p.stat().st_mtime for p in files]
     return {
@@ -181,10 +188,14 @@ def effort(task: picks.Task) -> dict:
         "language_model": task.model or "",
         "packet": task.packet,
         "seed": task.seed,
-        "answers": len(answers),
-        "failed_requests": sum(c.get("event") != "llm_response" for c in calls),
-        "from_cache": sum(bool(c.get("cache_hit")) for c in answers),
-        "tokens": sum((c.get("usage") or {}).get("total_tokens") or 0 for c in answers),
+        "requests": len(answered),
+        "failed_requests": len(calls) - len(answered),
+        "from_cache": sum(bool(c.get("cache_hit")) for c in answered),
+        "answers": len(ends),
+        "cut_off": sum(reason in CUT_OFF for reason in ends),
+        "tokens": sum(
+            (c.get("usage") or {}).get("total_tokens") or 0 for c in answered
+        ),
         "hours_between_files": round((max(times) - min(times)) / 3600, 2),
     }
 

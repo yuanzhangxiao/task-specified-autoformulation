@@ -56,6 +56,14 @@ answer limits, temperatures and searches stay as they are.
   seed and temperature 0, so no seed could make a run repeatable.
 - Gemma's server refuses a name with both a pattern and a length limit. The limit then goes
   into the pattern, which allows the same names.
+- **Some answers are lost, more of them with the two new models.** D3, HDTwinGen and
+  Spec-SINDy ask for a strict answer format. With it, Gemma and Qwen4 now and then write
+  blanks, or the same entry again and again, until they reach the limit. In requests of D3 and
+  HDTwinGen that was 24 of 288 answers for Gemma, 4 of 48 for Qwen4 and 1 of 360 for
+  gpt-oss-120b. The server accepts an option against blanks, but it has no effect. LLM-SR lost
+  21 of 480 answers of Qwen4 at its limit of 4,096 tokens, and none of Gemma.
+- A lost answer is used up and not asked for again. This is the rule of the first run, and it
+  holds for every model. `effort` counts the answers that were cut off.
 - A run belongs to one model and has its own plans, logs and models. Every entry names its
   model, for example `llm_sr.gemma-4-31b-it.s0.common`.
 - The service can replace a model at any time, and its revision cannot be verified. Two
@@ -131,8 +139,8 @@ finished piece of work: a threshold, a generation, an iteration, a sample.
 - With two outputs, LLM-SR's two searches get half of the budget each, also if one of them
   ends early (review). A search that has not paid for its first line has no sample (review).
 - Waiting for the language model costs nothing. Every frozen model lists the seconds of the
-  search and of the finishing step. `effort` lists requests, failed requests, tokens and
-  hours for every search.
+  search and of the finishing step. `effort` lists requests, failed requests, answers, cut-off
+  answers, tokens and hours for every search.
 - Three repetitions are averaged within a method and a packet. No repetition is chosen by its
   error.
 - **The 25 minutes are defined on the Mac mini.** The reference job of the benchmark took
