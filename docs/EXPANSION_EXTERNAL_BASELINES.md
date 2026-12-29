@@ -217,15 +217,18 @@ all, so there is nothing to compare if that one was passed over.
 
 ## The full runs
 
-| Language model | Run | Server | Workers |
-|---|---|---|---|
-| gpt-oss-120b, also SINDy and PySR | `expansion-baselines-v1`, 28 December, 19:32 UTC, commit `2ad2eed1` | first | `0-12:programs,short 13x15:expressions 14-15x3:short,expressions` |
-| Gemma 4 31B | `expansion-baselines-v1-gemma-4-31b-it` | second | `9-14:programs,short 15x6:expressions,short 15x3:short,expressions` |
-| Qwen4-35B-A3B | `expansion-baselines-v1-qwen4-35b-a3b` | second | `0-7:programs,short 8x6:expressions,short 8x2:short,expressions` |
+| Language model | Run | Start (UTC), commit | Server | Workers |
+|---|---|---|---|---|
+| gpt-oss-120b, also SINDy and PySR | `expansion-baselines-v1` | 28 December, 19:32, `2ad2eed1` | first | `0-12:programs,short 13x15:expressions 14-15x3:short,expressions` |
+| Gemma 4 31B | `expansion-baselines-v1-gemma-4-31b-it` | 29 December, 02:28, `04980383` | second | `9-14:programs,short 15x6:expressions,short 15x3:short,expressions` |
+| Qwen4-35B-A3B | `expansion-baselines-v1-qwen4-35b-a3b` | 29 December, 02:27, `04980383` | second | `0-7:programs,short 8x6:expressions,short 8x2:short,expressions` |
 
 Both servers are m3.large instances of Jetstream2 with 16 processors of the same type (AMD
 EPYC-Milan) and the same package versions. The second one was built from the list of versions
-that the first one had recorded (`setup_freeze.txt`). A run starts with, for example,
+that the first one had recorded (`setup_freeze.txt`). Its staged inputs have the same digest,
+and it does the reference job in 49.7 s idle and in 49.3 to 50.6 s on all processors at once
+(the first: 50.5 s, and 50.0 to 50.9 s). So both use the same limit of 65.3 minutes. A run
+starts with, for example,
 
 ```bash
 bash scripts/jetstream/run_expansion_baselines.sh expansion-baselines-v1 configs/expansion_baselines/full 0-12:programs,short 13x15:expressions 14-15x3:short,expressions
