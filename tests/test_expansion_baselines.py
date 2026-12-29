@@ -1393,6 +1393,8 @@ def test_models_on_a_fixed_grid_are_repeated(monkeypatch):
 
 def test_the_effort_beside_processor_time_is_counted(release, tmp_path):
     task = _planned(_task("d3", tmp_path, release, SPLIT))
+    waiting = forecast.effort(task)  # a search that has not begun
+    assert waiting["requests"] == waiting["hours_between_files"] == 0
     answer = {"event": "llm_response", "usage": {"total_tokens": 70}}
     four = answer | {"finish_reasons": ["stop", "length", "stop", "max_output_tokens"]}
     calls = [four, answer | {"cache_hit": True}, {"event": "llm_failure"}]

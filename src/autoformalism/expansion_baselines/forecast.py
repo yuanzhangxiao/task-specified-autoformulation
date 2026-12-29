@@ -182,7 +182,7 @@ def effort(task: picks.Task) -> dict:
     answered = [c for c in calls if c.get("event") == "llm_response"]
     ends = [reason for c in answered for reason in c.get("finish_reasons") or [""]]
     files = [p for p in task.directory.rglob("*") if p.is_file()]
-    times = [p.stat().st_mtime for p in files]
+    times = [p.stat().st_mtime for p in files] or [0.0]  # it may not have begun
     return {
         "method": task.method,
         "language_model": task.model or "",
