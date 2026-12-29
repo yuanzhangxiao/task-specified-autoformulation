@@ -86,6 +86,12 @@ def _others(folder: Path, known: Iterable[str]) -> list[str]:
     return [f"{folder.name}/{n} is unknown or missing" for n in found ^ set(known)]
 
 
+def _first(places: list[str]) -> list[str]:
+    """The first difference of a file, and how many there are."""
+    more = f" and {len(places) - 1} more" if len(places) > 1 else ""
+    return [f"{p}{more}" for p in places[:1]]
+
+
 # ------------------------------------------------------------- before and at the draw
 def in_time(announced: Mapping, moment: datetime) -> Step:
     """Did the announcement exist before anybody could know the value of the round?"""
@@ -190,7 +196,7 @@ def truth(
         pairs[packet] = [ours, theirs]
     for name, (ours, theirs) in pairs.items():
         gap, found = agreement.compare(ours, theirs, skip, name, agreement.CURVES)
-        largest, faults = max(largest, gap), faults + found
+        largest, faults = max(largest, gap), faults + _first(found)
     if pairs[protocol][1]["value"]["commitment_sha256"] != content_sha256(dict(public)):
         faults.append("the study belongs to another commitment")
     return f"largest difference {largest:.1g} of a curve", faults
@@ -269,7 +275,7 @@ def results_again(
     for name in names:
         ours, theirs = (_content(place / name) for place in (new, results))
         gap, found = agreement.compare(ours, theirs, {"tables_sha256"}, name)
-        largest, faults = max(largest, gap), faults + found
+        largest, faults = max(largest, gap), faults + _first(found)
     return f"{len(names)} files, largest difference {largest:.1g}", faults
 
 

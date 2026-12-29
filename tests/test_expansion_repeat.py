@@ -93,13 +93,13 @@ def _digests(root):
     )
 
 
-def _score(root):
+def _score(root, final=False):
     """Receive and score, as an honest custodian or somebody who cheats would."""
     for old in (evaluate.RECEIVED, evaluate.SCORED):
         (root / "study" / old).unlink(missing_ok=True)
     shutil.rmtree(root / "results", ignore_errors=True)
     digest = content_sha256(json.loads((root / "study" / "design.json").read_text()))
-    receipt = evaluate.receive(root / "study", digest)
+    receipt = evaluate.receive(root / "study", digest, final)
     evaluate.score(root / "study", root / "results", digest, WORDS, receipt)
     assert json.loads((root / "results" / "result.json").read_text())["formal"]
 
@@ -264,7 +264,7 @@ def test_altered_true_answers_are_found(copy, one_system, change, place):
         lambda d: d[one_system]["sha256"].update(answers=digest),
     )
     _score(copy)
-    lines = _repeat(copy, finished_submissions(copy))
+    lines = _repeat(copy, copy / "study" / "submissions")  # nobody touched these
     assert _differs(lines) == {"true answers"}
     assert f"{one_system}/answers/value/answers/" in lines["true answers"]
     assert place in lines["true answers"]
@@ -272,9 +272,13 @@ def test_altered_true_answers_are_found(copy, one_system, change, place):
         _repeat(copy, digests=before)  # the repository still holds the true digests
 
 
-def finished_submissions(copy):
-    """The hand-ins, which nobody has touched, as if they had been made again."""
-    return copy / "study" / "submissions"
+def test_an_archive_may_lose_an_empty_folder(copy, one_system):
+    """Git and some archives do. A method that handed in nothing leaves one."""
+    for name in ("persistence", "model.s0"):
+        (copy / "study" / "submissions" / name / f"{one_system}.json").unlink()
+    _score(copy, final=True)
+    (copy / "study" / "submissions" / "persistence").rmdir()
+    assert not _differs(_repeat(copy))
 
 
 def test_files_that_nobody_reads_are_named(copy):
@@ -485,7 +489,10 @@ def test_an_exchanged_hand_in_is_found(copy, one_system):
     assert _differs(lines) == {"hand-ins", "results", "forecasts"}
     assert "is not the one that was published before the score" in lines["hand-ins"]
     (copy / "study" / evaluate.SCORED).write_bytes(first)
-    assert "the first score had other hand-ins" in _repeat(copy)["hand-ins"]
+    lines = _repeat(copy)
+    assert _differs(lines) == {"hand-ins", "results"}
+    assert "the first score had other hand-ins" in lines["hand-ins"]
+    assert "result.json/formal" in lines["results"]
     _score(copy)
     lines = _repeat(copy, new)  # as if it had never been otherwise
     assert _differs(lines) == {"forecasts"}

@@ -144,7 +144,8 @@ def read_submissions(root: Path, cases: Iterable[Case]) -> tuple[dict, dict]:
     """Verdicts of every registered method on every packet, and what it handed in.
 
     A file counts under its exact name, also on a disk that ignores upper case. A
-    method without a folder is listed with every event missing.
+    method without a folder is listed with every event missing. An empty folder is the
+    same as none, because some archives and Git lose it.
     """
     folder, cases = root / "submissions", list(cases)
     present = {p.name for p in folder.glob("[!.]*")}
@@ -163,7 +164,11 @@ def read_submissions(root: Path, cases: Iterable[Case]) -> tuple[dict, dict]:
             )
             digests[case.packet] = _digest(path) if there else None
         extra = sorted(found - {f"{c.packet}.json" for c in cases})
-        files[method] = {"folder": arrived, "sha256": digests, "unrecognized": extra}
+        files[method] = {
+            "folder": bool(found),
+            "sha256": digests,
+            "unrecognized": extra,
+        }
     if not any(d for f in files.values() for d in f["sha256"].values()):
         raise ValueError("the study holds no submission")
     return verdicts, files
@@ -533,12 +538,13 @@ def missing_conditions(
     """What this score lacks. Empty if every step was kept."""
     built, now = study.protocol(root)["source"], provenance.record()
     scored = _first_score(root)
-    late = scored is not None and scored["received_sha256"] is None
+    first = None if scored is None else scored["received_sha256"]
+    late = scored is not None and (first is None or receipt not in (None, first))
     found = [
         (not expected, "the published digest of the design (--design-sha256)"),
         (not (root / RECEIVED).exists(), "sealed hand-ins (evaluate receive)"),
         (not receipt, "the published digest of the hand-ins (--received-sha256)"),
-        (late, "a receipt that is older than the first score"),
+        (late, "a receipt that is older than the first score, with the same files"),
         (
             not DATE.search(published),
             "the place and date of the publications (--published, with the year)",
