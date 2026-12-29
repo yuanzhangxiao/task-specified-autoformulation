@@ -240,3 +240,28 @@ A run writes models as soon as a search ends, with the code of its start. Those 
 models. The code of the first run does not even know the rule for LLM-SR yet. **The final
 models come from one later commit**, for all methods and all three runs at once, into the
 folders `models-final`, and the digests of those lists are the ones to publish.
+
+### The pace of Qwen4, and a second runner
+
+All three runs wait for the service most of the time. It takes every request for gpt-oss-120b
+and Gemma 4, but not for Qwen4: on 29 December, 17:00 UTC, it refused about one request in
+five with status 429, although the run keeps to eight at once, and it answered about 1,240
+per hour. A refused request only costs time, because it is sent again. At this pace the run
+would end on 5 or 6 January. By then only LLM-SR's programs are left, eight at a time. They
+spend half of their time on the processor, so some of the eight places stay empty.
+
+Therefore a second runner joins the run as soon as the one with Gemma has ended. It has the
+same checkout, commit and plans, and takes LLM-SR's programs only, on the seven processors
+that are free by then, still one search per processor:
+
+```bash
+python scripts/expansion_baselines.py work --release ~/af/release/expansion-baselines-v1 --run ~/af/runs/expansion-baselines-v1-qwen4-35b-a3b --methods llm_sr --workers 9-15:programs
+```
+
+Both runners share the locks of the searches and the eight places for requests. A search that
+one of them does is refused to the other before it touches anything. After five tries the
+other one calls it LOST in its own log, which says nothing about the search. So when both have
+ended, the start command is repeated once, and `status` has to count every search as done.
+
+The service is closed on 5 January from 7:00 to 19:00 Eastern Time. The searches wait up to a
+week for it and then go on. The two servers are not affected.
