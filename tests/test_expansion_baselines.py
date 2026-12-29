@@ -280,7 +280,7 @@ def test_the_plans_of_another_model_differ_in_the_model_only(model):
         assert plans.method_of(plan) == method
         changed = {k for k in plan | full if plan.get(k) != full.get(k)}
         texts = {"purpose", "scope_note"} & changed
-        assert changed - texts - {"status"} == {"model"} | (
+        assert changed - texts == {"model"} | (
             {"reasoning_effort"} if effort else set()
         )
         assert plan["model"] == model and plan.get("reasoning_effort") == effort

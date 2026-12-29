@@ -1,8 +1,8 @@
 # External baselines on the benchmark expansion
 
-28 December 2026 · **The run with gpt-oss-120b started on 28 December from frozen plans.** The
-plans for Gemma and Qwen4 are proposed. Orion reviewed the settings on 28 December; what
-that review changed is marked with (review).
+28 December 2026 · **All three runs work from frozen plans:** the one with gpt-oss-120b since 28
+December, those with Gemma 4 and Qwen4 since 29 December (UTC). Orion reviewed the settings on
+28 December; what that review changed is marked with (review).
 
 Nine external baselines run on the nine clean, named, hard packets of benchmark expansion
 v2.4. This page says what each method gets, what it may use, how its model is read at two
@@ -215,16 +215,23 @@ LLM-SR and LLM-ODE cannot resume, so their unfinished searches start again after
 with the one that its campaign wrote down. LLM-SR's campaign rolls out its best program of
 all, so there is nothing to compare if that one was passed over.
 
-## The full run
+## The full runs
 
-It started on 28 December 2026 at 19:32 UTC on Jetstream2, as `expansion-baselines-v1` from
-commit `2ad2eed1`, with
+| Language model | Run | Server | Workers |
+|---|---|---|---|
+| gpt-oss-120b, also SINDy and PySR | `expansion-baselines-v1`, 28 December, 19:32 UTC, commit `2ad2eed1` | first | `0-12:programs,short 13x15:expressions 14-15x3:short,expressions` |
+| Gemma 4 31B | `expansion-baselines-v1-gemma-4-31b-it` | second | `9-14:programs,short 15x6:expressions,short 15x3:short,expressions` |
+| Qwen4-35B-A3B | `expansion-baselines-v1-qwen4-35b-a3b` | second | `0-7:programs,short 8x6:expressions,short 8x2:short,expressions` |
+
+Both servers are m3.large instances of Jetstream2 with 16 processors of the same type (AMD
+EPYC-Milan) and the same package versions. The second one was built from the list of versions
+that the first one had recorded (`setup_freeze.txt`). A run starts with, for example,
 
 ```bash
 bash scripts/jetstream/run_expansion_baselines.sh expansion-baselines-v1 configs/expansion_baselines/full 0-12:programs,short 13x15:expressions 14-15x3:short,expressions
 ```
 
-The run writes models as soon as a search ends, with the code of its start, which does not
-yet know the rule for LLM-SR. Those are interim models. **The final models come from one
-later commit**, for all methods at once, into the folder `models-final` of the run, and the
-digests of that list are the ones to publish.
+A run writes models as soon as a search ends, with the code of its start. Those are interim
+models. The code of the first run does not even know the rule for LLM-SR yet. **The final
+models come from one later commit**, for all methods and all three runs at once, into the
+folders `models-final`, and the digests of those lists are the ones to publish.

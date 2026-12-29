@@ -1,6 +1,6 @@
 {
   "schema_version": "phase-c-vendored-campaign-plan-1",
-  "status": "proposed_pending_review",
+  "status": "frozen_before_calls",
   "development_only": true,
   "release_protocol": "expansion-baseline-inputs-1",
   "release_summary_sha256": "293c70fb381eb4f08e3d0eefc508034baa219e11af5c9a16739167da9abb4496",

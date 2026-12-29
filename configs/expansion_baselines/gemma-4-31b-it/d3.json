@@ -1,6 +1,6 @@
 {
   "schema_version": "phase-b-nine-case-d3-plan-1",
-  "status": "proposed_pending_review",
+  "status": "frozen_before_calls",
   "purpose": "D3 as published, in its white-box mode, on the nine clean, named, hard packets of benchmark expansion v2.4. It fits 12 of the 16 training events of a packet and chooses its model on the other four (configs/expansion_baseline_inputs_v1.json). Every setting of the search is the one of the frozen plan phase_b_nine_case_d3_hosted_120b_v1. That is the released loop with 20 generations, patience 20 and the 16 best models shown back, temperature 0.7 and top-p 0.95; the lowest one-step loss on the held-out runs selects. The user asked for nine packets and three seeds on 2026-12-27. The language model is Gemma 4 31B instead of gpt-oss-120b, and nothing else differs from the plan full/d3.json. It is asked like gpt-oss-120b, without a reasoning effort. Orion agreed to the three models on 2026-12-28.",
   "development_only": true,
   "inputs_protocol": "expansion-baseline-inputs-1",
