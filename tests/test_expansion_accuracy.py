@@ -3,6 +3,7 @@
 import csv
 import json
 import shutil
+from math import inf
 from statistics import fmean, pstdev
 
 import numpy as np
@@ -165,6 +166,34 @@ def test_systems_and_then_families_have_equal_weight():
     found = accuracy.suite(broken, {"a": "f", "b": "f", "c": "g"})["suite"]["all"]
     assert found["nmse"] is None and found["nmse_by_family"] is None
     assert found["complete_systems"] == ["a", "b"] and found["valid"] == 8
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "gain"),
+    [
+        (1.0, 3.0, 2.0),
+        (3.0, 1.0, -2.0),
+        (0.2, 0.2 * (1 + 5e-7), 0.0),  # the same model, with its terms in another order
+        (0.2 * (1 + 5e-7), 0.2, 0.0),
+        (0.2, 0.2 * (1 + 2e-6), 0.2 * 2e-6),
+        (0.0, 1e-30, 1e-30),
+        (0.0, 0.0, 0.0),
+        (inf, inf, 0.0),
+        (1.0, inf, inf),
+        (inf, 1.0, -inf),
+    ],
+)
+def test_errors_that_agree_to_six_digits_tie(first, second, gain):
+    assert accuracy.advantage(first, second) == pytest.approx(gain, rel=1e-6)
+
+
+def test_the_last_digits_of_an_error_win_nothing():
+    """Another computer would name another winner."""
+    one = [dict(r) for r in _records(_shifted())]
+    two = [r | {"nmse": r["nmse"] * (1 + 1e-14)} for r in one]
+    found = accuracy.paired(one, two)
+    assert (found["total_gain"], found["strata"]["all"]["first_better"]) == (0.0, 0)
+    assert found["strata"]["all"]["ties"] == len(one)
 
 
 def test_a_paired_comparison_shows_where_the_advantage_comes_from():

@@ -398,7 +398,8 @@ def unsteadiness(t: Trace, o: Mapping) -> Reading:
     drift = float(x @ y / (x @ x))
     scatter = float(np.std(y - y.mean() - drift * x))
     value = max(abs(drift) / (o["drift_sd"] * t.sd), scatter / (o["scatter_sd"] * t.sd))
-    detail = f"drift {drift / t.sd:+.4f} SD, scatter {scatter / t.sd:.4f} SD"
+    moved = round(drift / t.sd, 4) + 0.0  # and never -0.0000, by rounding alone
+    detail = f"drift {moved:+.4f} SD, scatter {scatter / t.sd:.4f} SD"
     return Reading(value, "complete", detail)
 
 

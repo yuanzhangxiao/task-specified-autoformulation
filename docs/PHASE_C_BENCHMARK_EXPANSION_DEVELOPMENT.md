@@ -1,6 +1,6 @@
 # Benchmark expansion: development generator
 
-28 December 2026, revision 2.5 · Development only. No frozen data, prompt, split,
+29 December 2026, revision 2.5 · Development only. No frozen data, prompt, split,
 catalog or evaluation result changes. Nothing here is a release.
 
 `src/autoformalism/benchmarks/expansion/` generates nine driven, partially
@@ -216,11 +216,22 @@ two methods event by event after averaging their repetitions, and system by syst
 their medians and a sign test. `consequences_over_repetitions.csv` counts the consequences of
 all repetitions of a method together.
 
+**What decides.** `decision.py` holds the rule by which the pipeline may be called better than
+an external baseline, and the scorer applies it: `decision.csv` joins both budgets, and
+`decision_by_system.csv` shows the errors behind every count. The announcement contains the
+rule with all names. It is refused if one of the methods is missing or if the code has another
+rule. The section "What decides" of the
+[plan](PHASE_C_EXPANSION_VALIDATION_PLAN.md) gives the reasons.
+
 **Other computers give other last digits.** numpy alone has two official versions for a Mac.
 The largest difference of a true answer between those two, or between a Mac and Linux, was
 2.5e-13 training SD, but thousands of last digits differ and so does every digest. `repeat`
 therefore compares numbers, which have to agree to nine digits, and reads the nine training
 packets from the published study. On the same kind of computer all digests are the same.
+Numbers that are nothing but rounding may differ altogether: the drift of a forecast that has
+settled is 3e-17 with one matrix library and 4e-17 with another. So differences below 1e-12 are
+none, and two methods whose errors agree to six digits tie. Otherwise the last digits would
+name the winner, and each computer another one.
 
 **`repeat` makes every published file again and compares it as a whole.** Its first version
 skipped fields that depend on last digits, and believed what the result said of itself. That
@@ -489,7 +500,7 @@ particular hidden state.
 | Revision 2.2 against 2.1 | 136 of 136 packet identities unchanged. No reference changes its status, among 288 on the development schedules and 6,300 on 540 new throwaway panels. Extreme times of informative references move by at most 10%, because they are now the middle of the tied stretch |
 | Revision 2.3 against 2.2 | 136 of 136 packet identities, all 288 reference statuses and all outcomes of the simple control unchanged, and all 6,300 reference statuses on 540 new throwaway panels. The references of returns and declines move by about 0.01%, because these now have to hold throughout the last readings |
 | Revision 2.4 against 2.3 | 136 of 136 packet identities, all 288 reference statuses, all outcomes of the simple control and all split counts unchanged, and all 6,300 reference statuses on 540 new throwaway panels |
-| Revision 2.5 against 2.4 | the files that make systems, packets, schedules, truths, claims and readings are the same. Changed are the key of the final test, the rule for a fallback and the tables over repetitions |
+| Revision 2.5 against 2.4 | the files that make systems, packets, schedules, truths, claims and readings are the same, except that the text beside one reading no longer says `-0.0000`. Changed are the key of the final test, the rules for a fallback and for a tie, and the tables over repetitions |
 | Beacon of the final test | two relays of different operators give the same round. The signature of one past round is valid under the chain's public key, checked with an independent library, and not valid for the next round. The same signature plus a point outside the group, which a pairing alone accepts, is refused |
 | Time stamp of the announcement | our reader and the official client lead four stamps to the same blocks, one of them made on 28 December. Two explorers of the chain confirm them |
 | A complete final test with a round of the past and invented hand-ins, repeated from its files | on the same Mac with later commits in between: all digests the same. With another official version of numpy, and on Linux with another Python: the same numbers, largest difference 8e-15 of a curve, tables identical |

@@ -81,8 +81,10 @@ only method without a model.
 python -m scripts.benchmark_expansion.announce --models docs/final_models_pipeline.csv docs/final_models_baselines.csv --no-model persistence --at 2027-01-08T20:00Z --announcement docs/final_test_announcement.json
 ```
 
-The file holds every method with a digest of its models and with its program, the code of
-the benchmark, and one future round of the beacon [drand](https://drand.love).
+The file holds every method with a digest of its models and with its program, the rule that
+decides, the code of the benchmark, and one future round of the beacon
+[drand](https://drand.love). The command refuses the lists if a method is missing that the
+rule compares.
 
 **Stamp it and publish both files at once.** The stamp proves the date without trust in us or
 in a hosting service. It sends a digest only, never the file.
@@ -192,9 +194,13 @@ digests were published.
 python -m scripts.benchmark_expansion.evaluate score --study "$T/study" --output "$T/results" --design-sha256 "$(cat docs/final_test_design.txt)" --received-sha256 "$(cat docs/final_test_received.txt)" --published "run by NAME; published in docs/ of the public repository on DATES in 2027"
 ```
 
-The command ends with `final test: formal result`. `result.json` says what kind of result
+The command ends with one line for every baseline, which says whether the pipeline may be
+called better, and with `final test: formal result`. `result.json` says what kind of result
 this is, from which round it was drawn, and holds the digests of the tables:
 
+- `decision.csv` and `decision_by_system.csv`: the pipeline against every external baseline by
+  the announced rule, and the errors behind it. The section "What decides" of the
+  [plan](PHASE_C_EXPANSION_VALIDATION_PLAN.md) explains them.
 - `scores.csv`: the error of every entry on every system
 - `repetitions.csv`: every method over its repetitions
 - `paired.csv`: every two methods, first on the events that both forecast validly, after
@@ -285,7 +291,8 @@ git log --format="%h %ci %s" --stat -- docs/final_test_announcement.json docs/fi
   by then. The events stay the same: the code of the announced commit draws them as well, and
   if the two differ, the command stops. Then only a new announcement helps. The correction
   stands in the commitment and in the result, with every file that has changed. Build with new
-  names for both folders. If there was a score, both results are published.
+  names for both folders. If there was a score, both results are published. The rule that
+  decides stands in the announcement, so no correction can change it.
 - The same options are needed if the system, Python or a library was updated.
 - The digests of the tables are those of `shasum -a 256`. Those of the announcement, the
   commitment, `design.json` and `received.json` come from `evaluate digest`, which looks at

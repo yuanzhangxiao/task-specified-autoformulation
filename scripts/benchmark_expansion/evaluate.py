@@ -49,6 +49,10 @@ this can be a fallback that nobody marked. The count changes nothing either.
 lowest and a highest value count what is missing as infinite. This holds for events,
 systems and repetitions.
 
+**What decides.** ``decision.csv`` compares the pipeline with every external baseline by
+the rule that was announced (see :mod:`decision`), and ``decision_by_system.csv`` shows
+the errors behind it. A study without those methods has neither of the two tables.
+
 ``scores.json`` names private events. The other files do not: ``result.json`` says what
 kind of result this is, which hand-ins could not be used, and holds the digests of the
 study and of the tables, so that a table cannot be separated from its standing. The
@@ -84,7 +88,7 @@ from autoformalism.benchmarks.expansion.submission import (
     check_file,
 )
 from autoformalism.fitting.public_fitting import content_sha256
-from scripts.benchmark_expansion import provenance, study
+from scripts.benchmark_expansion import decision, provenance, study
 from scripts.benchmark_expansion.study import Case, load, publish
 
 KINDS = {  # kind of a consequence component: (withheld, response against yardstick)
@@ -96,6 +100,7 @@ KINDS = {  # kind of a consequence component: (withheld, response against yardst
 EVERY = "all systems"
 RECEIVED = "received.json"  # digests of all hand-ins, sealed before any score
 SCORED = "scored.json"  # the sealed hand-ins of the first score, if any were sealed
+DECISION = "decision.csv"  # only if the study holds the methods of the rule
 UNREADABLE = "there, but not a readable file"
 CHECK = "python -m scripts.benchmark_expansion.evaluate digest FILE"
 DATE = re.compile(r"\b20\d\d\b")
@@ -425,8 +430,9 @@ def paired_table(
 ) -> list[dict]:
     """Two methods event by event and system by system, without event names.
 
-    The first part covers the events that both forecast validly. The second compares the
-    medians over the repetitions on every system, so a method that failed there loses.
+    The first part covers the events that both forecast validly, after averaging the
+    repetitions, and can leave out whole systems. The second compares the medians over
+    the repetitions on every system, so a method that failed there loses.
     """
     medians: dict[str, list[float]] = {}
     for r in repetitions:
@@ -437,11 +443,13 @@ def paired_table(
         whole = found["strata"]["all"]
         row = {"first": first, "second": second, "requested": found["requested"]}
         row |= {k: whole[k] for k in ("pairs", "first_better", "ties")}
+        row["systems_with_pairs"] = whole["systems"]
         names = ("first_mean_by_system", "second_mean_by_system")
         row |= {f"{k}_nmse": whole[k] for k in names}
-        both = list(zip(medians[first], medians[second], strict=True))
-        wins, losses = sum(a < b for a, b in both), sum(a > b for a, b in both)
-        row |= {"systems": len(both), "first_better_systems": wins}
+        both = zip(medians[first], medians[second], strict=True)
+        gains = [accuracy.advantage(a, b) for a, b in both]
+        wins, losses = sum(g > 0 for g in gains), sum(g < 0 for g in gains)
+        row |= {"systems": len(gains), "first_better_systems": wins}
         row |= {"second_better_systems": losses, "sign_test_p": sign_test(wins, losses)}
         for name, values in (("first", medians[first]), ("second", medians[second])):
             row[f"{name}_median_system_nmse"] = median(values)
@@ -601,6 +609,8 @@ def score(
         (a, b): accuracy.paired(methods[a], methods[b])
         for a, b in combinations(methods, 2)
     }
+    repetitions = repetition_table(scores)
+    decided, by_system = decision.tables(repetitions, families)
     changed = provenance.differences(protocol["source"], None, same_computer)
     standing = {
         "purpose": protocol["purpose"],
@@ -627,7 +637,8 @@ def score(
         "coverage": coverage,
         "events": records,
         "scores": scores,
-        "repetitions": repetition_table(scores),
+        "repetitions": repetitions,
+        "decision": {"rule": decision.rule(), "rows": decided, "systems": by_system},
         "paired": {f"{a} against {b}": found for (a, b), found in paired.items()},
         "consequences": claims,
         "consequence_counts": outcomes,
@@ -638,14 +649,16 @@ def score(
     rows = table(scores, coverage)
     tables = {
         "scores.csv": _csv(rows),
-        "repetitions.csv": _csv(result["repetitions"]),
+        "repetitions.csv": _csv(repetitions),
         "coverage.csv": _csv(coverage),
         "consequences.csv": _csv(outcomes),
         "consequences_over_repetitions.csv": _csv(
             result["consequence_counts_over_repetitions"]
         ),
-        "paired.csv": _csv(paired_table(paired, result["repetitions"])),
+        "paired.csv": _csv(paired_table(paired, repetitions)),
     }
+    if decided:
+        tables |= {DECISION: _csv(decided), "decision_by_system.csv": _csv(by_system)}
     digests = {k: sha256(v.encode()).hexdigest() for k, v in tables.items()}
     texts = tables | {
         "scores.json": json.dumps(_plain(result), indent=1, allow_nan=False) + "\n",
@@ -698,6 +711,9 @@ def _command(args: argparse.Namespace) -> None:
             f"{row['valid']}/{row['requested']} forecast events and "
             f"{row['all_valid']}/{row['all_requests']} requests valid, NMSE {value}"
         )
+    if (args.output / DECISION).exists():
+        with (args.output / DECISION).open(newline="") as stream:
+            print("\n".join(decision.sentences(csv.DictReader(stream))))
     result = json.loads((args.output / "result.json").read_text())
     kind = "formal result" if result["formal"] else "no formal result"
     print(f"{result['purpose']}: {kind}")

@@ -16,6 +16,10 @@ their start or value constraint. It is a diagnostic, never a substitute for the 
 A new start or command level outside the fitting range asks for extrapolation, so
 those events are reported apart. The two flags are independent.
 
+Two methods tie if their errors agree to six digits (:func:`advantage`). Otherwise two
+programs that found the same model would win or lose by its last digits, and another
+computer would name another winner.
+
 Only the forecast events enter the error. Challenges and mandatory controls carry the
 withheld consequences, so their coverage is counted apart and never hidden behind a
 complete forecast.
@@ -40,6 +44,7 @@ from autoformalism.benchmarks.expansion import ranges
 from autoformalism.benchmarks.expansion.answer_key import ROLES, Key, KeyFault
 from autoformalism.benchmarks.expansion.submission import STATUS, Forecast, Submission
 
+TIE = 1e-6  # part of the larger error by which two equal errors may differ
 GROUPS = {  # which requested events a coverage count refers to
     "all requests": ROLES,
     "forecast events": ("forecast",),
@@ -339,6 +344,18 @@ def _equal(rows: list[Mapping], key: str) -> float | None:
     return _mean(_mean(v) for v in grouped.values())
 
 
+def advantage(first: float, second: float) -> float:
+    """How much lower the first error is than the second. Zero is a tie.
+
+    Two infinite errors tie. So do two that differ by a millionth of the larger one.
+    That is far below the accuracy that a forecast has to have.
+    """
+    if first == second:
+        return 0.0
+    found = second - first
+    return 0.0 if abs(found) <= TIE * max(first, second) < inf else found
+
+
 def paired(first: Iterable[Mapping], second: Iterable[Mapping], top: int = 3) -> dict:
     """Compare two methods on the events that both forecast validly.
 
@@ -347,7 +364,8 @@ def paired(first: Iterable[Mapping], second: Iterable[Mapping], top: int = 3) ->
     share is a part of that signed sum. A few extrapolations can carry most of it, so
     the largest contributions are always listed. The plain means weight every pair
     equally; the means by system weight systems equally, as the suite does, but still
-    cover the common events only. With an infinite error the total has no shares.
+    cover the common events only, and only the ``systems`` that have any. With an
+    infinite error the total has no shares.
     """
     other = {(r["system"], r["event"]): r for r in second}
     rows, asked = [], 0
@@ -355,8 +373,7 @@ def paired(first: Iterable[Mapping], second: Iterable[Mapping], top: int = 3) ->
         a, b = r["nmse"], other[r["system"], r["event"]]["nmse"]
         asked += 1
         if a is not None and b is not None:
-            gain = 0.0 if a == b else b - a  # two infinite errors tie
-            rows.append(r | {"other": b, "gain": gain})
+            rows.append(r | {"other": b, "gain": advantage(a, b)})
     if asked != len(other):
         raise ValueError("the two methods answered different requests")
     total = _total(rows)
@@ -367,6 +384,7 @@ def paired(first: Iterable[Mapping], second: Iterable[Mapping], top: int = 3) ->
     def describe(chosen):
         return {
             "pairs": len(chosen),
+            "systems": len({r["system"] for r in chosen}),
             "first_mean": _mean(r["nmse"] for r in chosen),
             "second_mean": _mean(r["other"] for r in chosen),
             "first_mean_by_system": _equal(chosen, "nmse"),

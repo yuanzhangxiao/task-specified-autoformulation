@@ -71,6 +71,7 @@ from autoformalism.fitting.public_fitting import content_sha256
 from scripts.benchmark_expansion import (
     agreement,
     announce,
+    decision,
     evaluate,
     package,
     provenance,
@@ -138,7 +139,7 @@ def _training_packet(c: grid.Condition, train, packets: Path | None) -> release.
         )
     known = release.read_learner(packets / name)
     _, places = agreement.compare(
-        vars(made), vars(known), {"fingerprint"}, floor=agreement.CURVES
+        vars(made), vars(known), {"fingerprint"}, floor=agreement.SMALL
     )
     if places:
         raise ValueError(f"{c.system}: the published packet has other numbers")
@@ -557,6 +558,8 @@ def main() -> None:
         raise SystemExit(f"no study was built: {error}") from None
     print(f"publish this digest before any forecast: {digest}")
     print(f"registered methods: {', '.join(study.roster(methods))}")
+    if lost := decision.missing(methods):
+        print(f"{len(lost)} methods of the rule are not among them, as {lost[0]}")
     print(f"give methods {args.handout} and nothing else")
 
 

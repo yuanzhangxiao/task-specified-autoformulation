@@ -5,9 +5,10 @@
 
 The file is published before the round comes out. From then on nothing can change: not
 the list of methods, not a model, not a program that forecasts, not the code that draws
-the schedules and scores the forecasts, and not the round. Nobody knows the test at that
-time, because the value of the round does not exist yet. The file also says when it was
-written. That is a statement. The public time stamp of the file is the proof.
+the schedules and scores the forecasts, not the rule that decides, and not the round.
+Nobody knows the test at that time, because the value of the round does not exist yet.
+The file also says when it was written. That is a statement. The public time stamp of
+the file is the proof.
 
 A list of models has one line for each packet of a method, with the columns ``packet``,
 ``sha256``, ``program`` and ``entry`` or ``method``. Other columns are ignored. Several
@@ -19,6 +20,9 @@ belongs to the announced code.
 
 A part ``.s0``, ``.s1`` and so on of a name, as in ``pysr.s0.common``, means one of
 several repetitions of a method (see :func:`study.repeated`).
+
+Every method that the rule compares (see :mod:`decision`) has to be in the lists. So
+none of them can be forgotten, and no baseline can drop out because it looks strong.
 """
 
 from __future__ import annotations
@@ -34,10 +38,10 @@ from pathlib import Path
 from autoformalism.benchmarks.expansion import beacon
 from autoformalism.benchmarks.expansion.release import publish
 from autoformalism.fitting.public_fitting import content_sha256
-from scripts.benchmark_expansion import provenance, study
+from scripts.benchmark_expansion import decision, provenance, study
 
 PROTOCOL = "expansion-announcement-1"
-FIELDS = {"protocol", "purpose", "written", "methods", "beacon", "source"}
+FIELDS = {"protocol", "purpose", "written", "methods", "decides", "beacon", "source"}
 NOTICE = timedelta(hours=24)  # to publish the file and to get a public time stamp
 COLUMNS = {"packet", "sha256", "program"}
 METHOD = {"models_sha256", "program"}
@@ -94,6 +98,9 @@ def announcement(
     for method, known in methods.items():
         if odd := sorted(known["models"].keys() ^ needed):
             raise ValueError(f"{method} needs one model for each packet: {odd[0]}")
+    if lost := decision.missing([*methods, *without]):
+        more = f", and {len(lost) - 1} more" if len(lost) > 1 else ""
+        raise ValueError(f"no list holds {lost[0]}{more}, which the rule compares")
     bare = {"models_sha256": None, "program": OWN}
     listed = {
         n: _listed(methods[n]) if n in methods else dict(bare)
@@ -108,6 +115,7 @@ def announcement(
         "purpose": study.FINAL,
         "written": beacon.written(now),
         "methods": listed,
+        "decides": decision.rule(),
         "beacon": {
             "name": beacon.NAME,
             "chain": beacon.CHAIN,
@@ -147,6 +155,8 @@ def read(path: Path) -> dict:
             raise ValueError(f"{path}: {name} has no digest of its models")
         if not COMMIT.search(str(program)):
             raise ValueError(f"{path}: {name} names no program with its full commit")
+    if found["decides"] != decision.rule():
+        raise ValueError(f"{path}: this code has another rule than the announced one")
     known = {"name": beacon.NAME, "chain": beacon.CHAIN}
     known["public_key"] = beacon.PUBLIC_KEY
     if not isinstance(drawn, dict) or drawn.keys() != {*known, "round", "time"}:

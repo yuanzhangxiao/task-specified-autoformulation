@@ -195,7 +195,7 @@ def truth(
         _renamed(ours, theirs)
         pairs[packet] = [ours, theirs]
     for name, (ours, theirs) in pairs.items():
-        gap, found = agreement.compare(ours, theirs, skip, name, agreement.CURVES)
+        gap, found = agreement.compare(ours, theirs, skip, name, agreement.SMALL)
         largest, faults = max(largest, gap), faults + _first(found)
     if pairs[protocol][1]["value"]["commitment_sha256"] != content_sha256(dict(public)):
         faults.append("the study belongs to another commitment")
@@ -274,7 +274,8 @@ def results_again(
         faults.append("result.json holds other digests than those of the tables")
     for name in names:
         ours, theirs = (_content(place / name) for place in (new, results))
-        gap, found = agreement.compare(ours, theirs, {"tables_sha256"}, name)
+        skip = {"tables_sha256"}
+        gap, found = agreement.compare(ours, theirs, skip, name, agreement.SMALL)
         largest, faults = max(largest, gap), faults + _first(found)
     return f"{len(names)} files, largest difference {largest:.1g}", faults
 

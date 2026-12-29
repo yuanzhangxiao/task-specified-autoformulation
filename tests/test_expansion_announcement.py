@@ -5,6 +5,7 @@ import importlib.util
 import json
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
+from itertools import combinations
 from math import inf
 
 import pytest
@@ -16,6 +17,7 @@ from scripts.benchmark_expansion import (
     announce,
     check_round,
     custodian,
+    decision,
     evaluate,
     lock_schedules,
     provenance,
@@ -30,9 +32,18 @@ from tests.expansion_final import (
     ROUND,
     VALUE,
     clean,
+    few_methods,
     method,
+    run,
     table,
 )
+
+MISSING = decision.missing
+
+
+@pytest.fixture(autouse=True)
+def short_lists(monkeypatch):
+    few_methods(monkeypatch)
 
 
 # --------------------------------------------------------------------- the beacon
@@ -197,10 +208,46 @@ def test_an_announcement_needs_all_models_and_a_day_of_notice(models):
         announce.announcement(models, [], MOMENT)  # long ago
 
 
+def test_no_method_of_the_rule_can_be_left_out(monkeypatch):
+    """A baseline that looks strong could otherwise drop out before the draw."""
+    monkeypatch.setattr(decision, "missing", MISSING)
+    packets = study.primary_packets()
+    names = [run(n) for n in decision.missing([])]
+    models = {n: method(n, packets) for n in names}
+    found = _announced(models)
+    assert len(names) == 52 and found["decides"] == decision.rule()
+    assert found["decides"]["pipeline"] == "orion_static.gpt-oss-120b"
+    for lost, words in (
+        (["sindy.s0.common"], "no list holds sindy.common, which the rule compares"),
+        (
+            [n for n in names if n.startswith("d3.gemma")],
+            "no list holds d3.gemma-4-31b-it.common, and 1 more, which",
+        ),
+    ):
+        with pytest.raises(ValueError, match=words):
+            _announced({k: v for k, v in models.items() if k not in lost})
+
+
+def test_no_correction_can_change_what_decides(models, tmp_path, monkeypatch):
+    """Everybody reads the announcement with the code that they have."""
+    path = tmp_path / "a.json"
+    path.write_text(json.dumps(_announced(models)))
+    announce.read(path)
+    changes = {"ENOUGH": 7, "PIPELINE": "orion_other", "BUDGETS": ("published",)}
+    changes |= {"MODELS": decision.MODELS[::-1], "BASELINES": {"sindy": False}}
+    for name, value in changes.items():
+        with monkeypatch.context() as later:
+            later.setattr(decision, name, value)
+            with pytest.raises(ValueError, match="has another rule than the announced"):
+                announce.read(path)
+
+
 @pytest.mark.parametrize(
     ("change", "words"),
     [
         (lambda v: v.pop("source"), "is no announcement"),
+        (lambda v: v.pop("decides"), "is no announcement"),
+        (lambda v: v["decides"]["baselines"].pop(), "has another rule than the announ"),
         (lambda v: v.update(purpose=study.REHEARSAL), "announces something else"),
         (lambda v: v.update(methods=[]), "no usable list of methods"),
         (lambda v: v["methods"].update(a="0" * 64), "no usable list of methods"),
@@ -490,7 +537,15 @@ def test_a_final_test_runs_from_the_announcement_to_a_formal_score(
     )
     monkeypatch.setattr(study, "REGISTERED", halves)
     clean(monkeypatch)
-    names = ("pysr.s0.common", "pysr.s1.common", "model")
+    for name, value in (
+        ("missing", MISSING),
+        ("MODELS", ("gpt-oss-120b",)),
+        ("BASELINES", {"pysr": False}),
+    ):
+        monkeypatch.setattr(decision, name, value)
+    budgets = decision.BUDGETS
+    names = [f"pysr.s{i}.{b}" for b in budgets for i in (0, 1)]
+    names += [f"orion_static.gpt-oss-120b.s0.{b}" for b in budgets]
     models = {n: method(n, known) for n in names}
     announced = announce.announcement(models, ["persistence"], MOMENT, EARLIER)
     private, commitment = tmp_path / "draw", tmp_path / "commitment.json"
@@ -506,9 +561,8 @@ def test_a_final_test_runs_from_the_announcement_to_a_formal_score(
     assert KEY not in shared and VALUE["randomness"] not in shared
     first, _ = custodian.invented_submissions(root, handout)
     made = root / "submissions"
-    for name, source in zip(
-        [*names, "persistence"], ("truth", "still", "truth", "still"), strict=True
-    ):
+    sources = ("truth", "still") * 2 + ("truth",) * 2 + ("still",)
+    for name, source in zip([*names, "persistence"], sources, strict=True):
         for path in sorted((made / source).glob("*.json")):
             document = json.loads(path.read_text()) | {"method": name}
             (made / name / path.name).write_text(json.dumps(document))
@@ -535,12 +589,26 @@ def test_a_final_test_runs_from_the_announcement_to_a_formal_score(
     assert (float(whole["lowest_nmse"]), float(whole["highest_nmse"])) == (0.0, still)
     with (out / "paired.csv").open(newline="") as stream:
         pairs = {(r["first"], r["second"]) for r in csv.DictReader(stream)}
-    assert pairs == {
-        ("model", "persistence"),
-        ("model", "pysr.common"),
-        ("persistence", "pysr.common"),
-    }
+    ours = [f"orion_static.gpt-oss-120b.{b}" for b in budgets]
+    others = [*ours, "persistence", "pysr.common", "pysr.published"]
+    assert pairs == set(combinations(others, 2))
     assert slot  # every request has a slot
+    with (out / "decision.csv").open(newline="") as stream:
+        verdicts = list(csv.DictReader(stream))
+    with (out / "decision_by_system.csv").open(newline="") as stream:
+        behind = list(csv.DictReader(stream))
+    assert [r["budget"] for r in verdicts] == list(budgets) and len(behind) == 4
+    for r in verdicts:
+        assert (r["baseline"], r["pipeline_lower"], r["systems"]) == ("pysr", "2", "2")
+        assert r["better_than_baseline"] == "False"  # two systems are not eight
+    for r in behind:  # the median of an exact run and of one that never moves
+        half = rows["pysr." + r["budget"], r["system"]]["median_nmse"]
+        assert (r["pipeline_nmse"], r["baseline_nmse"], r["clear"]) == (
+            "0.0",
+            half,
+            "True",
+        )
+    assert result["tables_sha256"].keys() >= {"decision.csv", "decision_by_system.csv"}
 
 
 # ---------------------------------------------------------------------- repetitions
@@ -663,14 +731,14 @@ def test_two_methods_are_compared_on_every_system():
             for i, v in enumerate(values)
         ]
 
-    whole = dict.fromkeys(("pairs", "first_better", "ties"), 0)
+    whole = dict.fromkeys(("pairs", "systems", "first_better", "ties"), 0)
     whole |= {"first_mean_by_system": 1.0, "second_mean_by_system": 1.0}
     paired = {("a", "b"): {"requested": 9, "strata": {"all": whole}}}
     table = [*rows("a", [1.0] * 9), *rows("b", [2.0] * 3 + [inf] * 5 + [0.5])]
     table += [{"method": m, "system": evaluate.EVERY, "median_nmse": 0} for m in "ab"]
     (found,) = evaluate.paired_table(paired, table)
     assert (found["systems"], found["first_better_systems"]) == (9, 8)
-    assert found["second_better_systems"] == 1
+    assert found["second_better_systems"] == 1 and found["systems_with_pairs"] == 0
     assert found["sign_test_p"] == pytest.approx(20 / 512)
     assert found["first_median_system_nmse"] == 1.0
     assert found["second_median_system_nmse"] == inf

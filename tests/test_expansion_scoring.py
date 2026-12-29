@@ -497,6 +497,19 @@ def _windowed(measure, segments=((10, 20),), size=41, held=None, **options):
 LIMITS = {"drift_sd": 0.1, "scatter_sd": 0.1}
 
 
+def test_a_settled_level_has_the_same_text_on_every_computer():
+    """The sign of a drift of 3e-17 depends on the matrix library."""
+    for size in (31, 61, 101, 151):
+        for level in (0.3, -0.12345, 2.2):
+            time, event = np.linspace(0, 1, size + 1), np.full(size + 1, level)
+            event[0] = 0.0
+            trace = scoring.Trace(time, event, event, ((1, 2),), 0.1)
+            options = {"window_knots": (1, size + 1), **LIMITS}
+            found = scoring.unsteadiness(trace, options)
+            assert found.detail == "drift +0.0000 SD, scatter 0.0000 SD"
+            assert found.value < 1e-12
+
+
 @pytest.mark.parametrize(
     ("part", "words"),
     [

@@ -35,6 +35,7 @@ from tests.expansion_final import (
     ROUND,
     VALUE,
     clean,
+    few_methods,
     method,
     table,
 )
@@ -52,6 +53,7 @@ def one_system(tmp_path_factory):
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(study, "REGISTERED", path)
         clean(patch)
+        few_methods(patch)
         yield packet
 
 
@@ -337,6 +339,18 @@ def test_an_edited_table_is_found(copy, change):
     assert _differs(lines) == {"results"} and "scores.csv/" in lines["results"]
 
 
+@pytest.mark.parametrize(("size", "faulty"), [(4e-17, False), (1e-11, True)])
+def test_a_reading_of_nothing_may_hold_rounding(copy, size, faulty):
+    """The drift of a settled forecast is 3e-17 with one library, 4e-17 with another."""
+
+    def noisy(result):
+        rows = result["consequences"]["persistence"]
+        next(r for r in rows if r["forecast"] == 0.0)["forecast"] = size
+
+    _change(copy / "results" / "scores.json", noisy)
+    assert bool(_differs(_repeat(copy))) == faulty
+
+
 def test_a_table_is_written_as_the_scorer_writes_it(copy):
     """A quoted cell can hide a line break or a separator from another program."""
     path = copy / "results" / "scores.csv"
@@ -603,10 +617,10 @@ def test_a_curve_of_zeros_may_hold_rounding():
     """The resting voltage of A3 is 0 with one library and 5e-17 with another."""
     rest, nearly = [0.0] * 3, [0.0, 5e-17, 5e-17]
     assert agreement.compare(rest, nearly)[1] == [""]
-    gap, places = agreement.compare(rest, nearly, floor=agreement.CURVES)
+    gap, places = agreement.compare(rest, nearly, floor=agreement.SMALL)
     assert 0 < gap < 1e-12 and places == []
     moved = [0.0, 0.0, 1e-11]
-    assert agreement.compare(rest, moved, floor=agreement.CURVES)[1] == [""]
+    assert agreement.compare(rest, moved, floor=agreement.SMALL)[1] == [""]
 
 
 def test_the_fingerprint_sees_another_last_digit(monkeypatch):

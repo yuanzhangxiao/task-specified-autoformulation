@@ -7,9 +7,9 @@ number of their curve. Between a Mac and Linux, and between two matrix libraries
 Mac, no true answer differed by more than 3e-13. The limit is far above that and far
 below anything that could matter for a score.
 
-A curve that is exactly zero on one computer can be 5e-17 on another. For such curves
-``floor`` is the smallest size to which a difference is compared. A table that is made
-again from the same files needs none.
+A curve that is exactly zero on one computer can be 5e-17 on another, and so can a
+reading of a forecast that has settled. For such numbers ``floor`` is the smallest size
+to which a difference is compared.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from math import inf
 import numpy as np
 
 LIMIT = 1e-9
-CURVES = 1e-3  # a floor far below the size of every output, so 1e-12 is no difference
+SMALL = 1e-3  # a floor, far below the size of every output: 1e-12 is no difference
 Found = tuple[float, list[str]]  # the largest difference, and the places beyond LIMIT
 
 

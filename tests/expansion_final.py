@@ -5,7 +5,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 
-from scripts.benchmark_expansion import lock_schedules, provenance
+from scripts.benchmark_expansion import decision, lock_schedules, provenance
 
 ROUND = 14_000_000
 VALUE = {  # as two relays gave it on 29 December 2026
@@ -43,6 +43,17 @@ def table(path, models, name="entry"):
                 for p, d in known["models"].items()
             )
     return path
+
+
+def run(name, number=0):
+    """One repetition of a method that is named with its budget."""
+    method, budget = name.rsplit(".", 1)
+    return f"{method}.s{number}.{budget}"
+
+
+def few_methods(monkeypatch):
+    """Announce a handful of methods without all those that the rule compares."""
+    monkeypatch.setattr(decision, "missing", lambda names: [])
 
 
 def clean(monkeypatch):
