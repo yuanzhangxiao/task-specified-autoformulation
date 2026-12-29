@@ -13,7 +13,8 @@
 # The staged inputs must be at ~/af/release/expansion-baselines-v1. Repeating the command
 # continues a run that was interrupted: a finished search is never repeated. LLM-SR and
 # LLM-ODE cannot resume a search that was stopped, so --stop loses what they are doing.
-# The run belongs to one commit, and nothing else of ours may use the same processors.
+# The run belongs to one commit. Another run may work beside it on other processors, so
+# two language models can share a machine: 0-7:programs,short and 8-15:programs,short.
 
 set -euo pipefail
 
@@ -60,15 +61,24 @@ readonly model hosted="https://llm.jetstream-cloud.org/${model}"
   echo "the staged inputs are not at ${release}" >&2
   exit 2
 }
+processors="$("${py}" -c 'import sys
+from autoformalism.expansion_baselines.work import workers
+print(*sorted({worker.processor for worker in workers(sys.argv[1:])}))' "$@")"
+readonly processors
+beside=0
 for other in "${AF_HOME}"/runs/*/; do
   other="$(basename "${other}")"
-  [[ -z "$(alive "${other}")" ]] || {
+  [[ -n "$(alive "${other}")" ]] || continue
+  theirs="$(cat "${AF_HOME}/runs/${other}/processors" 2>/dev/null || true)"
+  shared="$(comm -12 <(tr ' ' '\n' <<<"${processors}" | sort) <(tr ' ' '\n' <<<"${theirs}" | sort))"
+  [[ "${other}" != "${name}" && -n "${theirs}" && -z "${shared}" ]] || {
     echo "${other} still has running processes: $(alive "${other}" | tr '\n' ' ')" >&2
     exit 2
   }
+  beside=$((beside + 1))
 done
 free="$(df --output=avail -BG "${AF_HOME}" | tail -n 1 | tr -dc 0-9)"
-((free >= 7)) || {
+((free >= 7 * (1 + beside))) || {
   echo "only ${free} GB are free on the disk; a full run needs about 6 GB" >&2
   exit 2
 }
@@ -84,6 +94,7 @@ if [[ -f "${root}/source_commit" && "$(cat "${root}/source_commit")" != "${commi
   exit 2
 fi
 echo "${commit}" >"${root}/source_commit"
+echo "${processors}" >"${root}/processors"
 "${py}" scripts/expansion_baselines.py prepare \
   --plans "${plans}" --release "${release}" --run "${root}" >"${root}/prepare.json"
 "${py}" scripts/expansion_baselines.py work --plan --release "${release}" \

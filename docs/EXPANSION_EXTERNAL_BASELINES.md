@@ -1,7 +1,8 @@
 # External baselines on the benchmark expansion
 
-28 December 2026 · **Plans frozen on the project lead's word, before the first search of the
-full run.** Orion can still object to a setting; only the searches it touches would be repeated.
+28 December 2026 · **The run with gpt-oss-120b started on 28 December from frozen plans.** The
+plans for Gemma and Qwen4 are proposed. Orion reviewed the settings on 28 December; what
+that review changed is marked with (review).
 
 Nine external baselines run on the nine clean, named, hard packets of benchmark expansion
 v2.4. This page says what each method gets, what it may use, how its model is read at two
@@ -24,22 +25,45 @@ C. A test compares each plan with its source (`tests/test_expansion_baselines.py
 | `llm_sr` | 10,000 samples per output, 10 islands, temperature 0.8 | replies of up to 4,096 tokens |
 | `llm_sr_expression` | the paper's ablation without programs; its code is not released | our reconstruction, same settings |
 
-- All methods with a language model use gpt-oss-120b on the Jetstream2 service instead of
-  the models of their papers.
+- All methods with a language model use a model of the free Jetstream2 service instead of
+  the models of their papers. See "Language models" below.
 - PySR had 40 iterations in Phase B and C and returns to its default of 100.
 - Three independent runs per method and packet. PySR, D3 and HDTwinGen take a seed. LLM-SR
   and LLM-ODE have none, so every run samples afresh. SINDy is deterministic and runs once.
+
+## Language models
+
+The seven methods with a language model run once with each of three models. Every model is
+asked the same way by all methods (`src/autoformalism/rebuttal/hosted_models.py`). Prompts,
+answer limits, temperatures and searches stay as they are.
+
+| Model | Setting | Reason |
+|---|---|---|
+| `gpt-oss-120b` | as served | the first run |
+| `gemma-4-31b-it` | as served | it answers without thinking first |
+| `qwen4-35b-a3b` | reasoning effort `none`, at most eight requests in flight per run | it thinks beyond the published answer limits, and the service refuses more requests at once |
+
+- Two interfaces are in use. LLM-ODE's ignores the template switch `enable_thinking` without
+  saying so, therefore Qwen4 gets an effort of `none`, which both obey. Measured on 28
+  December with an invented problem.
+- Gemma's server refuses a name with both a pattern and a length limit. The limit then goes
+  into the pattern, which allows the same names.
+- A run belongs to one model and has its own plans, logs and models. Every entry names its
+  model, for example `llm_sr.gemma-4-31b-it.s0.common`.
+- The service can replace a model at any time, and its revision cannot be verified. Two
+  models can run beside each other on one machine if their processors differ.
 
 ## Data
 
 - A packet holds 16 training events. A method that chooses among models by held-out error
   fits 12 of them and chooses on the other four, the same four for every such method.
 - **The four were chosen from the public schedules alone, before any baseline ran.** They
-  are one event of each kind (a pulse, a step, a periodic input or ramp, and an event with
-  several changes), and all their command levels lie inside the range of the other twelve.
+  are four prespecified schedules per packet, and all their command levels lie inside the
+  range of the other twelve.
   The undisturbed run and all runs with a shifted start are fitted. The list is
   `configs/expansion_baseline_inputs_v1.json`.
-- LLM-SR has no such step and fits all 16 events.
+- LLM-SR has no such step and fits all 16 events. For it, `check` on the four events is a
+  check within its training data.
 - Derivatives are estimated from the data, as in Phase C: `numpy.gradient` for SINDy, PySR
   and LLM-SR, fourth-order differences for LLM-ODE. D3 and HDTwinGen fit the change from one
   sample to the next.
@@ -68,12 +92,14 @@ can be computed. Phase C had counted such a program as a failure.
   before the largest changes of an input.
 - Programs with exactly the same score compute the same values, so one of them stands for
   all. `audit` fits 50 random others of every search and says how many are usable after all.
-- LLM-SR is charged with all looks and with the fit of the program it keeps. The other fits
-  repeat what the search was charged with, so they do not count twice.
+- LLM-SR is charged with all looks and with the fit of the program it keeps, also if no
+  program is usable. The other fits repeat what the search was charged with. They are listed
+  with their seconds and not charged (review).
 - Every call of a program starts from its text, so nothing is carried from one call, or one
   forecast, to the next.
-- The list of models says how many better programs were passed over, for which of the two
-  reasons, and both scores.
+- Every frozen model holds LLM-SR's own first choice with its score and what is wrong with
+  it, the score and the rank of the program to keep, and how many better ones were passed
+  over for each reason (review).
 - A few programs do not run in our confined process although they ran in LLM-SR's, most of
   them because our list of allowed names refuses a name. If one is better than the program to
   keep and no program with the same score runs, `freeze` stops and names all of them. A person
@@ -89,12 +115,18 @@ finished piece of work: a threshold, a generation, an iteration, a sample.
 
 - **`published`**: the method's own choice at the end.
 - **`common`**: the choice that the same search would have made with 25 processor minutes
-  per packet. The log is read up to the latest piece of work that ended inside the budget
-  together with the step that turns the search into a model: LLM-ODE's comparison of whole
-  systems, LLM-SR's fit of the chosen program. That step is really done and timed for the
-  moment in question. Nothing else changes.
-- With two outputs, LLM-SR's two searches get half of the budget each.
-- Waiting for the language model costs nothing. Requests and tokens are reported apart.
+  per packet. It is the latest state of the search that fits into the budget together with
+  the step that turns it into a model: LLM-ODE's comparison of whole systems, LLM-SR's looks
+  and fit. That step is really done and timed. **The states are tried one by one from the
+  latest, and none is left out**, because the step can take longer for an earlier state
+  (review).
+- With two outputs, LLM-SR's two searches get half of the budget each, also if one of them
+  ends early (review). A search that has not paid for its first line has no sample (review).
+- Waiting for the language model costs nothing. Every frozen model lists the seconds of the
+  search and of the finishing step. `effort` lists requests, failed requests, tokens and
+  hours for every search.
+- Three repetitions are averaged within a method and a packet. No repetition is chosen by its
+  error.
 - **The 25 minutes are defined on the Mac mini.** The reference job of the benchmark took
   19.3 s there and 50.5 s on Jetstream2, so the limit is 65.3 minutes of one Jetstream2
   processor (`configs/expansion_baselines/budget.json`).
@@ -121,21 +153,27 @@ run once more with the limit as its own time limit.
 ## Forecasts
 
 `freeze` writes one sealed file per model and a list of all digests, for publication before
-the schedules are locked. `forecast` reads these files and the handout of a study and
-writes files in the submission format of the benchmark. An entry is a method with a seed
-and a budget, such as `pysr.s1.common`.
+the schedules are known. A file names the code that read the search, the budget, the plan
+and the digest of the time logs. **Another reader, budget or search is refused in the same
+folder** (review). `forecast` reads these files and the handout of a study and writes files
+in the submission format of the benchmark. An entry is a method with a seed and a budget,
+such as `pysr.s1.common`.
 
 - Equations are solved with linear inputs between the knots at a relative accuracy of 1e-9,
   by RK45 and, if that fails, by Radau. An overflow inside an expression is infinite, as in
   the methods' own arithmetic, so `1 / (1 + exp(x))` is 0 for a large `x`.
+- **Every solution needs a second one within 0.001 training standard deviations** at all
+  times (review). The second one has tolerances a hundred times wider, and if that differs,
+  a hundred times narrower. Otherwise the event has failed. Models with a fixed grid are run
+  twice and have to give the same numbers.
 - D3's and HDTwinGen's changes are added from sample to sample, as they were fitted.
 - **A program of LLM-SR that reads the rows so far runs as it is, along the grid of its
   training runs**, on these rows and copies of the present one. In Phase C such programs
   were rewritten by hand as differential equations. Here nobody rewrites a model. If a
   program needs the present row only, it is solved like an equation. Because of its long
   table, a program along the grid may take 1,200 seconds.
-- A rollout of more than 300 seconds or with a value that is not finite has failed. Nothing
-  is clipped or replaced.
+- A rollout of more than 300 seconds, for both solvers and the second solution together
+  (review), or with a value that is not finite has failed. Nothing is clipped or replaced.
 
 ## Commands
 
@@ -153,7 +191,7 @@ order: `programs` (LLM-SR's program form), `expressions` (its expression form), 
 others). LLM-SR stops a program after 30 seconds of wall time, so no two program searches
 may share a processor. Limits on rollouts count processor time and do not depend on what
 else a processor does. The launcher refuses to start if a kind of work has no worker, if
-the disk has less than 7 GB, or if searches of an earlier launch still run. Repeating the
+the disk has less than 7 GB per run, or if another run uses one of the processors. Repeating the
 launch continues an interrupted run. `run_expansion_baselines.sh --stop NAME` stops a run;
 LLM-SR and LLM-ODE cannot resume, so their unfinished searches start again afterwards.
 
