@@ -4,6 +4,13 @@ The [frozen revision method](PHASE_C_VERIFICATION_REVISION_FREEZE.md) can revise
 
 The optional `--llm-feedback` experiment lets the model revise its proposal after seeing training evidence, up to twice. Both versions can run on one machine or alternate between a model service and a fitting machine. Which computer runs a stage has no effect on what can trigger a revision.
 
+The separate [functional revision](PHASE_C_FUNCTION_REVISION.md) adds
+`--function-expansion` to either hosted mode. It can request a new analytic
+operation once the ordinary graph search, coefficient refit and deterministic
+function search leave evidence of a repeated error. Use both flags for both
+kinds of feedback. The table below describes the original budgets before
+that optional stage.
+
 | Discovery fit mode | Initial language requests | Later language requests | Numerical work per task |
 |---|---:|---:|---|
 | Original command without `--model` | 0 live, 0 or 4 historical sketches in the request | 0 | Up to 40 initial starts, then 0 or 20 starts |

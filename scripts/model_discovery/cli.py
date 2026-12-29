@@ -8,6 +8,9 @@ from pathlib import Path
 
 from scripts.discovery_llm import cli as hosted
 from scripts.formal_evaluation import identity as ids
+from scripts.function_revision import cli as functions
+from scripts.function_revision import deploy as functional_forecast
+from scripts.function_revision.runner import KIND
 from scripts.verification_feedback import revise
 
 from . import (
@@ -24,6 +27,8 @@ from . import (
 
 
 def fit_command(args: argparse.Namespace) -> dict:
+    if args.function_expansion or args.function_reply:
+        return functions.fit_command(args)
     if any(
         (
             args.model,
@@ -48,11 +53,25 @@ def fit_command(args: argparse.Namespace) -> dict:
     return pipeline.summary(result) | {"interpretation": tag}
 
 
+def _expanded(args: argparse.Namespace) -> bool:
+    """Dispatch tagged exports only. Leave legacy validation to its own loader."""
+    path = args.root / "result.json"
+    return path.is_file() and ids.read(path, args.pin).get("kind") == KIND
+
+
 def forecast_command(args: argparse.Namespace) -> dict:
+    if _expanded(args):
+        return functional_forecast.forecast_command(args)
     tag = forecast.run(
         args.packet, args.root, args.pin, args.schedules, args.dest, verify=args.verify
     )
     return {"forecasts": tag}
+
+
+def review_command(args: argparse.Namespace) -> dict:
+    if _expanded(args):
+        return functional_forecast.review_command(args)
+    return measurement_review.command(args)
 
 
 def main(argv: list[str]) -> None:
@@ -82,6 +101,7 @@ def main(argv: list[str]) -> None:
     )
     new.set_defaults(run=fit_command)
     hosted.register(commands, new)
+    functions.register(commands, new)
     predict = commands.add_parser("forecast", help="Issue sealed open-loop forecasts")
     predict.add_argument("packet", type=Path)
     predict.add_argument("root", type=Path, help="Completed discovery directory")
@@ -160,6 +180,6 @@ def main(argv: list[str]) -> None:
     review.add_argument(
         "--limits", type=Path, help="Optional absolute errors tied to the sensor audit"
     )
-    review.set_defaults(run=measurement_review.command)
+    review.set_defaults(run=review_command)
     args = parser.parse_args(argv)
     print(json.dumps(args.run(args), indent=2, sort_keys=True, allow_nan=False))
