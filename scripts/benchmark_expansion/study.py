@@ -16,17 +16,18 @@ content. The digest of the design file therefore covers the whole study, and pub
 it commits the custodian to all of it.
 
 ``protocol.json`` holds the complete list of methods, fixed before any forecast, what
-the study is for, the digests of the announcement and of the commitment that belong to
-its schedules, a correction of the code after the announcement if there was one, and
-what built it: commit, files and environment (see :mod:`provenance`). A method that
-hands in nothing keeps its place with every event missing, and a method that was not
-registered is refused.
+the study is for, where its schedules come from (the digests of the announcement and of
+the commitment, the round of the public random number, and a correction of the code
+after the announcement if there was one), and what built it: files and environment (see
+:mod:`provenance`). A method that hands in nothing keeps its place with every event
+missing, and a method that was not registered is refused.
 
 Digests show that files have not changed since they were published. They do not show
 that the files were right. Every study that the builder makes is therefore also compared
 with the definitions in the code: systems, outputs, bounds, roles and claims have to be
 the registered ones. Only an ``example``, such as the invented one, may define its own.
-These checks find mistakes. They cannot stop a custodian who wants to cheat.
+These checks find mistakes. Whoever wants to cheat could still write other files.
+:mod:`repeat` finds that, because it computes everything again from the announcement.
 
 Nothing is scored unless everything agrees. :func:`load` stops with a ``KeyFault``.
 """
@@ -35,6 +36,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from math import isfinite
@@ -43,7 +45,13 @@ from pathlib import Path
 import numpy as np
 
 from autoformalism.benchmarks.audited_release import read_seal, seal
-from autoformalism.benchmarks.expansion import consequences, ranges, release, scoring
+from autoformalism.benchmarks.expansion import (
+    beacon,
+    consequences,
+    ranges,
+    release,
+    scoring,
+)
 from autoformalism.benchmarks.expansion.accuracy import Fitting
 from autoformalism.benchmarks.expansion.answer_key import (
     Key,
@@ -67,16 +75,10 @@ FINAL, REHEARSAL = "final test", "rehearsal"
 DEVELOPMENT, EXAMPLE = "development comparison", "example"
 PURPOSES = (FINAL, REHEARSAL, DEVELOPMENT, EXAMPLE)
 PHASES = {FINAL: "test", REHEARSAL: "test", DEVELOPMENT: "validation"}
-PROTOCOL = {
-    "purpose",
-    "methods",
-    "announcement_sha256",
-    "commitment_sha256",
-    "correction",
-    "source",
-}
+ORIGIN = ("announcement_sha256", "commitment_sha256", "drawn_from", "correction")
+PROTOCOL = {"purpose", "methods", *ORIGIN, "source"}
 METHOD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
-REPETITION = re.compile(r"\.s\d+(?=\.|$)")  # in pysr.s0.common, or at the end
+REPETITION = re.compile(r"\.s(\d+)(?=\.|$)")  # in pysr.s0.common, or at the end
 DIGEST = re.compile(r"[0-9a-f]{64}")
 FAULTS = (  # what a malformed file can raise while it is read
     OSError,
@@ -192,10 +194,35 @@ def roster(methods: Iterable[str]) -> list[str]:
             )
     if not names or len({n.lower() for n in names}) != len(names):
         raise ValueError("register at least one method, and each of them once")
-    for method, runs in repeated(names).items():
+    _repetitions(names)
+    return sorted(names)
+
+
+def _repetitions(names: Iterable[str]) -> None:
+    """Refuse names that would split, skip or double a repetition of a method.
+
+    Otherwise a good run could stand alone under a name of its own, or a bad one could
+    be missing without anybody noticing.
+    """
+    names, budgets = list(names), Counter()
+    for n in names:
+        numbers = REPETITION.findall(n)
+        if len(numbers) > 1 or numbers != REPETITION.findall(n.lower()):
+            raise ValueError(f"{n}: name a repetition once, as .s0, .s1 and so on")
+        if found := REPETITION.search(n):
+            budgets[n[: found.start()], n[found.end() :]] += 1
+    methods = repeated(names)
+    if len({m.lower() for m in methods}) != len(methods):
+        raise ValueError("two methods have names that differ in upper case only")
+    for method, runs in methods.items():
         if method in runs and len(runs) > 1:
             raise ValueError(f"{method} is a method and the name of its repetitions")
-    return sorted(names)
+        known = {REPETITION.search(n)[1] for n in runs if n != method}
+        if known and known != {str(i) for i in range(len(runs))}:
+            raise ValueError(f"{method}: number its {len(runs)} repetitions from s0 on")
+    for (first, rest), count in budgets.items():
+        if any(a == first and n != count for (a, _), n in budgets.items()):
+            raise ValueError(f"{first}{rest} has another number of repetitions")
 
 
 def repeated(names: Iterable[str]) -> dict[str, list[str]]:
@@ -215,31 +242,21 @@ def register(
     design: Mapping[str, Mapping],
     methods: Iterable[str],
     purpose: str = EXAMPLE,
-    commitment: str | None = None,
-    announcement: str | None = None,
-    correction: Mapping | None = None,
+    origin: Mapping | None = None,
 ) -> str:
     """Write the protocol and the design; return the digest that commits to the study.
 
-    ``announcement`` and ``commitment`` are the digests of the files that were published
-    before and after the schedules were drawn. ``correction`` says what was changed in
-    the code between the two. Every registered method gets its folder now, so that a
-    hand-in that never arrives is an empty place and not an absence that nobody notices.
+    ``origin`` says where the schedules come from: the digests of the files that were
+    published before and after they were drawn, the round with its time, and what was
+    corrected in the code between the two. The value of the round is not named, because
+    the forecast programs get the protocol too. Every registered method gets its folder
+    now, so that a hand-in that never arrives is an empty place and not an absence that
+    nobody notices.
     """
-    names, path = roster(methods), root / "protocol.json"
-    source = provenance.record()
-    if path.exists():  # a later commit without a change of code is a repeat
-        before = read_seal(path)["source"]
-        source = source if provenance.differences(before, source) else before
-    protocol = {
-        "purpose": purpose,
-        "methods": names,
-        "announcement_sha256": announcement,
-        "commitment_sha256": commitment,
-        "correction": None if correction is None else dict(correction),
-        "source": source,
-    }
-    seal(path, protocol)
+    names = roster(methods)
+    protocol = {"purpose": purpose, "methods": names, **dict.fromkeys(ORIGIN)}
+    protocol |= dict(origin or {}) | {"source": provenance.identity()}
+    seal(root / "protocol.json", protocol)
     digest = content_sha256(protocol)
     whole = {
         k: v | {"sha256": v["sha256"] | {"protocol": digest}} for k, v in design.items()
@@ -273,6 +290,14 @@ def protocol(root: Path) -> dict:
     return read_seal(root / "protocol.json")
 
 
+def _drawn(value: object) -> None:
+    """A final test says from which round it was drawn, and when that came out."""
+    if not isinstance(value, dict) or value.keys() != {"round", "time"}:
+        raise KeyFault("a final test names the round from which it was drawn")
+    if value["time"] != beacon.written(beacon.time_of(value["round"])):
+        raise KeyFault("the round of a final test does not belong to its time")
+
+
 def _protocol(root: Path, design: Mapping, same_code: bool) -> str:
     """One usable protocol for all packets and, if asked, the same code. The purpose."""
     digests = {v["sha256"]["protocol"] for v in design.values()}
@@ -295,7 +320,8 @@ def _protocol(root: Path, design: Mapping, same_code: bool) -> str:
             raise KeyFault("a final test names its announcement")
         if correction is not None and not isinstance(correction, dict):
             raise KeyFault("the correction of the code is not described")
-    elif announcement is not None or correction is not None:
+        _drawn(value["drawn_from"])
+    elif any(value[k] is not None for k in ORIGIN if k != "commitment_sha256"):
         raise KeyFault("only a final test is announced")
     try:
         usable = roster(value["methods"]) == value["methods"]
@@ -304,7 +330,7 @@ def _protocol(root: Path, design: Mapping, same_code: bool) -> str:
     if not usable:
         raise KeyFault("the registered methods are not in their order")
     source = value["source"]
-    if not isinstance(source, dict) or source.keys() != provenance.RECORD:
+    if not provenance.usable(source) or "commit" in source:
         raise KeyFault("the protocol file does not say which code built the study")
     changed = provenance.differences(source) if same_code else []
     if changed:

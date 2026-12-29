@@ -12,7 +12,19 @@ are locked and compared again when the study is built and when it is scored:
   the generator, the scripts of the custodian and of the scorer, the registered
   configurations, and the shared helpers that they use for seals, slots, noise and the
   request format. They name what has changed.
-* ``environment``: Python, the numerical packages and the kind of machine.
+* ``draw``: the digest of the events that this code draws for a key that everybody
+  knows. It is the same on every computer.
+* ``environment``: Python, the numerical packages, the kind of machine, the library that
+  multiplies matrices, and the last digits of a few fixed solutions.
+
+:func:`identity` is the same without the commit. Only that goes into files that somebody
+else has to be able to make again, because publishing a digest makes a new commit. The
+announcement names the commit.
+
+**Other computers give other last digits.** numpy alone has two official versions for a
+Mac, with different matrix libraries. The true answers then agree to twelve digits and
+more, but no digest of them does. ``environment`` says so, and :mod:`repeat` compares
+numbers and not only digests.
 
 The record is honest only if the code that runs is the code of this checkout. Every
 loaded module of the project therefore has to be exactly the file that belongs to its
@@ -29,13 +41,20 @@ from collections.abc import Mapping
 from copy import deepcopy
 from functools import cache
 from hashlib import sha256
-from importlib import metadata
+from importlib import machinery, metadata
 from pathlib import Path
 
+import numpy as np
+
+from autoformalism.benchmarks.expansion import holdout
 from autoformalism.benchmarks.expansion.release import file_sha256
+from autoformalism.benchmarks.expansion.simulate import integrate
+from autoformalism.benchmarks.expansion.systems import SYSTEMS
+from autoformalism.fitting.public_fitting import content_sha256
 
 ROOT = Path(__file__).resolve().parents[2]
 TREES = ("configs", "scripts", "src")
+TOP = ":(glob)*"  # what lies directly in the project, for Git
 SCOPE = (  # files and patterns, relative to the project
     "configs/phase_c_expansion_grouped_halves.json",
     "configs/phase_c_expansion_run_grid.csv",
@@ -51,7 +70,9 @@ SCOPE = (  # files and patterns, relative to the project
     "src/autoformalism/staged_topology.py",
 )
 PACKAGES = ("numpy", "scipy", "pydantic")
-RECORD = {"commit", "clean", "trees", "files", "environment"}
+IDENTITY = ("clean", "trees", "files", "draw", "environment")
+SENSITIVE = ("A3", "chemotaxis")  # their last digits differ most often
+TRIAL_KEY = sha256(b"expansion-trial-draw").hexdigest()  # known to everybody
 
 
 # ------------------------------------------------------------------- what is on disk
@@ -66,11 +87,37 @@ def files(root: Path = ROOT) -> dict[str, str]:
     return dict(sorted(out.items()))
 
 
+def trial_draw() -> str:
+    """Which events the code draws, for a key that everybody knows."""
+    drawn = {k: holdout.draw(s, TRIAL_KEY) for k, s in SYSTEMS.items()}
+    return content_sha256({k: [e.as_json() for e in v] for k, v in drawn.items()})
+
+
+def arithmetic() -> str:
+    """The last digits of four fixed solutions. Takes about half a second.
+
+    Two computers that agree here will usually give the same digests. If they do not
+    agree, the digests of true answers have to differ, although no number does by more
+    than its last digits.
+    """
+    found = sha256()
+    for name in SENSITIVE:
+        rows = [e for e in holdout.draw(SYSTEMS[name], TRIAL_KEY) if e.split == "test"]
+        run = integrate(SYSTEMS[name], "canonical", rows[:2])
+        for k in sorted(run.outputs):
+            found.update(run.outputs[k].tobytes())
+    return found.hexdigest()[:16]
+
+
 def environment() -> dict[str, str]:
+    """The versions that decide a number, and the last digits that they give here."""
+    library = np.show_config("dicts")["Build Dependencies"]["blas"]
     return {
         "python": platform.python_version(),
         **{k: metadata.version(k) for k in PACKAGES},
         "machine": f"{platform.system()} {platform.machine()}",
+        "matrix library": f"{library['name']} {library['version']}",
+        "arithmetic": arithmetic(),
     }
 
 
@@ -81,10 +128,22 @@ def _git(root: Path, *words: str) -> list[str]:
     return done.stdout.splitlines()
 
 
+def _importable(name: str) -> bool:
+    """Could Python take this ignored file for a module?
+
+    It writes the files in ``__pycache__`` itself and checks them against their source.
+    """
+    path = Path(name)
+    known = path.name.endswith(tuple(machinery.all_suffixes()))
+    return known and "__pycache__" not in path.parts
+
+
 def changes(root: Path = ROOT) -> list[str]:
     """Files that differ from the commit, and files that Git was told not to look at.
 
-    Untracked files count, because Python could import them. Ignored files do not.
+    Untracked files count, because Python could import them. So does an ignored file at
+    the top or in a folder with code if it could be a module, such as a compiled one
+    that takes the place of another.
     """
     found = [
         line[3:]
@@ -95,7 +154,13 @@ def changes(root: Path = ROOT) -> list[str]:
         for line in _git(root, "ls-files", "-v")
         if line[0].islower() or line[0] == "S"
     ]
-    return found + hidden
+    where = [t for t in TREES if (root / t).is_dir()]
+    ignored = _git(
+        root,
+        *("ls-files", "--others", "--ignored", "--exclude-standard", "--"),
+        *(TOP, *where),
+    )
+    return found + hidden + [name for name in ignored if _importable(name)]
 
 
 def revision(root: Path = ROOT) -> dict:
@@ -150,7 +215,8 @@ def foreign() -> str:
 
 @cache
 def _record() -> dict:
-    return {**revision(), "files": files(), "environment": environment()}
+    code = {**revision(), "files": files(), "draw": trial_draw()}
+    return code | {"environment": environment()}
 
 
 def record() -> dict:
@@ -166,35 +232,72 @@ def record() -> dict:
     return deepcopy(_record())
 
 
+def identity() -> dict:
+    """The code and environment without the commit, for a file that can be repeated."""
+    now = record()
+    return {k: now[k] for k in IDENTITY}
+
+
 # ------------------------------------------------------------------------ comparison
+def usable(before: object) -> bool:
+    """Is this a complete record, with or without its commit?"""
+    if not isinstance(before, Mapping) or before.keys() - {"commit"} != {*IDENTITY}:
+        return False
+    parts = (before[p] for p in ("files", "environment", "trees"))
+    return all(isinstance(p, Mapping) for p in parts)
+
+
+def _changed(before: Mapping, now: Mapping) -> list[str]:
+    return [k for k in sorted({*before, *now}) if before.get(k) != now.get(k)]
+
+
+def environment_changes(before: Mapping, now: Mapping | None = None) -> list[str]:
+    """What is different about the computer and its libraries, in words."""
+    now = record() if now is None else now
+    a, b = before["environment"], now["environment"]
+    return [
+        f"{k} was {a.get(k, 'absent')} and is {b.get(k, 'absent')}"
+        for k in _changed(a, b)
+    ]
+
+
+def code_changes(before: Mapping, now: Mapping | None = None) -> list[str]:
+    """What is different about the code, in words, from the two records alone."""
+    now = record() if now is None else now
+    files = _changed(before["files"], now["files"])
+    trees = _changed(before["trees"], now["trees"])
+    out = [f"{k} has changed" for k in files]
+    out += [f"something in {k} has changed" for k in trees]
+    if before["draw"] != now["draw"]:
+        out.append("the events that are drawn have changed")
+    return out
+
+
 def differences(before: object, now: Mapping | None = None) -> list[str]:
     """What has changed since a record was made, in words. Empty if nothing has.
 
     The commit itself may differ, as long as no folder with code has changed.
     """
-    now = record() if now is None else now
-    incomplete = ["the earlier record of the code is not complete"]
-    if not isinstance(before, Mapping) or before.keys() != now.keys():
-        return incomplete
-    parts = ("files", "environment", "trees")
-    if any(not isinstance(before[p], Mapping) for p in parts):
-        return incomplete
-    out = []
-    for part in parts:
-        a, b = before[part], now[part]
-        changed = [k for k in sorted({*a, *b}) if a.get(k) != b.get(k)]
-        out += {
-            "files": [f"{k} has changed" for k in changed],
-            "environment": [
-                f"{k} was {a.get(k, 'absent')} and is {b.get(k, 'absent')}"
-                for k in changed
-            ],
-            "trees": [
-                f"{k} at commit {now['commit']} is not {k} at commit {before['commit']}"
-                for k in changed
-            ],
-        }[part]
-    return out
+    if not usable(before):
+        return ["the earlier record of the code is not complete"]
+    return code_changes(before, now) + environment_changes(before, now)
+
+
+def changed_files(before: Mapping, root: Path = ROOT) -> list[str]:
+    """Every file with code or a configuration that differs from an earlier commit."""
+    if before["trees"] == record()["trees"] and before["files"] == record()["files"]:
+        return []
+    where = [*TREES, f"{TOP}.py"]
+    try:
+        found = _git(
+            root, "diff", "--name-only", "--no-renames", before["commit"], "--", *where
+        )
+    except (TypeError, subprocess.CalledProcessError):
+        raise ValueError(
+            f"commit {before['commit']} is not in this checkout, so nobody can say "
+            "what has changed since then; fetch it"
+        ) from None
+    return sorted(found)
 
 
 def unfit(state: Mapping) -> str:
@@ -205,5 +308,8 @@ def unfit(state: Mapping) -> str:
         found = changes()
         more = f" and {len(found) - 1} more" if len(found) > 1 else ""
         named = f" ({found[0]}{more})" if found else ""
-        return f"the checkout differs from its commit{named}; use a fresh one"
+        return (
+            f"the checkout differs from its commit{named}; commit, move or delete what "
+            "does not belong there, or use a fresh checkout"
+        )
     return ""

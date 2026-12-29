@@ -41,7 +41,8 @@ with real models and is reported as such.
 ## Methods
 
 A name ends in the repetition and the budget, for example `pysr.s0.common`. A method with a
-language model names it: `llm_sr.gemma-4-31b-it.s0.common`.
+language model names it: `llm_sr.gemma-4-31b-it.s0.common`. Repetitions are numbered from 0
+without a gap, and every budget of a method has the same number of them.
 
 | Method | Repetitions | Fitted on | Budget known |
 |---|---|---|---|
@@ -97,11 +98,14 @@ and 50.52 s on Jetstream2, so the limit is 65.305 minutes of one Jetstream2 proc
 3. **Error.** Mean squared error after time zero over the variance of all 16 clean fitting
    events with their starts. Equal weight per event, then per system.
 4. **Repetitions are averaged** within a method and a system. No repetition is chosen by its
-   error, and none is left out. If one of them has a failed event, the mean is withheld. The
-   median over the repetitions counts it as infinite.
+   error, and none is left out. **A mean is withheld if anything in it is missing. A median, a
+   lowest and a highest value count what is missing as infinite.** This holds for events,
+   systems and repetitions.
 5. **Report** coverage first, then the error of every system, the mean over the systems, the
    median system and the worst event. Two methods are compared on the events that both
-   forecast validly, after averaging the repetitions event by event.
+   forecast validly, after averaging the repetitions event by event. Valid events in which
+   nothing ever moves are counted, and the log of such a method is read: this can be a
+   fallback that nobody marked.
 6. No method is ever replaced by the best of several for a system, not among budgets, not
    among language models and not among the arms of the pipeline.
 7. **No pooling** with the 135 omitted events of the grouped halves or with the earlier 144
@@ -111,6 +115,31 @@ and 50.52 s on Jetstream2, so the limit is 65.305 minutes of one Jetstream2 proc
 
 A failure of a computer or of a service is repeated and noted. It is never booked as a
 failure of the method.
+
+## What decides, fixed before the announcement ☐
+
+Without this section somebody could choose the most convenient number afterwards. It is a
+proposal by Claude Code and needs the agreement of all.
+
+1. **Primary budget: `common`.** All methods then had the same processor time. The table with
+   the published budgets stands beside it and shows whether the limit hurt a baseline.
+2. **Primary language model: `gpt-oss-120b`.** The other two show whether a conclusion depends
+   on it.
+3. **One entry of the pipeline is named as primary** before the announcement, ☐ by Orion. The
+   other entries are reported beside it.
+4. **Primary number:** for every system the median error of a method over its repetitions.
+   From these follow the number of systems on which the pipeline is lower than a baseline, and
+   the median over the nine systems.
+5. **We write "better than" a baseline only if** the pipeline is lower on at least eight of
+   the nine systems (two-sided sign test, p = 0.04) and in the median system, with both
+   budgets. "Better than all baselines" needs this for each of them. In every other case we
+   report the numbers without these words. With nine systems a smaller difference proves
+   nothing, in either direction. The scorer writes all of this into `paired.csv`.
+6. **Withheld consequences:** the share of informative withheld components that match, over all
+   repetitions. A failed component counts as not matched. The table is
+   `consequences_over_repetitions.csv`.
+7. Everything else, such as the state-space model, the historical arms, the other language
+   models and the strata by start and command, is described and decides nothing.
 
 ## Order of work
 
@@ -132,17 +161,18 @@ What follows:
 | 3 | development comparison | digests of the study and of the hand-ins, then the result |
 | 4 | announcement of the final test, with the same models | announcement and time stamp |
 | 5 | the final test, as the guide says | digests, then the result |
-| 6 | another person repeats step 5 | whether all digests are the same |
+| 6 | another person repeats step 5 with one command, and then the forecasts | what `repeat` prints |
 
 No model may change between steps 3 and 4. A change after the development comparison would
 use its result, so it gets another name and says so.
 
-The commands of step 3, in the agreed commit and with the first line of the guide. The file
-`methods.txt` holds one name per line.
+The commands of step 3, in the agreed commit and with the first lines of the guide. The file
+`methods.txt` holds one name per line. It lies outside the checkout, because the commands
+refuse a checkout with files that do not belong to it.
 
 ```bash
 V="$HOME/development-comparison"
-python -m scripts.benchmark_expansion.custodian develop --study "$V/study" --handout "$V/handout" --methods @methods.txt
+python -m scripts.benchmark_expansion.custodian develop --study "$V/study" --handout "$V/handout" --methods "@$V/methods.txt"
 python -m scripts.state_space_baseline.issue forecast --run output/state-space-qualification-1 --handout "$V/handout" --output "$V/baseline"
 ```
 
@@ -156,5 +186,6 @@ itself a development comparison and cannot be formal.
 - ☐ Orion: the entries of the pipeline with the three language models, their number of
   repetitions, and how their processor time is measured.
 - ☐ Orion: the list of the pipeline's models with `entry`, `packet`, `sha256` and `program`,
-  the commit and command that forecast with them.
+  the full commit and the command that forecast with them.
+- ☐ All: the section "What decides", with one primary entry of the pipeline.
 - ☐ All: a date for the announcement. The last external baseline ends between 2 and 6 January.

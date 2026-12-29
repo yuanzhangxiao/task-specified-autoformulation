@@ -29,6 +29,7 @@ FINAL_TEST = {
     "purpose": study.FINAL,
     "announcement_sha256": "a" * 64,
     "commitment_sha256": "c" * 64,
+    "drawn_from": {"round": 14_000_000, "time": "2024-12-21T17:49:24Z"},
 }
 
 
@@ -397,6 +398,19 @@ def test_huge_numbers_fail_and_do_not_stop_the_other_methods(root, tmp_path):
     assert {r["outcome"] for r in result["consequences"]["wild"]} == {"miss"}
 
 
+def test_a_curve_that_never_moves_is_counted(example):
+    """A program that holds the start after a failure may forget to say so."""
+    counted = {
+        (r["method"], r["system"], r["events"]): int(r["valid_but_constant"])
+        for r in _rows(example / "results", "coverage")
+    }
+    assert counted["constant", "all systems", "all requests"] == 11
+    assert counted["constant", "rod", "challenges"] == 1
+    moving = {k: v for k, v in counted.items() if k[0] == "model" and v}
+    assert all("controls" in k[2] or "all" in k[2] for k in moving)
+    assert counted["model", "all systems", "forecast events"] == 0
+
+
 def test_a_challenge_at_the_wrong_level_is_visible_in_the_tables(root, tmp_path):
     """Claims read the response from the run's own level, so they do not see it."""
     name = _named(root, "rod")
@@ -553,6 +567,17 @@ def test_the_published_digest_covers_the_roster(root):
             lambda v: v.update(FINAL_TEST, correction="a typo"),
             "the correction of the code is not described",
         ),
+        (lambda v: v.update(FINAL_TEST, drawn_from=None), "names the round from which"),
+        (
+            lambda v: v.update(FINAL_TEST, drawn_from={"round": 1, "time": "now"}),
+            "does not belong to its time",
+        ),
+        (
+            lambda v: v.update(FINAL_TEST, drawn_from={"round": "1", "time": "now"}),
+            "'1' is no round",
+        ),
+        (lambda v: v.update(drawn_from={}), "only a final test is announced"),
+        (lambda v: v["source"].update(commit="a" * 40), "does not say which code"),
         (lambda v: v.update(announcement_sha256="a" * 64), "only a final test is"),
         (lambda v: v.update(correction={"reason": "x"}), "only a final test is"),
         (lambda v: v.update(commitment_sha256="0" * 64), "no schedule was locked"),
@@ -617,6 +642,9 @@ def test_a_receipt_waits_until_every_hand_in_is_usable(root):
     ):
         model.write_text(content)
         refused(f"submissions/model/{name}.json: ", words)
+    empty = json.loads(text) | {"events": {}}  # a broken export used to be sealed
+    model.write_text(json.dumps(empty))
+    refused(f"submissions/model/{name}.json: holds no event")
     model.unlink()
     model.mkdir()
     refused(f"submissions/model/{name}.json: the submission is not a readable file")
@@ -658,7 +686,8 @@ def test_the_custodian_sees_what_is_accepted_as_failed(
     model.write_text(model.read_text()[:300])
     _command(monkeypatch, "receive", "--study", f"{root}", "--final")
     said = capsys.readouterr().out
-    assert "model: 2 of 2 files" in said and "accepted as it is:" in said
+    assert "model: 2 of 2 files, 6 of 11 events valid" in said
+    assert "accepted as it is:" in said
     assert f"- submissions/model/{name}: unreadable submission" in said
     evaluate.score(root, tmp_path / "out")
     result = json.loads((tmp_path / "out" / "result.json").read_text())
@@ -828,7 +857,12 @@ def test_a_study_is_scored_by_the_code_that_built_it(root, tmp_path):
         (lambda s: s["files"].update({path: "0"}), f"{path} has changed"),
         (lambda s: s["files"].pop(path), f"{path} has changed"),
         (lambda s: s["environment"].update(numpy="1.0"), "numpy was 1.0 and is"),
-        (lambda s: s["trees"].update(src="0"), "src at commit"),
+        (lambda s: s["trees"].update(src="0"), "something in src has changed"),
+        (lambda s: s.update(draw="0"), "the events that are drawn have changed"),
+        (
+            lambda s: s["environment"].update({"matrix library": "x"}),
+            "matrix library was x and is",
+        ),
     ):
         shutil.copytree(root, tmp_path / "copy")
         _restudy(tmp_path / "copy", lambda v, c=change: c(v["source"]))
@@ -840,7 +874,7 @@ def test_a_study_is_scored_by_the_code_that_built_it(root, tmp_path):
         assert record["formal"] is False
         assert words in record["changes_since_the_study_was_built"][0]
         assert "the code that built the study" in record["missing_conditions"]
-        assert record["scored_by"] == provenance.record()
+        assert record["scored_by"] == provenance.identity()
         shutil.rmtree(tmp_path / "copy")
         shutil.rmtree(tmp_path / "out")
 
@@ -857,7 +891,7 @@ def final(root, monkeypatch):
     monkeypatch.setattr(study, "_as_registered", lambda *_: None)
     clean = provenance.record() | {"commit": "a" * 40, "clean": True}
     monkeypatch.setattr(provenance, "record", lambda: json.loads(json.dumps(clean)))
-    _restudy(root, lambda v: v.update(FINAL_TEST, source=provenance.record()))
+    _restudy(root, lambda v: v.update(FINAL_TEST, source=provenance.identity()))
     return root
 
 
@@ -878,7 +912,7 @@ def test_a_formal_score_needs_every_condition(final, tmp_path, monkeypatch, caps
     seal_it = ["receive", "--study", f"{final}", "--design-sha256", digest]
     _command(monkeypatch, *seal_it)
     printed = capsys.readouterr().out
-    assert "model: 2 of 2 files" in printed
+    assert "model: 2 of 2 files, 11 of 11 events valid" in printed
     receipt = printed.split()[-1]
     assert len(receipt) == 64 and receipt == evaluate.receive(final, digest)
     given = {
@@ -932,6 +966,7 @@ def test_the_tables_travel_with_their_standing(final, tmp_path):
         "repetitions.csv",
         "coverage.csv",
         "consequences.csv",
+        "consequences_over_repetitions.csv",
         "paired.csv",
     }
     assert result["tables_sha256"] == {
@@ -948,7 +983,7 @@ def test_only_a_final_test_can_be_formal(final, tmp_path, monkeypatch, purpose):
     """All other conditions hold. The word would still mean something else."""
     monkeypatch.setattr(study, "PHASES", {})  # the example has test events only
     named = {"commitment_sha256": "c" * 64 if purpose == study.REHEARSAL else None}
-    named |= {"purpose": purpose, "announcement_sha256": None}
+    named |= {"purpose": purpose, "announcement_sha256": None, "drawn_from": None}
     _restudy(final, lambda v: v.update(named))
     _, digest = study.load(final)
     receipt = evaluate.receive(final, digest)
@@ -1285,8 +1320,9 @@ def test_a_study_is_built_only_from_what_was_locked(rehearsal, tmp_path):
         build({"source": None})
     with pytest.raises(ValueError, match="is no commitment"):
         build({"note": "x"})
+    drawn = {"announcement_sha256": "a" * 64, "value": {}}
     with pytest.raises(ValueError, match="were locked for a final test"):
-        build({"purpose": study.FINAL})
+        build({"purpose": study.FINAL, "drawn_from": drawn})
     swapped = dict(
         zip(systems, reversed(locked["schedule_sha256"].values()), strict=True)
     )
@@ -1317,7 +1353,7 @@ def test_a_study_is_built_only_from_what_was_locked(rehearsal, tmp_path):
 def test_the_builder_refuses_another_training_packet(rehearsal, tmp_path, monkeypatch):
     folder, _, systems = rehearsal
     monkeypatch.setattr(custodian, "_registered", lambda system: "packet_0")
-    with pytest.raises(RuntimeError, match="not the published training packet"):
+    with pytest.raises(ValueError, match="the training packet made here is not the"):
         custodian.build(
             folder / "private",
             folder / "commitment.json",
@@ -1343,10 +1379,12 @@ def test_the_builder_command_wants_a_clean_checkout_and_an_announcement(
     monkeypatch.setattr(custodian.announce, "read", lambda path: announced)
     dirty = provenance.record() | {"commit": "a", "clean": False}
     monkeypatch.setattr(provenance, "record", lambda: dirty)
-    with pytest.raises(SystemExit, match="nothing was built: the checkout differs"):
+    with pytest.raises(SystemExit, match="no study was built: the checkout differs"):
         custodian.main()
     monkeypatch.setattr(provenance, "record", lambda: dirty | {"clean": True})
-    monkeypatch.setattr(custodian, "build", lambda *a: seen.append(a) or "digest")
+    monkeypatch.setattr(
+        custodian, "build", lambda *a, packets: seen.append(a) or "digest"
+    )
     custodian.main()
     assert seen[0][-1] is announced
     assert "registered methods: linear, model" in capsys.readouterr().out
@@ -1358,7 +1396,9 @@ def test_a_long_list_of_methods_can_stand_in_a_file(tmp_path, monkeypatch, capsy
     monkeypatch.setattr("sys.argv", [*words, "--methods", f"@{tmp_path}/methods.txt"])
     clean, seen = provenance.record() | {"commit": "a", "clean": True}, []
     monkeypatch.setattr(provenance, "record", lambda: clean)
-    monkeypatch.setattr(custodian, "develop", lambda *a: seen.append(a) or "digest")
+    monkeypatch.setattr(
+        custodian, "develop", lambda *a, packets: seen.append(a) or "digest"
+    )
     custodian.main()
     assert seen[0][-1] == ["pysr.s0.common", "pysr.s1.common"]
     assert "registered methods: pysr.s0.common, pysr" in capsys.readouterr().out

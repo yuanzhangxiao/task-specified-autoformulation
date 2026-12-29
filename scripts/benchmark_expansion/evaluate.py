@@ -41,7 +41,13 @@ the other events as it is.
 
 ``valid_beyond_range`` counts valid events that exceed the largest possible value of an
 output, for example a fraction above one. The public task cannot state that bound, so
-the count stands beside the score and changes nothing.
+the count stands beside the score and changes nothing. ``valid_but_constant`` counts
+valid events in which no output ever leaves its start. For a method that should move
+this can be a fallback that nobody marked. The count changes nothing either.
+
+**Means and medians.** A mean is withheld if anything in it is missing. A median, a
+lowest and a highest value count what is missing as infinite. This holds for events,
+systems and repetitions.
 
 ``scores.json`` names private events. The other files do not: ``result.json`` says what
 kind of result this is, which hand-ins could not be used, and holds the digests of the
@@ -64,7 +70,7 @@ import re
 from collections.abc import Iterable, Mapping
 from hashlib import sha256
 from itertools import combinations
-from math import inf, isfinite
+from math import comb, isfinite
 from pathlib import Path
 from statistics import fmean, median
 
@@ -163,22 +169,26 @@ def read_submissions(root: Path, cases: Iterable[Case]) -> tuple[dict, dict]:
     return verdicts, files
 
 
-def arrivals(files: Mapping[str, dict]) -> list[str]:
-    """One line per method with the number of files that have arrived."""
-    return [
-        f"{method}: {sum(d is not None for d in f['sha256'].values())}"
-        f" of {len(f['sha256'])} files"
-        for method, f in files.items()
-    ]
+def arrivals(verdicts: Mapping, files: Mapping[str, dict]) -> list[str]:
+    """One line per method: which files have arrived, and how much of them is usable."""
+    out = []
+    for method, f in files.items():
+        came = sum(d is not None for d in f["sha256"].values())
+        found = [v.coverage() for v in verdicts[method].values()]
+        valid, asked = (sum(c[k] for c in found) for k in ("valid", "requested"))
+        out.append(
+            f"{method}: {came} of {len(found)} files, {valid} of {asked} events valid"
+        )
+    return out
 
 
 def unsettled(root: Path, verdicts: Mapping, files: Mapping[str, dict]) -> list[str]:
     """What the custodian has to put right, or to accept, before the sealing.
 
     A file that is refused as a whole counts, because a broken download and a file under
-    the wrong name look like that. So does a file that names no method, because nobody
-    would notice if it lay in the wrong folder. A single event that fails does not
-    count: that is a matter of the method.
+    the wrong name look like that. So does a file without any event, and one that names
+    no method, because nobody would notice if it lay in the wrong folder. A single event
+    that fails does not count: that is a matter of the method.
     """
     folder = Path("submissions")
     out = [f"{folder / n} belongs to no method" for n in hand_ins(root)[1]]
@@ -195,6 +205,10 @@ def unsettled(root: Path, verdicts: Mapping, files: Mapping[str, dict]) -> list[
                 out.append(f"{place}: {'; '.join(found.problems)}")
             elif f["sha256"][packet] and found.method is None:
                 out.append(f"{place}: names no method, so nobody would see an exchange")
+            elif f["sha256"][packet] and not any(
+                e.status != "missing" for e in found.events.values()
+            ):
+                out.append(f"{place}: holds no event")
         if missing := [k for k, d in f["sha256"].items() if d is None]:
             out.append(f"{folder / method} has no file for {', '.join(missing)}")
     return out
@@ -230,7 +244,7 @@ def receive(root: Path, expected: str | None = None, final: bool = False) -> str
     return digest
 
 
-def _received(root: Path, design: str, files: Mapping[str, dict]) -> str | None:
+def as_received(root: Path, design: str, files: Mapping[str, dict]) -> str | None:
     """Digest of the sealed hand-ins, or None if nothing was sealed."""
     path = root / RECEIVED
     if not path.exists():
@@ -316,6 +330,7 @@ def coverage_table(
                     and r["role"] in accuracy.GROUPS[group]
                 ]
                 row["valid_beyond_range"] = sum(map(accuracy.beyond_range, chosen))
+                row["valid_but_constant"] = sum(map(accuracy.never_moves, chosen))
                 error = {"nmse": None, "raw_nmse": None}
                 if group != "all requests" and part["requested"]:
                     families = dict.fromkeys((r["system"] for r in chosen), "")
@@ -355,10 +370,8 @@ def table(scores: Mapping[str, dict], coverage: Iterable[Mapping]) -> list[dict]
 def repetition_table(scores: Mapping[str, dict]) -> list[dict]:
     """One row per method and system over the repetitions of the method.
 
-    The mean is withheld if one repetition has no complete error. The median counts
-    such a repetition as infinite, so it says something as long as most of them are
-    complete. ``median_system_nmse`` is the median over the systems of their medians.
-    No repetition is chosen, and none is left out.
+    ``median_system_nmse`` is the median over the systems of their medians. No
+    repetition is chosen, and none is left out.
     """
 
     def error(name: str, system: str) -> float | None:
@@ -372,29 +385,62 @@ def repetition_table(scores: Mapping[str, dict]) -> list[dict]:
         for system in (*scores[runs[0]]["systems"], EVERY):
             errors = [error(run, system) for run in runs]
             done = [e for e in errors if e is not None]
-            counted = [inf if e is None else e for e in errors]
             row = {"method": method, "system": system, "repetitions": len(errors)}
             row |= {"complete": len(done), "nmse": None}
             if len(done) == len(errors):
                 row["nmse"] = fmean(done)
-            row |= {"median_nmse": median(counted), "lowest_nmse": min(counted)}
-            row |= {"highest_nmse": max(counted), "median_system_nmse": None}
-            if system == EVERY:
-                row["median_system_nmse"] = median(medians)
+            for name, kind in (("median", median), ("lowest", min), ("highest", max)):
+                row[f"{name}_nmse"] = accuracy.ranked(kind, errors)
+            row["median_system_nmse"] = median(medians) if system == EVERY else None
             medians.append(row["median_nmse"])
             rows.append(row)
     return rows
 
 
-def paired_table(paired: Mapping[tuple[str, str], Mapping]) -> list[dict]:
-    """Two methods on the events that both forecast validly, without event names."""
+def over_repetitions(records: Mapping[str, list[dict]]) -> dict[str, list[dict]]:
+    """The outcomes of all repetitions of a method together, by its name.
+
+    Every repetition was asked for the same components, so the shares of the table are
+    then the means over the repetitions.
+    """
+    return {
+        method: [r for run in runs for r in records[run]]
+        for method, runs in study.repeated(records).items()
+    }
+
+
+def sign_test(wins: int, losses: int) -> float:
+    """How often two equally good methods would split so unevenly, two-sided."""
+    size, fewer = wins + losses, min(wins, losses)
+    return min(1.0, sum(comb(size, i) for i in range(fewer + 1)) / 2 ** (size - 1))
+
+
+def paired_table(
+    paired: Mapping[tuple[str, str], Mapping], repetitions: Iterable[Mapping]
+) -> list[dict]:
+    """Two methods event by event and system by system, without event names.
+
+    The first part covers the events that both forecast validly. The second compares the
+    medians over the repetitions on every system, so a method that failed there loses.
+    """
+    medians: dict[str, list[float]] = {}
+    for r in repetitions:
+        if r["system"] != EVERY:
+            medians.setdefault(r["method"], []).append(r["median_nmse"])
     rows = []
     for (first, second), found in paired.items():
         whole = found["strata"]["all"]
         row = {"first": first, "second": second, "requested": found["requested"]}
         row |= {k: whole[k] for k in ("pairs", "first_better", "ties")}
         names = ("first_mean_by_system", "second_mean_by_system")
-        rows.append(row | {f"{k}_nmse": whole[k] for k in names})
+        row |= {f"{k}_nmse": whole[k] for k in names}
+        both = list(zip(medians[first], medians[second], strict=True))
+        wins, losses = sum(a < b for a, b in both), sum(a > b for a, b in both)
+        row |= {"systems": len(both), "first_better_systems": wins}
+        row |= {"second_better_systems": losses, "sign_test_p": sign_test(wins, losses)}
+        for name, values in (("first", medians[first]), ("second", medians[second])):
+            row[f"{name}_median_system_nmse"] = median(values)
+        rows.append(row)
     return rows
 
 
@@ -497,10 +543,7 @@ def missing_conditions(
             "the place and date of the publications (--published, with the year)",
         ),
         (bool(provenance.differences(built, now)), "the code that built the study"),
-        (
-            not isinstance(built["commit"], str) or built["clean"] is not True,
-            "a study that was built from a clean checkout",
-        ),
+        (built["clean"] is not True, "a study that was built from a clean checkout"),
         (
             not now["clean"],
             f"a clean checkout of the agreed commit ({provenance.unfit(now)})",
@@ -524,7 +567,7 @@ def score(
     """
     cases, digest = load(root, expected, same_code=not development)
     verdicts, files = read_submissions(root, cases)
-    received, protocol = _received(root, digest, files), study.protocol(root)
+    received, protocol = as_received(root, digest, files), study.protocol(root)
     if receipt is not None and receipt != received:
         raise KeyFault("the sealed hand-ins differ from their published digest")
     if not (root / SCORED).exists():
@@ -550,6 +593,7 @@ def score(
         "purpose": protocol["purpose"],
         "formal": protocol["purpose"] == study.FINAL and not lacking,
         "missing_conditions": lacking,
+        "drawn_from": protocol["drawn_from"],
         "announcement_sha256": protocol["announcement_sha256"],
         "commitment_sha256": protocol["commitment_sha256"],
         "correction_after_the_announcement": protocol["correction"],
@@ -562,7 +606,7 @@ def score(
         "unsettled_hand_ins": unsettled(root, verdicts, files),
         "built_by": protocol["source"],
         "changes_since_the_study_was_built": changed,
-        "scored_by": provenance.record() if changed else "the same code",
+        "scored_by": provenance.identity() if changed else "the same code",
     }
     result = {
         "study": standing
@@ -574,6 +618,9 @@ def score(
         "paired": {f"{a} against {b}": found for (a, b), found in paired.items()},
         "consequences": claims,
         "consequence_counts": outcomes,
+        "consequence_counts_over_repetitions": consequence_table(
+            over_repetitions(claims)
+        ),
     }
     rows = table(scores, coverage)
     tables = {
@@ -581,7 +628,10 @@ def score(
         "repetitions.csv": _csv(result["repetitions"]),
         "coverage.csv": _csv(coverage),
         "consequences.csv": _csv(outcomes),
-        "paired.csv": _csv(paired_table(paired)),
+        "consequences_over_repetitions.csv": _csv(
+            result["consequence_counts_over_repetitions"]
+        ),
+        "paired.csv": _csv(paired_table(paired, result["repetitions"])),
     }
     digests = {k: sha256(v.encode()).hexdigest() for k, v in tables.items()}
     texts = tables | {
@@ -606,7 +656,7 @@ def _command(args: argparse.Namespace) -> None:
     if args.command == "receive":
         cases, _ = load(args.study, args.design_sha256)
         verdicts, files = read_submissions(args.study, cases)
-        print("\n".join(arrivals(files)))
+        print("\n".join(arrivals(verdicts, files)))
         digest = receive(args.study, args.design_sha256, args.final)
         if left := unsettled(args.study, verdicts, files):
             print("accepted as it is:\n- " + "\n- ".join(left))

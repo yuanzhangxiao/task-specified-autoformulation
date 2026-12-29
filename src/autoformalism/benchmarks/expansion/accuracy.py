@@ -7,10 +7,11 @@ Noise, thinning, renaming and extra sensors never change the scale, because it a
 comes from the clean version of the fitting events.
 
 A mean over an incomplete roster is withheld, and the counts say why: missing, failed
-or invalid events, or an output without variance in the fitting events. An error beyond
-the floating-point range is infinite, the worst possible score, and never drops out. A
-raw error keeps the numbers of complete curves that break their start or value
-constraint. It is a diagnostic, never a substitute for the score.
+or invalid events, or an output without variance in the fitting events. A median and a
+worst value count such an event as infinite, so they still say something if most events
+are there. An error beyond the floating-point range is infinite, the worst possible
+score, and never drops out. A raw error keeps the numbers of complete curves that break
+their start or value constraint. It is a diagnostic, never a substitute for the score.
 
 A new start or command level outside the fitting range asks for extrapolation, so
 those events are reported apart. The two flags are independent.
@@ -20,15 +21,18 @@ withheld consequences, so their coverage is counted apart and never hidden behin
 complete forecast.
 
 A valid forecast can still leave the range that a quantity has by its meaning, such as a
-fraction above one (see :mod:`ranges`). Such events are counted beside the valid ones.
-The count changes no error and no validity.
+fraction above one (see :mod:`ranges`). It can also be a curve that never moves. That is
+the honest answer of some models, but also what a program writes when its model failed
+and nobody marked the event. Both kinds are counted beside the valid events. The counts
+change no error and no validity.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from math import fsum, isfinite
+from math import fsum, inf, isfinite
+from statistics import median
 
 import numpy as np
 
@@ -144,6 +148,12 @@ def _mean(values: Iterable[float | None]) -> float | None:
     return _complete(np.mean, values)
 
 
+def ranked(statistic: Callable, values: Iterable[float | None]) -> float | None:
+    """A median or an extreme. A value that is missing counts as infinite."""
+    values = [inf if v is None else v for v in values]
+    return float(statistic(values)) if values else None
+
+
 def event_record(
     truth: Mapping,
     forecast: Forecast,
@@ -174,6 +184,8 @@ def event_record(
         "command_outside": bool(outside["command"]),
         "outside": outside,
         "beyond_range": ranges.beyond(forecast.targets, upper_bounds or {}),
+        "constant": bool(forecast.targets)
+        and all(bool(np.all(y == y[0])) for y in forecast.targets.values()),
     }
 
 
@@ -243,6 +255,11 @@ def beyond_range(record: Mapping) -> bool:
     return record["status"] == "valid" and bool(record.get("beyond_range"))
 
 
+def never_moves(record: Mapping) -> bool:
+    """Is this event valid although every output only stays at its start?"""
+    return record["status"] == "valid" and bool(record.get("constant"))
+
+
 def summarize(records: Iterable[Mapping]) -> dict:
     """Coverage and error of one system for all events and for every stratum.
 
@@ -263,8 +280,8 @@ def summarize(records: Iterable[Mapping]) -> dict:
             "fallback": sum(r["fallback"] for r in rows),
             "nmse": _mean(r["nmse"] for r in rows),
             "raw_nmse": _mean(r["raw_nmse"] for r in rows),
-            "median_nmse": _complete(np.median, (r["nmse"] for r in rows)),
-            "worst_nmse": _complete(np.max, (r["nmse"] for r in rows)),
+            "median_nmse": ranked(median, (r["nmse"] for r in rows)),
+            "worst_nmse": ranked(max, (r["nmse"] for r in rows)),
         }
     return out
 
@@ -273,8 +290,9 @@ def suite(records: Iterable[Mapping], families: Mapping[str, str]) -> dict:
     """Equal weight per system, then per equation family, for every stratum.
 
     A system without events in a stratum does not enter it. A system with an
-    incomplete stratum withholds the mean of all. A mean can rest on a few systems and
-    events, so the median system and the worst event stand beside it.
+    incomplete stratum withholds the mean of all, and counts as infinite in the median.
+    A mean can rest on a few systems and events, so the median system and the worst
+    event stand beside it.
     """
     grouped: dict[str, list] = {}
     for r in records:
@@ -291,12 +309,8 @@ def suite(records: Iterable[Mapping], families: Mapping[str, str]) -> dict:
             for k, v in rows.items():
                 groups.setdefault(families[k], []).append(v[key])
             means[f"{key}_by_family"] = _mean(_mean(g) for g in groups.values())
-        means["nmse_median_system"] = _complete(
-            np.median, (v["nmse"] for v in rows.values())
-        )
-        means["worst_nmse"] = _complete(
-            np.max, (v["worst_nmse"] for v in rows.values())
-        )
+        means["nmse_median_system"] = ranked(median, (v["nmse"] for v in rows.values()))
+        means["worst_nmse"] = ranked(max, (v["worst_nmse"] for v in rows.values()))
         overall[name] = {
             "systems": len(rows),
             "complete_systems": sorted(

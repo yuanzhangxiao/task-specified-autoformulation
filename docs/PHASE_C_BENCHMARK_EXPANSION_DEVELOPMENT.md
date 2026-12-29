@@ -16,8 +16,9 @@ halves. Revision 2.4 gives credit for behaviour to valid curves only, separates 
 sentence states from stronger readings of it, refuses windows that leave their run, binds
 the purpose, the list of methods and the code to a study, and declares the largest
 possible value of every fraction. Revision 2.5 draws the final test from a public random
-number that is announced together with all finished models, so nobody has to keep a secret.
-It also counts a fallback as a failed event and averages the repetitions of a method.
+number that is announced together with all finished models, so nobody has to keep a secret,
+and lets everybody repeat it with one command on any computer. It also counts a fallback as a
+failed event and averages the repetitions of a method.
 **The systems and all 136 training packets are those of revision 2.1**, bit for bit; tests
 pin the identities of the nine primary packets.
 
@@ -178,16 +179,21 @@ Every error is measured against the key, so a faulty key still gives a plausible
   families, shared outputs, largest values, roles, time scales and claims have to be the
   registered ones, and a control has to keep every input still. The builder itself
   compares each written event with its schedule. Only an invented example may define its
-  own systems. These checks find mistakes. They cannot stop a dishonest custodian.
+  own systems. These checks find mistakes. Whoever wants to cheat could still write other
+  files. The command `repeat` finds that for a final test, because it computes everything
+  again.
 - **`protocol.json` holds the purpose of the study, the complete list of methods and the
   code.** A method that hands in nothing stays in every table with all events missing. A
   folder of a method that was not registered stops the scoring. The code is recorded as
-  the Git commit, Git's digests of the folders with code and configurations, the digest of
-  every file that decides a schedule, a packet, a truth or a score, and the versions of
-  Python and the numerical packages. The same record is published with the locked
-  schedules and compared when a study is built and when it is scored. A later commit that
-  only adds a document, such as a published digest, changes none of it. Every module that
-  Python has loaded has to be the file of this checkout that belongs to its name.
+  Git's digests of the folders with code and configurations, the digest of every file that
+  decides a schedule, a packet, a truth or a score, the digest of a trial draw, the
+  versions of Python and the numerical packages, the library that multiplies matrices, and
+  the last digits of four fixed solutions. The same record is published with the locked
+  schedules and compared when a study is built and when it is scored. The commit itself
+  stands in the announcement only. A later commit that only adds a document, such as a
+  published digest, therefore changes no file of a study. Every module that Python has
+  loaded has to be the file of this checkout that belongs to its name, and an ignored file
+  that could be a module counts as a change.
 
 A fault stops the scoring with a diagnostic and leaves no partial result. It is never
 booked as a method's failure.
@@ -198,14 +204,24 @@ hand-ins that were sealed before the first score, and a clean checkout with the 
 built the study. The program compares digests. It cannot check a date, and the result says
 so. The same command scores a development comparison or a rehearsal, and the result keeps
 that name. The schedules of a rehearsal are marked and cannot serve a final test.
-`result.json` holds the purpose, the missing conditions, a correction of the code after the
-announcement, the hand-ins that could not be used and the digests of all tables.
+`result.json` holds the purpose, the round of the draw, the missing conditions, a correction
+of the code after the announcement, the hand-ins that could not be used and the digests of
+all tables.
 
 **Repetitions.** `pysr.s0.common` and `pysr.s1.common` are two repetitions of
-`pysr.common`. `scores.csv` lists each of them. `repetitions.csv` gives every method its
-mean over them, which is withheld if one of them is incomplete, and a median that counts an
-incomplete one as infinite. `paired.csv` compares methods after averaging their repetitions
-event by event.
+`pysr.common`. They are numbered from 0 without a gap, every budget has the same number of
+them, and names that differ in upper case only are refused. Otherwise a repetition could be
+missing or stand alone without anybody noticing. `scores.csv` lists each of them.
+`repetitions.csv` gives every method its mean and its median over them. `paired.csv` compares
+two methods event by event after averaging their repetitions, and system by system with
+their medians and a sign test. `consequences_over_repetitions.csv` counts the consequences of
+all repetitions of a method together.
+
+**Other computers give other last digits.** numpy alone has two official versions for a Mac.
+The largest difference of a true answer between those two, or between a Mac and Linux, was
+2.5e-13 training SD, but thousands of last digits differ and so does every digest. `repeat`
+therefore compares numbers, which have to agree to nine digits, and reads the nine training
+packets from the published study. On the same kind of computer all digests are the same.
 
 ## Forecast error and coverage
 
@@ -221,9 +237,12 @@ systems then get equal weight, one level at a time; a second mean weights equati
 families equally. Noise, thinning, names and extra sensors never change the scale, and
 extra sensors are reported apart.
 
-- **An incomplete mean is withheld**, and the counts say why. A complete curve that
-  breaks its start or constraint keeps a separate raw error, never a score. An error
-  beyond the floating-point range is infinite and never drops out.
+- **An incomplete mean is withheld**, and the counts say why. A median, a lowest and a
+  highest value count what is missing as infinite. A complete curve that breaks its start or
+  constraint keeps a separate raw error, never a score. An error beyond the floating-point
+  range is infinite and never drops out.
+- **Valid curves that never move are counted** (`valid_but_constant`). For a method that
+  should move, this can be a held start that nobody marked as a fallback.
 - **Events whose start lies outside the fitting range are reported apart**, next to the
   pooled mean. A command outside the fitting range is a second, independent flag.
 - `paired` compares two methods on the events that both forecast validly, with equal
@@ -466,7 +485,10 @@ particular hidden state.
 | Revision 2.3 against 2.2 | 136 of 136 packet identities, all 288 reference statuses and all outcomes of the simple control unchanged, and all 6,300 reference statuses on 540 new throwaway panels. The references of returns and declines move by about 0.01%, because these now have to hold throughout the last readings |
 | Revision 2.4 against 2.3 | 136 of 136 packet identities, all 288 reference statuses, all outcomes of the simple control and all split counts unchanged, and all 6,300 reference statuses on 540 new throwaway panels |
 | Revision 2.5 against 2.4 | the files that make systems, packets, schedules, truths, claims and readings are the same. Changed are the key of the final test, the rule for a fallback and the tables over repetitions |
-| Beacon of the final test | two relays of different operators give the same round. The signature of one past round is valid under the chain's public key, checked with an independent library, and not valid for the next round |
+| Beacon of the final test | two relays of different operators give the same round. The signature of one past round is valid under the chain's public key, checked with an independent library, and not valid for the next round. The same signature plus a point outside the group, which a pairing alone accepts, is refused |
+| Time stamp of the announcement | our reader and the official client lead four stamps to the same blocks, one of them made on 28 December. Two explorers of the chain confirm them |
+| A complete final test with a round of the past and invented hand-ins, repeated from its files | on the same Mac with later commits in between: all digests the same. With another official version of numpy, and on Linux with another Python: the same numbers, largest difference 8e-15 of a curve, tables identical |
+| Attack on revision 2.5 by a separate agent | nine groups of findings, among them a signature check that accepted forged values, digests that changed with a later commit, and true answers that could be altered after the build. All are repaired and have tests |
 | 864 forecast records of a separate development pilot | validity, start flags and errors agree with an independently written checker (errors within 1e-15 relative) |
 | Rehearsal of the custodian's workflow on a throwaway schedule, nine systems | the truth matches every informative component without error and a constant output none; a lost control fails exactly the components that use it and no forecast event; a method that hands in nothing stays in every table; a repeat leaves every file unchanged |
 
@@ -483,7 +505,8 @@ python -m pytest -q tests/test_benchmark_expansion.py tests/test_expansion_scori
   tests/test_expansion_answer_key.py tests/test_expansion_accuracy.py \
   tests/test_expansion_study.py tests/test_expansion_clauses.py \
   tests/test_expansion_folds.py tests/test_expansion_provenance.py \
-  tests/test_expansion_announcement.py
+  tests/test_expansion_announcement.py tests/test_expansion_repeat.py \
+  tests/test_expansion_stamp.py
 python -m scripts.benchmark_expansion.invented_example --output "$EXAMPLE_FOLDER"
 python -m scripts.benchmark_expansion.describe --output "$TABLES_FOLDER"
 python -m scripts.benchmark_expansion.qualify --output "$NEW_FOLDER" \
@@ -512,8 +535,8 @@ stops at a missing file, at one in the wrong place and at one that is refused as
 until whoever runs it says that nothing more will come. All commands can be repeated after
 an interruption, and files that exist have to be identical.
 
-`docs/PHASE_C_FINAL_TEST.md` is the guide with all commands: `announce`, `lock_schedules`,
-`custodian build`, `evaluate receive` and `evaluate score`.
+`docs/PHASE_C_FINAL_TEST.md` is the guide with all commands: `announce`, `stamp`,
+`lock_schedules`, `custodian build`, `evaluate receive`, `evaluate score` and `repeat`.
 
 `python -m scripts.benchmark_expansion.custodian rehearse --folder NEW_FOLDER` runs all
 steps on a throwaway schedule with invented submissions, one of them without a control and

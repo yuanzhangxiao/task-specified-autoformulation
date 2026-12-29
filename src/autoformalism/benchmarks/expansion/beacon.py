@@ -17,7 +17,10 @@ the digest of its signature is not enough, because anybody can invent such a pai
 
 The scheme is ``bls-unchained-g1-rfc9380``: the message is the digest of the number of
 the round, written as eight bytes. The signature is a point of the group G1, and the
-public key of the chain one of G2.
+public key of the chain one of G2. A round has exactly one valid signature, so it does
+not matter where a value with a valid signature comes from. That holds only if the point
+is checked to lie in G1: the curve has many more points, and a pairing cannot tell a
+signature from the same signature plus one of those.
 """
 
 from __future__ import annotations
@@ -41,6 +44,7 @@ GENESIS, PERIOD = 1692803367, 3  # in seconds; round 1 came out at GENESIS
 RELAYS = ("https://api.drand.sh", "https://drand.cloudflare.com")
 DOMAIN = b"BLS_SIG_BLS12381G1_XMD:SHA-256_SSWU_RO_NUL_"
 FIELDS = {"round": None, "randomness": 64, "signature": 96}  # hexadecimal digits
+TIME = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def time_of(number: int) -> datetime:
@@ -48,6 +52,16 @@ def time_of(number: int) -> datetime:
     if type(number) is not int or number < 1:
         raise ValueError(f"{number!r} is no round")
     return datetime.fromtimestamp(GENESIS + (number - 1) * PERIOD, UTC)
+
+
+def written(moment: datetime) -> str:
+    """A time as it stands in all files."""
+    return moment.astimezone(UTC).strftime(TIME)
+
+
+def read_time(text: object) -> datetime:
+    """The time that :func:`written` wrote, and nothing that looks similar."""
+    return datetime.strptime(str(text), TIME).replace(tzinfo=UTC)
 
 
 def first_round(moment: datetime) -> int:
@@ -59,7 +73,8 @@ def first_round(moment: datetime) -> int:
 
 def check(value: object, number: int) -> dict:
     """The published value of one round, if it is whole and belongs to that round."""
-    if not isinstance(value, Mapping) or value.get("round") != number:
+    named = value.get("round") if isinstance(value, Mapping) else None
+    if type(named) is not int or named != number:  # 5.0 would give another key than 5
         raise ValueError(f"this is not round {number} of {NAME}")
     found = {k: value.get(k) for k in FIELDS}
     for field, digits in FIELDS.items():
@@ -76,6 +91,7 @@ def check(value: object, number: int) -> dict:
 def signed(value: Mapping) -> bool:
     """Did the holders of the chain's key sign this round? Needs ``py_ecc``."""
     try:
+        from py_ecc.bls.g2_primitives import subgroup_check
         from py_ecc.bls.hash_to_curve import hash_to_G1
         from py_ecc.bls.point_compression import decompress_G1, decompress_G2
         from py_ecc.optimized_bls12_381 import G2, pairing
@@ -89,6 +105,8 @@ def signed(value: Mapping) -> bool:
     try:
         signature = decompress_G1(int(value["signature"], 16))
     except ValueError:  # it is no point of the curve
+        return False
+    if not subgroup_check(signature):
         return False
     return pairing(G2, signature) == pairing(
         public, hash_to_G1(message, DOMAIN, sha256)

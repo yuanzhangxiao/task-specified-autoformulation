@@ -70,7 +70,7 @@ def test_the_manifest_covers_what_a_study_uses():
             used |= _imported(provenance.ROOT / name)
     used = {n for n in used if Path(n).name != "__init__.py" or n in COMMIT_ONLY}
     assert used - set(files) <= COMMIT_ONLY
-    for entry in ("custodian", "evaluate", "lock_schedules", "package", "study"):
+    for entry in ("custodian", "evaluate", "lock_schedules", "package", "repeat"):
         assert f"scripts/benchmark_expansion/{entry}.py" in files
     assert {p for p in files if p.startswith("configs/")} == {
         "configs/phase_c_expansion_grouped_halves.json",
@@ -100,7 +100,7 @@ def checkout(tmp_path):
     for name in ("src/a.py", "b.py", "notes.md"):
         (root / name).parent.mkdir(exist_ok=True)
         (root / name).write_text("1")
-    (root / ".gitignore").write_text("output/\n")
+    (root / ".gitignore").write_text("output/\n__pycache__/\n*.pyc\n*.so\n*.txt\n")
     git("add", ".")
     git("commit", "-q", "-m", "x")
     return root, git
@@ -113,6 +113,9 @@ def test_a_clean_checkout_is_told_from_a_changed_one(checkout):
     assert found["trees"].keys() == {"src", "*.py"}
     (root / "output").mkdir()
     (root / "output" / "b.py").write_text("ignored")
+    (root / "src" / "__pycache__").mkdir()
+    (root / "src" / "__pycache__" / "a.cpython-312.pyc").write_text("by Python")
+    (root / "src" / "notes.pyc.txt").write_text("no module")
     assert provenance.revision(root)["clean"] is True
     (root / "numpy.py").write_text("Python would import this one")
     assert provenance.revision(root) == found | {"clean": False}
@@ -133,12 +136,47 @@ def test_a_file_that_git_was_told_to_ignore_is_found(checkout, switch):
     assert provenance.revision(root)["clean"] is False
 
 
+@pytest.mark.parametrize("name", ["statistics.pyc", "src/statistics.pyc", "src/a.so"])
+def test_an_ignored_file_that_python_would_import_counts(checkout, name):
+    """Such a file could take the place of Python's own module without a trace."""
+    root, _ = checkout
+    (root / name).write_text("compiled")
+    status = ["git", "-C", f"{root}", "status", "--porcelain"]
+    assert not subprocess.run(status, capture_output=True, check=True).stdout
+    assert provenance.changes(root) == [name]
+    assert provenance.revision(root)["clean"] is False
+
+
+def test_a_correction_names_every_file(checkout):
+    """Only the files of the scorer used to be named, the others as "scripts"."""
+    root, git = checkout
+    before = {**provenance.revision(root), "files": {}}
+    for name in ("scripts/forecast.py", "configs/x.json", "top.py", "notes.md"):
+        (root / name).parent.mkdir(exist_ok=True)
+        (root / name).write_text("2")
+    (root / "src" / "a.py").rename(root / "src" / "c.py")
+    git("add", ".")
+    git("commit", "-q", "-m", "x")
+    assert provenance.changed_files(before, root) == [
+        "configs/x.json",
+        "scripts/forecast.py",
+        "src/a.py",
+        "src/c.py",
+        "top.py",
+    ]
+    for commit in (None, "0" * 40):
+        with pytest.raises(ValueError, match="is not in this checkout, so nobody can"):
+            provenance.changed_files(before | {"commit": commit}, root)
+    assert provenance.changed_files(provenance.record() | {"commit": None}) == []
+
+
 def test_only_a_commit_that_changes_code_counts(checkout):
     """Publishing a digest by a commit used to block every later step."""
     root, git = checkout
 
     def record():
-        return {**provenance.revision(root), "files": {}, "environment": {}}
+        code = {**provenance.revision(root), "files": {}, "draw": "0"}
+        return code | {"environment": {}}
 
     before = record()
     (root / "notes.md").write_text("the digest is ...")
@@ -149,16 +187,14 @@ def test_only_a_commit_that_changes_code_counts(checkout):
     (root / "src" / "helper.py").write_text("not in the list of files")
     git("add", ".")
     git("commit", "-q", "-m", "code")
-    (found,) = provenance.differences(before, record())
-    assert found.startswith("src at commit") and before["commit"] in found
+    assert provenance.differences(before, record()) == ["something in src has changed"]
     git("revert", "--no-edit", "-n", "HEAD")
     git("commit", "-q", "-m", "back")
     assert provenance.differences(before, record()) == []
     (root / "numpy.py").write_text("beside the project")
     git("add", ".")
     git("commit", "-q", "-m", "a module at the top")
-    (found,) = provenance.differences(before, record())
-    assert found.startswith("*.py at commit")
+    assert provenance.differences(before, record()) == ["something in *.py has changed"]
 
 
 def test_the_words_for_an_unfit_checkout(monkeypatch):
@@ -166,7 +202,7 @@ def test_the_words_for_an_unfit_checkout(monkeypatch):
     assert "no Git checkout" in provenance.unfit({"commit": None, "clean": None})
     monkeypatch.setattr(provenance, "changes", lambda: ["src/x.py", "y.md", "z.md"])
     words = provenance.unfit({"commit": "a", "clean": False})
-    assert "differs from its commit (src/x.py and 2 more); use a fresh one" in words
+    assert "differs from its commit (src/x.py and 2 more); commit, move or" in words
 
 
 def test_two_checkouts_cannot_be_mixed(monkeypatch):
@@ -226,14 +262,27 @@ def test_differences_are_named_and_a_broken_record_is_no_agreement():
     now["files"]["a"] = "0"
     now["environment"]["python"] = "2.7"
     now["trees"]["src"] = "0"
-    first, second, third = provenance.differences(now)
+    now["draw"] = "0"
     python = provenance.record()["environment"]["python"]
-    assert first == "a has changed" and second == f"python was 2.7 and is {python}"
-    assert third.startswith("src at commit")
+    assert provenance.differences(now) == [
+        "a has changed",
+        "something in src has changed",
+        "the events that are drawn have changed",
+        f"python was 2.7 and is {python}",
+    ]
     for broken in (None, {}, [], {"files": {}}, provenance.record() | {"files": None}):
         assert provenance.differences(broken) == [
             "the earlier record of the code is not complete"
         ]
+
+
+def test_the_identity_leaves_out_the_commit_only():
+    now, same = provenance.record(), provenance.identity()
+    assert "commit" not in same and now == same | {"commit": now["commit"]}
+    assert provenance.usable(now) and provenance.usable(same)
+    assert not provenance.usable(same | {"x": 1})
+    names = {"python", "numpy", "scipy", "pydantic", "machine"}
+    assert same["environment"].keys() == names | {"matrix library", "arithmetic"}
 
 
 # -------------------------------------------------------------- largest possible values

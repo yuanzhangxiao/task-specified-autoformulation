@@ -20,8 +20,10 @@ reference is written for the later report. The command can be repeated, also aft
 interruption: it changes nothing.
 
 The code has to be the announced one. If a mistake in it has to be corrected after the
-announcement, ``--correction`` says what was changed and why. It goes into the public
-file and into the result. The round, and so the key, stay the same.
+announcement, ``--correction`` says what was changed and why, and ``--score-known`` says
+whether anybody had seen a score by then. Both go into the public file and into the
+result, with every file that has changed. The events stay the same: the announcement
+holds a trial draw, and code that would draw other events is refused.
 
 Only a rehearsal draws a key of its own, which nobody keeps.
 """
@@ -45,6 +47,7 @@ from autoformalism.fitting.public_fitting import content_sha256
 from scripts.benchmark_expansion import announce, provenance
 from scripts.benchmark_expansion.study import FINAL, REHEARSAL
 
+ORIGIN = {"announcement_sha256", "value"}
 COMMITMENT = {
     "protocol",
     "purpose",
@@ -76,6 +79,13 @@ def _private(path: Path, value: dict) -> dict:
     return found
 
 
+def scheduled(system: System, key: str) -> tuple[list[Event], dict]:
+    """The events of one system that belong to a key, and the content of their file."""
+    rows = holdout.draw(system, key)
+    nonce = sha256(f"nonce|{system.key}|{key}".encode()).hexdigest()
+    return rows, holdout.record(system, rows, nonce)
+
+
 def reference_statuses(system: System, rows: list[Event]) -> dict:
     """Which components each drawn panel can support, under both laws."""
     out = {}
@@ -102,6 +112,9 @@ def read_commitment(path: Path) -> dict:
     found = json.loads(path.read_text())
     if not isinstance(found, dict) or found.keys() != COMMITMENT:
         raise ValueError(f"{path} is no commitment: it holds {sorted(COMMITMENT)}")
+    origin, final = found["drawn_from"], found["purpose"] == FINAL
+    if final and (not isinstance(origin, dict) or origin.keys() != ORIGIN):
+        raise ValueError(f"{path} does not say from which value it was drawn")
     return found
 
 
@@ -139,7 +152,7 @@ def lock(
     the schedules of a rehearsal can never serve the final test.
     """
     systems = SYSTEMS if systems is None else systems
-    path, source = private / "key.json", provenance.record()
+    path, source = private / "key.json", provenance.identity()
     if in_repository(private):
         raise ValueError("keep the private folder outside every Git repository")
     purpose = REHEARSAL if drawn is None else FINAL
@@ -160,11 +173,8 @@ def lock(
     key = known["key"]
     digests, statuses = {}, {}
     for name, system in systems.items():
-        rows = holdout.draw(system, key)
-        nonce = sha256(f"nonce|{name}|{key}".encode()).hexdigest()
-        data = _private(
-            private / "schedules" / f"{name}.json", holdout.record(system, rows, nonce)
-        )
+        rows, content = scheduled(system, key)
+        data = _private(private / "schedules" / f"{name}.json", content)
         digests[name] = content_sha256(data)
         found = holdout.load(
             system, private / "schedules" / f"{name}.json", digests[name]
@@ -181,25 +191,44 @@ def lock(
         "correction": None if correction is None else dict(correction),
         "source": source,
     }
-    if commitment.exists():  # a later commit without a change of code is a repeat
-        before = read_commitment(commitment)["source"]
-        if not provenance.differences(before, source):
-            public["source"] = before
     publish(commitment, json.dumps(public, indent=2, sort_keys=True) + "\n")
     return public
 
 
-def corrected(announced: Mapping, reason: str) -> dict | None:
-    """What changed in the code since the announcement. A change needs a reason."""
-    changes = provenance.differences(announced["source"])
-    if changes and not reason.strip():
+def corrected(
+    announced: Mapping, reason: str = "", score_known: bool | None = None
+) -> dict | None:
+    """What changed since the announcement. A change needs a reason and an honest date.
+
+    Nothing that decides which events are drawn may change. That needs a new
+    announcement.
+    """
+    before = announced["source"]
+    if before["draw"] != provenance.record()["draw"]:
         raise ValueError(
-            f"the code changed since the announcement: {changes[0]}. Use the announced "
-            "commit, or say with --correction what had to be changed and why"
+            "this code would draw other events than the announced one, which no "
+            "correction can do; it needs a new announcement"
         )
-    if reason.strip() and not changes:
-        raise ValueError("the code is the announced one, so there is no correction")
-    return {"reason": reason.strip(), "changes": changes} if changes else None
+    files = provenance.changed_files(before)
+    computer = provenance.environment_changes(before)
+    if not files and not computer:
+        if reason.strip():
+            raise ValueError("the code is the announced one, so there is no correction")
+        return None
+    if not reason.strip() or score_known is None:
+        what, (first, *others) = "code" if files else "computer", files + computer
+        more = f" and {len(others)} more" if others else ""
+        raise ValueError(
+            f"the {what} is not the announced one ({first}{more}). Use the announced "
+            "commit and versions, or say with --correction what had to be changed and "
+            "why, and with --score-known whether anybody knew a score by then"
+        )
+    return {
+        "reason": reason.strip(),
+        "a_score_was_known": score_known,
+        "changed_files": files,
+        "changed_environment": computer,
+    }
 
 
 def announced_value(announced: Mapping, path: Path | None = None) -> dict:
@@ -221,6 +250,7 @@ def main() -> None:
     parser.add_argument("--private", required=True, type=Path)
     parser.add_argument("--commitment", required=True, type=Path)
     parser.add_argument("--correction", default="", help="what was changed, and why")
+    parser.add_argument("--score-known", choices=("yes", "no"), help="by then")
     parser.add_argument(
         "--value", type=Path, help="a file with the round, instead of asking the relays"
     )
@@ -229,18 +259,19 @@ def main() -> None:
         if why := provenance.unfit(provenance.record()):
             raise ValueError(why)
         announced = announce.read(args.announcement)
-        correction = corrected(announced, args.correction)
+        known = None if args.score_known is None else args.score_known == "yes"
+        correction = corrected(announced, args.correction, known)
         value = announced_value(announced, args.value)
         drawn = drawing(announced, value)
         places = args.private.expanduser(), args.commitment.expanduser()
         public = lock(*places, drawn=drawn, correction=correction)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RuntimeError) as error:
         raise SystemExit(f"nothing was locked: {error}") from None
     print(f"round {value['round']}: {value['randomness']}")
     print(f"locked {len(public['schedule_sha256'])} schedules; {args.commitment}")
-    print(f"commit {public['source']['commit']}")
-    if correction:
-        print(f"corrected after the announcement: {len(correction['changes'])} changes")
+    for kind in ("changed_files", "changed_environment") if correction else ():
+        for what in correction[kind]:
+            print(f"not as announced: {what}")
 
 
 if __name__ == "__main__":

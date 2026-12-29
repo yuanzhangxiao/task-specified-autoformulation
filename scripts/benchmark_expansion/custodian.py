@@ -14,8 +14,7 @@ Nobody has to be trusted with a secret. Once every model is finished:
 6. ``evaluate score`` scores both the forecast error and the consequences.
 
 Everything after the first step follows from published files, so another person can do
-it again and has to get the same digests. In this module the custodian is whoever runs
-the commands.
+it again (see :mod:`repeat`). In this module the custodian is whoever runs the commands.
 
     python -m scripts.benchmark_expansion.custodian build \
         --announcement announcement.json --private "$HOME/final-test/draw" \
@@ -36,6 +35,9 @@ private schedule and gives a development result only:
         --methods METHOD METHOD METHOD
 
 A long list of methods can stand in a file, one name per line: ``--methods @FILE``.
+
+A computer that gives other last digits cannot make the published training packets
+again. With ``--packets FOLDER`` it reads them, if they hold the numbers that it finds.
 
 Every step can be repeated after an interruption. Files that exist have to be identical,
 and the code has to be the one that locked the schedules.
@@ -66,8 +68,16 @@ from autoformalism.benchmarks.expansion.simulate import initial_state, integrate
 from autoformalism.benchmarks.expansion.submission import FORMAT
 from autoformalism.benchmarks.expansion.systems import SYSTEMS, System
 from autoformalism.fitting.public_fitting import content_sha256
-from scripts.benchmark_expansion import announce, evaluate, package, provenance, study
+from scripts.benchmark_expansion import (
+    agreement,
+    announce,
+    evaluate,
+    package,
+    provenance,
+    study,
+)
 from scripts.benchmark_expansion.lock_schedules import (
+    drawing,
     in_repository,
     lock,
     read_commitment,
@@ -109,6 +119,30 @@ def _registered(system: str) -> str:
     return json.loads(folds.REGISTERED.read_text())["halves"][system]["packet"]
 
 
+def _training_packet(c: grid.Condition, train, packets: Path | None) -> release.Packet:
+    """The published training packet of a system, made here again.
+
+    Its name is the digest of its numbers to the last digit, so another kind of computer
+    makes one with another name. With ``packets``, a folder with the published ones, it
+    then takes the published packet, if that holds the same numbers.
+    """
+    made, name = package.learner_packet(c, train, 0), _registered(c.system)
+    if made.packet_id == name:
+        return made
+    if packets is None:
+        library = provenance.environment()["matrix library"]
+        raise ValueError(
+            f"{c.system}: the training packet made here is not the published one. The "
+            f"code is another one, or this computer ({library}) gives other last "
+            "digits. In that case name a folder with the published packets (--packets)"
+        )
+    known = release.read_learner(packets / name)
+    _, places = agreement.compare(vars(made), vars(known), {"fingerprint"})
+    if places:
+        raise ValueError(f"{c.system}: the published packet has other numbers")
+    return known
+
+
 def _enter(
     c: grid.Condition,
     rows,
@@ -117,6 +151,7 @@ def _enter(
     handout: Path,
     salt: str = "",
     locked: Mapping | None = None,
+    packets: Path | None = None,
 ):
     """Write one packet with its request, answers and claims, and its public copy.
 
@@ -128,9 +163,7 @@ def _enter(
     held = integrate(system, c.law, rows)
     if not system.valid(held.states).all():
         raise RuntimeError(f"{system.key}: an event leaves the domain")
-    public = package.learner_packet(c, train, 0)
-    if public.packet_id != _registered(system.key):
-        raise RuntimeError(f"{system.key}: this is not the published training packet")
+    public = _training_packet(c, train, packets)
     folder = release.write_learner(root / "packets", public)
     request, answers = package.future_requests(
         system, held, rows, phase, c.tier, c.naming, folder.name, salt
@@ -209,10 +242,16 @@ def _agrees(system: System, law: str, case: study.Case, rows) -> None:
 
 
 def _publish(
-    root: Path, handout: Path, design: dict, schedules: Mapping, *registration
+    root: Path,
+    handout: Path,
+    design: dict,
+    schedules: Mapping,
+    methods: Iterable[str],
+    purpose: str,
+    origin: Mapping | None = None,
 ) -> str:
     """Register the study, read it back as the scorer will, and finish the handout."""
-    digest = study.register(root, design, *registration)
+    digest = study.register(root, design, methods, purpose, origin)
     for case in study.load(root, digest)[0]:
         _agrees(SYSTEMS[case.system], "canonical", case, schedules[case.system])
     methods = study.protocol(root)["methods"]
@@ -224,6 +263,30 @@ def _publish(
     return digest
 
 
+def _drawn_schedules(
+    private: Path, public: Mapping, systems: Mapping[str, System], key: str
+) -> dict:
+    """The locked schedules, if they are the published ones and follow from the key."""
+    if public["schedule_sha256"].keys() != systems.keys():
+        raise ValueError("the commitment covers other systems")
+    out = {}
+    for name, system in systems.items():
+        path, digest = private / "schedules" / f"{name}.json", public["schedule_sha256"]
+        out[name] = holdout.load(system, path, digest[name])
+        if out[name] != holdout.draw(system, key):
+            raise ValueError(f"{name}: its events do not follow from the drawn key")
+    return out
+
+
+def _origin(announced: Mapping, public: Mapping) -> dict:
+    """Where the schedules of a final test come from, for its protocol file."""
+    return {
+        "announcement_sha256": content_sha256(announced),
+        "drawn_from": {k: announced["beacon"][k] for k in ("round", "time")},
+        "correction": public["correction"],
+    }
+
+
 def build(
     private: Path,
     commitment: Path,
@@ -231,13 +294,15 @@ def build(
     handout: Path,
     announced: Mapping | Iterable[str],
     systems: Mapping[str, System] = SYSTEMS,
+    packets: Path | None = None,
 ) -> str:
     """Build the study of the primary packets; return the digest to publish.
 
     ``announced`` is the announcement of the final test. A rehearsal has none and gets a
     plain list of methods. The list is part of what the digest commits to and cannot
-    grow or shrink afterwards. Only clean primary packets are built. Noisy or sparse
-    conditions are studies of their own and need a private noise seed.
+    grow or shrink afterwards. The events of a final test have to follow from the
+    announced round and its published value. Only clean primary packets are built. Noisy
+    or sparse conditions are studies of their own and need a private noise seed.
     """
     final = isinstance(announced, Mapping)
     methods = study.roster(announced["methods"] if final else announced)
@@ -250,28 +315,27 @@ def build(
         raise ValueError(f"the code changed since the lock: {changed[0]}")
     if public["purpose"] != purpose:
         raise ValueError(f"these schedules were locked for a {public['purpose']}")
-    origin = content_sha256(announced) if final else None
-    if final and public["drawn_from"]["announcement_sha256"] != origin:
-        raise ValueError("these schedules were drawn for another announcement")
-    if public["schedule_sha256"].keys() != systems.keys():
-        raise ValueError("the commitment covers other systems")
-    folder, digests = private / "schedules", public["schedule_sha256"]
-    schedules = {
-        k: holdout.load(s, folder / f"{k}.json", digests[k]) for k, s in systems.items()
-    }
+    known = json.loads((private / "key.json").read_text())
+    origin = {"commitment_sha256": content_sha256(public)}
+    if final:
+        drawn = drawing(announced, public["drawn_from"]["value"])
+        if public["drawn_from"] != drawn["drawn_from"]:
+            raise ValueError("these schedules were drawn for another announcement")
+        if known != drawn:
+            raise ValueError("the private folder belongs to another draw")
+        origin |= _origin(announced, public)
+    schedules = _drawn_schedules(private, public, systems, known["key"])
     statuses = json.loads(statuses_file(private, public["source"]).read_text())
-    salt = json.loads((private / "key.json").read_text())["key"]
     _own_folder(root)
     design = {}
     for c in grid.load():
         if c.primary and c.system in systems:
             rows, locked = schedules[c.system], statuses[c.system]
-            name, entry = _enter(c, rows, PHASE, root, handout, salt, locked)
+            name, entry = _enter(
+                c, rows, PHASE, root, handout, known["key"], locked, packets
+            )
             design[name] = entry
-    registration = methods, purpose, content_sha256(public), origin
-    return _publish(
-        root, handout, design, schedules, *registration, public["correction"]
-    )
+    return _publish(root, handout, design, schedules, methods, purpose, origin)
 
 
 def develop(
@@ -279,6 +343,7 @@ def develop(
     handout: Path,
     methods: Iterable[str],
     systems: Mapping[str, System] = SYSTEMS,
+    packets: Path | None = None,
 ) -> str:
     """Build the study of the public validation events, four for every system.
 
@@ -297,7 +362,7 @@ def develop(
     for c in grid.load():
         if c.primary and c.system in systems:
             rows = [e for e in schedules[c.system] if e.split == PUBLIC]
-            name, entry = _enter(c, rows, PUBLIC, root, handout)
+            name, entry = _enter(c, rows, PUBLIC, root, handout, packets=packets)
             design[name] = entry
     return _publish(root, handout, design, schedules, methods, study.DEVELOPMENT)
 
@@ -463,6 +528,9 @@ def main() -> None:
     for command in (one, public):
         for name in ("study", "handout"):
             command.add_argument(f"--{name}", required=True, type=Path)
+        command.add_argument(
+            "--packets", type=Path, help="published packets, for another computer"
+        )
     two = commands.add_parser("rehearse", help="run everything on a throwaway schedule")
     two.add_argument("--folder", required=True, type=Path)
     args = parser.parse_args()
@@ -473,18 +541,18 @@ def main() -> None:
                 print(f"but the first real step will refuse to run here: {why}")
             return
         if why := provenance.unfit(provenance.record()):
-            raise ValueError(f"nothing was built: {why}")
+            raise ValueError(why)
         places = [args.study.expanduser(), args.handout.expanduser()]
         if args.command == "develop":
             methods = args.methods
-            digest = develop(*places, methods)
+            digest = develop(*places, methods, packets=args.packets)
         else:
             announced = announce.read(args.announcement)
             methods = announced["methods"]
             private = (args.private.expanduser(), args.commitment.expanduser())
-            digest = build(*private, *places, announced)
-    except (OSError, ValueError) as error:
-        raise SystemExit(str(error)) from None
+            digest = build(*private, *places, announced, packets=args.packets)
+    except (OSError, ValueError, RuntimeError) as error:
+        raise SystemExit(f"no study was built: {error}") from None
     print(f"publish this digest before any forecast: {digest}")
     print(f"registered methods: {', '.join(study.roster(methods))}")
     print(f"give methods {args.handout} and nothing else")
