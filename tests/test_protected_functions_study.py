@@ -1,0 +1,109 @@
+"""Train, close the source lock and check a malformed replay on invented data."""
+
+import pytest
+
+from scripts.discovery_llm import protocol as p
+from scripts.protected_functions import arms, enrollment, study
+from tests.test_scratch_transfer_study import study_fixture as study_fixture
+
+
+@pytest.fixture(scope="module")
+def protected_fixture(request):
+    base, reference, ready, item, future = request.getfixturevalue("study_fixture")
+    root = reference.parent / "extension"
+    cfg = base, reference, root
+    trained = ready["training"]
+    plan = enrollment.prepare(*cfg, trained, 1)
+    assert plan["extra"] == 0 and plan["reused"] == 1
+    assert plan == enrollment.prepare(*cfg, trained, 1, verify=True)
+    opts = (*cfg, plan["prepared"], 1)
+    assert study.finish(*opts, ready_only=True)["new"] == 1
+    assert study.finish(*opts, ready_only=True)["new"] == 0
+    assert not (root / "training/lock.json").exists()
+    with pytest.raises(ValueError, match="partial"):
+        study.finish(*opts, ready_only=True, verify=True)
+    draft = study.finish(*opts)
+    assert not (root / "training/lock.json").exists()
+    final = study.finish(*opts, verify=True)
+    assert draft | {"verified": True} == final
+    assert not (base / "held").exists()
+    return (*cfg, final, item, future)
+
+
+def test_empirical_training_lock_matches_attempts(protected_fixture):
+    _, _, root, final, _, _ = protected_fixture
+    lock = p.load(root / "training/lock.json", final["training"])
+    assert final["models"] == 11 and len(lock["arms"]) == 11
+    j = lock["jobs"]["box/s0"]
+    v = p.load(root / "fits/box/s0/result.json", j["extension"]["result"])
+    assert len(v["decisions"]) == 6
+    for k, d in v["decisions"].items():
+        entry = p.load(
+            root / "fits/box/s0/models" / f"{k}.json", j["models"][k + ".s0"]
+        )
+        assert d["selected"] == entry["selected"]
+        assert d["extra"]["starts"] <= 3 and d["extra"]["calls"] <= 324
+        if d["changed"]:
+            assert d["selected"]["admissible"]
+    assert v["decisions"]["protected"] == v["decisions"]["wide_llm"]
+    assert v["decisions"]["reserve"] == v["decisions"]["wide_library"]
+    assert v["response"]["draws"][0]["status"] == "parsed"
+
+
+def test_routing_happens_prior_to_extra_starts():
+    g = arms.groups({"scope": "broader", "diagnostic": "missing_route"})
+    assert g == {
+        "reserve": None,
+        "protected": None,
+        "wide_library": "library",
+        "wide_llm": "language",
+        "restart": "restart",
+        "routed": "graph",
+    }
+    with pytest.raises(ValueError, match="ordinary"):
+        arms.groups({"scope": "ordinary", "diagnostic": "restart"})
+    assert len(arms.ARMS) == 29
+
+
+def test_unqualified_replacement_and_repeated_nominations_are_ineligible():
+    winner = {"result": {"loss": 2}, "review": {"grade": "supported"}}
+    v = {
+        "slot": "test",
+        "result": {"loss": 1},
+        "admissible": True,
+        "receipt": "pin",
+        "review": {"grade": "conflict"},
+    }
+    with pytest.raises(ArithmeticError, match="supported"):
+        arms._arm(winner, True, [v], None)
+    with pytest.raises(ValueError, match="Repeated"):
+        arms._arm(winner, True, [v, v], None)
+
+
+def test_both_forecast_rosters_and_unchanged_model_replay(protected_fixture):
+    from scripts.protected_functions import issue
+    from scripts.scratch_transfer import issue as original
+
+    panel, reference, root, final, item, future = protected_fixture
+    file = panel / item["schedules"]
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(future + b" ")
+    pin = final["training"]
+    with pytest.raises(ValueError, match="schedule"):
+        issue.run(panel, reference, root, pin, 1)
+    file.write_bytes(future)
+    base = p.load(root / "training/lock.json", pin)["base"]
+    original.run(panel, reference, base, 1)
+    previous = original.run(panel, reference, base, 1, verify=True)["lock_sha256"]
+    draft = issue.run(panel, reference, root, pin, 1, previous_issue=previous)
+    assert draft["records"] == 11 and not (root / "issued/lock.json").exists()
+    complete = issue.run(
+        panel, reference, root, pin, 1, verify=True, previous_issue=previous
+    )
+    assert complete["receipt"] == draft["receipt"]
+    target = root / "issued/lock.json"
+    assert p.sha(target) == complete["lock_sha256"]
+    with pytest.raises(ValueError, match="previous submission"):
+        issue._same_reference(reference, "0" * 64, p.read(target))
+    with pytest.raises(ValueError, match="Different forecasts"):
+        issue._same_reference(reference, previous, p.read(target) | {"records": []})
