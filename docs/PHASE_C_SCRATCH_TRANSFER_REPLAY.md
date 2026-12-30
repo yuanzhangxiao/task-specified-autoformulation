@@ -149,3 +149,25 @@ All times and target values on the plots are in supplied units. The
 equation display rounds coefficients and states the scaling used.
 `systems.csv` and `target-errors.csv` carry numerical evidence for the
 same linked systems. The isolated display contains no network requests.
+
+## Pre-scoring identity check
+
+On the original run the issuing wrapper compared two launch-specific
+identifiers literally when the function gate was closed. All 528 forecast
+files had been generated, but 40 of 120 no-invitation pairs failed that
+additional check. In each pair the selected point differed only in its
+top-level fit receipt. Consequently the two decision hashes, and the
+two strings identifying the served model, differed even though the
+predictions agreed.
+
+Before modifying the checker we fixed the SHA-256 of the sorted
+relative-path to raw-file-hash mapping, encoded as compact JSON, at
+`6ce88e712cd432a8285d748c10d508c5f6124f3e3e43c9c2ba2a2e1e2038c9ef`
+(`first-pass-raw.json`). All forecasts are checked against their original
+individual hashes. The revised wrapper verifies each arm's own selected
+and served IDs against its own committed model, including its receipt.
+Only for the comparison across arms does it omit the top-level receipt
+and the two validated identity strings. Every coefficient, equation,
+curve, fallback, support flag, schedule and other field must match exactly
+when the gate was closed. The correction changes no policy, fit, prediction
+or score. There was only one release to the scorer.

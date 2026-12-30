@@ -125,3 +125,44 @@ def test_post_lock_cost_and_turn_audit(study_fixture):
     chosen = p.read(root / "fits/box/s0/successor/result.json")
     with pytest.raises(ValueError, match="parent"):
         evidence._continued(rows["algorithm"], chosen)
+
+
+def test_same_evidence_independent_receipts_require_each_original_identifier():
+    from scripts.formal_evaluation import identity as ids
+    from scripts.scratch_transfer.issue import _matched
+
+    first = {
+        "receipt": "left",
+        "result": {"theta": [1.5], "loss": 2.0},
+        "source": "refit",
+    }
+    second = first | {"receipt": "right"}
+
+    def answer(point):
+        code = "fit-" + ids.content_hash(point)
+        return {
+            "selected": code,
+            "served": code,
+            "supported": True,
+            "curve": {"fallback": False, "targets": {"y": [1, 2]}},
+        }
+
+    a, b = answer(first), answer(second)
+    assert a["selected"] != b["selected"]
+
+    def canonical(item, response):
+        return _matched(item, {"q": {"design": "schedule", "forecast": response}})
+
+    expected = canonical(first, a)
+    assert canonical(second, b) == expected
+    with pytest.raises(ValueError, match="identifier"):
+        canonical(second, a)
+    with pytest.raises(ValueError, match="identifier"):
+        canonical(second, b | {"served": a["served"]})
+    for change in [
+        {"supported": False},
+        {"curve": {"fallback": False, "targets": {"y": [1, 2.01]}}},
+    ]:
+        assert expected != canonical(second, b | change)
+    other = second | {"result": {"theta": [1.5001], "loss": 2.0}}
+    assert expected != canonical(other, answer(other))

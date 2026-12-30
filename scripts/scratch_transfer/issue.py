@@ -46,6 +46,30 @@ def _check(b, question: dict, record: dict, pin: str) -> None:
             raise ValueError("Invalid curve, domain, support or fallback")
 
 
+def _matched(selected: dict | None, responses: dict) -> bytes:
+    """Validate each selection hash before comparing the numerical forecasts.
+
+    The deployed hash includes the mode-specific receipt for a fitted slot.
+    Keep every other model field and every non-identity field of each answer.
+    """
+    own = "none" if selected is None else "fit-" + ids.content_hash(selected)
+    model = (
+        None
+        if selected is None
+        else {k: v for k, v in selected.items() if k != "receipt"}
+    )
+    comparable = {}
+    for slot, row in responses.items():
+        f = row["forecast"]
+        fallback = f["curve"]["fallback"]
+        if f["selected"] != own or f["served"] != ("persistence" if fallback else own):
+            raise ValueError("Issued identifier differs from committed fit")
+        comparable[slot] = row | {
+            "forecast": {k: v for k, v in f.items() if k not in ("selected", "served")}
+        }
+    return p.encode({"selection": model, "responses": comparable})
+
+
 def _one(j: paired.Job, item: dict, path: Path, verify: bool) -> list[dict]:
     record = p.load(j.home / "done.json", item["receipt"])
     if record["models"] != item["models"] or set(item["models"]) != set(
@@ -82,7 +106,9 @@ def _one(j: paired.Job, item: dict, path: Path, verify: bool) -> list[dict]:
         filename = dest / "forecasts.json"
         value = ids.read(filename, receipt)
         _check(t.brief, question, value, pin)
-        answers[mode] = value["responses"]
+        if mode != "frozen":
+            selected = ids.read(parent / "result.json", pin)["selected"]
+            answers[mode] = _matched(selected, value["responses"])
         rows.append(
             {
                 "id": j.case,
