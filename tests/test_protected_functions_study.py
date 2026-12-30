@@ -107,3 +107,81 @@ def test_both_forecast_rosters_and_unchanged_model_replay(protected_fixture):
         issue._same_reference(reference, "0" * 64, p.read(target))
     with pytest.raises(ValueError, match="Different forecasts"):
         issue._same_reference(reference, previous, p.read(target) | {"records": []})
+
+
+def test_counts_bind_physical_and_logical_cost(protected_fixture):
+    from scripts.formal_evaluation import identity as ids
+    from scripts.protected_functions import evidence
+
+    panel, ref, root, lock, _, _ = protected_fixture
+    resp = evidence.run(panel, ref, root, lock["training"])
+    assert resp["models"] == 11
+    record = ids.read(root / "analysis/training.json", resp["evidence"])
+    assert resp["requests"] == 5 and record["service"]["physical"] == 5
+    assert record["collector"]["extra"]["requests"] == 0
+    assert (
+        record["costs"]["reserve"]["starts"] == record["costs"]["protected"]["starts"]
+    )
+    assert record["costs"]["protected"]["language_calls"] == 1
+    assert record["costs"]["reserve"]["language_calls"] == 0
+    assert record["diagnostics"]["box/s0"]["scope"] == "ordinary"
+    with pytest.raises(ValueError, match="library selection"):
+        evidence._support({"result": {"loss": 0}}, {"result": {"loss": 0.1}})
+
+
+def test_individual_protocol_matches_the_corresponding_paired_fit(
+    protected_fixture, tmp_path
+):
+    from pathlib import Path
+
+    from scripts.discovery_llm import collect
+    from scripts.formal_evaluation import identity as ids
+    from scripts.protected_functions import single
+    from scripts.scratch_transfer import registry
+    from tests.test_function_revision_exchange import answer
+
+    panel, ref, root, final, item, future = protected_fixture
+    packet, request = registry.public_paths(panel, item)
+    home = ref / "fits/box/s0"
+    dest = tmp_path / "one"
+    lock = p.load(root / "training/lock.json", final["training"])
+    models = lock["jobs"]["box/s0"]["models"]
+    args = (
+        packet,
+        request,
+        home / "frozen",
+        home / "library",
+        models["library.s0"],
+        dest,
+    )
+    opened = single.continue_fit(*args)
+    assert opened["status"] == "awaiting_responses" and opened["stage"] == "function"
+    assert opened == single.continue_fit(*args)
+    assert not (dest / "result.json").exists()
+    payload = {"first": "T*exp(-T**2)", "second": "bad", "third": "T"}
+    response = collect.collect(
+        Path(opened["plan"]),
+        opened["plan_sha256"],
+        tmp_path / "fake",
+        send=lambda body: answer(body, payload),
+    )
+    reply = (Path(response["path"]), response[p.SEAL])
+    done = single.continue_fit(*args, reply=reply)
+    assert done == single.continue_fit(*args, verify=True)
+    assert done["extra"]["starts"] <= 3
+    expected = p.load(
+        root / "fits/box/s0/models/protected.json", models["protected.s0"]
+    )
+    actual = ids.read(dest / "result.json", done[p.SEAL])
+    assert actual["selected"]["result"] == expected["selected"]["result"]
+    assert actual["selected"]["addition"] == expected["selected"]["addition"]
+    with pytest.raises(ValueError, match="saved reply"):
+        single.continue_fit(*args, reply=reply)
+    with pytest.raises(ValueError, match="directory"):
+        single.continue_fit(*args[:-1], home / "library/sub")
+    issued = single.predict(packet, dest, done[p.SEAL], p.decode(future))
+    assert issued == single.predict(
+        packet, dest, done[p.SEAL], p.decode(future), reverse=True
+    )
+    with pytest.raises(ValueError):
+        single.predict(packet, dest, done[p.SEAL], p.decode(future) | {"truth": {}})
