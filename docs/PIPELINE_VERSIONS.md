@@ -1,6 +1,6 @@
 # Which Autoformalism pipeline should I use?
 
-29 December 2026 · Results through `8e9e0066`
+30 December 2026 · Includes the [48-system transfer study](PHASE_C_SCRATCH_TRANSFER_RESULTS.md)
 
 [Roles](#who-revises-the-graph) · [36 functions](#the-36-functions) · [Official results](#official-28-variant-method) · [Nine systems](#nine-system-development-path) · [LLM experiments](#the-later-language-experiments) · [History](#earlier-releases)
 
@@ -15,7 +15,7 @@ forecasts, or selections.
 | Reproduce the official 28-variant result | [`formal-open-loop-1`](PHASE_C_FORMAL_FREEZE.md) · **frozen and evaluated** · construction `528de3e0`, freeze code `36ed7dfa` | Deterministic, given formal interpretations. Mean NMSE **0.009896** on validation and **0.073730** on test. |
 | Start a new discovery study | [`phase-c-verification-revision-v1`](PHASE_C_VERIFICATION_REVISION_FREEZE.md) · **frozen Git tag** · `a5be392b` | Nine familiar systems, development validation. **0.007246** with algorithmic initialization, **0.008992** with cached Qwen proposals. Both use deterministic graph revision. |
 | Reproduce the v2.5 entries | [Registered comparison](PHASE_C_MATCHED_FUNCTION_PLAN.md) · **prepared entries** · forecast exporter `385fcfbe` | Four initial LLM requests, deterministic revision, no further LLM calls. Training replays passed. No official v2.5 forecast score in this record. |
-| Ask an LLM for a function after fitting | [Function study](PHASE_C_MATCHED_FUNCTION_RESULTS.md) · **experiment** · policy `7da3955a` | On eight fresh synthetic systems, mean NMSE **0.05772314** for both ordinary library and conditional invitations. No ordinary invitation fired there. |
+| Ask an LLM for a function after fitting | [From-scratch comparison](PHASE_C_SCRATCH_TRANSFER_RESULTS.md) · **experiment** · policy `7da3955a` | On 48 fresh synthetic systems, mean NMSE **0.029879** for the frozen hybrid, **0.028444** with deterministic function search and **0.028467** with conditional LLM invitations. Keep the reference frozen. |
 | Ask an LLM for another graph after fitting | [Graph dialogue](PHASE_C_DISCOVERY_LLM.md) · **separate opt-in experiment** · `867ba0c9` | The scripted example exercised this path. The matched function study kept it off. No estimate of its incremental forecast value from that comparison. |
 
 **Read across comparable rows only.** Lower normalized mean squared error
@@ -292,7 +292,7 @@ training data, and its parents differ from the end-to-end table above.
 | Earlier synthetic construction, 8 | 0 / 4 | 0.24985001 | 0.24985001 | 0.20902263 | 0.20648485 |
 | Public systems, 9, training only | 1 / 4 | 0.00969676 | 0.00968494 | 0.00969676 | 0.00968356 |
 
-The ordinary rule helped on some supplied graphs. On fresh systems it
+The ordinary rule helped on some supplied graphs. On the eight fresh systems it
 spent no requests, so that equality says nothing about the quality of a
 function *if asked*. Across the three proposers, 117 additional synthetic
 replies under broader invitations yielded two individual material gains.
@@ -300,6 +300,22 @@ replies under broader invitations yielded two individual material gains.
 after averaging repetitions. There were 11 smaller improvements, four
 regressions and 24 ties. Retain the ordinary gate for research and keep
 the graph dialogue separate until an identical-parent comparison supports it.
+
+### Building the equations from scratch
+
+The [December 30 comparison](PHASE_C_SCRATCH_TRANSFER_RESULTS.md) used
+48 additional unfamiliar systems in 24 families. Each hybrid repetition
+started from a public description, formal requirements and 12 training
+trajectories. The frozen hybrid, deterministic continuation and successor
+shared the same initial GPT-OSS-120B replies and fitted graph. All graph
+revisions were algorithmic.
+
+The successor reduced mean forecast NMSE by 4.73% relative to stopping
+at the frozen hybrid. The library reduced it by 4.80% with the same
+number of extra fitting starts. The algorithm requested 24 function
+replies on nine systems. Against the matched library the successor
+improved one system, tied 45 and worsened two. The invitation rule
+remains experimental.
 
 ## Earlier releases
 
