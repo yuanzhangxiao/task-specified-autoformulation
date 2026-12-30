@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Forecast transfer · Autoformalism</title>
+<style>
+:root {
+ color-scheme: light dark;
+ --paper:light-dark(#faf9f6,#121a22); --ink:light-dark(#162736,#edf2f6);
+ --muted:light-dark(#4d606e,#b2c2cd); --line:light-dark(#d0d9da,#394959);
+ --cool:light-dark(#2057a0,#87bdff); --warm:light-dark(#a45113,#ffbb7f);
+ --accent:light-dark(#006955,#77d9c1); --harm:light-dark(#a63533,#ff8987);
+ --other:light-dark(#704197,#dcb8ff);
+ font:16px/1.5 system-ui,sans-serif; color:var(--ink); background:var(--paper)
+}
+*{box-sizing:border-box}body{margin:0}main{max-width:1180px;padding:28px clamp(14px,4vw,56px) 60px;margin:auto}
+h1,h2,h3,p{margin:0}h1,h2{font-family:Georgia,serif;font-weight:500;letter-spacing:-.025em}
+h1{font-size:clamp(2rem,4vw,3.6rem);line-height:1.08;margin:.28em 0 .3em}
+h2{font-size:1.76rem;line-height:1.14;margin-bottom:.45em}
+h3{font-size:1rem;font-weight:600}
+h1+p{font-size:1.08rem;max-width:78ch}
+section{padding:24px 0;border-top:1px solid var(--line)}header{margin-bottom:24px}
+nav,.bar,.legend{display:flex;align-items:center;gap:1em;flex-wrap:wrap}nav{justify-content:space-between}
+nav span{font-weight:600;letter-spacing:.12em;text-transform:uppercase;font-size:.75rem}
+a{color:var(--cool);text-underline-offset:.2em;text-decoration-thickness:.08em}
+label{font-size:.86rem;color:var(--muted);display:inline-flex;flex-wrap:wrap;align-items:center;gap:.45rem}
+select{background:var(--paper);color:var(--ink);border:1px solid var(--line);padding:.47rem;font:inherit;max-width:100%;border-radius:5px}
+.note,.foot{font-size:.88rem;color:var(--muted);max-width:100ch}
+.note{margin-top:.65rem}.foot{margin-top:.4rem}.bar,.legend{margin:14px 0}
+.table{overflow:auto}table{width:100%;border-collapse:collapse;font-size:.92rem;font-variant-numeric:tabular-nums}
+td,th{text-align:right;vertical-align:middle;padding:8px 11px;white-space:nowrap;border-bottom:1px solid var(--line)}
+tr > :first-child{text-align:left;padding-left:2px}tr > :last-child{padding-right:2px}
+thead th{color:var(--muted);font-size:.84rem;font-weight:500}
+tbody tr:hover{background:color-mix(in srgb,var(--cool) 5%,transparent)}th{font-weight:550}
+.emph{font-weight:640}.gain{color:var(--accent)}.harm{color:var(--harm)}
+.delta{width:30%;min-width:180px}.rail{position:relative;display:block;height:10px;background:linear-gradient(90deg,transparent calc(50% - .5px),var(--muted) calc(50% - .5px),var(--muted) calc(50% + .5px),transparent calc(50% + .5px))}
+.rail i{display:block;position:absolute;top:1px;height:8px;background:currentColor}
+details{margin-top:16px;border-top:1px solid var(--line);padding:14px 0 1px}
+summary{font-weight:570;cursor:pointer}
+pre{font:14px/1.65 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:24px;margin:16px 0}
+figure{margin:0;min-width:0}figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.3rem;align-items:baseline}
+figcaption span,.legend{font-size:.84rem;color:var(--muted);font-variant-numeric:tabular-nums}
+canvas{width:100%;height:224px;display:block;margin-top:4px}
+.legend label{color:var(--ink)}.legend i{border-bottom:3px solid currentColor;display:inline-block;width:24px}
+.legend input{height:16px;width:16px;margin:0}
+#message{font-size:.92rem;line-height:1.65;max-width:94ch}
+small{font-size:.8rem;color:var(--muted)}
+#findings tr:first-child{font-weight:570}
+@media(max-width:540px){main{padding-top:16px}.bar,.legend{gap:.65em}select{min-height:44px;font-size:1rem}.legend label{min-height:34px}td,th{padding:8px}}
+@media print{main{padding:0}a{color:var(--ink);text-decoration:none}section,figure{break-inside:avoid}.table{overflow:visible}table{font-size:9pt}}
+</style>
+</head>
+<body>
+<main>
+<nav><span>Autoformalism · Discovery study</span><a id="home" href="index.html">All systems</a></nav>
+<header><h1 id="title">Forecast transfer</h1><p id="lead"></p></header>
+<div id="content"></div>
+</main>
+<script id="data" type="application/json">{{CONTENT}}</script>
+<script>
+"use strict";
+const byId = k => document.getElementById(k);
+const root = byId("content"), data = JSON.parse(byId("data").textContent);
+const labels = {frozen:"Frozen hybrid", library:"Library continuation", successor:"Successor",
+ algorithm:"Algorithm only",algorithm_library:"Algorithm + library"};
+const order=["frozen","library","successor","algorithm","algorithm_library"];
+const keys=Object.keys;
+function el(where,kind,text,cls) {
+ const e=document.createElement(kind);
+ if(text!==undefined)e.textContent=text;
+ if(cls)e.className=cls;
+ where.append(e);return e;
+}
+function link(where,label,href){const a=el(where,"a",label);a.href=href;return a}
+function section(title){const block=el(root,"section");el(block,"h2",title);return block}
+function note(block,text){return el(block,"p",text,"note")}
+function table(where,names){
+ const scroll=el(where,"div",undefined,"table"),tab=el(scroll,"table");
+ const head=el(el(tab,"thead"),"tr");for(const name of names)el(head,"th",name).scope="col";
+ return el(tab,"tbody");
+}
+function row(body,cells){
+ const tr=el(body,"tr");return cells.map((v,i)=>el(tr,i?"td":"th",v));
+}
+function choice(where,title,options,onchange){
+ const field=el(where,"label",title), select=el(field,"select");
+ for(const [value,label] of options)el(select,"option",label).value=value;
+ select.addEventListener("change",onchange);return select
+}
+const fmt=(x,d=4)=>x===0?"0":x==null?"—":Math.abs(x)<.0001?x.toExponential(2):Number(x.toPrecision(d)).toString();
+const sign=x=>(x>0?"+":"")+fmt(x);
+const tone=x=>Math.abs(x)<=1e-10?"":x<0?"gain":"harm";
+function overview(){
+ byId("home").remove();
+ const m=data.panels, comparison=data.contrasts;
+
+ byId("title").textContent="What transferred to new systems?";
+ byId("lead").textContent="Mean forecast error changed from "+fmt(m.frozen.mean)+" to "+fmt(m.successor.mean)+
+  ". Under the same extra fitting cap, the deterministic library reached "+fmt(m.library.mean)+".";
+ const sec=section("Forecasts on unseen inputs");
+ const tab=table(sec,["Method","Mean NMSE","Median","Worst","Effect A","Effect B","Supported slots","Fallbacks"]);
+ for(const k of order){
+  const a=m[k],r=row(tab,[labels[k],fmt(a.mean),fmt(a.median),fmt(a.worst),fmt(a.effects.A),fmt(a.effects.B),
+  a.supported+" / "+a.scheduled,a.fallbacks]);
+  if(k==="successor") r[1].className="emph"
+ }
+ note(sec,"Lower is better. Each system contributes equally. A and B are errors in the change caused by one signal while its companion stays fixed. Each hybrid method has three repetitions. The two algorithm-only conditions run once.");
+ note(sec,"Support concerns the machine-readable requirements on the selected equation. It does not establish a physical identity. A fallback is a persistence forecast. It remains in the score.");
+ const pairs=section("Paired changes in NMSE");
+ const p=table(pairs,["First method minus second","Mean change","Better / tied / worse","95% family interval","Leave one family out"]);
+ for(const k of ["successor-frozen","successor-library","library-frozen","frozen-algorithm","successor-algorithm","algorithm_library-algorithm"]){
+  const v=comparison[k],c=v.counts;
+  const r=row(p,[k.split("-").map(x=>labels[x]).join(" − "),sign(v.delta),[c.win||0,c.tie||0,c.loss||0].join(" / "),v.families.interval.map(sign).join(" to "),v.families.leave_range.map(sign).join(" to ")]);r[1].className=tone(v.delta);
+ }
+ note(pairs,"Negative changes favor the first method. The ranges describe sensitivity to the mix of families in this panel. The 95% interval uses 20,000 paired resamples of whole families.");
+ const ctl=section("Inspect each system");
+ const nav=el(ctl,"div",undefined,"bar");
+ const compare=choice(nav,"Compare the successor with",order.filter(k=>k!=="successor").map(k=>[k,labels[k]]),sort);
+ const sortBy=choice(nav,"Order",Object.entries({size:"Largest change first",change:"Gains to losses",case:"System code"}),sort);
+ link(nav,"System scores","systems.csv");link(nav,"Per-target errors","target-errors.csv");
+ const head=["System","Family","Invitations","LLM selections","Baseline","Successor","← Better · Worse →","Change"];
+ const body=table(ctl,head);
+ function sort(){
+  body.replaceChildren();
+  const rows=data.rows.map(v=>({...v,d:v.successor-v[compare.value]}));
+  const cap=Math.max(...rows.map(v=>Math.abs(v.d)),1e-16);
+  if(sortBy.value==="size")rows.sort((a,b)=>Math.abs(b.d)-Math.abs(a.d));
+  if(sortBy.value==="change")rows.sort((a,b)=>a.d-b.d);
+  for(const v of rows){
+   const r=row(body,["",v.family,v.invited,v.proposal_selected,fmt(v[compare.value]),fmt(v.successor),"",sign(v.d)]);
+   link(r[0],v.id,"case-"+v.id+".html");
+   r[6].className="delta";r[7].className=tone(v.d);
+   const mark=el(el(r[6],"span",undefined,"rail"),"i",undefined,tone(v.d)); const w=50*Math.abs(v.d)/cap;
+   mark.style.width=w+"%";mark.style.left=(v.d<0?50-w:50)+"%";
+  }
+ }
+ sort();
+ note(ctl,"Invitations count function requests. LLM selections count selections of a requested expression on training data. The two scores average errors over individual runs. Select a system for its trajectories and equations.");
+ const notes=section("How to read this comparison");
+ note(notes,"Frozen hybrid combines deterministic candidates with four GPT-OSS-120B sketches. The algorithm revises the graph. Library and successor share the original fit, refit and deterministic search. Only at an invitation can the successor replace later library opportunities with proposed functions.");
+ note(notes,"All systems use new synthetic dynamics with exact training measurements and a formal interpretation. Each has 12 training events and four future schedules. The error excludes the initial sample. It uses the training variance including starts, with equal target, schedule and system weights.");
+ const missing=keys(data.criteria.criteria).filter(k=>!data.criteria.criteria[k]);
+ if(missing.length)note(notes,"Unmet promotion conditions include "+missing.map(v=>v.replaceAll("_"," ")).join(", ")+".");
+ else note(notes,"The prespecified promotion conditions were met on this designed panel. Additional independent evidence is needed for wider claims.");
+}
+const palette={truth:"--ink",successor:"--accent",frozen:"--cool",library:"--warm",algorithm:"--other",algorithm_library:"--muted"};
+const dash={truth:[],frozen:[7,4],library:[2,4],successor:[],algorithm:[10,3,2,3],algorithm_library:[4,2]};
+function plot(canvas,time,traces,lo,hi) {
+ const w=Math.max(200,canvas.clientWidth),h=224;
+ const density=Math.max(1,window.devicePixelRatio||1);
+ canvas.width=w*density;canvas.height=h*density;
+ const cx=canvas.getContext("2d");
+ function color(token){
+  const tmp=document.createElement("span");tmp.style.color="var("+token+")";document.body.append(tmp);
+  const v=getComputedStyle(tmp).color;tmp.remove();return v;
+ }
+ cx.scale(density,density);
+ const left=61,up=10,right=w-18,bottom=h-28;
+ const x=t=>left+(right-left)*(t-time[0])/(time[time.length-1]-time[0]);
+ const headroom=hi===lo ? .03*Math.max(1,Math.abs(hi)):.05*(hi-lo);
+ lo-=headroom;hi+=headroom;
+ const y=a=>bottom-(bottom-up)*(a-lo)/(hi-lo);
+ cx.fillStyle=color("--muted");cx.strokeStyle=color("--line");cx.lineWidth=1;
+ cx.textAlign="right";cx.font="12px system-ui";cx.textBaseline="middle";
+ for(let i=0;i<5;++i){
+  const level=lo+(hi-lo)*i/4;
+  cx.beginPath();cx.moveTo(left,y(level));cx.lineTo(right,y(level));cx.stroke();
+  cx.fillText(fmt(level,3),left-7,y(level),left-10);
+ }
+ cx.textAlign="center";const ticks=w<380?2:4;
+ for(let i=0;i<=ticks;++i){
+  const at=Math.round((time.length-1)*i/ticks);
+  cx.fillText(fmt(time[at],3),x(time[at]),bottom+15,42);
+ }
+ for(const [k,values] of traces){
+  cx.strokeStyle=color(palette[k]);cx.lineWidth=k==="truth"?2.7:k==="successor"?2.2:1.9;
+  cx.setLineDash(dash[k]);cx.beginPath();values.forEach((v,i)=>{
+   if(i)cx.lineTo(x(time[i]),y(v));else cx.moveTo(x(time[i]),y(v));
+  });
+  cx.stroke();
+ }
+}
+function one(){
+ const d=data;
+ byId("title").textContent=d.id+" · "+d.family;
+ document.title="System "+d.id+" · Autoformalism";
+ byId("lead").textContent=d.stratum+" · Held schedules with a common start";
+ const sec=section("Observed and forecast responses"),fields=el(sec,"div",undefined,"bar");
+ const cases=choice(fields,"System",d.cases.map(k=>[k,k]),()=>{location.href="case-"+cases.value+".html"});cases.value=d.id;
+ const rep=choice(fields,"Repetition",[["0","1"],["1","2"],["2","3"]],update);
+ const target=choice(fields,"Output",keys(d.truth).map(n=>[n,n]),update);
+ const legend=el(sec,"div",undefined,"legend");
+ const toggles={};
+ for(const key of ["truth",...order]){
+  const l=el(legend,"label"),inp=el(l,"input");inp.type="checkbox";inp.checked=!key.startsWith("algorithm");toggles[key]=inp;inp.addEventListener("change",draw);
+  const sample=el(l,"i");sample.style.color="var("+palette[key]+")";
+  if(dash[key].length)sample.style.borderBottomStyle=key==="library"?"dotted":"dashed";
+  el(l,"span",labels[key]||"Observed");
+ }
+ const panel=el(sec,"div",undefined,"grid"), charts=[];
+ for(let i=0;i<4;++i){
+  const item=el(panel,"figure"),header=el(item,"figcaption");
+  el(header,"h3","A"+Math.floor(i/2)+" · B"+i%2);
+  const totals=el(header,"span"),canvas=el(item,"canvas");
+  canvas.setAttribute("role","img");
+  charts.push({canvas,totals});
+ }
+ note(sec,"Each panel uses the same vertical scale for the chosen output. The horizontal axis is time. Change A or B while holding the other input waveform fixed. The numbers above each panel are frozen → successor NMSE for this output.");
+ const result=section("Selected equations");
+ const message=el(result,"p");message.id="message";message.setAttribute("aria-live","polite");
+ const tableEl=table(result,["Method","Training","Held NMSE","A error","B error","Fits","Evaluations","Formal review"]);
+ const details=el(result,"div");
+ const clauses=section("Public description");
+ el(clauses,"pre",d.description);
+ note(clauses,"The method received this description, the formal interpretation and training trajectories. The measured target values after the initial sample were withheld on these four schedules.");
+ function arm(key){return d.variants[key.startsWith("algorithm")?key:key+".s"+rep.value]}
+ function draw(){
+  const name=target.value, all=keys(toggles);
+  const groups=charts.map((_,i)=>all.map(k=>[k,k==="truth"?d.truth[name][i]:arm(k).curves[i][name]]));
+  const flat=groups.flatMap(a=>a.flatMap(entry=>entry[1])),lo=Math.min(...flat),hi=Math.max(...flat);
+  charts.forEach(({canvas,totals},i)=>{
+   const show=groups[i].filter(([k])=>toggles[k].checked);
+   const loss=k=>arm(k).performance.events[i].targets[name];
+   totals.textContent=fmt(loss("frozen"))+" → "+fmt(loss("successor"));
+   const fallback=all.filter(k=>k!=="truth"&&arm(k).performance.events[i].fallback);
+   if(fallback.length)totals.textContent+=" · Fallback for "+fallback.map(k=>labels[k]).join(", ");
+   canvas.setAttribute("aria-label",name+" on schedule "+i+". Forecast NMSE changed from "+fmt(loss("frozen"))+" to "+fmt(loss("successor")));
+   plot(canvas,d.time,show,lo,hi);
+  })
+ }
+ function update(){
+  const auto=arm("successor").work;
+  let line=auto.invitation?"The algorithm requested a function. ":"The algorithm continued without a function request. ";
+  line+="Decision · "+auto.reason.replaceAll("_"," ")+". ";
+  const names={proposal:"a proposed function",original:"the frozen fit",library:"a deterministic function",refit:"a refit of the original equation"};
+  line+=auto.source?"The successor retained "+(names[auto.source]||auto.source)+".":"No eligible equation was issued.";
+  if(auto.invitation)line+=" "+auto.operations.length+" parsed operations, "+auto.proposal_starts+" fitted candidates and "+auto.proposal_admitted+" admitted.";
+  message.textContent=line;tableEl.replaceChildren();details.replaceChildren();
+  for(const k of order){
+   const r=arm(k),w=r.work,stats=r.performance,desc=r.description;
+   row(tableEl,[labels[k],fmt(w.training_nmse),fmt(stats.nmse),fmt(stats.effects.A.nmse),fmt(stats.effects.B.nmse),w.initial_starts+w.revision_starts+w.extra_starts,w.initial_calls+w.revision_calls+w.extra_calls,w.grade.replaceAll("_"," ")]);
+   const box=el(details,"details");
+   el(box,"summary",labels[k]+" · "+(w.source||"No eligible fit"));
+   el(box,"pre",desc.equations.join("\n")||"No eligible equation");
+   const aliases=Object.entries(desc.aliases).map(([alias,info])=>alias+" = "+info.channel+" / "+fmt(info.divisor,6));
+   note(box,"Rounded display in scaled coordinates. s = elapsed time / "+fmt(desc.time_unit,6)+". "+aliases.join(", ")+".");
+   if(w.operations && w.operations.length)note(box,"Nonlibrary operations returned by the proposer · "+w.operations.join(", "));
+   if(w.selected_operation)note(box,"Selected operation · "+w.selected_operation);
+   for(const [claim,status] of Object.entries(w.claims)){
+    const [ref,kind,role,source,dest,actor]=claim.split("|");
+    const via=actor && actor!=="none"?" via "+actor:"";
+    note(box,ref+" · "+role+" "+kind.replaceAll("_"," ")+" · "+source+" → "+dest+via+" · "+status);
+   }
+  }
+  draw()
+ }
+ note(result,"Training shows the loss used by the fitter. Held errors exclude the measured start and average equally over outputs. Costs include the common graph and earlier attempts. Formal checks concern a model representation, not the physical identity of hidden states.");
+ update();window.addEventListener("resize",draw);
+ if(window.matchMedia)window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change",draw);
+}
+if(data.variants)one();else overview();
+</script>
+</body>
+</html>
