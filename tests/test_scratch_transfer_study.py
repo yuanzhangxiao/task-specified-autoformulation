@@ -106,3 +106,22 @@ def test_forecast_requires_training_lock_and_unchanged_schedules(study_fixture):
         assert p.sha(file) == row["sha256"] and len(p.read(file)["responses"]) == 4
     with pytest.raises(ValueError, match="submission"):
         issue._plain(lock, body | {"version": 2})
+
+
+def test_post_lock_cost_and_turn_audit(study_fixture):
+    from scripts.scratch_transfer import evidence
+
+    base, root, final, _, _ = study_fixture
+    pin = final["training"]
+    audit = evidence.run(base, root, pin)
+    assert audit == evidence.run(base, root, pin)
+    assert audit["service"]["logical"] == 5
+    saved = p.load(root / "analysis/training.json", audit["evidence"])
+    rows = saved["cases"]["box"]
+    assert rows["successor.s0"]["source"] == "proposal"
+    assert rows["successor.s0"]["proposal_starts"] > 0
+    assert rows["library.s0"]["proposal_starts"] == 0
+    assert rows["frozen.s0"]["draws"] == 4
+    chosen = p.read(root / "fits/box/s0/successor/result.json")
+    with pytest.raises(ValueError, match="parent"):
+        evidence._continued(rows["algorithm"], chosen)
