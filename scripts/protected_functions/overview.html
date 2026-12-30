@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Fitted equations · Function search</title>
+<style>{{common.css}}</style>
+</head><body><main>
+<header><div class="top"><span class="kicker" id="title"></span>
+<a href="#systems">Inspect all systems ↓</a></div>
+<h1>When does a new function help?</h1>
+<p class="notice" id="head"></p>
+<p id="sample"></p><p class="quiet" id="caution"></p></header>
+<section><h2>What changes on unseen inputs?</h2>
+<p>Each method starts from the same public description and training data. Within each repetition, every hybrid shares its four initial language responses and deterministic graph search. Lower forecast and effect errors are better.</p>
+<div id="methods" class="grid"></div>
+<p class="quiet">NMSE divides the post-start squared error by training variance. Effects compare output differences when only one input changes. The median and worst refer to systems. Supported counts forecast events passing the formal checks. Physical identity remains open.</p>
+</section>
+<section><h2>Change from one decision to another</h2>
+<p>Each row subtracts the second method’s error from the first. A negative value is an improvement. Resampling keeps related systems together.</p>
+<div class="grid" id="changes"></div>
+<p class="quiet">Gain / harm requires a change larger than both 0.0001 NMSE and 5% of the comparator. The central 95% ranges use 20,000 whole-family resamples. The ±1% relative mean margin is a practical sensitivity check for this design.</p>
+</section>
+<section><h2>What the language model contributed</h2>
+<p>The original rule asks for a new function only when a local change helps across training designs. The broader rule adds a request after eligible declines. Each request offers up to three expressions, and the deterministic fitter tries different arguments.</p>
+<div class="grid" id="funnel"></div>
+<p class="quiet">Counts are across repetitions. A distinct direction changes predicted training trajectories in a way the old coefficients alone cannot match locally. The stricter count uses absolute cosine below 0.99 to every screened library direction after projection. Neither measure establishes a new scientific law.</p>
+<h3>Numerical work per procedure</h3>
+<div class="grid" id="cost"></div>
+<p class="quiet">Starts and numerical calls are sums across one fit per system for the first two methods and three fits per system for the others. Extra starts follow completion of the library. Function requests exclude the shared initial language turns. Actual work can differ within an equal start allowance.</p></section>
+<section id="systems"><h2>Inspect a system</h2><p>Select the identifier to see the measured contrast, proposed functions, fitted equations and future trajectories. Identifiers belong only to this panel.</p>
+<div class="tray"><label>Order systems by<select id="sort"></select></label>
+<a class="link" href="systems.csv">System scores ↓</a><a class="link" href="decisions.csv">Each repetition ↓</a></div>
+<div id="roster" class="grid"></div>
+<p class="quiet">The last four columns count repetitions with an original request, an added invitation, a material missing-input witness or a selected LLM term under broader invitations.</p></section>
+<footer id="seal"></footer></main>
+<script id="data" type="application/json">{{CONTENT}}</script>
+<script>
+{{common.js}}
+const main=D.differences['protected-library'],matched=D.differences['protected-reserve'];
+$('head').textContent='Keeping the complete library and allowing LLM proposals changed mean forecast NMSE by '+pct(main.relative)+'. Against the same extra fitting budget spent on library functions, the change was '+pct(matched.relative)+'.';
+$('sample').textContent=D.table.length+' systems in '+D.families+' pairs of related systems. Each has twelve training events and four new input combinations. Three repetitions per hybrid policy are scored separately before averaging errors.';
+$('caution').textContent=D.retrospective?'This panel motivated the design. It explains earlier outcomes and is separate from the fresh comparison.':'The algorithms and comparison were fixed before this panel was opened. The scope is synthetic transfer under supplied formal readings.';
+table('methods',['Procedure','Mean NMSE','Median','Worst','Effect A','Effect B','Supported','Fallback'],D.order.map(k=>{
+ const x=D.arms[k];return [label(k),fmt(x.mean,8),fmt(x.median,8),fmt(x.worst),fmt(x.effects.A),fmt(x.effects.B),x.supported+' / '+x.events,x.fallback]
+}),i=>['protected','library'].includes(D.order[i]));
+table('changes',['First − second','Mean Δ','Relative Δ','Better / tie / worse','Gain / harm','95% relative range','Omit one family · Δ'],D.contrasts.map(k=>{
+ const x=D.differences[k]; return [label(x.left)+' − '+label(x.right),impact(x.delta,signed(x.delta,7)),impact(x.delta,pct(x.relative)),count(x.counts),count(x.material,['gain','harm']),range(x.interval.relative,pct),range(x.interval.leave_range,v=>signed(v,7))]
+}),i=>i<2);
+table('funnel',['Turn','Requests','Operations','Unique formulas','Distinct directions','LLM starts','Admitted','Selected','Selected <0.99'],[['ordinary','Original'],['broader','Additional'],['all','Total']].map(([k,title])=>{
+ const x=D.cohorts[k];return [title,k==='all'?x.fits-D.cohorts.closed.fits:x.fits,x.operations,x.unique_operations,x.term_profile.distinct,x.language_starts,x.admitted,x.kept,x.kept_novel]
+}));
+table('cost',['Procedure','Starts','Numerical calls','Extra starts','Extra calls','Function requests','Language terms fitted','Language terms selected'],D.order.map(k=>{
+ const x=D.effort[k];return [label(k),x.starts,x.calls,x.more_starts,x.more_calls,x.language_calls,x.proposal_starts,x.proposed]
+}));
+select('sort',[['frozen','Largest frozen error'],['cost','Largest protected gain'],['loss','Largest protected loss'],['routed','Largest routing gain'],['id','System identifier']]);
+function draw(){
+ const order=$('sort').value;
+ const read=r=>({frozen:-r.frozen,cost:r.protected-r.library,loss:r.library-r.protected,routed:r.routed-r.restart})[order]||0;
+ const view=[...D.table].sort((a,b)=>read(a)-read(b)||a.id.localeCompare(b.id));
+ table('roster',['System','Frozen','Library','Protected','Broader LLM','Restart','Routed','Original','Added','Missing','LLM kept'],view.map(r=>{
+ const a=node('a',r.id);a.href='system/'+encodeURIComponent(r.id)+'.html';
+ return [a,...['frozen','library','protected','wide_llm','restart','routed'].map(k=>fmt(r[k])),r.ordinary,r.broader,r.witness,r.llm_kept]
+ }))
+}
+$('sort').onchange=draw;draw();
+</script></body></html>

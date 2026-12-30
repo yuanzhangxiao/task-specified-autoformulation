@@ -185,3 +185,50 @@ def test_individual_protocol_matches_the_corresponding_paired_fit(
     )
     with pytest.raises(ValueError):
         single.predict(packet, dest, done[p.SEAL], p.decode(future) | {"truth": {}})
+
+
+def test_explanation_recovers_the_actual_interventions(protected_fixture):
+    from collections import Counter
+    from types import SimpleNamespace
+
+    from scripts.formal_evaluation import identity as ids
+    from scripts.independent_verifier import training
+    from scripts.protected_functions import evidence, review
+    from scripts.scratch_transfer import registry, statistics
+
+    panel, ref, root, lock, item, _ = protected_fixture
+    pin = evidence.run(panel, ref, root, lock["training"])["evidence"]
+    record = ids.read(root / "analysis/training.json", pin)
+    decision = p.load(root / "training/lock.json", lock["training"])
+    t = training.receive(registry.public_paths(panel, item)[0])
+    truth = {"box": {"training_variance": statistics.variance(t.rows)}}
+    scores = {"box": {k: {"nmse": 1.0} for k in record["cases"]["box"]}}
+    st = SimpleNamespace(
+        panel=panel,
+        base=ref,
+        root=root,
+        scores={"cases": scores},
+        train=record,
+        decision=decision,
+        truth=truth,
+    )
+    readout, expressions = review._readout(st, "box", 0, t, t.rows)
+    assert set(expressions) == set(arms.ADDITIONAL)
+    assert readout["scope"] == "ordinary"
+    first = {
+        "id": "box",
+        "family": "toy",
+        "diagnostics": {"s0": readout},
+        "fits": record["cases"]["box"],
+        "scores": scores["box"],
+    }
+    totals = review.cohorts([first])
+    assert totals["broader"]["systems"] == 0
+    assert totals["ordinary"]["fits"] == 1
+    assert (
+        totals["all"]["language_starts"]
+        == record["costs"]["protected"]["proposal_starts"]
+    )
+    assert Counter(totals["all"]["vs_control"]["counts"]) == {"tie": 1}
+    assert review.summary_table(first)["protected"] == 1.0
+    assert len(review.diagnostic_table(first)) == 1

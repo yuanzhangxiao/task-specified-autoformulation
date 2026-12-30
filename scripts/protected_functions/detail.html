@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Fitted equations · Function search</title>
+<style>{{common.css}}</style>
+</head><body><main>
+<header><div class="top"><span class="kicker" id="title"></span>
+<a href="../index.html#systems">All systems ↑</a></div>
+<h1 id="name"></h1>
+<p id="why" class="notice" aria-live="polite"></p>
+<div class="tray">
+<label>Repetition<select id="rep"></select></label>
+<label>First model<select id="a"></select></label>
+<label>Second model<select id="b"></select></label>
+</div>
+<p class="quiet">The selections above change the display only. Every fitted model was locked before forecasts were released.</p>
+<div class="grid" id="scores"></div></header>
+<section><h2>Why the function request opened or stopped</h2>
+<p id="gate"></p>
+<div class="grid" id="gateRows"></div>
+<p id="status" class="quiet"></p>
+<details id="local"><summary>Projected gains on individual training designs</summary>
+<div class="grid" id="tests"></div>
+<p class="quiet">Positive is a smaller projected error than the comparison in the column header. A design win must also clear the corresponding margin. The nonlinear incumbent already saw the full training sample.</p></details>
+</section>
+<section><h2>Could the existing inputs explain the error?</h2>
+<p id="floor"></p>
+<div id="example">
+<div class="tray"><label>Missing path<select id="w"></select></label></div>
+<p id="match"></p>
+<div class="cols"><figure><h3 id="inputPairTitle"></h3><div id="inputPair"></div><div class="legend" id="inputLegend"></div></figure>
+<figure><h3 id="outputPairTitle"></h3><div id="outputPair"></div><div class="legend" id="outputLegend"></div></figure></div>
+<figure><h3 id="contrastTitle"></h3><div id="contrast"></div><div class="legend" id="contrastLegend"></div><figcaption id="delta" aria-live="polite"></figcaption></figure></div>
+<p class="quiet">The bound allows an arbitrary common prediction for each group of identical input histories and starts. It assumes a unique solution and the same hidden preparation. A missing path can exclude whole families of equations without revealing the true missing mechanism.</p>
+</section>
+<section><h2>What the fitter tried</h2><p id="call"></p>
+<pre id="formulas"></pre><p class="quiet" id="fresh"></p>
+<div class="grid" id="trials"></div>
+<p class="quiet">The comparison shares repeated starts. The table lists each physical extra start once, including rejected trials. A coefficient restart and an equation edit use different starting vectors. A function proposal can replace an extra deterministic attempt, never the completed library.</p>
+</section>
+<section><h2>Forecasts on new schedules</h2>
+<div class="tray"><label>Output<select id="target"></select></label>
+<label>Show<select id="mode"><option value="level">Absolute trajectories</option><option value="effect">Matched input effects</option></select></label></div>
+<div id="futureLegend" class="legend"></div>
+<div id="future" class="cols"></div>
+<details><summary>Applied input histories</summary><div id="drives" class="cols"></div></details></section>
+<section><h2>Selected equations</h2><p id="units" class="quiet"></p>
+<div class="cols"><div><h3 id="first"></h3><pre id="j"></pre></div>
+<div><h3 id="second"></h3><pre id="k"></pre></div></div>
+<details><summary>Public description</summary><pre id="prompt"></pre></details>
+<p class="quiet">The displayed equations use the fitter’s coordinates and rounded coefficients. Fit and score files retain the full numerical values. Mathematical support covers the supplied formal reading and does not identify physical participants.</p></section>
+<footer id="seal"></footer></main>
+<script id="data" type="application/json">{{CONTENT}}</script>
+<script>
+{{common.js}}
+const colors=['var(--ink)','var(--a)','var(--b)','var(--violet)'];
+const shape=['','8 4','2 5','10 4 2 4'];
+const stages={
+  no_shared_rate_evidence:'The original rule found no rate correction that passed both comparisons across training designs.',
+  no_repeated_advantage:'The question was declined after the fixed library trials. The local advantage did not repeat under the original gate.',
+  unresolved_optimization:'The optimization check remained unresolved. The original rule did not request a function.',
+  within_refit_space:'The local change could be explained by adjusting existing coefficients.',
+  already_accurate:'The current fitting error already met the threshold.',
+  library_adequate:'A fitted library function met the adequacy check.',
+  additional_shape_supported:'The original gate found evidence for trying another function.',
+  replacement_supported_after_library_fit:'The original gate found evidence for replacing the fitted library term.',
+  no_graph:'No eligible differential graph was available for this screen.'
+};
+function legend(id,names){
+ const l=$(id);l.replaceChildren();
+ names.forEach((name,i)=>{
+  const item=node('span'),dash=node('i');dash.style.borderTop='3px '+(['solid','dashed','dotted','dashed'][i])+' '+colors[i];
+  item.append(dash,document.createTextNode(name));l.append(item)
+ })
+}
+function small(v){return Number(v.toPrecision(4)).toString()}
+function chart(div,time,lines,mark=null){
+ const el=typeof div==='string'?$(div):div;
+ const W=Math.max(el.clientWidth,200),H=222,L=W>380?65:49,R=25,T=14,B=30;
+ const all=lines.flat(),lo=Math.min(...all),hi=Math.max(...all);
+ const pad=(hi-lo||Math.max(1,Math.abs(hi)))*.08;
+ const low=lo-pad,high=hi+pad;
+ const dx=t=>L+(t-time[0])/(time[time.length-1]-time[0])*(W-L-R);
+ const dy=y=>H-B-(y-low)/(high-low)*(H-B-T);
+ const s=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ el.replaceChildren(s); s.setAttribute('viewBox','0 0 '+W+' '+H);s.setAttribute('role','img');
+ s.setAttribute('aria-label','Values from '+small(lo)+' to '+small(hi)+' over time '+small(time[0])+' to '+small(time[time.length-1]));
+ function add(tag,attrs,txt){let c=document.createElementNS(s.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))c.setAttribute(k,v);if(txt!=null)c.textContent=txt;s.append(c)}
+ const txt={fill:'var(--light)','font-size':12};
+ for(let i=0;i<5;i++){
+  const y=lo===hi?low+i/4*(high-low):lo+(hi-lo)*i/4;
+  add('line',{x1:L,x2:W-R,y1:dy(y),y2:dy(y),stroke:'var(--rule)'});
+  add('text',{...txt,x:L-6,y:dy(y)+4,'text-anchor':'end'},Number(y.toPrecision(W>380?4:2)).toString());
+ }
+ const ticks=W>370?4:2;
+ for(let i=0;i<=ticks;i++){let t=time[0]+(time[time.length-1]-time[0])*i/ticks;
+  add('text',{...txt,x:dx(t),y:H-8,'text-anchor':'middle'},small(t))
+ }
+ if(mark!=null)add('line',{x1:dx(time[mark]),x2:dx(time[mark]),y1:T,y2:H-B,stroke:'var(--light)','stroke-dasharray':'3,3'});
+ lines.forEach((series,i)=>{
+  const pts=series.map((v,j)=>dx(time[j]).toFixed(2)+','+dy(v).toFixed(2)).join(' ');
+  add('polyline',{points:pts,fill:'none',stroke:colors[i],'stroke-width':i===0?3:2.6,'stroke-dasharray':shape[i],'stroke-linecap':'round','stroke-linejoin':'round'});
+  if(mark!=null)add('circle',{cx:dx(time[mark]),cy:dy(series[mark]),r:4.5,fill:colors[i]})
+ })
+}
+const sub=(x,y)=>x.map((a,j)=>a-y[j]), diff=a=>sub(a[1],a[0]);
+const tag=k=>D.scores[k]?k:k+'.'+$('rep').value;
+const selected=()=>[$('a').value,$('b').value];
+const current=()=>D.diagnostics[$('rep').value];
+const gname=(s)=>s==='ordinary'?'Original invitation':s==='broader'?'Additional invitation':'No function request';
+const symbol=(axis)=>axis.name;
+function renderTest(){
+ const v=current(),s=v.screen,o=s.best,stage=s.stage;
+ $('why').textContent=(stages[stage]||stage)+' '+(v.scope==='broader'?'The broader rule opened a function request here.':v.scope==='ordinary'?'Both rules requested a function.':'Both rules kept the request closed.');
+ $('gate').textContent=(s.locations||0)+' locations tested. '+(s.within_sample||0)+' cleared the in-sample margin beyond the old coefficient directions. '+(s.passed_keep||0)+' passed against keeping the fit and '+(s.passed_refit||0)+' against adjusting its coefficients.';
+ $('gateRows').replaceChildren(); $('local').hidden=!o;
+ if(o){
+  const axes=[...new Set(o.axes.map(symbol))].join(', ');
+  table('gateRows',['Perturbation','Mean projected NMSE','Gain of best surface','Margin','Paired SE','Wins','Test'],
+   ['keep','refit'].map((k,i)=>{const c=o.checks[k];return [i?'Adjust coefficients':'Keep fit',fmt(s.means[k]),signed(c.gain),fmt(c.floor),fmt(c.paired_se),c.wins,c.passes?'Pass':'Fail']})
+   .concat([['Best surface · '+o.target+'('+axes+')',fmt(o.mean),'—','—','—','—','—']]));
+  table('tests',['Training design','Gain over keeping fit','Gain over refitting'],s.paired.keep.map((x,i)=>[i+1,impact(-x,signed(x)),impact(-s.paired.refit[i],signed(s.paired.refit[i]))]));
+ }
+ $('status').textContent='Recorded decision · '+stage+'. The local calculation fits a perturbation on all but one training design at a time. It leaves the previously fitted nonlinear model in place.';
+ const b=v.bounds,a=D.fits[tag('library')].training_nmse;
+ $('floor').textContent=b.training==null?'The exact-history check was unavailable for this fit.':
+  'The completed library fit has training NMSE '+fmt(a)+'. For this declared graph the training error cannot fall below '+fmt(b.training)+(a>0?' ('+fmt(100*b.training/a,1)+'% of that error).':'.')+' The analogous floor on released schedules is '+fmt(b.released)+'. '+(v.witnesses.length?'The training check isolated a missing input effect.':'No material single-input witness was found. This leaves the mechanism unresolved.');
+ $('example').hidden=!v.evidence.length;
+ select('w',v.witnesses.map((r,i)=>[String(i),r.source+' → '+r.target]),'0');
+ const x=v.diagnostic,q=x.new_terms;
+ $('call').textContent=gname(v.scope)+(x.parsed?' · '+x.parsed:'')+(x.finish?' · '+x.finish:'')+'. '+(v.site?'Probed '+v.site.target+' using '+[...new Set(v.site.axes.map(symbol))].join(', ')+'.':'');
+ $('formulas').hidden=!x.operations.length;
+ $('formulas').textContent=x.operations.join('\n');
+ $('fresh').textContent=q.terms!=null?q.terms+' argument and setting combinations, '+q.distinct+' distinct directions, '+q.below_099+' with cosine below 0.99. Growth, mathematical domain and nonlinear fit are separate checks.':'';
+ $('trials').replaceChildren();
+ if(v.trials.length) table('trials',['Extra trial','Operation or factors','Library cosine','Calls','Training NMSE','Admission'],v.trials.map(r=>{
+  return [r.slot,r.term?r.term.operation:r.factors?r.factors.join(' × ')+' → '+r.receiver:'Existing terms',fmt(r.closest,5),r.calls,fmt(r.nmse),r.admitted?'Eligible':r.reasons.join(', ')||'Unresolved']
+ }));
+ else $('trials').append(node('p','No extra fit here.'));
+}
+function drawPair(){
+ const v=current(),m=v.evidence[Number($('w').value)];
+ if(!m)return;
+ const i=m.sample,u=m.ids;
+ $('match').textContent=u[0]+' and '+u[1]+' agree in starts and other inputs through time '+small(m.time[i])+'. Their observed '+m.target+' differs by '+fmt(m.gap,3)+' training standard deviations at the marked sample.';
+ $('inputPairTitle').textContent='Input · '+m.source;
+ $('outputPairTitle').textContent='Measured output · '+m.target;
+ chart('inputPair',m.time,m.inputs,i);legend('inputLegend',u);
+ chart('outputPair',m.time,m.actual,i);legend('outputLegend',u);
+ $('contrastTitle').textContent='Difference in output · '+u[1]+' minus '+u[0];
+ const methods=[...new Set(['library',...selected().filter(k=>m.predicted[k])])];
+ const vals=[diff(m.actual),...methods.map(k=>diff(m.predicted[k].series))];
+ const names=['Observed',...methods.map(k=>label(k)+(m.predicted[k].fallback?' (fallback)':''))];
+ chart('contrast',m.time,vals,i);legend('contrastLegend',names);
+ $('delta').textContent='At time '+small(m.time[i])+' · '+names.map((s,j)=>s+' '+fmt(vals[j][i],4)).join('  /  ')+'. This training contrast is available for the library and the six additional procedures.';
+}
+function fig(parent,title,caption){
+ const f=node('figure'),plot=node('div');f.append(node('h3',title),plot,node('figcaption',caption));parent.append(f);return plot
+}
+function drawFuture(){
+ const name=$('target').value, [a,b]=selected(),labels=['Released observation',label(a),label(b)];
+ legend('futureLegend',labels);
+ const vals=[D.observations,D.predictions[tag(a)],D.predictions[tag(b)]],time=D.schedules.time;
+ const f=$('future');f.replaceChildren();
+ if($('mode').value==='level'){
+ for(const i of keys(vals[0])){
+   const errors=[a,b].map(k=>D.scores[tag(k)].events[i]);
+   let caption=errors.map((e,j)=>labels[j+1]+' '+fmt(e.targets[name])+(e.fallback?' (fallback)':'')).join('  /  ');
+   chart(fig(f,'Schedule '+i+' · '+name,'NMSE · '+caption),time,vals.map(v=>v[i][name]))
+ }} else {
+ for(const x of ['A','B']){
+  const pairs=keys(D.scores[tag(a)].effects[x].pairs);
+  for(const s of pairs){const [i,j]=s.split('-');
+   let caption=[a,b].map(k=>label(k)+' '+fmt(D.scores[tag(k)].effects[x].pairs[s][name])).join('  /  ');
+   chart(fig(f,'Input '+x+' · schedule '+j+' minus '+i,'Effect NMSE · '+caption),time,vals.map(v=>sub(v[j][name],v[i][name])))
+  }
+ }}
+ const plots=$('drives');plots.replaceChildren();
+ if(plots.parentNode.open){
+  const v=D.schedules.inputs;
+  for(const name of keys(v['0'])){
+   const i=v['0'][name], j=keys(v).find(s=>v[s][name].some((a,k)=>a!==i[k]));
+   chart(fig(plots,name,'Solid · schedule 0    /    Dashed · schedule '+j),time,[i,v[j][name]])
+  }
+ }
+}
+function view(){
+ const rep=$('rep').value;
+ const methods=keys(labels);
+ table('scores',['Method','Training NMSE','Forecast NMSE','Effect A','Effect B','Starts','Selected','Supported'],
+ methods.map(k=>{const info=D.fits[tag(k)],r=D.scores[tag(k)];return [label(k),fmt(info.training_nmse),fmt(r.nmse),fmt(r.effects.A.nmse),fmt(r.effects.B.nmse),info.starts,info.decision||info.source,info.formal?'Yes':'No']}),i=>selected().includes(methods[i]));
+ $('name').textContent='System '+D.id+' · '+rep;
+ for(const [i,k] of selected().entries()){
+  $(i?'second':'first').textContent=label(k);
+  $(i?'k':'j').textContent=D.equations[tag(k)].join('\n')||'No equation issued'
+ }
+ drawPair();drawFuture()
+}
+$('prompt').textContent=D.brief;
+$('units').textContent='Time divisor '+small(D.settings.time_unit)+'  /  '+Object.entries(D.settings.aliases).map(([k,v])=>k+' = '+v.channel+' ÷ '+small(v.divisor)).join('  /  ');
+const any=keys(D.diagnostics).find(k=>D.diagnostics[k].witnesses.length);
+select('rep',keys(D.diagnostics).map(k=>[k,k]),any||'s0');
+for(const id of ['a','b'])select(id,keys(labels).map(k=>[k,label(k)]),id==='a'?'library':any?'routed':'wide_llm');
+select('target',keys(D.observations['0']).map(x=>[x,x]));
+$('rep').onchange=()=>{renderTest();view()};
+$('w').onchange=drawPair;
+for(const id of ['a','b','target','mode'])$(id).onchange=view;
+$('drives').parentNode.ontoggle=drawFuture;
+window.addEventListener('resize',()=>{drawPair();drawFuture()});
+renderTest();view();
+</script></body></html>
