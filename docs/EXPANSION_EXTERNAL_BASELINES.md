@@ -300,7 +300,10 @@ the photon number with the same error as the one that was chosen.
 All three runs wait for the service most of the time. It takes every request for gpt-oss-120b
 and Gemma 4, but not for Qwen4. On 29 December it refused about one request in five with status
 429, although the run kept to eight at once. A refused request only costs time, because it is
-sent again. On 31 December it refused 1 to 5 %, and the limit went up to twelve.
+sent again. On 31 December it refused 1 to 5 %. With 19 places for requests on both servers it
+answered a third more and refused a quarter. All users of the model share what it can take, so
+a script now sets the number of places every ten minutes by the share that was refused: 8 to 12
+for the run, and fewer for its helpers below.
 
 - **A second runner joins the run as soon as the one with Gemma has ended.** It has the same
   checkout, commit and plans, and takes LLM-SR's programs only, on processors 9 to 14, still
