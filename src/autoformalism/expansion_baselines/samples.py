@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import random
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -41,6 +42,7 @@ from pathlib import Path
 
 import numpy as np
 
+from autoformalism.expansion_baselines import processor
 from autoformalism.rebuttal.llm_sr_driver import recover_picks
 from autoformalism.rebuttal.llm_sr_programs import (
     READS_LATER_ROWS,
@@ -54,6 +56,9 @@ from autoformalism.rebuttal.llm_sr_upstream import build_specification
 
 JOBS = 1  # programs that are fitted at the same time; the charge does not depend on it
 SAME_LOSS = 1e-6  # how far a repeated fit may stray from the score, as a fraction
+CLOCK = 30.0  # seconds of wall time after which LLM-SR stops an evaluation
+FAIR = 25.0  # processor seconds; if a stopped one got fewer, its processor was busy
+BEGUN = 0.3  # processor seconds of every evaluation that ran for so long
 READ_BY_HAND = (
     Path(__file__).resolve().parents[3]
     / "configs/expansion_baselines/llm_sr_read_by_hand.json"
@@ -269,6 +274,67 @@ class Search:
             ],
             "do_not_run_here": lost,
         }
+
+    # ----------------------------------------------------------------- early stops
+    def stopped_early(self) -> dict:
+        """Evaluations that a busy processor may have cost their score, fitted again.
+
+        LLM-SR stops an evaluation after 30 seconds of wall time and writes the sample
+        down without a score, as if the program had failed. A search that has to share
+        its processor loses samples in this way that would have had a score.
+        """
+        suspects, table = self._suspects(), self.table
+        label = table.labels[:, table.targets.index(self.output)]
+        rows: list[list[int]] = [[] for _ in table.rows]
+
+        def score(sample: dict) -> float | None:
+            try:
+                look = look_at_program(
+                    self._checked(sample), table.values, table.rows, rows, label=label
+                )
+            except ProgramRefused:  # it has no score for a reason of its own
+                return None
+            fair = look.fit_seconds < CLOCK and math.isfinite(look.loss)
+            return -look.loss if fair else None
+
+        with ThreadPoolExecutor(max_workers=JOBS) as pool:
+            scores = list(pool.map(score, suspects))
+        lost = [
+            (s["sample_order"], found)
+            for s, found in zip(suspects, scores, strict=True)
+            if found is not None
+        ]
+        best = max((g[0]["score"] for g in self.groups()), default=-math.inf)
+        return {
+            "evaluations": len(self._files()),
+            "suspected": len(suspects),
+            "lost": len(lost),
+            "better_than_the_best": [number for number, found in lost if found > best],
+        }
+
+    def _files(self) -> list[Path]:
+        """The records of the samples in the order in which they were evaluated."""
+        found = (self.folder / "samples").glob("samples_*.json")
+        return sorted(found, key=lambda path: int(path.stem.split("_")[1]))
+
+    def _suspects(self) -> list[dict]:
+        """Samples without a score that took 30 seconds and got little of a processor.
+
+        The time between the files of two samples is the evaluation of the second, and
+        for the first of four answers also the request. So a program that fails on its
+        own after a slow request is suspected too, and its fit tells.
+        """
+        files, found = self._files(), []
+        lines = processor.read(self.folder / "processor.jsonl")
+        written = [path.stat().st_mtime for path in files]
+        for number in range(1, min(len(files), len(lines))):
+            wall = written[number] - written[number - 1]
+            if wall < CLOCK - 0.5 or not BEGUN <= lines[number]["seconds"] < FAIR:
+                continue
+            sample = json.loads(files[number].read_text(encoding="utf-8"))
+            if sample.get("score") is None:
+                found.append(sample)
+        return found
 
     # ------------------------------------------------------------------ the looks
     def _judged(self, group: Sequence[dict]) -> tuple[dict | None, Look | None]:

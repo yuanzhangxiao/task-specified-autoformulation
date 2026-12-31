@@ -641,6 +641,15 @@ def audit(task: Task, count: int, lines: dict[str, int] | None = None) -> list[d
     ]
 
 
+def stopped_early(task: Task) -> list[dict]:
+    """What a busy processor may have cost LLM-SR, for every output."""
+    return [
+        {"packet": task.packet, "output": output} | search.stopped_early()
+        for output, search in _searches(task).items()
+        if search.folder.is_dir()
+    ]
+
+
 def _best_programs(task: Task, lines: dict[str, int | None]) -> Pick:
     """Each output's best usable program among the first lines of its log, as one model.
 

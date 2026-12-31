@@ -134,7 +134,7 @@ fftn ifftn rfftn irfftn
 """
 _NUMPY_LINALG = """
 solve lstsq norm inv pinv det slogdet eig eigh eigvals eigvalsh cholesky qr
-svd matrix_power matrix_rank cond multi_dot
+svd matrix_power matrix_rank cond multi_dot LinAlgError
 """
 #: Attributes and methods of arrays, of ``finfo``, of Python numbers,
 #: containers and exceptions, and of an ODE solution.

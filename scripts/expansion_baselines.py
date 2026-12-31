@@ -8,6 +8,7 @@
     freeze    write the models that are ready, and the list of their digests
     check     run the final models on training runs, beside their campaigns' own errors
     audit     fit some programs of LLM-SR that another one stood for
+    stops     fit the evaluations of LLM-SR that a busy processor may have cut short
     effort    list the waiting, the requests and the tokens of every search
     forecast  answer the requests of a study with frozen models
 
@@ -45,6 +46,7 @@ COMMANDS = (
     "freeze",
     "check",
     "audit",
+    "stops",
     "effort",
     "forecast",
 )
@@ -116,7 +118,7 @@ def main() -> None:
     command["stage"].add_argument("--packets", type=Path, required=True)
     command["stage"].add_argument("--output", type=Path, required=True)
     command["prepare"].add_argument("--plans", type=Path, required=True)
-    for name in ("prepare", "work", "status", "freeze", "check", "audit", "effort"):
+    for name in COMMANDS[1:-1]:
         command[name].add_argument("--run", type=Path, required=True)
         command[name].add_argument("--release", type=Path, required=True)
     for name in ("work", "status", "freeze", "check", "effort"):
@@ -127,12 +129,13 @@ def main() -> None:
     )
     command["status"].add_argument("--long", action="store_true")
     command["freeze"].add_argument("--output", type=Path, required=True)
-    for name in ("freeze", "audit"):
+    for name in ("freeze", "audit", "stops"):
         command[name].add_argument("--index", type=int)
         command[name].add_argument(
             "--jobs", type=int, default=1, help="fits of LLM-SR's programs at once"
         )
     command["audit"].add_argument("--count", type=int, default=50)
+    command["stops"].add_argument("--methods", nargs="+", choices=picks.LLM_SR)
     command["freeze"].add_argument(
         "--budgets", nargs="+", choices=picks.BUDGETS, default=list(picks.BUDGETS)
     )
@@ -191,6 +194,13 @@ def main() -> None:
                 cut = picks.common(task, limit).cut if budget == "common" else None
                 for line in picks.audit(task, args.count, cut and cut["samples"]):
                     print(json.dumps({"entry": task.entry(budget)} | line), flush=True)
+    elif args.command == "stops":
+        there = _methods(args.run, None)
+        for method in args.methods or [m for m in picks.LLM_SR if m in there]:
+            for task in picks.tasks(args.run, method, args.release):
+                if args.index in (None, task.index):
+                    for line in picks.stopped_early(task):
+                        print(json.dumps({"entry": task.entry("")} | line), flush=True)
     elif args.command == "effort":
         rows = [
             forecast.effort(task)

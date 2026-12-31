@@ -4,8 +4,10 @@ A run is a folder with one frozen campaign per method. Its searches differ a lot
 LLM-SR's program form keeps a processor busy for a long time, others mostly wait for the
 language model. So every worker owns one processor and takes the kinds of work it was
 told to take, in that order. Several workers may share a processor for work that waits.
-Nothing runs outside its processor, because LLM-SR stops a program after 30 seconds of
-wall time and a shared processor would take that time away from it.
+Nothing runs outside its processor, because LLM-SR stops an evaluation after 30 seconds
+of wall time, in both of its forms, and a shared processor takes that time away from it.
+So a search of its program form has its processor alone, at most four of its expression
+form share one, and LLM-ODE, which has no such limit, only gets the time that is left.
 
 A search that ends without a result goes back to the end of the queue and is tried again
 after a pause: an outage, a full disk or a broken reply is not the method's failure.
@@ -42,6 +44,7 @@ KINDS = ("programs", "expressions", "short")  # what a worker can be told to tak
 PAUSES = (60.0, 600.0, 3600.0, 3600.0)  # after the first, second ... try without result
 ROOM = 1_500_000_000  # free bytes on the disk below which nothing new is started
 ATTENTION = 5  # exit status of ``freeze`` if a person has to look at a result
+SHARE = 4  # searches of LLM-SR's expression form that one processor can take
 THREADS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
 SCRIPTS = {
     **dict.fromkeys(picks.CLASSICAL, "phase_c_classical.py"),
@@ -75,6 +78,7 @@ class Job:
     done: Callable[[], bool]
     after: tuple[str, ...] = ()  # one more command once the result is there
     needs: tuple[str, ...] = ()  # jobs that have to be done before
+    yields: bool = False  # it only gets the processor time that is left
 
 
 @dataclass(frozen=True)
@@ -157,7 +161,7 @@ def jobs(run: Path, places: Places, methods: Sequence[str]) -> list[Job]:
                 one = (*call, "--target", output)
                 searches.append(Job(f"{name}-{output}", kind, one, record.is_file))
             needs = tuple(job.name for job in searches)
-            whole = Job(name, kind, call, done, freeze, needs)
+            whole = Job(name, kind, call, done, freeze, needs, method in picks.LLM_ODE)
             found += [(task.seed, job) for job in (*searches, whole)]
     return [job for _, job in sorted(found, key=lambda pair: pair[0])]
 
@@ -243,8 +247,17 @@ class Queue:
             return any(kind in kinds for kind in self._open.values())
 
 
-def _run(processor: int, command: Sequence[str], log, base: dict[str, str]) -> int:
-    where = ["taskset", "-c", str(processor)] if sys.platform == "linux" else []
+def _run(
+    processor: int,
+    command: Sequence[str],
+    log,
+    base: dict[str, str],
+    yields: bool = False,
+) -> int:
+    where = []
+    if sys.platform == "linux":
+        idle = ["chrt", "--idle", "0"] if yields else []
+        where = ["taskset", "-c", str(processor), *idle]
     return subprocess.run(
         [*where, *command],
         stdout=log,
@@ -260,7 +273,7 @@ def do(job: Job, processor: int, logs: Path, base: dict[str, str]) -> str | None
     began, was_done = time.time(), job.done()
     with (logs / f"{job.name}.log").open("a") as log:
         if not was_done:
-            code = _run(processor, job.command, log, base)
+            code = _run(processor, job.command, log, base, job.yields)
             if not job.done():
                 log.write(f"\nno result, exit status {code}\n")
                 return None
@@ -274,9 +287,15 @@ def do(job: Job, processor: int, logs: Path, base: dict[str, str]) -> str | None
 
 
 def check_staff(todo: Sequence[Job], staff: Sequence[Worker]) -> None:
-    """Every kind of work needs a worker that takes it, on a processor that exists."""
+    """Every kind of work needs a worker, on a processor that exists and has room."""
     if missing := {j.kind for j in todo} - {k for w in staff for k in w.kinds}:
         raise ValueError(f"no worker takes {', '.join(sorted(missing))}")
+    for number in sorted({w.processor for w in staff}):
+        kinds = [w.kinds for w in staff if w.processor == number]
+        if len(kinds) > 1 and any("programs" in k for k in kinds):
+            raise ValueError(f"processor {number} takes programs, so one worker only")
+        if sum("expressions" in k for k in kinds) > SHARE:
+            raise ValueError(f"processor {number} has room for {SHARE} expressions")
     if sys.platform == "linux":
         there = os.sched_getaffinity(0)
         if other := {w.processor for w in staff} - there:

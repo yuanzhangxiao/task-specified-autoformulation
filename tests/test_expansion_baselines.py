@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 import threading
 from dataclasses import replace
@@ -1132,6 +1133,47 @@ def test_the_programs_read_by_hand_are_listed_with_a_reason():
     assert samples.read_by_hand().keys() == known.keys()
 
 
+def test_an_exception_of_numpys_solvers_may_be_caught():
+    body = (
+        "    try:\n        slope = np.linalg.solve(np.eye(2), params[:2])[0]\n"
+        "    except np.linalg.LinAlgError:\n        slope = params[0]\n"
+        "    return slope * level\n"
+    )
+    assert _look(_table(), body).obstacle is None
+
+
+def test_evaluations_that_a_busy_processor_cut_short_are_found(tmp_path, monkeypatch):
+    """Two of them would have had a score, and one of these is better than the best."""
+    good = "    return params[0] * level + params[1] * inflow + params[2]\n"
+    poor, fails = "    return params[0] * inflow\n", "    return level[:, 9]\n"
+    table = _table()
+    program = check_program(HEAD + good, ("level", "inflow"))
+    best = -refit(program, table.values, table.labels[:, 0]).loss
+    history = [  # score, program, seconds since the one before, processor seconds
+        (best * 1.5, poor, 0.0, 0.2),
+        (None, good, 30.1, 2.0),  # cut short
+        (None, poor, 30.1, 0.5),  # cut short
+        (None, fails, 45.0, 0.4),  # it fails on its own, after a slow request
+        (None, good, 30.1, 30.0),  # it had its 30 seconds
+        (None, good, 45.0, 0.01),  # refused before it ran, after a slow request
+        (None, good, 3.0, 2.0),
+        (best * 2, good, 31.0, 2.0),
+    ]
+    search = _search(tmp_path / "s", [(score, body) for score, body, _, _ in history])
+    _log(search.folder / "processor.jsonl", [{"seconds": s} for *_, s in history])
+    now = 1_800_000_000.0
+    for number, (_, _, wall, _) in enumerate(history):
+        now += wall
+        os.utime(search.folder / "samples" / f"samples_{number}.json", (now, now))
+    assert search.stopped_early() == {
+        "evaluations": 8, "suspected": 3, "lost": 2, "better_than_the_best": [1],
+    }
+    monkeypatch.setattr(samples, "CLOCK", 1e-9)  # they would not end in time anyway
+    assert search.stopped_early()["lost"] == 0
+    empty = _search(tmp_path / "e", [(None, fails)])
+    assert empty.stopped_early()["suspected"] == 0
+
+
 def test_a_model_of_llm_sr_says_what_was_passed_over(release, tmp_path):
     task = _task("llm_sr", tmp_path, release, ALL)
     _vendored("llm_sr", release, task.root, ALL)
@@ -1466,15 +1508,15 @@ def test_a_job_without_a_result_is_tried_again_and_its_successor_waits(tmp_path)
     jobs = [
         work.Job(
             "seal",
-            "programs",
+            "expressions",
             _makes(sealed),
             sealed.is_file,
             _makes(model),
             ("search",),
         ),
-        work.Job("search", "programs", third, marker.is_file),
+        work.Job("search", "expressions", third, marker.is_file),
     ]
-    staff = work.workers(["0x3:short,programs"])
+    staff = work.workers(["0x3:short,expressions"])
     assert work.work(tmp_path, jobs, staff, {}, pauses=(0.01, 0.01, 0.01), room=0) == []
     assert count.read_text() == "xxx" and sealed.is_file() and model.is_file()
     assert sealed.stat().st_mtime_ns > marker.stat().st_mtime_ns
@@ -1485,11 +1527,11 @@ def test_a_job_without_a_result_is_tried_again_and_its_successor_waits(tmp_path)
 def test_a_lost_job_takes_only_what_needs_it_along(tmp_path, capsys):
     never, other = tmp_path / "never", tmp_path / "other"
     jobs = [
-        work.Job("search", "programs", _script("sys.exit(3)"), never.is_file),
-        work.Job("seal", "programs", _makes(never), never.is_file, (), ("search",)),
+        work.Job("search", "expressions", _script("sys.exit(3)"), never.is_file),
+        work.Job("seal", "expressions", _makes(never), never.is_file, (), ("search",)),
         work.Job("other", "short", _makes(other), other.is_file),
     ]
-    staff = work.workers(["0:programs", "0:short"])
+    staff = work.workers(["0:expressions", "0:short"])
     lost = work.work(tmp_path, jobs, staff, {}, pauses=(0.01,), room=0)
     assert lost == ["seal", "search"] and other.is_file() and not never.exists()
     said = capsys.readouterr().out
@@ -1532,6 +1574,47 @@ def test_a_kind_without_a_worker_is_refused_before_anything_starts(tmp_path):
     jobs = [work.Job("a", "expressions", _script("pass"), lambda: False)]
     with pytest.raises(ValueError, match="no worker takes expressions"):
         work.work(tmp_path, jobs, work.workers(["0:programs,short"]), {})
+
+
+def test_a_crowded_processor_is_refused_before_anything_starts(tmp_path):
+    """LLM-SR stops an evaluation after 30 seconds of wall time."""
+    jobs = [work.Job("a", "expressions", _script("pass"), lambda: False)]
+    for crowded in ("0x5:expressions", "0x2:programs,expressions"):
+        with pytest.raises(ValueError, match="processor 0"):
+            work.work(tmp_path, jobs, work.workers([crowded]), {})
+    with pytest.raises(ValueError, match="processor 0 takes programs"):
+        staff = work.workers(["0:programs", "0:expressions"])
+        work.check_staff(jobs, staff)
+    work.check_staff(jobs, work.workers(["0x4:expressions,short", "0x9:short"]))
+
+
+def test_llm_ode_only_gets_the_processor_time_that_is_left(
+    release, tmp_path, monkeypatch
+):
+    for method, cell in (("llm_ode", SPLIT), ("llm_sr", ALL)):
+        _vendored(method, release, _task(method, tmp_path, release, cell).root, cell)
+    places = work.Places(release, tmp_path / "models", *[Path("/x")] * 5)
+    jobs = work.jobs(tmp_path, places, ["llm_ode", "llm_sr"])
+    assert {j.name: j.yields for j in jobs} == {
+        "llm_ode-0": True, "llm_sr-0-level": False, "llm_sr-0": False,
+    }
+    started = []
+
+    def run(command, **_):
+        started.append(command[: command.index("true")])
+        return type("Ended", (), {"returncode": 0})()
+
+    monkeypatch.setattr(work.subprocess, "run", run)
+    monkeypatch.setattr(work.sys, "platform", "linux")
+    for yields in (True, False):
+        work.do(
+            work.Job("a", "short", ("true",), lambda: False, yields=yields),
+            3,
+            tmp_path,
+            {},
+        )
+    bound = ["taskset", "-c", "3"]
+    assert started == [[*bound, "chrt", "--idle", "0"], bound]
 
 
 def test_the_jobs_of_a_run_hold_one_seal_per_llm_sr_task(release, tmp_path):

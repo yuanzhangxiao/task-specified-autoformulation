@@ -8,7 +8,7 @@
 #   NAME     the run's directory under ~/af/runs
 #   PLANS    a folder with one frozen plan per method, all with the same language model
 #   WORKERS  which processors do what, for example
-#            0-12:programs,short 13x15:expressions 14-15x3:short,expressions
+#            0-9:programs,short 10-13x4:expressions,short 14-15x3:short
 #
 # The staged inputs must be at ~/af/release/expansion-baselines-v1. Repeating the command
 # continues a run that was interrupted: a finished search is never repeated. LLM-SR and
