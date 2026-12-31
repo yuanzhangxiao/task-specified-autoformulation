@@ -1,21 +1,23 @@
 # Which Autoformalism pipeline should I use?
 
-30 December 2026 · Includes the [48-system transfer study](PHASE_C_SCRATCH_TRANSFER_RESULTS.md)
+30 December 2026 · [Earlier 48 systems](PHASE_C_SCRATCH_TRANSFER_RESULTS.md) · [Separate 48-system follow-up](PHASE_C_PROTECTED_FUNCTIONS_RESULTS.md)
 
 [Roles](#who-revises-the-graph) · [36 functions](#the-36-functions) · [Official results](#official-28-variant-method) · [Nine systems](#nine-system-development-path) · [LLM experiments](#the-later-language-experiments) · [History](#earlier-releases)
 
 **Use the December 23 method to reproduce the official result. Use the
-December 28 freeze as the reference for new discovery work.** For an
-experiment on proposing new functions, add the conditional function call
-and leave graph revision with the algorithm. This guide changes no defaults,
-forecasts, or selections.
+December 28 freeze as the reference for new discovery work.** For experiments
+with LLM function proposals, use the [protected continuation](PHASE_C_PROTECTED_FUNCTIONS_REPLAY.md)
+in `routed` mode after completing the deterministic library. It lets the
+algorithm address missing input paths. The LLM can propose functions on
+existing paths. Earlier defaults and forecasts remain unchanged.
 
 | Purpose | Identity and status | What the result means |
 | --- | --- | --- |
 | Reproduce the official 28-variant result | [`formal-open-loop-1`](PHASE_C_FORMAL_FREEZE.md) · **frozen and evaluated** · construction `528de3e0`, freeze code `36ed7dfa` | Deterministic, given formal interpretations. Mean NMSE **0.009896** on validation and **0.073730** on test. |
 | Start a new discovery study | [`phase-c-verification-revision-v1`](PHASE_C_VERIFICATION_REVISION_FREEZE.md) · **frozen Git tag** · `a5be392b` | Nine familiar systems, development validation. **0.007246** with algorithmic initialization, **0.008992** with cached Qwen proposals. Both use deterministic graph revision. |
 | Reproduce the v2.5 entries | [Registered comparison](PHASE_C_MATCHED_FUNCTION_PLAN.md) · **prepared entries** · forecast exporter `385fcfbe` | Four initial LLM requests, deterministic revision, no further LLM calls. Training replays passed. No official v2.5 forecast score in this record. |
-| Ask an LLM for a function after fitting | [From-scratch comparison](PHASE_C_SCRATCH_TRANSFER_RESULTS.md) · **experiment** · policy `7da3955a` | On 48 fresh synthetic systems, mean NMSE **0.029879** for the frozen hybrid, **0.028444** with deterministic function search and **0.028467** with conditional LLM invitations. Keep the reference frozen. |
+| Replay the original LLM function experiment | [From-scratch comparison](PHASE_C_SCRATCH_TRANSFER_RESULTS.md) · **experiment** · policy `7da3955a` | On 48 fresh synthetic systems, mean NMSE **0.029879** for the frozen hybrid, **0.028444** with deterministic function search and **0.028467** with conditional LLM invitations. Keep the reference frozen. |
+| Explore new functions while preserving the library fit | [Protected continuation](PHASE_C_PROTECTED_FUNCTIONS_RESULTS.md) · **experimental** · procedure `4106a392`, standalone `ad4315e2` | On 48 additional systems, mean NMSE **0.091428** for broader invitations versus **0.091609** for the same number of extra library fits. With separate routing, graph repair scored **0.074304** versus **0.093210** for matched restarts. |
 | Ask an LLM for another graph after fitting | [Graph dialogue](PHASE_C_DISCOVERY_LLM.md) · **separate opt-in experiment** · `867ba0c9` | The scripted example exercised this path. The matched function study kept it off. No estimate of its incremental forecast value from that comparison. |
 
 **Read across comparable rows only.** Lower normalized mean squared error
@@ -46,7 +48,8 @@ matters because every additional graph competes for a limited fitting slot.
 | Optional function search | Check refitting and the existing library, choose a rate and drivers, construct arguments, compare joint refits. Up to seven extra starts. | `--function-expansion library` uses no LLM here. `--function-expansion auto` allows **one** request with up to three expressions in `T` if the evidence qualifies. |
 | Acceptance | Check numerical replay, bounds, binding requirements and improvement. Retain the incumbent when a trial fails. | No LLM decision. |
 
-For **initial proposals and conditional functions only**, use the
+For the original fixed-budget experiment with **initial proposals and
+conditional functions**, use the
 [worked example](PHASE_C_FUNCTION_REVISION.md#running-a-fit) with an empty
 `sketches` list in the request.
 
@@ -55,7 +58,13 @@ python scripts/run_experiment.py discover fit "$packet" "$request" "$run" \
   --order static --model gpt-oss-120b --repetition 0 --function-expansion auto
 ~~~
 
-The command can pause for cached replies. The worker and fitter can exchange
+For the newer experiment, [complete the library first](PHASE_C_PROTECTED_FUNCTIONS_REPLAY.md#one-public-problem).
+The separate `scripts.protected_functions.single continue` command can
+then spend up to three additional starts. Choose `--mode routed` to apply
+the structural diagnosis as well as the broader invitation. The command
+defaults to `protected`, which uses the original invitation sites.
+
+The commands can pause for cached replies. The worker and fitter can exchange
 successive requests. `--order feedback` controls an **algorithmic ordering**
 in the non-hosted path. The separate `--llm-feedback` flag enables graph
 dialogue. The hosted comparison used static ordering.
@@ -298,8 +307,8 @@ function *if asked*. Across the three proposers, 117 additional synthetic
 replies under broader invitations yielded two individual material gains.
 **Zero of 39 system–proposer means** cleared both 0.0001 NMSE and 5%
 after averaging repetitions. There were 11 smaller improvements, four
-regressions and 24 ties. Retain the ordinary gate for research and keep
-the graph dialogue separate until an identical-parent comparison supports it.
+regressions and 24 ties. The later comparison below revisits the
+invitation rule. Graph dialogue remains a separate experiment.
 
 ### Building the equations from scratch
 
@@ -316,6 +325,23 @@ number of extra fitting starts. The algorithm requested 24 function
 replies on nine systems. Against the matched library the successor
 improved one system, tied 45 and worsened two. The invitation rule
 remains experimental.
+
+### Keeping the completed library fit
+
+The [follow-up](PHASE_C_PROTECTED_FUNCTIONS_RESULTS.md) explains why
+the [original five largest errors](PHASE_C_FUNCTION_GATE_DIAGNOSTIC.md)
+never triggered an LLM function call. A local change failed to help
+across training designs. In 14 of 15 fits a necessary input was absent
+from the affected output's graph. Asking anyway did not yield an
+acceptable function on these problems. Algorithmic edits improved three.
+
+On a separate 48-system panel, the protected and broader LLM searches
+were both within 1% of their respective matched deterministic searches
+on mean NMSE. Broader invitations retained 30 language terms on 16
+systems. On this panel the algorithmic constructor plus library achieved
+the lowest mean. Routed repair achieved the lowest median. Every new
+graph gain was on a single-output system with an optional input.
+We retain the LLM as an experimental source of alternative hypotheses.
 
 ## Earlier releases
 
