@@ -13,6 +13,11 @@ existing paths. For a smaller graph and training-selected forecast backups,
 add the [combined continuation](PHASE_C_ROBUST_TRANSFER_REPLAY.md).
 Earlier defaults and forecasts remain unchanged.
 
+To see which checks and fitting methods can change a decision, use the
+[integration audit](PHASE_C_INTEGRATION_AUDIT.md) and its
+[source register](PHASE_C_INTEGRATION_AUDIT_REGISTER.md). The
+[proposed repair study](PHASE_C_INTEGRATION_PLAN.md) is a plan for a later comparison.
+
 | Purpose | Identity and status | What the result means |
 | --- | --- | --- |
 | Reproduce the official 28-variant result | [`formal-open-loop-1`](PHASE_C_FORMAL_FREEZE.md) · **frozen and evaluated** · construction `528de3e0`, freeze code `36ed7dfa` | Deterministic, given formal interpretations. Mean NMSE **0.009896** on validation and **0.073730** on test. |
