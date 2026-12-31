@@ -206,18 +206,24 @@ bash scripts/jetstream/run_expansion_baselines.sh expansion-baselines-smoke-1 co
 
 Every worker owns one processor and takes the kinds of work it is told to take, in that order:
 `programs` (LLM-SR's program form), `expressions` (its expression form), `short` (all others).
-LLM-SR stops a program after 30 seconds of wall time, so no two program searches may share a
-processor. The expression form has the same limit and needs a processor that is mostly free,
-see [below](#expression-searches-that-shared-a-processor). Limits on rollouts count processor
-time and do not depend on what else a processor does. The launcher refuses to start if a kind
-of work has no worker, if the disk has less than 7 GB per run, or if another run uses one of
-the processors. Repeating the launch continues an interrupted run. `run_expansion_baselines.sh
+LLM-SR stops an evaluation after 30 seconds of wall time in both forms. So a search of programs
+has its processor alone, at most four searches of expressions share one, and LLM-ODE only gets
+the time that is left. The runner refuses anything else since 31 December, and the [reason is
+below](#expression-searches-that-shared-a-processor). Limits on rollouts count processor time
+and do not depend on what else a processor does. The launcher refuses to start if a kind of
+work has no worker, if the disk has less than 7 GB per run, or if another run uses one of the
+processors. Repeating the launch continues an interrupted run. `run_expansion_baselines.sh
 --stop NAME` stops a run; LLM-SR and LLM-ODE cannot resume, so their unfinished searches start
 again afterwards.
 
 `check` runs every final model on the four held-out training runs and compares the error
 with the one that its campaign wrote down. LLM-SR's campaign rolls out its best program of
 all, so there is nothing to compare if that one was passed over.
+
+`stops` looks for evaluations of LLM-SR that took 30 seconds of wall time with less than 25 on
+the processor and got no score. It fits them again and says how many would have had one. In
+the searches that count this has to be none. It uses the dates of the sample files, so a search
+has to be copied with its dates.
 
 ## The full runs
 
@@ -282,9 +288,12 @@ the photon number with the same error as the one that was chosen.
   - Qwen4: nutrient 9 (206) and 10 (19), iodide 4 (67) and 3 (66), ADP 0 (48) and 1 (4), X 12
     (35) and 13 (24), photon number 15 (24) and 16 (16), voltage 6 (13) and 7 (7), left percept
     19 (5), kinase activity 24 (1).
-- The repeats run on the first server from the same commits and plans, with few searches per
-  processor and nothing else on it. The final check counts early stops in every search that
-  counts.
+- The repeats run on the first server from the same commits and plans, 13 at a time on two
+  processors that nothing else uses. There an evaluation takes 1.06 times its processor
+  seconds. In the end the command `stops` checks every search that counts.
+- Nothing else was lost: of 360 other evaluations without a score, drawn at random from both
+  forms and all three models, none got one in a second fit. In the older runs of the expression
+  form (Phase C, its CSTR case and the noise study) no evaluation was stopped by the clock.
 
 ### The pace of Qwen4, and its helpers
 

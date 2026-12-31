@@ -1,4 +1,11 @@
 {
   "purpose": "Programs of LLM-SR that do not run in our confined process although they ran in LLM-SR's own evaluator, most of them because our list of allowed names refuses a name. A person reads each one that is better than the program that LLM-SR would keep otherwise. The key is the SHA-256 of the program's text, and 'obstacle' says why it cannot be computed in a forecast. A program that can be computed does not belong here: then the list of names has to grow.",
-  "programs": {}
+  "programs": {
+    "659b8005b542c1d8cd34cd519675278c1bf8afd9866459addc6bd936f43ad152": {
+      "obstacle": "it reads later rows",
+      "search": "llm_sr.qwen4-35b-a3b.s0, nutrient, sample 7892",
+      "refused_for": "from scipy.stats import norm, of which it uses the density",
+      "found": "np.gradient(nutrient) takes central differences. With the density written out as a formula, the program gives its recorded score here, and the look at it says that it reads later rows. Read on 31 December 2026."
+    }
+  }
 }
