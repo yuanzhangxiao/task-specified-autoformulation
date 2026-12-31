@@ -41,7 +41,7 @@ answer limits, temperatures and searches stay as they are.
 |---|---|---|
 | `gpt-oss-120b` | as served | the first run |
 | `gemma-4-31b-it` | as served | it answers without thinking first |
-| `qwen4-35b-a3b` | reasoning effort `none`, at most eight requests in flight per run | it thinks beyond the published answer limits, and the service refuses more requests at once |
+| `qwen4-35b-a3b` | reasoning effort `none`, a limit on the requests in flight | it thinks beyond the published answer limits, and the service refuses what is too much at once |
 
 - These are the models and settings of the pipeline. `configs/discovery_language_models_v1.json`
   is a copy of its settings file, and a test compares the two.
@@ -204,14 +204,16 @@ bash scripts/jetstream/run_expansion_baselines.sh expansion-baselines-smoke-1 co
 ~/af/venv/bin/python scripts/expansion_baselines.py status --run ~/af/runs/expansion-baselines-smoke-1 --release ~/af/release/expansion-baselines-v1 --long
 ```
 
-Every worker owns one processor and takes the kinds of work it is told to take, in that
-order: `programs` (LLM-SR's program form), `expressions` (its expression form), `short` (all
-others). LLM-SR stops a program after 30 seconds of wall time, so no two program searches
-may share a processor. Limits on rollouts count processor time and do not depend on what
-else a processor does. The launcher refuses to start if a kind of work has no worker, if
-the disk has less than 7 GB per run, or if another run uses one of the processors. Repeating the
-launch continues an interrupted run. `run_expansion_baselines.sh --stop NAME` stops a run;
-LLM-SR and LLM-ODE cannot resume, so their unfinished searches start again afterwards.
+Every worker owns one processor and takes the kinds of work it is told to take, in that order:
+`programs` (LLM-SR's program form), `expressions` (its expression form), `short` (all others).
+LLM-SR stops a program after 30 seconds of wall time, so no two program searches may share a
+processor. The expression form has the same limit and needs a processor that is mostly free,
+see [below](#expression-searches-that-shared-a-processor). Limits on rollouts count processor
+time and do not depend on what else a processor does. The launcher refuses to start if a kind
+of work has no worker, if the disk has less than 7 GB per run, or if another run uses one of
+the processors. Repeating the launch continues an interrupted run. `run_expansion_baselines.sh
+--stop NAME` stops a run; LLM-SR and LLM-ODE cannot resume, so their unfinished searches start
+again afterwards.
 
 `check` runs every final model on the four held-out training runs and compares the error
 with the one that its campaign wrote down. LLM-SR's campaign rolls out its best program of
@@ -241,27 +243,71 @@ models. The code of the first run does not even know the rule for LLM-SR yet. **
 models come from one later commit**, for all methods and all three runs at once, into the
 folders `models-final`, and the digests of those lists are the ones to publish.
 
-### The pace of Qwen4, and a second runner
+### Expression searches that shared a processor
+
+LLM-SR stops every evaluation after 30 seconds of wall time, in both forms. **For programs this
+worked as published:** each search has its own processor, and every program that was stopped
+had got at least 26.9 processor seconds, nine in ten of them all 30. **For expressions it did
+not, and that was our fault.** Up to 15 of these searches shared one processor, some of them
+also with LLM-ODE, whose searches use 12 processes each. So some evaluations were stopped after
+a few processor seconds, half of them after less than 2.5. We found this on 31 December from
+the time logs.
+
+Every evaluation that may have been stopped too early was fitted again with LLM-SR's own
+evaluator and enough time. The longest took 24.1 processor seconds. As a check, 320 evaluations
+that had a score were fitted again as well, and every score was the recorded one.
+
+| Language model | Searches that lost evaluations with a score | Lost, of all evaluations | Most in one search |
+|---|---|---|---|
+| gpt-oss-120b | 12 of 30 | 82 of 300,030 (0.03 %) | 23 of 10,000 |
+| Gemma 4 31B | 14 of the 29 begun | 432 of 269,533 (0.16 %) | 228 of 10,000 |
+| Qwen4-35B-A3B | 14 of the 21 begun | 535 of 184,625 (0.29 %) | 206 of 10,000 |
+
+The slow expressions are often the better ones. Two of the lost ones would have been chosen in
+the end, both with Qwen4 and seed 0: one for ADP with a training error 6 % lower, and one for
+the photon number with the same error as the one that was chosen.
+
+- **Since 31 December, 14:07 UTC, LLM-ODE only gets time that nothing else needs** (the
+  scheduling class for idle time), on processors without a program search. An evaluation now
+  takes 1.2 to 1.4 times its processor seconds, not 6 to 15 times, and none has been stopped
+  early since. What LLM-ODE computes and what it is charged with do not change.
+- **Rule, written down before the first repeat: every expression search that lost at least one
+  evaluation with a score runs once more from the start, and the new search counts, whatever it
+  finds.** The old searches are kept beside it.
+- These are, with the number of the search in its plan and the evaluations lost:
+  - gpt-oss-120b: nutrient 9 (23) and 10 (6), X 13 (21), 12 (14) and 14 (1), iodide 3 (5),
+    voltage 6 (4), 7 (2) and 8 (1), photon number 15 (2), kinase activity 24 (2), ADP 0 (1);
+  - Gemma: iodide 4 (228), 5 (87) and 3 (24), ADP 1 (21), 0 (17) and 2 (5), nutrient 10 (18),
+    11 (5) and 9 (4), photon number 16 (16), 17 (3) and 15 (1), left percept 18 (2) and 19 (1);
+  - Qwen4: nutrient 9 (206) and 10 (19), iodide 4 (67) and 3 (66), ADP 0 (48) and 1 (4), X 12
+    (35) and 13 (24), photon number 15 (24) and 16 (16), voltage 6 (13) and 7 (7), left percept
+    19 (5), kinase activity 24 (1).
+- The repeats run on the first server from the same commits and plans, with few searches per
+  processor and nothing else on it. The final check counts early stops in every search that
+  counts.
+
+### The pace of Qwen4, and its helpers
 
 All three runs wait for the service most of the time. It takes every request for gpt-oss-120b
-and Gemma 4, but not for Qwen4: on 29 December, 17:00 UTC, it refused about one request in
-five with status 429, although the run keeps to eight at once, and it answered about 1,240
-per hour. A refused request only costs time, because it is sent again. At this pace the run
-would end on 5 or 6 January. By then only LLM-SR's programs are left, eight at a time. They
-spend half of their time on the processor, so some of the eight places stay empty.
+and Gemma 4, but not for Qwen4. On 29 December it refused about one request in five with status
+429, although the run kept to eight at once. A refused request only costs time, because it is
+sent again. On 31 December it refused 1 to 5 %, and the limit went up to twelve.
 
-Therefore a second runner joins the run as soon as the one with Gemma has ended. It has the
-same checkout, commit and plans, and takes LLM-SR's programs only, on the seven processors
-that are free by then, still one search per processor:
+- **A second runner joins the run as soon as the one with Gemma has ended.** It has the same
+  checkout, commit and plans, and takes LLM-SR's programs only, on processors 9 to 14, still
+  one search per processor. Both runners share the locks of the searches and the places for
+  requests.
+- **Two searches of LLM-ODE run on the first server** (published prompt, left and right
+  percept, seeds 1 and 2, numbers 19 and 20). The one with seed 0 took more and more time, up
+  to 35 processor minutes per iteration, and had done 87 of 200 after 34 hours. The published
+  code spreads this work over 12 processes. On one shared processor the three would probably
+  have lasted beyond 5 January. The first server has the same commit and its plans have the
+  same digests. The results are copied to the run when they are ready.
 
-```bash
-python scripts/expansion_baselines.py work --release ~/af/release/expansion-baselines-v1 --run ~/af/runs/expansion-baselines-v1-qwen4-35b-a3b --methods llm_sr --workers 9-15:programs
-```
-
-Both runners share the locks of the searches and the eight places for requests. A search that
-one of them does is refused to the other before it touches anything. After five tries the
-other one calls it LOST in its own log, which says nothing about the search. So when both have
-ended, the start command is repeated once, and `status` has to count every search as done.
+A search that one runner does is refused to the other before it touches anything. After five
+tries the other one calls it LOST in its own log, which says nothing about the search. So when
+all have ended, the start command is repeated once, and `status` has to count every search as
+done.
 
 The service is closed on 5 January from 7:00 to 19:00 Eastern Time. The searches wait up to a
 week for it and then go on. The two servers are not affected.
