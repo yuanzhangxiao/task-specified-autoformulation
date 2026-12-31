@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Forecasts under new inputs · Equation discovery</title>
+<style>
+:root{color-scheme:light dark;--paper:#f6f7f5;--panel:#fff;--ink:#152529;--mute:#526268;--soft:#e9f0ef;--line:#d7deda;--a:#006797;--b:#ad5417;--ok:#066754;--bad:#a23546;--pick:#ddf2ec;--grid:#e3e9e7}
+@media(prefers-color-scheme:dark){:root{--paper:#111b20;--panel:#18272d;--ink:#e9f0ee;--mute:#afbfbe;--soft:#23363d;--line:#34454b;--a:#76c9ff;--b:#fdb06b;--ok:#6ed3b0;--bad:#ffa398;--pick:#214640;--grid:#30434b}}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1340px;margin:auto;padding:35px clamp(14px,3vw,44px) 48px}
+header,.row,.controls,.legend,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+header{align-items:flex-end;margin-bottom:20px}h1,h2,h3,p{margin:0}h1{font-family:Georgia,serif;font-weight:500;font-size:clamp(26px,4.1vw,46px);line-height:1.12;letter-spacing:-.035em}h2{font-size:19px;font-weight:600;letter-spacing:-.025em}h3{font-weight:600;font-size:15px}
+small,.note,figcaption{color:var(--mute);font-size:13px}small{display:block}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.15em;font-weight:700;color:var(--ok);margin-bottom:7px}
+button,select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:7px 10px;max-width:100%;min-height:36px;cursor:pointer}
+button:hover,select:hover{border-color:var(--mute)}button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+label{font-size:13px;color:var(--mute);font-weight:500;display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}select{font-size:14px;font-weight:500}button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--panel)}
+nav{justify-content:flex-start;gap:6px}nav button{font-size:14px}
+.compare{border-top:1px solid var(--line);padding:16px 0 12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:12px}
+.stat{padding:15px 19px;min-width:0}.stat+.stat{border-left:1px solid var(--line)}.big{font-size:clamp(22px,2.4vw,33px);letter-spacing:-.045em;font-weight:560;margin:3px 0}
+.win{color:var(--ok)}.loss{color:var(--bad)}
+.grid{display:grid;grid-template-columns:minmax(290px,31%) minmax(0,1fr);gap:16px;margin:20px 0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;min-width:0}
+.list{display:flex;flex-direction:column}.list .intro{padding:15px}.scroll{max-height:684px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.heading,.case{display:grid;grid-template-columns:minmax(3.2em,.75fr) minmax(4.6em,1fr) minmax(4.6em,1fr) minmax(5em,1fr);align-items:center;text-align:right;gap:3px;padding:9px 12px}
+.heading{font-size:11px;background:var(--soft);color:var(--mute);font-weight:600}.heading span:first-child,.case span:first-child{text-align:left}
+.case{border:0;border-radius:0;background:transparent;width:100%;font-size:13px;border-bottom:1px solid var(--line)}
+.case[aria-pressed=true]{color:var(--ink);background:var(--pick);font-weight:650;box-shadow:inset 4px 0 var(--ok)}
+.case:hover{background:var(--soft)}.case:focus-visible{outline-offset:-3px}.case:disabled{cursor:auto}
+.details{padding:17px 20px}.controls{justify-content:flex-start;gap:11px;margin:14px 0}.controls label{flex:1}.controls select{width:100%}
+.legend{justify-content:flex-start;gap:18px;font-size:13px;margin:10px 0 4px}.line{display:inline-block;vertical-align:middle;width:22px;border-top:2px solid;margin-right:6px}.before{color:var(--b)}.after{color:var(--a)}
+.before .line{border-top-style:dashed}.truth .line{border-top-style:dotted;border-width:3px}
+figure{margin:0}.graph{width:100%;min-height:180px}.graph svg{display:block;max-width:100%}svg text{font-family:inherit;font-weight:400;fill:var(--mute);font-size:12px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:12px}
+.explain{border-top:1px solid var(--line);padding-top:11px;overflow-wrap:anywhere;min-width:0}.explain span{font-size:13px}pre{font:12px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);margin:7px 0;padding:11px;border-radius:6px}
+details{margin-top:14px}details.panel{padding:16px 18px}summary{cursor:pointer;font-weight:600}details p{font-size:14px;max-width:92ch;color:var(--mute);margin:10px 0 0}code{overflow-wrap:anywhere}#criterion{max-width:102ch}
+.wide{overflow:auto}table{border-collapse:collapse;width:100%;text-align:right;font-size:14px;white-space:nowrap;margin:12px 0}td,th{padding:8px 9px;border-bottom:1px solid var(--line)}th{font-weight:550;font-size:12px;color:var(--mute)}td:first-child,th:first-child{text-align:left}tr.active{background:var(--pick)}
+#evidence{font-size:13px;line-height:1.5;margin-top:8px}.callout{display:inline-block;color:var(--b);font-weight:550}#inputChart{min-height:0}
+@media(max-width:1050px){.grid{grid-template-columns:minmax(272px,31%) minmax(0,1fr)}.details{padding:14px}.stat{padding:12px}.heading,.case{font-size:12px;padding:9px 8px}}
+@media(max-width:840px){.grid{grid-template-columns:1fr}.scroll{max-height:215px}.stats{grid-template-columns:1fr 1fr}.stat:nth-child(n+3){border-top:1px solid var(--line)}.stat:nth-child(3){border-left:0}.controls{gap:8px}}
+@media(max-width:520px){main{padding-top:17px}.pair{grid-template-columns:1fr}.controls label{flex:1 1 40%}.stat small{font-size:12px}.stat{padding:10px}.compare button{font-size:13px}label,button,select{min-height:40px}nav{gap:4px}.heading,.case{font-size:13px}.case{padding:11px 9px}}
+@media print{.grid{display:block}.list,nav,.compare label{display:none}body{background:white;color:black}main{padding:0}.panel{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header><div><div class="eyebrow">Equation discovery &nbsp; / &nbsp; transfer study</div>
+<h1>Forecasts under new inputs</h1></div><label>Panel<select id="panel" aria-label="Choose study panel"></select></label></header>
+<div class="row compare"><nav aria-label="Matched comparisons" id="tabs"></nav><label>Other contrasts<select id="more"></select></label></div>
+<div class="stats" id="stats" aria-live="polite"></div>
+<p class="note" id="criterion"></p>
+<div class="grid">
+<section class="panel list"><div class="intro row"><h2>Systems</h2><select aria-label="Order systems" id="order"><option value="magnitude">Largest change</option><option value="harm">Largest setback</option><option value="worst">Largest error after</option><option value="fallback">Fallback first</option><option value="code">Identifier</option></select></div>
+<div class="heading"><span>System</span><span>Before</span><span>After</span><span>Change</span></div><div id="list" class="scroll"></div>
+</section>
+<section class="panel details">
+<div class="row"><h2 id="heading"></h2><small id="eventLoss"></small></div>
+<div class="controls"><label>Repetition<select id="rep"></select></label><label>Schedule<select id="slot"></select></label><label>Measured output<select id="target"></select></label></div>
+<div class="legend"><span class="truth"><i class="line"></i>Reference</span><span class="before"><i class="line"></i><span id="left"></span></span><span class="after"><i class="line"></i><span id="right"></span></span></div>
+<figure><div class="graph" id="chart"></div><figcaption id="caption"></figcaption></figure>
+<div class="pair" id="outcomes" aria-live="polite"></div>
+<details open><summary>Fitted equations and model size</summary><div class="pair" id="models"></div><p id="evidence"></p></details>
+<details id="inputDetails"><summary>Supplied signals</summary><div class="legend" id="inputLegend"></div><div class="graph" id="inputChart"></div></details>
+</section>
+</div>
+<details class="panel" open><summary>Scores and service coverage</summary><div class="wide"><table id="summary"></table></div>
+<p>All methods are scored on every issued forecast. Primary means the selected model returned a valid trajectory. A backup is a whole trajectory from an earlier fit, a numerical filter or the initial value held constant. The substituted forecast receives no credit for satisfying scientific requirements.</p></details>
+<details class="panel"><summary>How to read this comparison</summary>
+<p>Training choices were locked before release of new schedules. Compare the new panel separately from both historical checks, which revisit already studied problems. Each system has 12 training events and four crossed evaluation schedules. The roster uses a single deterministic run for algorithmic controls and three independent initial proposal sets for each language-assisted comparison.</p>
+<p>Input A and Input B measure the error in the predicted change when varying one supplied signal with the other held fixed. The same output scales apply to those differences and the full curves.</p>
+<p>Each system score averages squared errors after the measured start, divided by the population variance for that output over all training points including starts. We average errors equally over outputs, schedules and repetitions. A negative change favors the revised method. The range under the change in mean is the 2.5th to 97.5th percentile over 20,000 paired draws of whole families.</p>
+<p>The initial view selects the largest absolute change in mean system error, then the largest absolute event change within that system. You can inspect every system, repetition, schedule and measured output. The equations use training-normalized units. Values are rounded for display. A check of mathematical consistency does not identify the physical mechanism.</p>
+<p id="seal"></p></details>
+<noscript>This local comparison requires JavaScript. No network access is needed.</noscript>
+</main>
+<script id="data" type="application/json">@@PANEL_JSON@@</script>
+<script>
+"use strict";
+(() => {
+const $ = id => document.getElementById(id), panels = JSON.parse($("data").textContent);
+const armNames = {routed:"Routed",polish:"Refit",direct:"Direct",compact:"Compact",backup:"Archive",invariant:"Filter",shield:"Protected forecast",combined:"Combined",algorithm:"Deterministic",algorithm_library:"Deterministic + library",frozen:"Frozen",library:"Library",successor:"Successor",protected:"Protected search",reserve:"Reserve",wide_library:"Wider library",wide_llm:"Wider language search",restart:"Restart"};
+const display = k => armNames[k] || k, mk=(kind,t="",cls="")=>{const n=document.createElement(kind); n.textContent=t;if(cls)n.className=cls;return n};
+const title = {"combined-routed":"Combined","shield-routed":"Forecast protection","compact-direct":"Simplification","direct-polish":"New input path"};
+const service={primary:"Selected equation",archived:"Earlier fitted equation",numerical:"Numerical filter",persistence:"Constant initial value"};
+const domain = {no_constraint:"No sign restriction",sufficient:"Inward boundary verified",unresolved:"Inward boundary unproved",no_differential_model:"No boundary check"};
+const num = v=>v===null?"—":v===0?"0":Math.abs(v)<.0001 || Math.abs(v)>=1000 ? v.toExponential(2) : String(Number(v.toPrecision(4)));
+const signed=v=>(v>0?"+":"")+num(v);
+const frac=(x,total)=>String(x)+" / "+String(total);
+const direction=(x,y)=>Math.abs(x-y)<=1e-10*Math.max(1,Math.abs(x),Math.abs(y))?"":x<y?"win":"loss";
+function choices(el,pairs,value){el.replaceChildren();pairs.forEach(([key,label])=>{const n=mk("option",label);n.value=key;el.append(n)});el.value=value}
+function svgEl(kind,attrs,txt){
+  const n=document.createElementNS("http://www.w3.org/2000/svg",kind);
+  for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);
+  if(txt!==undefined)n.textContent=txt;return n
+}
+function graph(id,t,series,description){
+  const box=$(id),w=box.clientWidth;
+  if(!w)return;
+  const h=id==="chart"?Math.min(325,Math.max(220,.39*w)):195;
+  const points=series.flatMap(s=>s.y);
+  let low=Math.min(...points),high=Math.max(...points);
+  const gap=high-low||Math.max(1,Math.abs(high))*.1;
+  high+=gap*.08;low-=gap*.08;
+  const span=high-low,guess=span/4,pow=10**Math.floor(Math.log10(guess));
+  const step=pow*[1,2,2.5,5,10].find(k=>pow*k>=guess);
+  const ticks=[];
+  for(let k=Math.ceil(low/step);k<=Math.floor(high/step)&&ticks.length<10;k++)ticks.push(k*step);
+  const l=Math.max(46,Math.max(...ticks.map(n=>num(n).length))*7+13),r=w-17,top=13,bottom=h-33;
+  const X=x=>l+(r-l)*(x-t[0])/(t.at(-1)-t[0]),Y=y=>bottom-(bottom-top)*(y-low)/span;
+  const svg=svgEl("svg",{width:w,height:h,role:"img","aria-label":description});
+  for(const v of ticks){
+     svg.append(svgEl("line",{x1:l,x2:r,y1:Y(v),y2:Y(v),stroke:v===0?"var(--mute)":"var(--grid)"}));
+     svg.append(svgEl("text",{x:l-9,y:Y(v)+4,"text-anchor":"end"},num(v)))
+  }
+  const stops=Math.max(2,Math.min(7,Math.floor((r-l)/75)));
+  for(let i=0;i<=stops;i++){
+    const v=t[0]+(t.at(-1)-t[0])*i/stops;
+    svg.append(svgEl("text",{x:X(v),y:h-11,"text-anchor":i===stops?"end":i===0?"start":"middle"},num(v)))
+  }
+  const path=(s)=>s.y.map((v,i)=>(i?"L":"M")+X(t[i]).toFixed(2)+" "+Y(v).toFixed(2)).join(" ");
+  for (const s of series){
+    const line=svgEl("path",{d:path(s),fill:"none",stroke:s.color,"stroke-width":s.width||2.5,"stroke-dasharray":s.dash||"none","stroke-linecap":"round"});
+    svg.append(line);
+    if(s.points){
+      const stride=Math.max(1,Math.floor(t.length/(w/15)));
+      t.forEach((v,i)=>{if(i%stride===0 || i===t.length-1)svg.append(svgEl("circle",{cx:X(v),cy:Y(s.y[i]),r:2.6,fill:"var(--panel)",stroke:s.color,"stroke-width":1.6}))})
+    }
+  }
+  const marker=svgEl("line",{y1:top,y2:bottom,stroke:"var(--mute)","stroke-dasharray":"3 3",visibility:"hidden"});
+  const tip=svgEl("g",{visibility:"hidden","pointer-events":"none"});
+  svg.append(marker,tip);
+  svg.addEventListener("pointermove",e=>{
+    const mouse=e.clientX-svg.getBoundingClientRect().left;
+    const nearest=t.reduce((a,x,i)=>Math.abs(X(x)-mouse)<Math.abs(X(t[a])-mouse)?i:a,0);
+    const pos=X(t[nearest]);
+    marker.setAttribute("x1",pos);marker.setAttribute("x2",pos);marker.setAttribute("visibility","visible");
+    const tw=Math.min(201,w-12),tx=Math.max(4,pos+tw+8>w?pos-tw-6:pos+6);
+    tip.setAttribute("visibility","visible");tip.setAttribute("transform","translate("+tx+" 4)");
+    tip.replaceChildren(svgEl("rect",{width:tw,height:30+series.length*19,rx:6,fill:"var(--panel)",stroke:"var(--line)"}));
+    tip.append(svgEl("text",{x:9,y:17},"Time "+num(t[nearest])));
+    series.forEach((s,i)=>{
+      tip.append(svgEl("text",{x:9,y:36+i*19},s.name.slice(0,16)));
+      tip.append(svgEl("text",{x:tw-9,y:36+i*19,"text-anchor":"end","font-weight":600},num(s.y[nearest])))
+    });
+  });
+  svg.addEventListener("pointerleave",()=>{marker.setAttribute("visibility","hidden");tip.setAttribute("visibility","hidden")});
+  box.replaceChildren(svg)
+}
+let P, pair="combined-routed", before, after, code, system;
+const tag=m=>m+".s"+$("rep").value, get=m=>system.records[tag(m)], ev=m=>get(m).events[$("slot").value];
+const val=(m,k)=>P.summary[m].systems[k];
+function metrics(){
+  $("stats").replaceChildren();
+  const a=P.summary[after],b=P.summary[before],comparison=P.comparisons[pair].nmse;
+  const add=(label,number,small,cls="")=>{
+    const stat=mk("div","","stat");stat.append(mk("small",label),mk("div",number,"big "+cls),mk("small",small));$("stats").append(stat)
+  };
+  add("Mean NMSE",num(a.mean),display(before)+" "+num(b.mean));
+  add("Change in mean",signed(comparison.mean_change),comparison.sensitivity.absolute.map(signed).join(" to "),direction(a.mean,b.mean));
+  add("System changes",(comparison.outcome.win||0)+" better",(comparison.outcome.tie||0)+" tied · "+(comparison.outcome.loss||0)+" worse");
+  add("Persistence",frac(a.served.persistence||0,a.events),display(before)+" "+frac(b.served.persistence||0,b.events));
+  const explains={
+     "shield-routed":"Same primary equation. Only a failed forecast can change. The alternative order was set using training data.",
+     "compact-direct":"Both policies can fit three times. Compact can replace the last two starts with smaller graphs.",
+     "combined-routed":"The combined policy can open a missing path, simplify the graph and substitute a backup after failure. It spends more fitting effort.",
+     "direct-polish":"The three starts are matched. Direct can add a plain connection where matching input histories expose a missing path.",
+     "invariant-routed":"Keep the routed equation. On failure, try the training-selected filter before holding the initial value.",
+     "backup-routed":"Keep the routed equation. On failure, try earlier admissible equations before holding the initial value."
+  };
+  $("criterion").textContent=display(before)+" → "+display(after)+". "+(explains[pair]||"This comparison describes two complete policies. Their fitting costs may differ.");
+  $("seal").textContent="Recount SHA-256  "+P.id;
+  $("seal").style.overflowWrap="anywhere";
+  const table=$("summary");
+  table.replaceChildren();const head=mk("tr");
+  ["Method","Mean","Median","Worst system","Input A","Input B","Primary","Archive","Filter","Constant","Supported"].forEach(k=>head.append(mk("th",k)));
+  table.append(head);
+  for (const [k,s] of Object.entries(P.summary)){
+    const tr=mk("tr","",[after,before].includes(k)?"active":"");
+    [display(k),num(s.mean),num(s.median),num(s.worst),num(s.effects.A),num(s.effects.B),
+      frac(s.served.primary||0,s.events),s.served.archived||0,s.served.numerical||0,s.served.persistence||0,s.supported].forEach(x=>tr.append(mk("td",x)));
+    table.append(tr)
+  }
+}
+function rank(){
+  const order=$("order").value;
+  const rows=Object.keys(P.systems).map(k=>{
+    const a=val(after,k),b=val(before,k);
+    const fall=P.reps.some(i=>[before,after].some(m=>Object.values(P.systems[k].records[m+".s"+i].events).some(e=>e.route!=="primary")));
+    let value={code:0,magnitude:Math.abs(a-b),worst:a,harm:a-b,fallback:Number(fall)}[order];
+    return {k,a,b,value,fall}
+  });
+  rows.sort((l,r)=>r.value-l.value||l.k.localeCompare(r.k));
+  const list=$("list");list.replaceChildren();
+  for(const {k,a,b,fall} of rows){
+    const n=mk("button","","case");n.type="button";n.dataset.id=k;n.setAttribute("aria-label",k+" "+num(b)+" to "+num(a)+(fall?", backup used":""));
+    n.append(mk("span",k+(fall?" *":"")),mk("span",num(b)),mk("span",num(a)),mk("span",direction(a,b)?signed(a-b):"≈ 0",direction(a,b)));
+    n.onclick=()=>choose(k);list.append(n)
+  }
+  choose(rows[0].k);list.scrollTop=0
+}
+function choose(k){
+  code=k;system=P.systems[k];
+  for(const n of $("list").children)n.setAttribute("aria-pressed",n.dataset.id===k);
+  let best=-1,rep,slot;
+  for(const r of P.reps)for(const [s,event] of Object.entries(system.records[after+".s"+r].events)){
+    const partner=system.records[before+".s"+r].events[s];
+    const diff=Math.abs(event.nmse-partner.nmse);
+    const v=($("order").value==="fallback"&&[partner,event].some(e=>e.route!=="primary")?1:0)+diff/(1+diff);
+    if(v>best){best=v;rep=r;slot=s}
+  }
+  choices($("rep"),P.reps.map(i=>[i,"Run "+(i+1)]),rep);
+  repChange(slot)
+}
+function repChange(slot){
+  const items=Object.keys(get(after).events);
+  choices($("slot"),items.map(k=>[k,"Input "+k+([before,after].some(m=>get(m).events[k].route!=="primary")?" *":"")]),slot||items[0]);
+  targetChange()
+}
+function targetChange(){
+  const names=Object.entries(system.targets);
+  let diff=-1,target;
+  for(const [,name] of names){
+      const size=Math.abs(ev(after).targets[name]-ev(before).targets[name]);
+      if(size>diff){diff=size;target=name}
+  }
+  choices($("target"),names.map(([role,n])=>[n,role+" · "+n]),target);
+  detail()
+}
+function redraw(){
+  if(!system)return;
+  const y=$("target").value,s=$("slot").value;
+  const observed=system.truth[y][Number(s)],left=system.curves[ev(before).index][y],right=system.curves[ev(after).index][y];
+  const plots=[
+    {name:display(after),y:right,color:"var(--a)",width:3},
+    {name:display(before),y:left,color:"var(--b)",dash:"7 6",width:2.4},
+    {name:"Reference",y:observed,color:"var(--ink)",points:true,width:1.25,dash:"2 5"}];
+  graph("chart",system.time,plots,y+" forecasts and reference on the supplied time grid");
+  if($("inputDetails").open){
+    const keys=Object.entries(system.inputs);
+    $("inputLegend").replaceChildren();
+    const control=keys.map(([key,n],i)=>{
+        const v=system.forcing[s][n];
+        $("inputLegend").append(mk("span",key+" · "+n,i?"after":"before"));
+        return {name:key,y:Array.isArray(v)?v:system.time.map(()=>v),color:i?"var(--a)":"var(--b)",dash:i?"none":"6 5"}
+    });
+    graph("inputChart",system.time,control,"Time histories of supplied signals")
+  }
+}
+function detail(){
+  const y=$("target").value;
+  $("heading").textContent=code+" · Family "+system.family;
+  $("eventLoss").textContent="Event NMSE  "+num(ev(before).nmse)+" → "+num(ev(after).nmse);
+  $("outcomes").replaceChildren();$("models").replaceChildren();
+  $("left").textContent=display(before);$("right").textContent=display(after);
+  const mate=ev(before).index===ev(after).index;
+  $("caption").textContent="Time along the horizontal axis. "+(mate?"Both forecasts coincide on this event. ":"")+"* marks a substitution in at least one run or method.";
+  for (const method of [before,after]){
+    const record=get(method),e=ev(method),model=system.models[record.primary],cls=method===before?"before":"after";
+    const n=mk("div","","explain"),m=mk("div","","explain");
+    n.append(mk("h3",display(method)+" · "+service[e.route],cls),mk("span","Output NMSE  "+num(e.targets[y])),
+        mk("small",e.supported?"Public mathematical checks passed":"No scientific endorsement for this curve"));
+    if(e.issues.length)n.append(mk("small","Primary failed  ·  "+e.issues.join(", ")+"  ·  "+e.rejected+" rejected","callout"));
+    $("outcomes").append(n);
+    const size=model.size;
+    m.append(mk("h3",display(method)+" · primary",cls));
+    if(size)m.append(mk("span",size[0]+" hidden  /  "+size[1]+" processes  /  "+size[2]+" coefficients"));
+    m.append(mk("pre",model.equations.join("\n")||"No equation issued"),mk("small","Training NMSE  "+num(model.loss)+"  ·  History floor  "+num(model.floor)),
+        mk("small",domain[model.status]||model.status));
+    if(e.issues.length)m.append(mk("small","This primary did not provide the curve above."));
+    $("models").append(m);
+  }
+  const scale=system.units.scale;
+  const roles=Object.entries({...system.inputs,...system.targets}).map(([k,n])=>k+" = "+n+" / "+num(scale[n]));
+  $("evidence").textContent="Normalized coordinates  ·  "+roles.join("  ·  ")+"  ·  ds = dt / "+num(system.units.duration)+". An open boundary check cannot establish a sign violation. The history floor is a lower bound on training error.";
+  redraw()
+}
+function setPair(k){
+  pair=k;[after,before]=k.split("-");
+  for(const b of $("tabs").children)b.setAttribute("aria-pressed",b.dataset.pair===k);
+  $("more").value=Object.hasOwn(title,k)?"":k;
+  metrics();rank()
+}
+for(const [k,n] of Object.entries(title)){
+  const b=mk("button",n);b.type="button";b.dataset.pair=k;b.onclick=()=>setPair(k);$("tabs").append(b)
+}
+function activate(){
+  P=panels[Number($("panel").value)];
+  const options=Object.keys(P.comparisons).filter(k=>!Object.hasOwn(title,k)&&k.split("-").every(name=>Object.hasOwn(P.systems[Object.keys(P.systems)[0]].records,name+".s0")));
+  choices($("more"),[["","Select a pair"],...options.map(k=>[k,k.split("-").reverse().map(display).join(" → ")])],"");
+  setPair(pair)
+}
+choices($("panel"),panels.map((v,i)=>[i,v.name]),0);
+$("panel").onchange=activate;
+$("more").onchange=()=>{if($("more").value)setPair($("more").value);else setPair("combined-routed")};
+$("order").onchange=rank;
+$("rep").onchange=()=>repChange($("slot").value);
+$("slot").onchange=targetChange;$("target").onchange=detail;
+$("inputDetails").ontoggle=redraw;
+if(window.ResizeObserver)new ResizeObserver(redraw).observe($("chart"));else window.addEventListener("resize",redraw);
+activate();
+})();
+</script>
+</body>
+</html>
