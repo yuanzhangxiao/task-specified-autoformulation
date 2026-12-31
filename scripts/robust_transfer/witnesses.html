@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>When a graph misses an input · Training examples</title>
+<style>
+:root{--paper:#f5f6f3;--ink:#152b36;--muted:#52636b;--line:#d7dfde;--a:#005faf;--b:#bc4214;--green:#14634e;--soft:#e5f2ed}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1190px;margin:auto;padding:36px clamp(14px,3vw,44px) 60px}h1,h2,p,figure{margin:0}
+h1{font-size:clamp(28px,3.45vw,43px);line-height:1.14;letter-spacing:-.035em;font-weight:690;margin:11px 0}
+h2{font-size:18px;letter-spacing:-.015em;line-height:1.22;font-weight:650}
+small,.lead,.small{color:var(--muted)}.lead{max-width:840px;font-size:16px}.small,small{font-size:13px}
+.kicker{font-weight:690;letter-spacing:.123em;text-transform:uppercase;color:var(--green);font-size:11px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.row.between{justify-content:space-between}
+.toolbox{margin:24px 0 16px;align-items:end}
+label{font-size:13px;font-weight:550;max-width:100%}select{display:block;margin-top:4px;max-width:100%;padding:9px 30px 9px 10px}
+select,button{color:var(--ink);font:inherit;background:#fff;border:1px solid #bbc9ca;border-radius:7px;cursor:pointer}
+button{font-size:14px;padding:8px 14px}button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}button:disabled{opacity:.42;cursor:default}
+:focus-visible{outline:3px solid #76bbf8;outline-offset:3px}
+.card{border:1px solid var(--line);background:white;border-radius:13px;padding:21px;min-width:0}
+.layout{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(290px,1fr);gap:16px}
+.chart{margin-top:5px;display:block;width:100%}svg{width:100%;display:block;overflow:visible}
+.legend{font-size:13px;margin:10px 0 0;gap:16px}.rule:before{content:"";display:inline-block;width:20px;border-top:3px solid currentColor;vertical-align:middle;margin-right:6px}
+.dashed:before{border-top-style:dashed}.a{color:var(--a)}.b{color:var(--b)}
+.hair{border-top:1px solid var(--line);padding-top:17px;margin-top:16px}
+strong{font-weight:660}.value{font-size:29px;letter-spacing:-.03em;line-height:1.18;font-weight:650}
+#instant{display:grid;grid-template-columns:1fr 1fr;gap:14px 10px;margin:18px 0}
+#unavoidable{background:var(--soft);border-radius:9px;padding:14px;margin:18px 0 0;color:#174c40;line-height:1.45}
+#explain{margin-top:8px}.readout{font-size:14px}
+#slide{width:100%;accent-color:var(--green);cursor:pointer;margin:10px 0}
+#proof{margin-top:16px;overflow-wrap:anywhere}summary{font-weight:630;cursor:pointer}
+pre{font-size:13px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);border-radius:8px;padding:14px}
+.foot{max-width:920px;margin-top:20px}
+@media(max-width:860px){.layout{grid-template-columns:1fr}.card{padding:16px}.kicker{font-size:10px}main{padding-top:22px}}
+@media(max-width:500px){.value{font-size:24px}.row{gap:7px}.legend{gap:14px}button{padding:7px 10px}.toolbox label{width:100%}select{width:100%}}
+</style>
+<main>
+<header>
+<p class="kicker">Equation discovery &nbsp; / &nbsp; Exact training histories</p>
+<h1>Two responses, one possible prediction</h1>
+<p class="lead">Change one input and leave every other input and starting value the same. If the graph has no path from that input to the output, its two predictions must coincide. Changing a rate law on the same inputs cannot separate them.</p>
+</header>
+<div class="row between toolbox">
+<div class="row"><label>Training panel<select id="panel"></select></label><label>System, repetition and missing path<select id="pick"></select></label></div>
+<div class="row" aria-label="Fitting stage"><button id="original" aria-pressed="true">Before routing</button><button id="next" aria-pressed="false">After routing</button></div>
+</div>
+<div class="layout">
+<div class="card">
+<figure><div class="row between"><h2 id="inputTitle">Changed input</h2><span class="small">Other inputs match through the displayed interval</span></div>
+<div class="row legend"><span id="one" class="rule a"></span><span id="two" class="rule b"></span></div>
+<div id="input" class="chart"></div></figure>
+<figure class="hair"><div class="row between"><h2 id="outputTitle">Measured response</h2><span id="fitLabel" class="small"></span></div>
+<div class="row legend"><span class="rule a">Observed A</span><span class="rule b">Observed B</span><span id="legend" class="rule dashed">Shared fit</span></div>
+<div id="output" class="chart"></div></figure>
+<div class="row between"><label for="slide" id="clock"></label><button id="reset">Largest observed gap</button></div>
+<input id="slide" type="range" min="0" step="1" aria-label="Displayed sample time">
+</div>
+<aside class="card">
+<p class="kicker" id="stage">Before routing</p>
+<h2 id="question" style="margin-top:8px"></h2>
+<p id="explain" class="small"></p>
+<div id="instant" aria-live="polite"></div>
+<div id="unavoidable" class="readout"></div>
+<div class="hair"><h2>Whole training set</h2>
+<div id="stats" class="readout"></div>
+<p class="small" style="margin-top:8px">The floor includes every output and all nonoverlapping groups of indistinguishable samples before routing. The particular pair at left illustrates only one constraint.</p></div>
+</aside>
+</div>
+<details id="proof" class="card"><summary>Fitted equations, history check and limits</summary>
+<p id="scope" style="margin-top:12px"></p><pre id="equations"></pre>
+<p class="small">Equations are written in the fitter’s normalized coordinates. The plots use the original units. The comparison assumes deterministic dynamics, unique solutions, shared parameters and hidden preparation, identical measured starts and covariates, exact observations, and equal accessible input histories under linear interpolation. At a sample with observations a and b, every common value c satisfies max(|c−a|, |c−b|) ≥ |b−a|/2. The midpoint attains the bound for that sample alone. The full NMSE bound minimizes weighted squared error over each indistinguishable group independently. It need not be attainable by an actual equation.</p>
+</details>
+<p class="small foot" id="coverage"></p>
+<p class="small foot">Only training records appear here. The examples explain what the original deterministic-library graph could access. The later routing step may keep that graph. An added path permits a difference, but does not identify the causal mechanism or guarantee a better forecast.</p>
+</main>
+<script type="application/json" id="archive">@@MATCHES@@</script>
+<script>
+"use strict";
+const data=JSON.parse(document.getElementById("archive").textContent);
+const $=id=>document.getElementById(id), put=(id,str)=>{$(id).textContent=str},
+      make=(tag,txt)=>{const n=document.createElement(tag);n.textContent=txt;return n};
+const fmt=(n,k=4)=>n==null?"—":Number(n.toPrecision(k)).toString();
+const blue="#005faf",orange="#bc4214",ink="#122b35",muted="#52636b";
+const NS="http://www.w3.org/2000/svg";
+function elem(parent,name,attrs,text){
+  const z=document.createElementNS(NS,name);
+  for(const [k,v] of Object.entries(attrs))z.setAttribute(k,v);
+  if(text!==undefined)z.textContent=text;
+  parent.append(z);return z
+}
+let d,r,isAfter=false;
+function chart(id,series,cursor,envelope){
+  const place=$(id),w=Math.max(275,Math.round(place.clientWidth)),h=id==="input"?145:218;
+  const L=56,R=w-17,B=h-26,M=11,x0=r.clock[0],x1=r.clock.at(-1);
+  const a=Math.min(...envelope),b=Math.max(...envelope),pad=(b-a)*.09||1;
+  const x=t=>L+(R-L)*(t-x0)/(x1-x0), y=v=>M+(B-M)*(b+pad-v)/(b-a+2*pad);
+  const svg=elem(document.createDocumentFragment(),"svg",{viewBox:"0 0 "+w+" "+h,role:"img","aria-label":$(id+"Title").textContent+" over time"});
+  for(let j=0;j<3;j++){
+    const v=a+(b-a)*j/2;
+    elem(svg,"line",{x1:L,x2:R,y1:y(v),y2:y(v),stroke:"#dee6e5"});
+    elem(svg,"text",{x:L-7,y:y(v)+4,"font-size":11,fill:muted,"text-anchor":"end"},fmt(v,3));
+    if(b===a)break;
+  }
+  const ticks=w<420?2:4;
+  for(let j=0;j<=ticks;j++){
+    const t=x0+(x1-x0)*j/ticks;
+    elem(svg,"text",{x:x(t),y:B+19,"font-size":11,fill:muted,"text-anchor":"middle"},fmt(t,3));
+  }
+  const cx=x(r.clock[cursor]);
+  elem(svg,"line",{x1:cx,x2:cx,y1:M,y2:B,stroke:"#869997","stroke-dasharray":"3 2"});
+  for(const [values,color,dash] of series){
+    elem(svg,"polyline",{points:r.clock.map((t,j)=>x(t)+","+y(values[j])).join(" "),stroke:color,"stroke-width":dash?1.9:2.3,"stroke-linejoin":"round",fill:"none","stroke-dasharray":dash?"6 4":"none"});
+    elem(svg,"circle",{cx,cy:y(values[cursor]),r:dash?3:4,fill:dash?"#fff":color,stroke:dash?color:"#fff","stroke-width":1.4});
+  }
+  place.replaceChildren(svg)
+}
+function redraw(){
+  if(!r)return;
+  const j=Number($("slide").value),[a,b]=r.truth.map(t=>t[j]);
+  const compare=isAfter?r.after:[r.common,r.common];
+  const [m,n]=compare.map(t=>t[j]),gap=Math.abs(b-a);
+  put("clock","Time "+fmt(r.clock[j],6)+"  ·  sample "+(j+1)+" of "+r.clock.length);
+  chart("input",[[r.driver[0],blue],[r.driver[1],orange]],j,r.driver.flat());
+  const traces=[[r.truth[0],blue],[r.truth[1],orange]];
+  if(isAfter)traces.push([r.after[0],blue,true],[r.after[1],orange,true]);
+  else traces.push([r.common,ink,true]);
+  chart("output",traces,j,[...r.truth.flat(),...r.common,...(r.after||[]).flat()]);
+  const box=$("instant");box.replaceChildren();
+  for(const [t,v,c] of [["Observed A",a,"a"],["Observed B",b,"b"],["Observed gap",gap,""],["Predicted gap",Math.abs(n-m),""]]){
+    const pair=make("div","");pair.append(make("small",t));
+    const value=make("div",fmt(v));value.className="value "+c;pair.append(value);box.append(pair);
+  }
+  put("unavoidable",gap===0?"The observations coincide here. Equality at this sample alone reveals no missing input.":"At this time, every shared prediction misses at least one observation by "+fmt(gap/2)+" or more. The best compromise at this sample alone is "+fmt((a+b)/2)+".");
+}
+function setStage(mode){
+  isAfter=Boolean(mode&&r.after);
+  $("original").setAttribute("aria-pressed",!isAfter);
+  $("next").setAttribute("aria-pressed",isAfter);
+  $("next").disabled=!r.after;
+  put("stage",isAfter?"After routing":"Before routing");
+  put("question",isAfter?"Did the new fit separate the curves?":"What can the equation see?");
+  put("explain",isAfter?"The dashed lines show the actual routed training fit, even when it left the graph unchanged. The green box describes the original restriction.":"The original graph could not transmit "+r.source+" to "+r.target+". Its prediction is shared by both events through this interval.");
+  put("legend",isAfter?"Fits A and B":"Shared fit");
+  put("fitLabel",isAfter?"Routed equation":"Original library equation");
+  put("equations",(isAfter?r.after_equations:r.equations).join("\n"));
+  redraw();
+}
+function selectRow(){
+  r=d.rows[Number($("pick").value)];
+  put("inputTitle",r.source+" · "+r.source_name);put("outputTitle",r.target+" · "+r.target_name);
+  put("one","A   "+r.events[0]);put("two","B   "+r.events[1]);
+  $("slide").max=r.clock.length-1;$("slide").value=r.sample;
+  const stats=$("stats");stats.replaceChildren();
+  for(const [label,value] of [["Original graph NMSE floor",r.bound],["Fitted NMSE before routing",r.loss],["Fitted NMSE after routing",r.after_loss]]){
+    const a=make("div","");a.className="row between";a.style.marginTop="7px";a.append(make("span",label),make("strong",fmt(value,5)));stats.append(a)
+  }
+  stats.append(make("p","The floor "+(r.bound>.1?"exceeds":"passes")+" the historical 0.10 screen. It accounts for "+fmt(100*r.bound/r.loss,3)+"% of the original training loss."));
+  stats.lastChild.style.marginTop="12px";
+  put("scope",(r.accessible.length?"The external signals reaching "+r.target+" in the original graph are "+r.accessible.join(", "):"No external signal could reach "+r.target+" in the original graph")+". The largest replay discrepancy between its two fitted curves on this interval is "+fmt(r.common_gap_sd)+" training standard deviations.");
+  setStage(isAfter)
+}
+function choose(){
+  d=data[Number($("panel").value)];
+  const pick=$("pick");pick.replaceChildren();
+  d.rows.forEach((x,i)=>pick.add(new Option(x.id+"   ·   "+x.source+" → "+x.target+"   ·   floor "+fmt(x.bound,3),i)));
+  const key=location.hash.slice(1);
+  const found=d.rows.findIndex(v=>v.id===key);
+  const start=d.rows.findIndex(v=>v.bound<=0.1);
+  pick.value=found>=0?found:Math.max(0,start);
+  put("coverage",d.rows.length+" single-input conflicts across "+new Set(d.rows.map(v=>v.id)).size+" of "+d.jobs+" repeated training fits. Each entry displays the largest observed difference for that input and output among events with otherwise identical histories. Only positive conditional floors above 10⁻¹¹ appear. Whole-graph floors can include other conflicts. Repeated fits on the same system share its observations.");
+  selectRow()
+}
+data.forEach((d,i)=>{const a=new Option(d.panel,i);a.disabled=!d.rows.length;$("panel").add(a)});
+$("panel").value=data.findIndex(d=>d.rows.length);$("panel").onchange=choose;$("pick").onchange=selectRow;
+$("original").onclick=()=>setStage(false);$("next").onclick=()=>setStage(true);
+$("reset").onclick=()=>{$("slide").value=r.sample;redraw()};$("slide").oninput=redraw;
+window.addEventListener("resize",redraw);choose();
+</script>
+</html>

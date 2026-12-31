@@ -62,6 +62,34 @@ The local independent replay is in
 `output/astra-robust-transfer-20261231/audit/equality.json`, raw SHA-256
 `c84a04f7267483c8edc2393ee054a91e8f0cdbd7f9a8d2c4849c7580e80695be`.
 
+### Inspecting the training examples
+
+The [initial queue audit](PHASE_C_ROBUST_TRANSFER_INTAKE_RESULTS.md)
+checks whether the history bound was already available before fitting
+the original proposals. A second, visual check reconstructs the
+training predictions of each retained library equation and its actual
+routed successor. No curves are refitted. In the replay environment set
+the three paths and the protected training digest for each panel as
+given below, then run
+
+```bash
+"$PY" -m scripts.robust_transfer.witnesses "$DEST/MISSING_INPUTS.html" \
+  --study "Earlier panel 1" "$P1" "$R1" "$X1" "$PROTECTED_PIN1" \
+  --study "Earlier panel 2" "$P2" "$R2" "$X2" "$PROTECTED_PIN2"
+```
+
+There are 41 and 29 individual input-to-target examples on 38 and 29
+fits, respectively. Each displays the largest observed gap among
+matched pairs for that missing dependency. The original model gave
+exactly equal predictions throughout every displayed matched interval.
+For example, on panel 1, s09/s0 at time 8, observations −0.33051 and
+0.18834 differ by 0.51885. Every common forecast therefore misses one
+by at least 0.25942, yet the original graph's overall training NMSE floor
+is just 0.014974. The routed fit gives −0.23642 and 0.22701 at that time.
+This is an illustration on known training events. Its fitted NMSE of
+0.015241 still exceeds the lower bound of the original graph, which
+does not imply that an original-graph fit can ever reach that bound.
+
 ## Scored alongside the originals
 
 Mean post-start NMSE, normalized by population variances on training
