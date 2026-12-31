@@ -1,6 +1,6 @@
 # Replaying forecast protection and graph simplification
 
-[Registration](PHASE_C_ROBUST_TRANSFER_PLAN.md) · [Public discovery contract](PHASE_C_DISCOVERY_INTERFACE.md) · [Earlier language search](PHASE_C_PROTECTED_FUNCTIONS_REPLAY.md)
+[Results](PHASE_C_ROBUST_TRANSFER_RESULTS.md) · [Registration](PHASE_C_ROBUST_TRANSFER_PLAN.md) · [Public discovery contract](PHASE_C_DISCOVERY_INTERFACE.md) · [Earlier language search](PHASE_C_PROTECTED_FUNCTIONS_REPLAY.md)
 
 ## Applying one policy on a new public problem
 
@@ -47,6 +47,19 @@ continuity. The files in `Y` include the normalized equations, original
 role spellings, gain vector, scale factors, receiver, removed processes,
 screened alternatives, reasons for every rejection and the exact order
 of permissible backups. Keep these separate from the forecast inputs.
+
+To see whether a primary still misses an input effect, use a fresh
+`CHECK` folder outside the source and deployment folders and run the
+[training check](PHASE_C_ROBUST_TRANSFER_PATHWAYS.md). This reports a
+remaining discrepancy separately from the public requirement grade.
+It makes no selection or fitting decision.
+
+```bash
+"$PY" -m scripts.robust_transfer.pathways model "$PACKET" "$Y" "$DEPLOY_PIN" "$CHECK"
+```
+
+A forecast needs only the public packet, the deployment and its
+independently saved digest, and an outcome-free schedule file.
 
 ```bash
 "$PY" -m scripts.robust_transfer.single forecast \
@@ -137,4 +150,3 @@ summaries. The scorer refuses the complete-panel estimate if any
 forecast is missing. A returned persistence forecast is included.
 No service answers, datasets, numerical caches or submitted forecasts
 are stored in version control.
-

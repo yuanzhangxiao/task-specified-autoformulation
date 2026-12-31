@@ -1,6 +1,6 @@
 # Which Autoformalism pipeline should I use?
 
-30 December 2026 · [Earlier 48 systems](PHASE_C_SCRATCH_TRANSFER_RESULTS.md) · [Separate 48-system follow-up](PHASE_C_PROTECTED_FUNCTIONS_RESULTS.md)
+31 December 2026 · [Earlier 48 systems](PHASE_C_SCRATCH_TRANSFER_RESULTS.md) · [Separate 48-system follow-up](PHASE_C_PROTECTED_FUNCTIONS_RESULTS.md) · [48 new systems with forecast protection](PHASE_C_ROBUST_TRANSFER_RESULTS.md)
 
 [Roles](#who-revises-the-graph) · [36 functions](#the-36-functions) · [Official results](#official-28-variant-method) · [Nine systems](#nine-system-development-path) · [LLM experiments](#the-later-language-experiments) · [History](#earlier-releases)
 
@@ -9,7 +9,9 @@ December 28 freeze as the reference for new discovery work.** For experiments
 with LLM function proposals, use the [protected continuation](PHASE_C_PROTECTED_FUNCTIONS_REPLAY.md)
 in `routed` mode after completing the deterministic library. It lets the
 algorithm address missing input paths. The LLM can propose functions on
-existing paths. Earlier defaults and forecasts remain unchanged.
+existing paths. For a smaller graph and training-selected forecast backups,
+add the [combined continuation](PHASE_C_ROBUST_TRANSFER_REPLAY.md).
+Earlier defaults and forecasts remain unchanged.
 
 | Purpose | Identity and status | What the result means |
 | --- | --- | --- |
@@ -18,6 +20,7 @@ existing paths. Earlier defaults and forecasts remain unchanged.
 | Reproduce the v2.5 entries | [Registered comparison](PHASE_C_MATCHED_FUNCTION_PLAN.md) · **prepared entries** · forecast exporter `385fcfbe` | Four initial LLM requests, deterministic revision, no further LLM calls. Training replays passed. No official v2.5 forecast score in this record. |
 | Replay the original LLM function experiment | [From-scratch comparison](PHASE_C_SCRATCH_TRANSFER_RESULTS.md) · **experiment** · policy `7da3955a` | On 48 fresh synthetic systems, mean NMSE **0.029879** for the frozen hybrid, **0.028444** with deterministic function search and **0.028467** with conditional LLM invitations. Keep the reference frozen. |
 | Explore new functions while preserving the library fit | [Protected continuation](PHASE_C_PROTECTED_FUNCTIONS_RESULTS.md) · **experimental** · procedure `4106a392`, standalone `ad4315e2` | On 48 additional systems, mean NMSE **0.091428** for broader invitations versus **0.091609** for the same number of extra library fits. With separate routing, graph repair scored **0.074304** versus **0.093210** for matched restarts. |
+| Simplify a fitted graph and protect forecasts | [Robust transfer](PHASE_C_ROBUST_TRANSFER_RESULTS.md) · **experimental** · `88baab10` | On another 48 unfamiliar systems, routed **0.823208**, same equations with backups **0.464238**, reductions with backups **0.415789**. The backups leave valid predictions alone and receive no scientific credit. |
 | Ask an LLM for another graph after fitting | [Graph dialogue](PHASE_C_DISCOVERY_LLM.md) · **separate opt-in experiment** · `867ba0c9` | The scripted example exercised this path. The matched function study kept it off. No estimate of its incremental forecast value from that comparison. |
 
 **Read across comparable rows only.** Lower normalized mean squared error
@@ -63,6 +66,14 @@ The separate `scripts.protected_functions.single continue` command can
 then spend up to three additional starts. Choose `--mode routed` to apply
 the structural diagnosis as well as the broader invitation. The command
 defaults to `protected`, which uses the original invitation sites.
+
+After a verified routed result, `scripts.robust_transfer.single continue`
+can spend three more nonlinear starts, screen simpler structures and
+prepare numerical alternatives from training alone. This step uses no
+additional LLM calls. `scripts.robust_transfer.pathways model` separately
+[shows formal support and any remaining input conflicts](PHASE_C_ROBUST_TRANSFER_PATHWAYS.md).
+`scripts.robust_transfer.single forecast` records which model actually
+served each request.
 
 The commands can pause for cached replies. The worker and fitter can exchange
 successive requests. `--order feedback` controls an **algorithmic ordering**
@@ -342,6 +353,13 @@ systems. On this panel the algorithmic constructor plus library achieved
 the lowest mean. Routed repair achieved the lowest median. Every new
 graph gain was on a single-output system with an optional input.
 We retain the LLM as an experimental source of alternative hypotheses.
+
+On a third 48-system panel, [ordered backups and simplification](PHASE_C_ROBUST_TRANSFER_RESULTS.md)
+reduced mean error by 49.49% relative to routed. Backups alone improved
+all 48 failed forecasts and preserved all 528 valid primary forecasts.
+The smaller search reduced 71 of 144 equations. Its 4% advantage over a
+matched full-graph search was concentrated in two systems. Comparisons
+across these three panels measure different systems and difficulty levels.
 
 ## Earlier releases
 
