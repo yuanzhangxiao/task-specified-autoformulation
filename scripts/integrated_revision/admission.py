@@ -135,7 +135,9 @@ def candidate(b, ev, seed, result, slot, held):
         causes.append("unqualified_fit")
     else:
         try:
-            point["review"] = resolution.review(p, seed, result)
+            point["review"] = resolution.review(
+                p, replace(seed, theta=result["theta"]), result
+            )
             point["ablation"] = contribution(ev.t, seed, result)
             causes.extend(
                 "inactive_" + x["term"] for x in point["ablation"] if not x["passed"]
