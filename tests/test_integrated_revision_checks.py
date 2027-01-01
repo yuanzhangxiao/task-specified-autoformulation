@@ -5,8 +5,8 @@ from dataclasses import asdict
 import numpy as np
 
 from scripts.feedback_paths import graph, integrate
-from scripts.integrated_revision import checks
-from scripts.integrated_revision.evidence import Evidence
+from scripts.information_revision import checks
+from scripts.information_revision.evidence import Evidence
 from scripts.joint_fitting import recovery
 from tests.test_protected_functions_routes import matched_problem
 

@@ -4,9 +4,9 @@ from dataclasses import replace
 
 import pytest
 
-from scripts.integrated_revision import admission, recheck, resolution, trial
-from scripts.integrated_revision.archive import Parent
-from scripts.integrated_revision.intervals import Intervals
+from scripts.information_revision import admission, recheck, resolution, trial
+from scripts.information_revision.archive import Parent
+from scripts.information_revision.intervals import Intervals
 from tests.test_integrated_revision_resolution import fixture
 
 

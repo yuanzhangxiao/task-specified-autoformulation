@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from scripts.feedback_paths import integrate
-from scripts.integrated_revision import resolution
+from scripts.information_revision import resolution
 from scripts.robust_transfer.surgery import Seed
 from tests.test_robust_transfer_models import observed, one
 

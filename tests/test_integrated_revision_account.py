@@ -3,7 +3,7 @@
 import pytest
 
 from scripts.discovery_llm import protocol as p
-from scripts.integrated_revision import account, experiment, upstream
+from scripts.information_revision import account, experiment, upstream
 from tests.test_scratch_transfer_registry import prepare, write_manifest
 
 

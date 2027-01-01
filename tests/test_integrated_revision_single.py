@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from scripts.discovery_llm import protocol as p
-from scripts.integrated_revision import single
+from scripts.information_revision import single
 from tests.test_function_revision_loop import answer, packet_at, response, step
 
 

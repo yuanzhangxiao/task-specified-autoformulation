@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 
 from scripts.function_revision import geometry
-from scripts.integrated_revision import edits, ports, ranking, resolution
-from scripts.integrated_revision.evidence import Evidence
-from scripts.integrated_revision.intervals import Intervals
+from scripts.information_revision import edits, ports, ranking, resolution
+from scripts.information_revision.evidence import Evidence
+from scripts.information_revision.intervals import Intervals
 from scripts.robust_transfer import models
 from scripts.robust_transfer.surgery import Seed
 from tests.test_integrated_revision_evidence import TARGETS, A, B, pair

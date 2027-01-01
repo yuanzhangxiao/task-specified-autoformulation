@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from scripts.independent_verifier.training import Training
-from scripts.integrated_revision.evidence import Evidence, Uncertainty
+from scripts.information_revision.evidence import Evidence, Uncertainty
 from tests.test_protected_functions_routes import matched_problem
 
 

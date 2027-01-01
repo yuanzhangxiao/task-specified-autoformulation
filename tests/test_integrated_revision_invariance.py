@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 from scripts.independent_verifier.training import Training
-from scripts.integrated_revision.evidence import Evidence
-from scripts.integrated_revision.ports import opportunities
+from scripts.information_revision.evidence import Evidence
+from scripts.information_revision.ports import opportunities
 from scripts.robust_transfer import models
 from tests.test_protected_functions_roles import _brief
 from tests.test_protected_functions_routes import matched_problem

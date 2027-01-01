@@ -7,7 +7,7 @@ import pytest
 
 from scripts.discovery_llm import protocol as p
 from scripts.feedback_paths import integrate
-from scripts.integrated_revision import experiment, issuance, single, upstream
+from scripts.information_revision import experiment, issuance, single, upstream
 from scripts.model_discovery import inputs
 from scripts.robust_transfer import backup
 from tests.test_scratch_transfer_registry import prepare, write_manifest

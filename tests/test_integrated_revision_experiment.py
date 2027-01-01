@@ -3,7 +3,7 @@
 import pytest
 
 from scripts.discovery_llm import protocol as p
-from scripts.integrated_revision import catalogue, experiment
+from scripts.information_revision import catalogue, experiment
 from scripts.model_discovery import inputs
 from tests.test_model_discovery_inputs import fresh
 
@@ -44,7 +44,7 @@ def test_arms_match_when_same_eligibility(tmp_path, monkeypatch):
 
 def test_empty_slate_must_abstain_and_record_service(tmp_path):
     from scripts.feedback_paths import integrate
-    from scripts.integrated_revision import serve, upstream
+    from scripts.information_revision import serve, upstream
 
     packet, q, home = fresh(tmp_path)
     problem = inputs.load(packet, q)

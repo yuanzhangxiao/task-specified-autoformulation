@@ -3,8 +3,8 @@
 import pytest
 
 from scripts.discovery_llm import protocol as p
-from scripts.integrated_revision import local, trial
-from scripts.integrated_revision.archive import Parent
+from scripts.information_revision import local, trial
+from scripts.information_revision.archive import Parent
 from scripts.robust_transfer import backup, menu, solver
 from tests.test_protected_functions_routes import matched_problem
 

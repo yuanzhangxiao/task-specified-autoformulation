@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from scripts.feedback_paths import integrate
-from scripts.integrated_revision import resolution, serve
+from scripts.information_revision import resolution, serve
 from scripts.robust_transfer import backup
 from tests.test_integrated_revision_resolution import fixture
 

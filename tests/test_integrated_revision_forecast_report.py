@@ -5,8 +5,8 @@ from copy import deepcopy
 import pytest
 
 from scripts.discovery_llm import protocol as p
-from scripts.integrated_revision import forecast_report as report
-from scripts.integrated_revision import recount
+from scripts.information_revision import forecast_report as report
+from scripts.information_revision import recount
 from tests.test_integrated_revision_recount import synthetic
 
 

@@ -2,8 +2,8 @@
 
 import pytest
 
-from scripts.integrated_revision import masked
-from scripts.integrated_revision.evidence import Evidence, Uncertainty
+from scripts.information_revision import masked
+from scripts.information_revision.evidence import Evidence, Uncertainty
 from tests.test_integrated_revision_evidence import TARGETS, pair
 
 ZERO = [0.0] * 4

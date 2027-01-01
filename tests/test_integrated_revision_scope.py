@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.integrated_revision import archive, passive, scope
+from scripts.information_revision import archive, passive, scope
 
 
 def test_every_prior_item_is_accounted_for():

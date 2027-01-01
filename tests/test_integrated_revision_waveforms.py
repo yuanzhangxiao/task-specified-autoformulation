@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 
 from scripts.independent_verifier.training import Training
-from scripts.integrated_revision.evidence import Evidence
-from scripts.integrated_revision.waveforms import Responses
+from scripts.information_revision.evidence import Evidence
+from scripts.information_revision.waveforms import Responses
 from tests.test_protected_functions_routes import matched_problem
 
 

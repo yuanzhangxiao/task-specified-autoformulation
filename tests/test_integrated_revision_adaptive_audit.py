@@ -2,8 +2,8 @@
 
 import pytest
 
-from scripts.integrated_revision import adaptive_audit as review
-from scripts.integrated_revision import resolution
+from scripts.information_revision import adaptive_audit as review
+from scripts.information_revision import resolution
 from tests.test_integrated_revision_resolution import fixture
 
 

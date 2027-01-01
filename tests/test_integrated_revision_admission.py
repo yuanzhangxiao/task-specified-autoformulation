@@ -4,9 +4,9 @@ from dataclasses import replace
 
 import pytest
 
-from scripts.integrated_revision import admission, ranking, recovery
-from scripts.integrated_revision.archive import Parent
-from scripts.integrated_revision.evidence import Evidence
+from scripts.information_revision import admission, ranking, recovery
+from scripts.information_revision.archive import Parent
+from scripts.information_revision.evidence import Evidence
 from scripts.robust_transfer.surgery import Seed
 from tests.test_protected_functions_routes import matched_problem
 

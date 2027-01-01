@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from scripts.integrated_revision import resolution
-from scripts.integrated_revision.evidence import Evidence, Pair
-from scripts.integrated_revision.waveforms import Responses
+from scripts.information_revision import resolution
+from scripts.information_revision.evidence import Evidence, Pair
+from scripts.information_revision.waveforms import Responses
 from scripts.integration_audit.training import active, edges
 from scripts.robust_transfer import backup
 from scripts.robust_transfer.surgery import Seed

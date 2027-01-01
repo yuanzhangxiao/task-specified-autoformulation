@@ -6,8 +6,8 @@ import pytest
 
 from scripts.feedback_paths import graph
 from scripts.flow_verifier.language import Claim, Line, Program
-from scripts.integrated_revision import catalogue, regenerate
-from scripts.integrated_revision.intervals import Intervals
+from scripts.information_revision import catalogue, regenerate
+from scripts.information_revision.intervals import Intervals
 from tests.test_integrated_revision_invariance import relabel
 from tests.test_protected_functions_routes import matched_problem
 

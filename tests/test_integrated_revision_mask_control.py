@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from scripts.integrated_revision import mask_control as m
-from scripts.integrated_revision.evidence import Evidence
+from scripts.information_revision import mask_control as m
+from scripts.information_revision.evidence import Evidence
 from tests.test_integrated_revision_evidence import TARGETS, pair
 
 

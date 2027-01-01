@@ -5,7 +5,7 @@ from collections import defaultdict
 import pytest
 
 from scripts.discovery_llm import protocol as p
-from scripts.integrated_revision import experiment, panels, recount, tables
+from scripts.information_revision import experiment, panels, recount, tables
 from tests.test_integrated_revision_recount import synthetic
 
 

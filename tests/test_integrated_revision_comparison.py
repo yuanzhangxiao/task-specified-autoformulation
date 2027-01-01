@@ -4,7 +4,7 @@ from copy import deepcopy
 
 import pytest
 
-from scripts.integrated_revision import comparison as c
+from scripts.information_revision import comparison as c
 
 
 def study():

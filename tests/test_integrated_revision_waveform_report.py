@@ -3,9 +3,9 @@
 import numpy as np
 import pytest
 
-from scripts.integrated_revision import waveform_report as figures
-from scripts.integrated_revision.evidence import Evidence
-from scripts.integrated_revision.waveforms import Responses
+from scripts.information_revision import waveform_report as figures
+from scripts.information_revision.evidence import Evidence
+from scripts.information_revision.waveforms import Responses
 from tests.test_integrated_revision_evidence import TARGETS, A, B, pair
 
 

@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 from scripts.feedback_paths import graph
-from scripts.integrated_revision import ranking, recovery
-from scripts.integrated_revision.evidence import Evidence
+from scripts.information_revision import ranking, recovery
+from scripts.information_revision.evidence import Evidence
 from scripts.robust_transfer import solver
 from scripts.robust_transfer.surgery import Seed
 from tests.test_protected_functions_routes import matched_problem

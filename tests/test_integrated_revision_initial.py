@@ -4,7 +4,7 @@ from copy import deepcopy
 
 import pytest
 
-from scripts.integrated_revision import catalogue, initial, stages
+from scripts.information_revision import catalogue, initial, stages
 from scripts.model_discovery import inputs
 from tests.test_model_discovery_inputs import fresh
 from tests.test_protected_functions_routes import matched_problem

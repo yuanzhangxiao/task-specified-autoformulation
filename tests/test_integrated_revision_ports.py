@@ -3,8 +3,8 @@
 from dataclasses import replace
 
 from scripts.flow_verifier.language import Claim, Line, Program
-from scripts.integrated_revision import ports
-from scripts.integrated_revision.evidence import Evidence
+from scripts.information_revision import ports
+from scripts.information_revision.evidence import Evidence
 from scripts.robust_transfer import models
 from tests.test_protected_functions_routes import matched_problem
 

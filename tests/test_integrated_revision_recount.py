@@ -7,8 +7,8 @@ import pytest
 
 from scripts.discovery_llm import protocol as p
 from scripts.formal_evaluation import identity as ids
-from scripts.integrated_revision import comparison as c
-from scripts.integrated_revision import recount
+from scripts.information_revision import comparison as c
+from scripts.information_revision import recount
 from scripts.scratch_transfer.issue import _plain
 from tests.test_scratch_transfer_registry import prepare, write_manifest
 
