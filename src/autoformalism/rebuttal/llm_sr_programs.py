@@ -113,7 +113,7 @@ sqrt cbrt square exp exp2 expm1 log log2 log10 log1p logaddexp logaddexp2 sin
 cos tan arcsin arccos arctan arctan2 asin acos atan atan2 hypot sinh cosh
 tanh arcsinh arccosh arctanh asinh acosh atanh deg2rad rad2deg degrees
 radians floor ceil trunc rint round around fix maximum minimum fmax fmin clip
-heaviside sinc i0 nan_to_num real imag conj conjugate angle isnan isinf
+heaviside sinc i0 nan_to_num real imag real_if_close conj conjugate angle isnan isinf
 isfinite isneginf isposinf isreal iscomplex signbit copysign nextafter
 spacing ldexp frexp modf gcd lcm logical_and logical_or logical_not
 logical_xor greater greater_equal less less_equal equal not_equal isclose
