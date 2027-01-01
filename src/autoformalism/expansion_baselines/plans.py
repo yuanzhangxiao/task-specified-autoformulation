@@ -6,7 +6,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
-from autoformalism.expansion_baselines import inputs, picks
+from autoformalism.expansion_baselines import hidden_campaign, inputs, picks
 from autoformalism.rebuttal import llm_ode_campaign, llm_sr_campaign
 from autoformalism.rebuttal import phase_b_nine_case_d3 as d3_family
 from autoformalism.rebuttal import phase_b_nine_case_spec_sindy as spec_sindy
@@ -50,6 +50,7 @@ def prepare(folder: Path, release: Path, run: Path) -> dict[str, int]:
         **dict.fromkeys(picks.D3_FAMILY, d3_family.prepare),
         **dict.fromkeys(picks.LLM_ODE, llm_ode_campaign.prepare_phase_c),
         **dict.fromkeys(picks.LLM_SR, llm_sr_campaign.prepare_phase_c),
+        **dict.fromkeys(picks.HIDDEN, hidden_campaign.prepare),
     }
     counts = {}
     language_model(folder)  # one for all, so that a run belongs to one model

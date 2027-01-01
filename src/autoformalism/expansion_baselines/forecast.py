@@ -9,9 +9,9 @@ packets, declared starts, clocks and commanded inputs.
 
 A model is run as what it is:
 
-* equations, and programs of the present row, are solved as differential equations with
-  linear inputs between the knots, by RK45 and, if that fails, by Radau, both at a
-  relative accuracy of 1e-9 and an absolute one of 1e-12;
+* equations, networks with hidden states, and programs of the present row are solved as
+  differential equations with linear inputs between the knots, by RK45 and, if that
+  fails, by Radau, both at a relative accuracy of 1e-9 and an absolute one of 1e-12;
 * D3's and HDTwinGen's increments are added from sample to sample, as they were fitted;
 * a program that reads the rows so far runs along the grid of its training runs, on
   these rows and copies of the present one, in a table as long as LLM-SR's own.
@@ -42,7 +42,7 @@ from autoformalism.baselines.d3_rollout import predict as add_increments
 from autoformalism.baselines.hybrid_networks import NetworkSpec
 from autoformalism.benchmarks.audited_release import read_seal, seal
 from autoformalism.data import Trajectory
-from autoformalism.expansion_baselines import inputs, picks, processor
+from autoformalism.expansion_baselines import hidden, inputs, picks, processor
 from autoformalism.expressions import ValidationContext
 from autoformalism.fitting import FitConfig, simulate_trajectory
 from autoformalism.fitting.public_fitting import content_sha256
@@ -410,6 +410,24 @@ def _ran(
     return [one(run) for run in runs]
 
 
+def _with_hidden_states(
+    model: dict,
+    runs: Sequence[Trajectory],
+    seconds: float,
+    sd: Mapping[str, float] | None,
+) -> list:
+    """The SINDy autoencoder and the latent ODE, solved run by run."""
+    system = hidden.HiddenModel(model)
+
+    def one(run: Trajectory) -> dict[str, np.ndarray] | str:
+        def solve(settings: FitConfig, deadline: ProcessorDeadline):
+            return hidden.solve(system, run, settings, deadline)
+
+        return _checked(solve, sd, seconds)
+
+    return [one(run) for run in runs]
+
+
 def _same(first: dict | str, second: dict | str) -> bool:
     if isinstance(first, str) or isinstance(second, str):
         return isinstance(first, str) and isinstance(second, str)
@@ -426,10 +444,14 @@ def rollouts(
 
     With ``sd``, the scale of every output, each of them is checked.
     """
-    run_them = {"equations": _solved, "increments": _added, "programs": _ran}[
-        model["kind"]
-    ]
-    solved = model["kind"] == "equations" or model.get("reads_only_the_present")
+    run_them = {
+        "equations": _solved,
+        "hidden_states": _with_hidden_states,
+        "increments": _added,
+        "programs": _ran,
+    }[model["kind"]]
+    solved = model["kind"] in ("equations", "hidden_states")
+    solved = solved or model.get("reads_only_the_present")
     try:
         found = run_them(model, runs, seconds, sd)
         if sd is not None and not solved:
@@ -539,11 +561,22 @@ def replay_error(record: dict, runs: Sequence[Trajectory], scales: dict) -> floa
 
     Infinite if a rollout fails.
     """
-    errors = []
-    for run, found in zip(runs, rollouts(record["model"], runs), strict=True):
-        if isinstance(found, str):
-            return float("inf")
-        errors += [
-            np.mean(((found[k] - run.targets[k]) / s) ** 2) for k, s in scales.items()
-        ]
-    return float(np.mean(errors))
+    found = rollouts(record["model"], runs)
+    if any(isinstance(curves, str) for curves in found):
+        return float("inf")
+    return mean_error(found, runs, scales)
+
+
+def mean_error(
+    found: Sequence[Mapping], runs: Sequence[Trajectory], scales: Mapping[str, float]
+) -> float:
+    """Mean over runs and outputs of the squared error over the variance."""
+    return float(
+        np.mean(
+            [
+                np.mean(((curves[k] - run.targets[k]) / s) ** 2)
+                for run, curves in zip(runs, found, strict=True)
+                for k, s in scales.items()
+            ]
+        )
+    )

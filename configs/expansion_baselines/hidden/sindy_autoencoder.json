@@ -1,0 +1,103 @@
+{
+  "schema_version": "expansion-hidden-states-plan-1",
+  "status": "frozen_before_training",
+  "purpose": "The SINDy autoencoder (Champion, Lusch, Kutz and Brunton, PNAS 2019) on time-delay coordinates of the measured outputs (Bakarji, Champion, Kutz and Brunton, Proc. R. Soc. A 2023) on the nine clean, named, hard packets of benchmark expansion v2.4: an equation-discovery method from the literature that finds hidden states. It fits 12 of the 16 training events of a packet and chooses its model on the other four (configs/expansion_baseline_inputs_v1.json). Losses, weights, network, optimizer, epochs and latent dimensions are those of the frozen plan cstr_hard_sindy_autoencoder_v1. An event has 30 units of time and the windows are 0.5, 1 and 2 units long, as they were there; an event has 601 samples here and had 301 there. Two things differ, and both were settled on five invented systems before any packet was fitted: the encoder and the decoder also read the window of the inputs, and the threshold is chosen among 0.1, 0.03 and 0.01 on the held-out events. The user asked for this baseline on 2026-12-31.",
+  "development_only": true,
+  "inputs_protocol": "expansion-baseline-inputs-1",
+  "release_summary_sha256": "293c70fb381eb4f08e3d0eefc508034baa219e11af5c9a16739167da9abb4496",
+  "method": "sindy_autoencoder",
+  "cells": [
+    {
+      "benchmark_id": "packet_09d57d907654fd25_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "a921146798c9ecbe69f37590f40cfdcdf21ecb7b8ecf57dc7ba67972b77d43c9"
+    },
+    {
+      "benchmark_id": "packet_31ec9c70a470fbc6_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "b5f71cb3f3f075c8041866e0c30ae64a7f0148b2994147557b46a36cef1931ea"
+    },
+    {
+      "benchmark_id": "packet_3d0f4fff8d020c13_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "d2febf12a87cc1742090549e041d7a5d9316e25f189e76c4c01fb4e7a55a62d7"
+    },
+    {
+      "benchmark_id": "packet_52ca5ef9cff2925b_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "ffabeca98807a726ae1d0b27276271f52e7334864a26015eb95e304076d79412"
+    },
+    {
+      "benchmark_id": "packet_d200b3ce2d2ad37d_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "3cb7e124ac41124f9b30b94f2ad2ca8523e66c656dfb1a4986182aed6d21f311"
+    },
+    {
+      "benchmark_id": "packet_2c4d5b6176f14e5a_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "777d48e2f998367c71ac225e1bd905d40ecd438f70022f6d3f767e3d2aa5d3a6"
+    },
+    {
+      "benchmark_id": "packet_b62d3bcfbe95dd98_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "192d13be0f455c79b0de3d2268d7e3d2387e5eadb572aed1e876e865062337a0"
+    },
+    {
+      "benchmark_id": "packet_35e85d8b00fdc981_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "623db79e7414b49b844a73e34f4cca1a20c9cda86da14faf1d1af162a1020860"
+    },
+    {
+      "benchmark_id": "packet_e250166ddc5498e6_split",
+      "tier": "fixed",
+      "public_prompt_sha256": "ff093eb7354ac12661ed6f7ce172a6c42bc6d0ad82c63391586f85dab950e853"
+    }
+  ],
+  "repetitions": [
+    0,
+    1,
+    2
+  ],
+  "settings": {
+    "latent_dimensions": [
+      2,
+      3,
+      4
+    ],
+    "delays": [
+      10,
+      20,
+      40
+    ],
+    "widths": [
+      64,
+      32
+    ],
+    "weight_reconstruction": 0.3,
+    "weight_dh": 0.001,
+    "weight_dz": 0.001,
+    "weight_first_coordinate": 0.01,
+    "weight_consistency": 0.1,
+    "weight_l1": 1e-05,
+    "learning_rate": 0.001,
+    "batch_size": 32,
+    "epochs": 300,
+    "thresholds": [
+      0.1,
+      0.03,
+      0.01
+    ],
+    "threshold_every": 100,
+    "refinement_epochs": 100,
+    "evaluate_every": 10,
+    "initial_coefficient": 0.0,
+    "initial_scale": 0.01,
+    "consistency_clip": 500.0,
+    "rk4_substeps": 2,
+    "time_units_per_event": 30.0,
+    "inputs_in_window": true,
+    "rollout_seconds": 60.0
+  },
+  "test_data_opened": false,
+  "private_reference_opened": false
+}

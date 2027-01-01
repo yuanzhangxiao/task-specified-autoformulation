@@ -6,7 +6,7 @@
 #   run_expansion_baselines.sh --stop NAME
 #
 #   NAME     the run's directory under ~/af/runs
-#   PLANS    a folder with one frozen plan per method, all with the same language model
+#   PLANS    a folder with one frozen plan per method, with one language model or none
 #   WORKERS  which processors do what, for example
 #            0-9:programs,short 10-13x4:expressions,short 14-15x3:short
 #
@@ -51,7 +51,7 @@ cd "${repo}"
 export PYTHONPATH="${repo}/src" PYTHONHASHSEED=0 OMP_NUM_THREADS=1
 model="$("${py}" -c 'import sys; from pathlib import Path
 from autoformalism.expansion_baselines.plans import language_model
-print(language_model(Path(sys.argv[1])) or "gpt-oss-120b")' "${plans}")"
+print(language_model(Path(sys.argv[1])) or "")' "${plans}")"
 readonly model hosted="https://llm.jetstream-cloud.org/${model}"
 [[ -z "$(git status --porcelain)" ]] || {
   echo "the checkout at ${repo} has local changes" >&2
@@ -78,11 +78,13 @@ for other in "${AF_HOME}"/runs/*/; do
   beside=$((beside + 1))
 done
 free="$(df --output=avail -BG "${AF_HOME}" | tail -n 1 | tr -dc 0-9)"
-((free >= 7 * (1 + beside))) || {
+need=7
+[[ -n "${model}" ]] || need=1  # without a language model a run writes little
+((free >= need + 7 * beside)) || {
   echo "only ${free} GB are free on the disk; a full run needs about 6 GB" >&2
   exit 2
 }
-curl -sf --max-time 30 -o /dev/null "${hosted}/v1/models" || {
+[[ -z "${model}" ]] || curl -sf --max-time 30 -o /dev/null "${hosted}/v1/models" || {
   echo "the hosted service is not answering at ${hosted}; try again later" >&2
   exit 2
 }
@@ -110,7 +112,7 @@ fi
   echo "launch $(date -u +%FT%TZ) $*"
   echo "flavor $(curl -s --max-time 3 http://169.254.169.254/latest/meta-data/instance-type || echo unknown)"
   echo "model $(lscpu | sed -n 's/^Model name: *//p' | head -n 1), $(getconf _NPROCESSORS_ONLN) processors"
-  echo "service ${model} $(curl -s --max-time 60 -H 'Content-Type: application/json' \
+  [[ -z "${model}" ]] || echo "service ${model} $(curl -s --max-time 60 -H 'Content-Type: application/json' \
     -d '{"model":"'"${model}"'","messages":[{"role":"user","content":"Say yes."}],"max_tokens":64,"cache":{"no-cache":true}}' \
     "${hosted}/v1/chat/completions" | "${py}" -c 'import json, sys
 print(json.load(sys.stdin).get("system_fingerprint"))' 2>/dev/null || echo unknown)"

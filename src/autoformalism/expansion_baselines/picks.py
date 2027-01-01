@@ -56,7 +56,8 @@ CLASSICAL = ("sindy", "pysr")
 D3_FAMILY = ("d3", "hdtwingen")
 LLM_ODE = ("llm_ode", "llm_ode_published_prompt")
 LLM_SR = ("llm_sr", "llm_sr_expression")
-METHODS = ("sindy", "spec_sindy", "pysr", *D3_FAMILY, *LLM_ODE, *LLM_SR)
+HIDDEN = ("sindy_autoencoder", "latent_ode")  # the two with hidden states
+METHODS = ("sindy", "spec_sindy", "pysr", *D3_FAMILY, *LLM_ODE, *LLM_SR, *HIDDEN)
 BUDGETS = ("common", "published")
 #: Outcomes in which a method itself found no model.
 NO_SUPPORT = (
@@ -90,7 +91,7 @@ class Task:
     outputs: tuple[str, ...]
     release: Path
     directory: Path
-    model: str | None = None  # the language model, None for SINDy and PySR
+    model: str | None = None  # the language model, None for a method without one
 
     @property
     def packet(self) -> str:
@@ -132,7 +133,7 @@ def tasks(run: Path, method: str, release: Path) -> list[Task]:
         plan = sealed_read(root / "plan.json")
         rows = [(r["index"], r["benchmark_id"], r["repetition"]) for r in plan["rows"]]
         folders = [root / "results" / str(index) for index, _, _ in rows]
-        model = plan["plan"]["model"]
+        model = plan["plan"].get("model")
     outputs = {c: load_cell(release, c).context.targets for _, c, _ in rows}
     return [
         Task(method, root, index, cell, seed, outputs[cell], release, folder, model)
@@ -226,6 +227,7 @@ def published(task: Task) -> Pick:
         **dict.fromkeys(D3_FAMILY, _d3),
         **dict.fromkeys(LLM_ODE, _llm_ode),
         **dict.fromkeys(LLM_SR, _llm_sr),
+        **dict.fromkeys(HIDDEN, _hidden),
     }
     pick = read[task.method](task)
     if pick.seconds is None or pick.costs is not None:
@@ -285,6 +287,15 @@ def _spec_sindy(task: Task) -> Pick:
         why = result["error"][:500]
         return Pick("failed", _seconds(task), failure=why, remark=remark)
     raise NeedsAttention(f"{task.directory}: {result['status']}: {result['error']}")
+
+
+def _hidden(task: Task) -> Pick:
+    result = _sealed_result(task)
+    if result is None:
+        return Pick("unfinished", None)
+    if result["status"] == "complete":
+        return _ready(result["model"], _seconds(task))
+    return Pick("failed", _seconds(task), failure=result["error"])
 
 
 def _step(task: Task) -> float:
@@ -419,6 +430,7 @@ def common(task: Task, limit: float) -> Pick:
         "sindy": _tried,
         "spec_sindy": _tried,
         "pysr": _tried,
+        **dict.fromkeys(HIDDEN, _tried),
         **dict.fromkeys(D3_FAMILY, _generations),
         **dict.fromkeys(LLM_ODE, _iterations),
         **dict.fromkeys(LLM_SR, _samples),
@@ -490,7 +502,10 @@ def latest(
 
 
 def _tried(task: Task, limit: float) -> Pick:
-    """SINDy's thresholds or PySR's candidates that were judged inside the limit."""
+    """The best of the models that were judged inside the limit.
+
+    These are SINDy's thresholds, PySR's candidates or the networks with hidden states.
+    """
     log = processor.read(task.directory / "processor.jsonl")
     count, seconds = _inside(log, limit)
     if any(line["stage"] == "search" for line in log[count:]):
@@ -503,12 +518,13 @@ def _tried(task: Task, limit: float) -> Pick:
         why = "no model inside the budget"
         return Pick("failed", seconds, failure=why, cut=cut, costs=costs)
 
-    def rank(t: dict) -> tuple:  # both methods' own order, ties included
-        return t["validation_nmse"], -t.get("threshold", 0), [*t["equations"].values()]
+    def rank(t: dict) -> tuple:  # the methods' own order, ties included
+        written = [*t.get("equations", {}).values()]
+        return t["validation_nmse"], -t.get("threshold", 0), written
 
-    best = min(good, key=rank)["equations"]
-    found = _ready(_equations(best, _context(task)), seconds, cut)
-    return replace(found, costs=costs)
+    best = min(good, key=rank)
+    model = best.get("model") or _equations(best["equations"], _context(task))
+    return replace(_ready(model, seconds, cut), costs=costs)
 
 
 def _generations(task: Task, limit: float) -> Pick:

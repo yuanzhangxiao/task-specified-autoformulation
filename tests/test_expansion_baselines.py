@@ -45,7 +45,8 @@ PACKET = "packet_0123456789abcdef"
 SPLIT, ALL = f"{PACKET}_split", f"{PACKET}_all"
 SELECTION = ("train_02", "train_05", "train_09", "train_14")
 PROMPT = (
-    "A. Task specification\n\nA tank is filled.\n\nB. Available data\n\nlevel, inflow."
+    "A. Task specification\n\nA tank is filled.\n\nB. Available data\n\n"
+    "- level(t): level of the tank, always positive [unit: m]\n- inflow(t): inflow"
     "\n\nC. Modeling requirements\n\n1. Propose a model.\n"
 )
 TIME = np.linspace(0.0, 6.0, 61)
@@ -228,7 +229,7 @@ def _load(path: Path) -> dict:
     return load(path).model_dump(mode="json")
 
 
-@pytest.mark.parametrize("method", picks.METHODS)
+@pytest.mark.parametrize("method", SOURCES)
 def test_a_full_plan_keeps_every_setting_of_its_frozen_source(method):
     plan = _load(FULL / f"{method}.json")
     source = REPO / f"configs/{SOURCES[method]}.json"
@@ -1593,7 +1594,7 @@ def test_llm_ode_only_gets_the_processor_time_that_is_left(
 ):
     for method, cell in (("llm_ode", SPLIT), ("llm_sr", ALL)):
         _vendored(method, release, _task(method, tmp_path, release, cell).root, cell)
-    places = work.Places(release, tmp_path / "models", *[Path("/x")] * 5)
+    places = work.Places(release, tmp_path / "models", *[Path("/x")] * 6)
     jobs = work.jobs(tmp_path, places, ["llm_ode", "llm_sr"])
     assert {j.name: j.yields for j in jobs} == {
         "llm_ode-0": True, "llm_sr-0-level": False, "llm_sr-0": False,
@@ -1620,7 +1621,7 @@ def test_llm_ode_only_gets_the_processor_time_that_is_left(
 def test_the_jobs_of_a_run_hold_one_seal_per_llm_sr_task(release, tmp_path):
     task = _task("llm_sr", tmp_path, release, ALL)
     _vendored("llm_sr", release, task.root, ALL)
-    places = work.Places(release, tmp_path / "models", *[Path("/x")] * 5)
+    places = work.Places(release, tmp_path / "models", *[Path("/x")] * 6)
     search, whole = work.jobs(tmp_path, places, ["llm_sr"])
     assert (search.name, whole.name) == ("llm_sr-0-level", "llm_sr-0")
     assert search.kind == whole.kind == "programs" and whole.needs == (search.name,)
@@ -1639,13 +1640,14 @@ def test_a_run_has_one_model_with_its_route_and_its_places(release, tmp_path):
     assert work.language_model([task, qwen]) == HOSTED_MODELS["qwen4-35b-a3b"]
     with pytest.raises(ValueError, match="several models"):
         work.language_model([qwen, replace(task, model="gpt-oss-120b")])
-    places = work.Places(*[tmp_path / n for n in "rmpcjos"])
+    places = work.Places(*[tmp_path / n for n in "rmpcjosx"])
     base = work.environment(places, HOSTED_MODELS["qwen4-35b-a3b"])
     assert base["AF_VLLM_BASE_URL"] == "https://llm.jetstream-cloud.org/qwen4-35b-a3b"
     assert len(list(Path(base["AF_REQUEST_PLACES"]).iterdir())) == 8
     base = work.environment(places, HOSTED_MODELS["gemma-4-31b-it"])
     assert base["AF_VLLM_BASE_URL"].endswith("/gemma-4-31b-it")
     assert "AF_REQUEST_PLACES" not in base
+    assert base["PYTHONPATH"] == f"{REPO / 'src'}:{tmp_path / 'x'}"  # with JAX
 
 
 def test_two_workers_never_take_the_same_job():

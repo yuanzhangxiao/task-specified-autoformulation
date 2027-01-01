@@ -52,6 +52,7 @@ SCRIPTS = {
     **dict.fromkeys(picks.D3_FAMILY, "phase_b_nine_case_d3.py"),
     **dict.fromkeys(picks.LLM_ODE, "phase_c_llm_ode.py"),
     **dict.fromkeys(picks.LLM_SR, "phase_c_llm_sr.py"),
+    **dict.fromkeys(picks.HIDDEN, "expansion_hidden.py"),
 }
 
 
@@ -66,6 +67,7 @@ class Places:
     julia_depot: Path
     llm_ode: Path
     llm_sr: Path
+    jax: Path  # packages of their own, beside the environment that all others use
 
 
 @dataclass(frozen=True)
@@ -186,7 +188,7 @@ def environment(places: Places, model: HostedModel | None = None) -> dict[str, s
     return {
         **os.environ,
         **dict.fromkeys(THREADS, "1"),
-        "PYTHONPATH": str(REPO / "src"),
+        "PYTHONPATH": f"{REPO / 'src'}:{places.jax}",
         "PYTHONHASHSEED": "0",
         "AF_ENDPOINT_KIND": "jetstream2_hosted",
         "AF_LLM_ODE_ROOT": str(places.llm_ode),

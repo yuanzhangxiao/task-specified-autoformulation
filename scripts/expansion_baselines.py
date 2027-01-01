@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The nine external baselines on the expansion packets, from inputs to forecasts.
+"""The external baselines on the expansion packets, from inputs to forecasts.
 
     stage     write the packets as inputs of the baselines
     prepare   freeze one plan per method into a run
@@ -162,6 +162,7 @@ def main() -> None:
             julia_depot=HOME / "julia-depot-pysr-1.5.9",
             llm_ode=HOME / "vendor/llm-ode",
             llm_sr=HOME / "vendor/LLM-SR",
+            jax=HOME / "site-jax-0.12.1",
         )
         staff = work.workers(args.workers)
         todo = work.jobs(args.run, places, _methods(args.run, args.methods))
