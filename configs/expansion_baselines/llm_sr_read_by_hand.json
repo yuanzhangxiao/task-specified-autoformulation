@@ -6,6 +6,12 @@
       "search": "llm_sr.qwen4-35b-a3b.s0, nutrient, sample 7892",
       "refused_for": "from scipy.stats import norm, of which it uses the density",
       "found": "np.gradient(nutrient) takes central differences. With the density written out as a formula, the program gives its recorded score here, and the look at it says that it reads later rows. Read on 31 December 2026."
+    },
+    "dd8312db7cb1b73d558675420874354e78b04d741fb8f2e142b71d094478e3e3": {
+      "obstacle": "it reads later rows",
+      "search": "llm_sr.gpt-oss-120b.s1, kinase_activity, sample 8444",
+      "refused_for": "np.multiply.accumulate, which does the same as np.cumprod",
+      "found": "np.gradient(attractant) takes central differences, and the accumulated product is read backwards. With np.cumprod in its place the program gives its recorded score here, and the look at it says that it reads later rows. Read on 1 January 2027."
     }
   }
 }

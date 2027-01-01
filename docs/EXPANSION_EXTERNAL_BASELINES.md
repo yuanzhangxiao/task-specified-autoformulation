@@ -1,17 +1,20 @@
 # External baselines on the benchmark expansion
 
-28 December 2026 · **All three runs work from frozen plans:** the one with gpt-oss-120b since 28
-December, those with Gemma 4 and Qwen4 since 29 December (UTC). Orion reviewed the settings on
-28 December; what that review changed is marked with (review).
+1 January 2027 · **All runs work from frozen plans:** the one with gpt-oss-120b since 28
+December, those with Gemma 4 and Qwen4 since 29 December, and the one of the [two methods with
+hidden states](#two-methods-with-hidden-states) since 1 January (UTC). Orion reviewed the
+settings of the first nine methods on 28 December; what that review changed is marked with
+(review).
 
-Nine external baselines run on the nine clean, named, hard packets of benchmark expansion
-v2.4. This page says what each method gets, what it may use, how its model is read at two
-budgets and how it answers a study. The searches read training events only.
+Ten external baselines and a latent neural ODE run on the nine clean, named, hard packets of
+benchmark expansion v2.4. This page says what each method gets, what it may use, how its model
+is read at two budgets and how it answers a study. The searches read training events only.
 
 ## Methods and settings
 
 Every setting of a search is the one of the frozen plan that the method had in Phase B or
-C. A test compares each plan with its source (`tests/test_expansion_baselines.py`).
+C. Tests compare each plan with its source (`tests/test_expansion_baselines.py` and
+`tests/test_expansion_hidden.py`).
 
 | Method | Published search, kept | What differs from the publication |
 |---|---|---|
@@ -24,12 +27,15 @@ C. A test compares each plan with its source (`tests/test_expansion_baselines.py
 | `llm_ode_published_prompt` | 200 iterations, 4 islands | nothing but the model |
 | `llm_sr` | 10,000 samples per output, 10 islands, temperature 0.8 | replies of up to 4,096 tokens |
 | `llm_sr_expression` | the paper's ablation without programs; its code is not released | our reconstruction, same settings |
+| `sindy_autoencoder` | losses, weights, network and epochs of the publications | inputs in the equations and in the windows; the threshold is tuned |
+| `latent_ode` | none to follow: a common neural ODE with 2, 4 or 8 hidden states | no equations, so it stands beside the state-space model |
 
 - All methods with a language model use a model of the free Jetstream2 service instead of
   the models of their papers. See "Language models" below.
 - PySR had 40 iterations in Phase B and C and returns to its default of 100.
-- Three independent runs per method and packet. PySR, D3 and HDTwinGen take a seed. LLM-SR
-  and LLM-ODE have none, so every run samples afresh. SINDy is deterministic and runs once.
+- Three independent runs per method and packet. PySR, D3, HDTwinGen and the two methods with
+  hidden states take a seed. LLM-SR and LLM-ODE have none, so every run samples afresh. SINDy
+  is deterministic and runs once.
 
 ## Language models
 
@@ -83,6 +89,67 @@ answer limits, temperatures and searches stay as they are.
 - Derivatives are estimated from the data, as in Phase C: `numpy.gradient` for SINDy, PySR
   and LLM-SR, fourth-order differences for LLM-ODE. D3 and HDTwinGen fit the change from one
   sample to the next.
+
+## Two methods with hidden states
+
+Both belong to our study of the reactor in November and were missing here. The project lead
+asked for them on 31 December. They use no language model.
+
+- **`sindy_autoencoder`** finds equations for states that nobody measured. An encoder turns
+  the last samples into a few coordinates, and sparse polynomials of degree two say how these
+  change. The first coordinates are the measured outputs, the others are hidden. It is the
+  SINDy autoencoder (Champion, Lusch, Kutz and Brunton, PNAS 2019) on time-delay coordinates
+  (Bakarji, Champion, Kutz and Brunton, Proc. R. Soc. A 2023). It is the tenth external
+  baseline.
+- **`latent_ode`** is a network for the rates of the outputs and of some hidden states, with
+  another network for the hidden start. It gives no equations. It stands beside the
+  state-space model and shows how well a model forecasts without any mechanism.
+
+The settings are those of the frozen plans of the reactor study,
+`configs/cstr_hard_sindy_autoencoder_v1.json` and `configs/latent_ode_intervention_v1.json`.
+What differs was settled before any packet was fitted, on the five invented systems on which
+the state-space model was developed (`scripts/state_space_baseline/development.py` on the
+branch `benchmark-expansion-v2.5`):
+
+| | Reactor study | Here | Reason |
+|---|---|---|---|
+| The autoencoder's two networks read | past outputs | past outputs and past inputs | an input can act on an output at once, and past outputs alone cannot tell this from a hidden state |
+| Its threshold for coefficients | 0.1 | 0.1, 0.03 or 0.01, chosen on the held-out events | SINDy's threshold is tuned as well |
+| Its forecasts start | close to the first reading | exactly at it | the benchmark demands it |
+| Steps of the latent ODE | 2,000 | 6,000 | its error was still falling |
+| Outputs of the latent ODE that the task calls positive or never negative | not treated | a softplus of their states | the benchmark demands it, and the state-space model has it too |
+
+Windows and time are measured by the length of an event, which has 601 samples here and had
+301 in the reactor study. An event lasts 30 units of time, and the windows are 0.5, 1 and 2
+units long in both, that is 10, 20 and 40 samples here. The threshold depends on the unit.
+
+| Invented system | Autoencoder as in the reactor study | Autoencoder here | Latent ODE, 2,000 steps | Latent ODE, 6,000 steps |
+|---|---|---|---|---|
+| hardening spring, velocity hidden | 0.0037 | 0.0007 | 0.12 | 0.0079 |
+| store with a hidden buffer | 0.080 | 0.0019 | 0.0037 | 0.0011 |
+| algebraic output with a hidden integrator | 0.63 | 0.046 | 0.047 | 0.047 |
+| one transient that uses up a hidden source | 0.89 | 0.13 | 0.0028 | 0.0021 |
+| two competing outputs with hidden brakes | 0.0078 | 0.0019 | 0.0021 | 0.0006 |
+
+*Mean normalized squared error of free forecasts of four held-out events, which also chose the
+model, after fitting 12 events. One seed. Autoencoder: the best of the 9 models of the reactor
+study, with their windows of 5, 10 and 20 samples, and the best of the 27 here. Latent ODE:
+four hidden states.*
+
+- A search trains 27 autoencoders (three numbers of coordinates, windows and thresholds) or
+  three latent ODEs (2, 4 and 8 hidden states), one after the other. Each is judged by free
+  forecasts of the four held-out events with the solver of a study, and the best one is kept.
+  The seed sets the first weights and the order of the samples.
+- Two outputs have a window each, and the number of coordinates grows by one.
+- Before an event, outputs and inputs are taken to be at rest at their first values.
+- Nothing keeps a forecast of the autoencoder positive, as with SINDy and PySR.
+- **Training is compiled with JAX.** The reactor study used PyTorch, where every small
+  operation goes through Python. From the same weights both give the same losses and weights
+  to 14 digits, and a test holds the numbers of the PyTorch code. In the trials a search of
+  the autoencoder took 29 to 45 minutes of one Jetstream2 processor and one of the latent ODE
+  about 53. The common budget is 65, so both budgets should hold the same models. If a search
+  takes longer, only the models that were judged in time count at the common budget.
+- A forecast needs numpy and scipy only.
 
 ## LLM-SR keeps its best program that can be computed in a forecast
 
@@ -232,6 +299,7 @@ has to be copied with its dates.
 | gpt-oss-120b, also SINDy and PySR | `expansion-baselines-v1` | 28 December, 19:32, `2ad2eed1` | first | `0-12:programs,short 13x15:expressions 14-15x3:short,expressions` |
 | Gemma 4 31B | `expansion-baselines-v1-gemma-4-31b-it` | 29 December, 02:28, `04980383` | second | `9-14:programs,short 15x6:expressions,short 15x3:short,expressions` |
 | Qwen4-35B-A3B | `expansion-baselines-v1-qwen4-35b-a3b` | 29 December, 02:27, `04980383` | second | `0-7:programs,short 8x6:expressions,short 8x2:short,expressions` |
+| none, the two methods with hidden states | `expansion-baselines-v1-hidden` | 1 January, 11:19, `01ccb42b` | first | `0-12:short 15:short` |
 
 Both servers are m3.large instances of Jetstream2 with 16 processors of the same type (AMD
 EPYC-Milan) and the same package versions. The second one was built from the list of versions
@@ -244,10 +312,22 @@ starts with, for example,
 bash scripts/jetstream/run_expansion_baselines.sh expansion-baselines-v1 configs/expansion_baselines/full 0-12:programs,short 13x15:expressions 14-15x3:short,expressions
 ```
 
+The run of the two methods with hidden states began while the other runs used the same
+processors. So it was started by hand in a scheduling class that only gets time which nothing
+else needs (`sudo systemd-run --scope --slice=user-1001.slice --uid=exouser --gid=exouser -p
+CPUWeight=idle`). In a test a normal process beside it got 99.5 % of the processor. Its
+searches count processor time, so they do not depend on what they get. On a free server the
+launcher starts it as well, with `configs/expansion_baselines/hidden 0-15:short`. JAX has a
+folder of its own, because the other runs use the environment:
+
+```bash
+uv pip install --python ~/af/venv/bin/python --target ~/af/site-jax-0.12.1 --no-deps jax==0.12.1 jaxlib==0.12.1 ml-dtypes==0.7.0 opt-einsum==3.4.0
+```
+
 A run writes models as soon as a search ends, with the code of its start. Those are interim
 models. The code of the first run does not even know the rule for LLM-SR yet. **The final
-models come from one later commit**, for all methods and all three runs at once, into the
-folders `models-final`, and the digests of those lists are the ones to publish.
+models come from one later commit**, for all methods and all runs at once, into the folders
+`models-final`, and the digests of those lists are the ones to publish.
 
 ### Expression searches that shared a processor
 
@@ -297,7 +377,7 @@ the photon number with the same error as the one that was chosen.
 
 ### The pace of Qwen4, and its helpers
 
-All three runs wait for the service most of the time. It takes every request for gpt-oss-120b
+The runs with a language model wait for the service most of the time. It takes every request for gpt-oss-120b
 and Gemma 4, but not for Qwen4. On 29 December it refused about one request in five with status
 429, although the run kept to eight at once. A refused request only costs time, because it is
 sent again. On 31 December it refused 1 to 5 %. With 19 places for requests on both servers it
