@@ -215,7 +215,7 @@ def test_no_method_of_the_rule_can_be_left_out(monkeypatch):
     names = [run(n) for n in decision.missing([])]
     models = {n: method(n, packets) for n in names}
     found = _announced(models)
-    assert len(names) == 52 and found["decides"] == decision.rule()
+    assert len(names) == 54 and found["decides"] == decision.rule()
     assert found["decides"]["pipeline"] == "orion_static.gpt-oss-120b"
     for lost, words in (
         (["sindy.s0.common"], "no list holds sindy.common, which the rule compares"),

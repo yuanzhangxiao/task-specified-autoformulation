@@ -48,6 +48,7 @@ BASELINES = {  # and whether they use a language model
     "llm_sr_expression": True,
     "pysr": False,
     "sindy": False,
+    "sindy_autoencoder": False,
     "spec_sindy": True,
 }
 BUDGETS = ("common", "published")

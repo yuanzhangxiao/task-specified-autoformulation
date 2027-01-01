@@ -1,6 +1,6 @@
 # Plan for the comparison on the benchmark expansion
 
-29 December 2026, benchmark v2.5 · **Draft for agreement. No external baseline and no
+1 January 2027, benchmark v2.5 · **Draft for agreement. No external baseline and no
 state-space model has been scored on a held-out event.** Items marked ☐ are open.
 
 **Question.** On schedules that no fit has seen, do discovered models forecast better than
@@ -50,6 +50,7 @@ without a gap, and every budget of a method has the same number of them.
 | `pysr` | 3 | 12 events, chosen on 4 | yes |
 | `spec_sindy`, `d3`, `hdtwingen`, `llm_ode`, `llm_ode_published_prompt`, each with three language models | 3 | 12 events, chosen on 4 | yes |
 | `llm_sr`, `llm_sr_expression`, each with three language models | 3 | all 16 events | yes |
+| `sindy_autoencoder`, `latent_ode`, the two with hidden states | 3 | 12 events, chosen on 4 | yes |
 | `state_space`, `linear` | 1 | all 16 events | reported, not limited |
 | `persistence` | – | no model | – |
 | **`orion_static`, our pipeline**, with each of the three language models | 3 | all 16 events | yes |
@@ -58,10 +59,15 @@ without a gap, and every budget of a method has the same number of them.
 - **Language models:** `gpt-oss-120b`, `gemma-4-31b-it` and `qwen4-35b-a3b` with its thinking
   turned off, for every method that uses one. The primary comparison is the one with
   `gpt-oss-120b`. The other two show whether a conclusion depends on the model.
-- The external baselines are 603 searches with 1,206 records in 134 entries: 225 searches
-  with `gpt-oss-120b` or without a language model, and 189 for each of the other two models.
-  Settings, budgets and failures are described in `docs/EXPANSION_EXTERNAL_BASELINES.md` on
-  the branch `expansion-external-baselines`.
+- The external methods are 657 searches with 1,314 records in 146 entries: 225 searches
+  with `gpt-oss-120b` or without a language model, 189 for each of the other two models, and
+  54 of the two methods with hidden states. Settings, budgets and failures are described in
+  `docs/EXPANSION_EXTERNAL_BASELINES.md` on the branch `expansion-external-baselines`.
+- **The two methods with hidden states were added on 1 January.** They belong to our study
+  of the reactor in November and were missing here, which the project lead noticed on 31
+  December. Nobody had scored an external baseline on a held-out event by then. The SINDy
+  autoencoder finds equations and is the tenth external baseline of the rule below. The
+  latent ODE is a network without equations. It stands beside the state-space model.
 - **The pipeline** asks a language model four times for possible process graphs, fits up to
   40 starts, and revises the graphs by fixed rules with up to 20 more. Its 81 fits give 162
   records in 18 entries. `docs/PHASE_C_MATCHED_FUNCTION_PLAN.md` on the branch
@@ -137,10 +143,11 @@ Without this section somebody could choose the most convenient number afterwards
 agreed on 29 December and asked for four clarifications, which are included here. ☐ The
 project lead.
 
-1. **The primary comparison** is `orion_static.gpt-oss-120b` against each of the nine external
+1. **The primary comparison** is `orion_static.gpt-oss-120b` against each of the ten external
    baselines, which also use `gpt-oss-120b` if they need a language model. The common budget
    comes first, because all methods then had the same processor time. The published budgets
-   stand beside it and show whether the limit hurt a baseline.
+   stand beside it and show whether the limit hurt a baseline. ☐ Orion agreed to nine
+   baselines, before the SINDy autoencoder was added.
 2. **The error of a method on a system** is the mean over the events within one repetition,
    then the median over the repetitions: the column `median_nmse` of `repetitions.csv`. A
    repetition that misses an event counts as infinite there, and the mean over the
@@ -149,14 +156,14 @@ project lead.
    the lower error on at least eight of the nine systems and the lower median over the nine
    systems.** Each median is taken over the nine errors of one method, so the two can belong
    to different systems. In every other case we report the numbers without these words.
-   "Better than all baselines" needs this for each of the nine.
+   "Better than all baselines" needs this for each of the ten.
 4. **This is a convention for this suite and no test of significance.** For eight wins and one
    loss a two-sided sign test gives p = 0.039, but only if the nine systems were independent
    and without ties. A1 and A5 have the same kind of equations, and so have A2 and A4. So the
    count over the seven families stands beside it. Budgets, events, repetitions and baselines
    are no independent confirmations. Whoever wants a statistical claim about single baselines
-   has to correct for nine comparisons, and then only nine wins of nine are enough (p = 0.004,
-   below 0.05/9).
+   has to correct for ten comparisons, and then only nine wins of nine are enough (p =
+   0.0039, below 0.05/10).
 5. **Near ties are shown.** The table gives the difference between the roots of the two
    errors, in training SD. Two solutions of one model may differ by 0.001 training SD, which
    moves such a root by the same amount at most. So a difference above 0.002 is called clear.
@@ -176,8 +183,9 @@ project lead.
 9. **Withheld consequences:** the share of informative withheld components that match, over all
    repetitions. A failed component counts as not matched. The table is
    `consequences_over_repetitions.csv`.
-10. Everything else, such as the state-space model, the historical arms, the other language
-    models and the strata by start and command, is described and decides nothing.
+10. Everything else, such as the state-space model, the latent ODE, the historical arms, the
+    other language models and the strata by start and command, is described and decides
+    nothing.
 
 ## Order of work
 
@@ -190,6 +198,7 @@ What happened so far, in Hawaii time, all in 2026:
 | 28 December, 9:32 | external baselines with `gpt-oss-120b` started |
 | 28 December, 16:28 | external baselines with Gemma 4 and Qwen4 started |
 | 28 December, 23:38 | entries of the pipeline registered, its fits started afterwards |
+| 31 December | the project lead asks for the two methods with hidden states, and keeps the pipeline open |
 
 What follows:
 
@@ -230,5 +239,9 @@ itself a development comparison and cannot be formal.
   have a limit of 8,192 tokens here, and LLM-SR one of 4,096. Orion would keep the registered
   limit and read it as a choice of resources. Claude Code would raise it for the primary
   entry before the announcement and show the present runs beside it.
+- ☐ **The pipeline is not frozen** (project lead, 31 December). Its ablations are added when
+  it is. So the lists of 29 December may not be the last ones, and the announcement has to
+  wait for the new ones: only announced entries are scored.
+- ☐ Orion: the SINDy autoencoder as the tenth baseline of the rule.
 - ☐ Orion and Claude Code: who repeats which forecasts (step 6).
-- ☐ All: a date for the announcement. The last external baseline ends between 2 and 6 January.
+- ☐ All: a date for the announcement. The last external baseline ends about 4 January.

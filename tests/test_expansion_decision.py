@@ -34,14 +34,14 @@ def _tables(changes=(), runs=3):
 
 
 def _row(rows, budget, baseline=OTHER):
-    """PySR and SINDy stand beside the pipeline with every language model."""
+    """A baseline without a language model stands beside all three pipelines."""
     wanted = ("gpt-oss-120b", baseline, budget)
     names = ("language_model", "baseline", "budget")
     (found,) = (r for r in rows if tuple(r[k] for k in names) == wanted)
     return found
 
 
-def test_the_rule_names_the_pipeline_nine_baselines_and_both_budgets():
+def test_the_rule_names_the_pipeline_ten_baselines_and_both_budgets():
     rule = decision.rule()
     assert rule["pipeline"] == OURS and rule["budgets"] == ["common", "published"]
     assert rule["baselines"] == [
@@ -53,11 +53,12 @@ def test_the_rule_names_the_pipeline_nine_baselines_and_both_budgets():
         "llm_sr_expression.gpt-oss-120b",
         "pysr",
         "sindy",
+        "sindy_autoencoder",
         "spec_sindy.gpt-oss-120b",
     ]
     assert "at least 8 of the nine systems" in rule["better_than"]
     needed = decision.missing([])
-    assert len(needed) == len(set(needed)) == 2 * (3 + 3 * 7 + 2)
+    assert len(needed) == len(set(needed)) == 2 * (3 + 3 * 7 + 3)
     assert decision.missing([run(n) for n in needed]) == []
     assert decision.missing([run(n) for n in needed[1:]]) == [f"{OURS}.common"]
 
@@ -65,7 +66,7 @@ def test_the_rule_names_the_pipeline_nine_baselines_and_both_budgets():
 def test_every_language_model_is_compared_with_itself():
     worse = {(f"d3.gemma-4-31b-it.{b}", "A1"): [0.5] * 3 for b in BOTH}
     rows, details = _tables(worse)
-    assert (len(rows), len(details)) == (3 * 9 * 2, 3 * 9 * 2 * 9)
+    assert (len(rows), len(details)) == (3 * 10 * 2, 3 * 10 * 2 * 9)
     assert all(r["better_than_baseline"] for r in rows)
     lost = [r for r in details if r["lower"] != "pipeline"]
     assert [(r["language_model"], r["baseline"], r["system"]) for r in lost] == [
@@ -222,7 +223,7 @@ def test_a_study_without_the_methods_decides_nothing():
     assert models == {"gemma-4-31b-it", "qwen4-35b-a3b"}  # and not without a budget
     named = {(r["language_model"], r["baseline"]) for r in rows}
     assert not any(b == "pysr" for _, b in named)
-    assert ("qwen4-35b-a3b", "d3.qwen4-35b-a3b") not in named and len(named) == 15
+    assert ("qwen4-35b-a3b", "d3.qwen4-35b-a3b") not in named and len(named) == 17
     assert not any(r["better_than_baseline"] for r in rows)  # one system of nine
     assert decision.tables(
         evaluate.repetition_table({"m": scores["pysr.s0.common"]}), FAMILIES
@@ -254,7 +255,7 @@ def test_another_computer_finds_the_same_tables():
 def test_the_command_says_what_the_rule_says():
     rows, _ = _tables({(f"{OTHER}.common", k): [0.5] * 3 for k in ("A1", "A3")})
     said = decision.sentences(rows)
-    assert len(said) == 9
+    assert len(said) == 10
     assert said[0] == (
         "not called better than d3.gpt-oss-120b: lower on 7 of 9 (common) and "
         "9 of 9 (published) systems"
