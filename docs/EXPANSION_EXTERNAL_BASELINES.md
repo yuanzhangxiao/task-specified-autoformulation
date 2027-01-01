@@ -377,24 +377,32 @@ the photon number with the same error as the one that was chosen.
 
 ### The pace of Qwen4, and its helpers
 
-The runs with a language model wait for the service most of the time. It takes every request for gpt-oss-120b
-and Gemma 4, but not for Qwen4. On 29 December it refused about one request in five with status
-429, although the run kept to eight at once. A refused request only costs time, because it is
-sent again. On 31 December it refused 1 to 5 %. With 19 places for requests on both servers it
-answered a third more and refused a quarter. All users of the model share what it can take, so
-a script now sets the number of places every ten minutes by the share that was refused: 8 to 12
-for the run, and fewer for its helpers below.
+The runs with a language model wait for the service most of the time. It takes every request
+for gpt-oss-120b and Gemma 4, but not for Qwen4. On 29 December it refused about one request in
+five with status 429, although the run kept to eight at once. A refused request only costs
+time, because it is sent again. On 31 December it refused 1 to 5 %. With 19 places for requests
+on both servers it answered a third more and refused a quarter. All users of the model share
+what it can take, so a script now sets the number of places every ten minutes by the share that
+was refused: 8 to 12 for the run, and fewer for its helpers below.
 
 - **A second runner joins the run as soon as the one with Gemma has ended.** It has the same
   checkout, commit and plans, and takes LLM-SR's programs only, on processors 9 to 14, still
   one search per processor. Both runners share the locks of the searches and the places for
   requests.
+- **Eight searches of LLM-SR's programs run on the first server** since 1 January, 12:10 UTC:
+  numbers 8, 11, 14, 17, 20 (both outputs), 23 and 26. With Qwen4 such a search takes 40 to 66
+  hours, because one evaluation needs 6 to 17 processor seconds. On the second server alone the
+  last one would have ended about 6 January, after the maintenance of the service. Each begins
+  as soon as the first run has freed a processor. Only the run of the class that gives way may
+  use the same one. Commit, plan and limits are the same.
 - **Two searches of LLM-ODE run on the first server** (published prompt, left and right
   percept, seeds 1 and 2, numbers 19 and 20). The one with seed 0 took more and more time, up
   to 35 processor minutes per iteration, and had done 87 of 200 after 34 hours. The published
   code spreads this work over 12 processes. On one shared processor the three would probably
-  have lasted beyond 5 January. The first server has the same commit and its plans have the
-  same digests. The results are copied to the run when they are ready.
+  have lasted beyond 5 January.
+
+The first server has the same commit, and its plans have the same digests. The results of both
+groups are copied to the run when they are ready.
 
 A search that one runner does is refused to the other before it touches anything. After five
 tries the other one calls it LOST in its own log, which says nothing about the search. So when
