@@ -106,13 +106,13 @@ def page(plt, item):
     if not targets or len(targets) > 2:
         raise ValueError("Only one or two measured targets")
     n = len(targets)
-    height = 2.1 + 2.8 * n
+    height = 2.29 + 2.8 * n
     fig, axes = plt.subplots(n, 4, squeeze=False, sharey="row", figsize=(13.6, height))
     fig.subplots_adjust(
         left=0.073,
         right=0.981,
         bottom=0.73 / height,
-        top=1 - 1.69 / height,
+        top=1 - 1.88 / height,
         wspace=0.115,
         hspace=0.69,
     )

@@ -51,6 +51,18 @@ def test_all_four_inputs_and_both_outputs(tmp_path, monkeypatch):
         "values": curves,
         "labels": labels,
     }
+    from matplotlib import pyplot as plt
+
+    # The taller single-row axes also need space for the schedule headings.
+    for selected in [truth, {"angle": truth["angle"]}]:
+        fig = report.page(plt, {**item, "actual": selected})
+        try:
+            fig.canvas.draw()
+            header = fig.texts[-2].get_window_extent()
+            label = fig.axes[0].texts[0].get_window_extent()
+            assert label.ymax + 4 < header.ymin
+        finally:
+            plt.close(fig)
     monkeypatch.setattr(report, "collect", lambda *a: (3, [deepcopy(item)]))
     args = (
         tmp_path / "in",
