@@ -65,8 +65,7 @@ def test_half_gradients_and_zero_effects():
     scores = dict(x.scores(data))
     assert "axis_u2" in scores
     minus, plus = [
-        dict(x.scores(data[:, :, :1] + step * data[:, :, 1:]))
-        for step in (-1e-6, 1e-6)
+        dict(x.scores(data[:, :, :1] + step * data[:, :, 1:])) for step in (-1e-6, 1e-6)
     ]
     for key, val in scores.items():
         np.testing.assert_allclose(
