@@ -6,7 +6,7 @@ import pytest
 
 from scripts.discovery_llm import protocol as p
 from scripts.feedback_paths import integrate
-from scripts.graph_completion import issuance, method, selector, single, study
+from scripts.graph_completion import account, issuance, method, selector, single, study
 from scripts.information_revision import upstream
 from scripts.model_discovery import inputs
 from tests.test_scratch_transfer_registry import prepare, write_manifest
@@ -33,6 +33,11 @@ def test_locked_panel_reverse_check_and_standalone(tmp_path: Path):
     result = study.run(*args)
     assert study.run(*args, verify=True) == result | {"reverse": True}
     assert not source.exists()
+    summary = account.run(root, result["artifact"], tmp_path / "report")
+    assert summary["cost"]["physical"]["distinct"] == 0
+    assert summary == account.run(
+        root, result["artifact"], tmp_path / "report", verify=True
+    )
     case = p.load(root / "jobs/box/s0/case.json")
     old = p.load(earlier / "jobs/box/s0/case.json")
     assert all(
