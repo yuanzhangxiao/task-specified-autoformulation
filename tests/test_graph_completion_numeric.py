@@ -19,7 +19,7 @@ from tests.test_independent_verifier_measurement import law
 from tests.test_process_evidence_interpret import B
 
 
-def artificial():
+def artificial(*, repeated=False):
     channels = [
         (c if c.role != "targets" else c.model_copy(update={"domain": "nonnegative"}))
         for c in B.task.channels
@@ -30,6 +30,8 @@ def artificial():
     for i in range(6):
         k = i // 2
         a = np.sin(t * (1 + k)) * (k > 0)
+        if repeated:
+            a[t < 1.5] = 0.0
         b = np.cos(t * (1 + i) / 5)
         rows.append(
             {
