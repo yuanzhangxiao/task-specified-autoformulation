@@ -107,7 +107,12 @@ def assess(t, point: dict | None) -> dict:
     additional functions are ineligible, even if absent from one boundary.
     """
     no = {"verified": False, "finite_horizons": False}
-    if not point or not point.get("model") or point.get("addition") is not None:
+    if (
+        not point
+        or "readout" in point
+        or not point.get("model")
+        or point.get("addition") is not None
+    ):
         return no | {"reason": "not_plain_flow"}
     b = t.brief
     if any(

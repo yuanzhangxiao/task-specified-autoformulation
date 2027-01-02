@@ -33,6 +33,7 @@ def test_shared_flow_opposite_sign_and_state_shift():
 
 def test_triangular_blocks_are_finite_but_self_square_is_unresolved():
     p, g, point = artificial()
+    assert not c.assess(p.data, point | {"readout": None})["verified"]
     cert = c.assess(p.data, point)
     assert cert["verified"] and cert["finite_horizons"]
     assert not c.assess(p.data, point | {"addition": {"term": "unsupported"}})[
