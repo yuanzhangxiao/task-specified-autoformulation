@@ -1,0 +1,9 @@
+# Attribution of unchanged forecasts
+
+2 January 2027. Supplemental diagnostic specified after both prediction locks and the training audit, before consulting either scoring release. The training vetoes motivated this breakdown. It evaluates the six registered arms only.
+
+For each nested comparison (joint and screen, guided and protected), classify the ordinary winner using only its training decision. An assignment can have no ordinary change, pass the separate review, fail only the aggregate training NMSE check, fail only other checks or fail both. Record whether the stricter choice equals the prior, keeps the candidate or takes another approved endpoint. Verify nesting. Do not create a policy that ignores a failed check.
+
+Compare each ordinary choice against the stricter delivery within each stratum, averaging over new command batches per assignment. Report counts under the previously registered precision and materiality margins. Attribute each stratum's contribution to the difference of the panel means, with the original system and assignment weights. If a system has different strata on its repetitions, it can contribute to more than one stratum. These are paired, descriptive contributions, with no independent-replicate claim. Keep the panels separate. Report the corresponding prior comparison for every adopted protected choice including setbacks. The full-panel contrasts and their uncertainty remain primary.
+
+Compare the sizes of the rejected changes in training error with the shifts under refinement from the separate grid audit. The contribution to a policy comparison measures the effect of applying a veto on these particular submitted curves. It cannot establish which component caused the underlying error or how a relaxed constraint would alter fitting or selection.
